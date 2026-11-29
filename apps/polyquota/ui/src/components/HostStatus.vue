@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { HostCapabilities } from "@astra-conductor/contract/common";
+import { ActionButton } from "@astra-conductor/shared-ui";
 import { useHostService } from "../services/host-service-vue";
 import {
   notificationPermission,
@@ -69,14 +70,14 @@ onBeforeUnmount(() => {
         <span v-if="capabilities.notifications === 'host'">系统通知</span>
         <span v-else>{{ permissionLabel }}</span>
       </div>
-      <button
+      <ActionButton
         v-if="capabilities.notifications === 'browser' && permission === 'default'"
-        class="secondary-action"
-        :disabled="requesting"
+        variant="outline"
+        :loading="requesting"
         @click="allowNotifications"
       >
         允许浏览器通知
-      </button>
+      </ActionButton>
       <p
         v-if="capabilities.notifications === 'browser' && permission === 'denied'"
         class="setting-hint"

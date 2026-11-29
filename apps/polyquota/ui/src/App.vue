@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
+  ActionButton,
   AppShell,
   ProvidersPage,
   provideProviderService,
@@ -23,8 +24,11 @@ import { useHostService } from "./services/host-service-vue";
 import { startBrowserNotifications } from "./services/browser-notifications";
 import SettingsView from "./pages/SettingsView.vue";
 import UsageView from "./pages/UsageView.vue";
+import { defaultUsageFilter } from "./usage-filters";
 
 const page = ref<PageId>("usage");
+// 用量页筛选只影响展示；放在根组件，切换到其他页面再回来时保留。
+const usageFilter = ref(defaultUsageFilter());
 const snapshot = ref<PolyQuotaSnapshot | null>(null);
 const accounts = computed(() => snapshot.value?.accounts ?? []);
 const usage = computed(() => snapshot.value?.usageByAccountId ?? {});
@@ -220,15 +224,17 @@ onBeforeUnmount(() => {
     >
       {{ message }}
     </p>
-    <button
+    <ActionButton
       v-if="!snapshot && busy === null"
-      class="secondary-action reconnect-action"
+      variant="outline"
+      class="reconnect-action"
       @click="connect"
     >
       重新连接服务
-    </button>
+    </ActionButton>
     <UsageView
       v-if="page === 'usage'"
+      v-model:filter="usageFilter"
       :accounts="accounts"
       :usage="usage"
       :busy="busy !== null"

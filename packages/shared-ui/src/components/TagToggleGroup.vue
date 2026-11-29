@@ -4,12 +4,19 @@ import AppIcon from "./AppIcon.vue";
 export interface TagOption {
   value: string;
   label: string;
+  /** 可选图标（如供应商图标）；选中时由勾选图标替代。 */
+  icon?: string | null;
+  /** 可选计数徽标，用于筛选芯片展示命中数量。 */
+  count?: number;
 }
 
 const props = defineProps<{
   values: readonly string[] | null;
   options: readonly TagOption[];
   disabled?: boolean;
+  ariaLabel?: string;
+  /** 用作筛选器时隐藏“未知 / 无”状态提示。 */
+  hideStateNote?: boolean;
 }>();
 
 const emit = defineEmits<{ toggle: [value: string] }>();
@@ -20,7 +27,7 @@ function isSelected(value: string) {
 </script>
 
 <template>
-  <div class="tag-toggle-group">
+  <div class="tag-toggle-group" role="group" :aria-label="ariaLabel">
     <button
       v-for="option in options"
       :key="option.value"
@@ -32,10 +39,14 @@ function isSelected(value: string) {
       @click="emit('toggle', option.value)"
     >
       <AppIcon v-if="isSelected(option.value)" name="check" :size="13" :stroke-width="2.2" />
+      <img v-else-if="option.icon" class="tag-toggle-icon" :src="option.icon" alt="" />
       <span>{{ option.label }}</span>
+      <span v-if="option.count !== undefined" class="tag-toggle-count">{{ option.count }}</span>
     </button>
-    <span v-if="values === null" class="tag-state-note">未知</span>
-    <span v-else-if="values.length === 0" class="tag-state-note">无</span>
+    <template v-if="!hideStateNote">
+      <span v-if="values === null" class="tag-state-note">未知</span>
+      <span v-else-if="values.length === 0" class="tag-state-note">无</span>
+    </template>
   </div>
 </template>
 
@@ -82,6 +93,32 @@ function isSelected(value: string) {
 .tag-toggle-chip:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+.tag-toggle-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+
+.tag-toggle-count {
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-xs, 4px);
+  background: #eef2f7;
+  color: var(--text-muted, #718096);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-toggle-chip.is-selected .tag-toggle-count {
+  background: color-mix(in srgb, var(--brand-accent) 14%, transparent);
+  color: var(--brand-hover);
 }
 
 .tag-state-note {

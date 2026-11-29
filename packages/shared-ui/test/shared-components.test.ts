@@ -175,6 +175,29 @@ describe("shared UI icons and form controls", () => {
     await buttons[1]!.trigger("click");
     expect(tags.emitted("toggle")).toEqual([["image"]]);
     tags.unmount();
+
+    // 筛选用法：图标与计数徽标可选，空选择不显示“无”状态提示。
+    const filter = mount(TagToggleGroup, {
+      props: {
+        values: [],
+        hideStateNote: true,
+        ariaLabel: "供应商",
+        options: [
+          { value: "codex", label: "OpenAI Codex", icon: "gpt.png", count: 2 },
+          { value: "grok", label: "Grok Build" },
+        ],
+      },
+    });
+    expect(filter.attributes("aria-label")).toBe("供应商");
+    expect(filter.find(".tag-state-note").exists()).toBe(false);
+    const chips = filter.findAll("button");
+    expect(chips[0]?.get("img.tag-toggle-icon").attributes("src")).toBe("gpt.png");
+    expect(chips[0]?.get(".tag-toggle-count").text()).toBe("2");
+    expect(chips[1]?.find(".tag-toggle-count").exists()).toBe(false);
+    await filter.setProps({ values: ["codex"] });
+    expect(chips[0]?.find("img").exists()).toBe(false);
+    expect(chips[0]?.find("svg.app-icon").exists()).toBe(true);
+    filter.unmount();
   });
 
   it("renders ConfigField label, unit, source badge, and reset action", async () => {

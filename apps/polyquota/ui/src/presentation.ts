@@ -83,6 +83,32 @@ export function groupLabel(group: UsageQuotaGroup): string | null {
   return group.displayName ?? null;
 }
 
+export type RemainingTone = "unknown" | "ok" | "warning" | "danger" | "critical";
+
+/** 三档颜色（设计说明 §配额颜色）：>50 绿、20–50 橙、≤20 红，≤5 进入更危险状态。 */
+export function remainingTone(percent: number | null | undefined): RemainingTone {
+  if (percent === null || percent === undefined) return "unknown";
+  if (percent <= 5) return "critical";
+  if (percent <= 20) return "danger";
+  if (percent <= 50) return "warning";
+  return "ok";
+}
+
+/** 卡片内时间统一为 zh-CN 24 小时制 `YYYY/MM/DD HH:mm`；无法解析时原样返回。 */
+export function shortTimeLabel(value: string | null): string | null {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
 /**
  * 附加信息键的固定文案：跨供应商的小封闭集合（目前只有 grok 的计费信息）。
  * 重置相关文案统一叫"重置额度"，与一等 resetCredits 结构的展示一致；未知

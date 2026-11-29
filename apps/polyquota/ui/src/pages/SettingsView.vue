@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CredentialsPage } from "@astra-conductor/shared-ui";
+import { ActionButton, CredentialsPage } from "@astra-conductor/shared-ui";
 import HostStatus from "../components/HostStatus.vue";
 import { onMounted, ref, watch } from "vue";
 import type { IpcResult, PublicRefreshSchedulerState, Settings } from "../models";
@@ -69,7 +69,7 @@ onMounted(() => void load());
           ><small>关闭后仍保留托盘换色与用量概览双环</small></span
         ><input v-model="draft.taskbarProgressEnabled" type="checkbox"
       /></label>
-      <button class="primary-action" :disabled="busy" @click="save">保存设置</button>
+      <ActionButton variant="primary" :loading="busy" @click="save">保存设置</ActionButton>
       <span v-if="message" class="save-message">{{ message }}</span>
       <p class="setting-hint">
         当前状态：{{ scheduler.status
@@ -81,7 +81,9 @@ onMounted(() => void load());
     <section class="settings-card">
       <h2>凭据存储</h2>
       <p class="setting-hint">管理凭据服务组件、导出凭据与存储切换。</p>
-      <button class="outline-action" @click="managingCredentials = true">管理凭据存储</button>
+      <ActionButton variant="outline" @click="managingCredentials = true">
+        管理凭据存储
+      </ActionButton>
     </section>
     <HostStatus />
     <section class="settings-card">

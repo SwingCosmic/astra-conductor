@@ -25,6 +25,7 @@ import {
   quotaLabel,
   resetCreditTypeLabel,
 } from "../src/presentation";
+import { attentionCount, defaultUsageFilter, visibleAccounts } from "../src/usage-filters";
 import {
   POLYQUOTA_SCHEMA_VERSION,
   emptyCompositeRemaining,
@@ -292,15 +293,19 @@ describe("desktop account UI", () => {
       "Five Hour Limit Remaining",
       "模型最低剩余额度",
     ]);
-    // 评分环消费演示聚合剩余度（文字在环左侧，数值来自演示读数）。
-    expect(wrapper.get(".usage-score-rings").text()).toContain("5h");
-    expect(wrapper.get(".usage-score-rings").text()).toContain("周");
+    // 评分环位于页头下方的独立总览区，放大展示并配档位文案（数值来自演示读数）。
+    const rings = wrapper.get(".usage-overview .usage-score-rings");
+    expect(rings.text()).toContain("5 小时");
+    expect(rings.text()).toContain("本周");
     expect(wrapper.findAll(".usage-score-value").map((item) => item.text())).toEqual(["52", "28"]);
     const header = wrapper.get(".content-header");
     expect(header.find(".usage-title-row").exists()).toBe(false);
     expect(header.find(".content-header-copy").exists()).toBe(true);
-    expect(header.find(".usage-score-rings").exists()).toBe(true);
+    expect(header.find(".usage-score-rings").exists()).toBe(false);
     expect(header.find(".outline-action").exists()).toBe(true);
+    // 筛选工具栏：启用状态分段 + 已接入供应商标签。
+    expect(wrapper.find(".usage-toolbar .usage-status-filter").exists()).toBe(true);
+    expect(wrapper.find(".usage-toolbar .usage-provider-filter").exists()).toBe(true);
   });
 
   it.each(["antigravity", "codex"])(
@@ -335,10 +340,8 @@ describe("desktop account UI", () => {
       await wrapper.setProps({ usage: { ...usage, fetchedAt: "2026-11-28T00:05:00Z" } });
       expect(expanded()).toEqual(["false", "true", "false"]);
       expect(
-        wrapper
-          .findAll(".quota-list")
-          .map((list) => (list.element as HTMLElement).style.display !== "none"),
-      ).toEqual([false, true, false]);
+        wrapper.findAll(".collapsible-panel").map((panel) => panel.attributes("data-open")),
+      ).toEqual(["false", "true", "false"]);
     },
   );
 
@@ -1092,6 +1095,126 @@ describe("desktop account UI", () => {
       "Grok Build",
       "Antigravity",
     ]);
+  });
+
+  describe("usage filters", () => {
+    const usageFor = (id: string, overall: number | null): PublicUsage => ({
+      accountId: id,
+      plan: "Pro",
+      planKey: "pro",
+      planLabel: "Pro",
+      overallRemainingPercentage: overall,
+      groups: [],
+      extras: [],
+      resetCredits: null,
+      fetchedAt: "2026-11-28T00:00:00Z",
+    });
+    const accounts: PublicAccount[] = [
+      account,
+      { ...account, id: "account-2", provider: "grok-build", offeringId: "grok-build" },
+      { ...account, id: "account-3", enabled: false },
+      { ...account, id: "account-4", provider: "antigravity", offeringId: "antigravity" },
+    ];
+    const usage = {
+      "account-1": usageFor("account-1", 72),
+      "account-2": usageFor("account-2", 15),
+      "account-3": usageFor("account-3", 4),
+      "account-4": null,
+    };
+    const mountView = () =>
+      mount(UsageView, {
+        props: { accounts, usage, busy: false, providers: providerCatalogFixture },
+      });
+    const cardIds = (wrapper: ReturnType<typeof mountView>) =>
+      wrapper
+        .findAll(".quota-card")
+        .map((card) => `${card.get("h2").text()}|${card.get(".switch-label").text()}`);
+
+    it("summarizes accounts and filters by enabled state", async () => {
+      const wrapper = mountView();
+      const stats = wrapper.findAll(".usage-stat dd").map((item) => item.text());
+      // 已接入 4、已启用 3、计入评分 0/3（空评分）、需关注 1（停用账号不计入）。
+      expect(stats).toEqual(["4", "3", "0 / 3", "1"]);
+      const segments = wrapper.findAll(".usage-status-filter [role='radio']");
+      expect(segments.map((item) => item.text())).toEqual(["全部 4", "已启用 3", "已停用 1"]);
+
+      await segments[2]!.trigger("click");
+      expect(cardIds(wrapper)).toEqual(["OpenAI Codex|已停用"]);
+      expect(wrapper.get(".usage-result-count").text()).toContain("显示 1 / 4 个账号");
+
+      await segments[1]!.trigger("click");
+      expect(wrapper.findAll(".quota-card")).toHaveLength(3);
+    });
+
+    it("filters by connected provider tags and clears back to all", async () => {
+      const wrapper = mountView();
+      const chips = () => wrapper.findAll(".usage-provider-filter button");
+      // 只列出已接入的供应商（按 offering 聚合并计数），首项为“全部供应商”。
+      expect(chips().map((chip) => chip.text())).toEqual([
+        "全部供应商",
+        "OpenAI Codex2",
+        "Grok Build1",
+        "Antigravity1",
+      ]);
+      expect(chips()[0]!.attributes("aria-pressed")).toBe("true");
+
+      await chips()[2]!.trigger("click");
+      expect(cardIds(wrapper)).toEqual(["Grok Build|已启用"]);
+      await chips()[3]!.trigger("click");
+      expect(wrapper.findAll(".quota-card").map((card) => card.get("h2").text())).toEqual([
+        "Grok Build",
+        "Antigravity",
+      ]);
+      expect(chips()[0]!.attributes("aria-pressed")).toBe("false");
+
+      // 组合条件无结果时给出空态与清除入口。
+      await wrapper.findAll(".usage-status-filter [role='radio']")[2]!.trigger("click");
+      expect(wrapper.find(".quota-grid").exists()).toBe(false);
+      expect(wrapper.get(".usage-filter-empty").text()).toContain("没有符合条件的账号");
+      await wrapper.get(".usage-filter-empty button").trigger("click");
+      expect(wrapper.findAll(".quota-card")).toHaveLength(4);
+      expect(wrapper.find(".usage-result-count").exists()).toBe(false);
+    });
+
+    it("keeps the filter when the parent binds it with v-model", async () => {
+      const wrapper = mount(UsageView, {
+        props: {
+          accounts,
+          usage,
+          busy: false,
+          providers: providerCatalogFixture,
+          filter: {
+            status: "all",
+            offerings: ["antigravity", "removed-offering"],
+            sort: "default",
+          },
+        },
+      });
+      // 已删除供应商的残留选择被忽略，不会留下无法取消的隐形条件。
+      expect(wrapper.findAll(".quota-card").map((card) => card.get("h2").text())).toEqual([
+        "Antigravity",
+      ]);
+      await wrapper.findAll(".usage-provider-filter button")[0]!.trigger("click");
+      expect(wrapper.emitted("update:filter")?.at(-1)).toEqual([
+        { status: "all", offerings: [], sort: "default" },
+      ]);
+    });
+  });
+
+  it("sorts visible accounts by remaining percentage with disabled accounts last", () => {
+    const usageFor = (id: string, overall: number | null) =>
+      ({ overallRemainingPercentage: overall, accountId: id }) as PublicUsage;
+    const accounts: PublicAccount[] = [
+      { ...account, id: "a" },
+      { ...account, id: "b", enabled: false },
+      { ...account, id: "c" },
+      { ...account, id: "d" },
+    ];
+    const usage = { a: usageFor("a", 80), b: usageFor("b", 1), c: null, d: usageFor("d", 12) };
+    const sorted = visibleAccounts(accounts, usage, { ...defaultUsageFilter(), sort: "remaining" });
+    expect(sorted.map((item) => item.id)).toEqual(["d", "a", "c", "b"]);
+    expect(accounts.map((item) => item.id)).toEqual(["a", "b", "c", "d"]);
+    expect(attentionCount(accounts, usage)).toBe(1);
   });
 
   it("loads accounts without exposing credentials to the renderer", async () => {
