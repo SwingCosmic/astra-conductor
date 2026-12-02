@@ -45,11 +45,12 @@ async function navigate(id: string, fromAccount?: PublicAccount) {
           @reload="reload"
           @models="navigate('models', $event)"
       /></template>
-      <template #account-actions="{ account: a, connection }"
+      <template #account-actions="{ account: a, connection, deleting }"
         ><button
           v-if="connection?.routes?.length"
           :id="'model-for-' + a.id"
           class="accent-action model-entry-action"
+          :disabled="deleting"
           :aria-label="'配置 ' + a.displayName + ' 的模型'"
           @click="navigate('models', a)"
         >

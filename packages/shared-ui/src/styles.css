@@ -546,7 +546,6 @@ button:disabled {
 }
 
 .provider-row {
-  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -554,13 +553,31 @@ button:disabled {
 }
 
 .provider-summary {
-  /* 名称列用 1fr（自动最小宽 = 不换行名称的完整宽度），轨道不会被压缩到
-     名称以下，描述在标题块内换行到第二行。 */
-  display: grid;
-  grid-template-columns: auto 1fr minmax(220px, 1fr) auto auto;
-  gap: 12px;
+  display: flex;
   align-items: center;
+  gap: 12px;
   padding: 12px 16px;
+}
+
+.provider-summary-main {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.provider-heading {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.provider-summary-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .provider-summary .accent-action,
@@ -573,7 +590,7 @@ button:disabled {
 .provider-name-row {
   display: flex;
   gap: 8px;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
 }
 
@@ -585,7 +602,7 @@ button:disabled {
 }
 
 .provider-name-row .provider-status {
-  display: flex;
+  display: inline-flex;
   gap: 0;
   align-items: center;
   margin: 0;
@@ -594,12 +611,24 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+.provider-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 6px 8px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+}
+
 .provider-heading .provider-description {
-  margin: 3px 0 0;
+  margin: 0;
   max-width: 520px;
   color: #64748b;
   font-size: 12px;
   line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .status-dot {
@@ -616,9 +645,10 @@ button:disabled {
 }
 
 .method-chips {
-  display: flex;
-  gap: 6px;
+  display: inline-flex;
+  gap: 5px;
   flex-wrap: wrap;
+  align-items: center;
 }
 
 .method-chips span,
@@ -629,6 +659,44 @@ button:disabled {
   background: #eef5ff;
   font-size: 11px;
   line-height: 1.5;
+  white-space: nowrap;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.status-pill > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+
+.status-pill.is-enabled {
+  color: #15803d;
+  background: #dcfce7;
+}
+
+.status-pill.is-disabled {
+  color: #64748b;
+  background: #f1f5f9;
+}
+
+.status-pill.is-brand {
+  color: var(--brand-hover);
+  background: var(--brand-selected);
 }
 
 .provider-accounts {
@@ -638,19 +706,27 @@ button:disabled {
   background: var(--surface);
 }
 
-.provider-account-row {
-  display: grid;
-  grid-template-columns:
-    auto minmax(190px, 1fr) minmax(110px, auto) minmax(100px, auto) auto auto
-    auto;
-  gap: 10px;
+.provider-account-row,
+.account-row {
+  display: flex;
   align-items: center;
-  padding: 9px 13px;
+  gap: 12px;
+  min-height: 48px;
+  padding: 9px 14px;
   font-size: 12.5px;
 }
 
-.provider-account-row + .provider-account-row {
+.provider-account-row + .provider-account-row,
+.account-row + .account-row {
   border-top: 1px solid var(--border-subtle);
+}
+
+.account-row-main {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .account-avatar {
@@ -666,44 +742,55 @@ button:disabled {
 }
 
 .account-identity {
+  flex: 1 1 0;
+  min-width: 0;
   display: grid;
   gap: 2px;
 }
 
+.account-identity strong {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .token-expiry {
   color: #64748b;
-  font-size: 11px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .token-expiry.expired {
   color: #dc2626;
 }
 
-.account-state {
-  display: flex;
-  gap: 6px;
+.account-row-meta {
+  flex: 0 0 auto;
+  display: inline-flex;
   align-items: center;
-  color: #475569;
-  font-size: 12px;
+  gap: 8px;
 }
 
-.account-state i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #22b35e;
+.account-row-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
 }
 
-.account-state i.off {
-  background: #94a3b8;
-}
-
-.provider-account-row button {
+.account-row-actions > button:not(.icon-action-btn) {
   height: var(--control-h-sm);
   padding: 0 9px;
   border-radius: var(--radius-sm);
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .danger-text {
@@ -967,23 +1054,24 @@ button:disabled {
   margin-top: 16px;
 }
 
-@media (max-width: 980px) {
-  .provider-summary {
-    grid-template-columns: auto 1fr auto auto;
+@media (max-width: 900px) {
+  .provider-account-row,
+  .account-row {
+    flex-wrap: wrap;
+    row-gap: 8px;
   }
 
-  .method-chips {
-    grid-column: 2 / -1;
-    grid-row: 2;
+  .account-row-main {
+    flex: 1 1 100%;
   }
 
-  .provider-account-row {
-    grid-template-columns: auto 1fr auto auto;
+  .account-row-meta {
+    padding-left: 36px;
   }
 
-  .provider-account-row .method-chip,
-  .provider-account-row .account-state {
-    grid-row: 2;
+  .account-row-actions {
+    margin-left: auto;
+    flex-wrap: wrap;
   }
 }
 
@@ -1053,13 +1141,17 @@ button:disabled {
   }
 
   .provider-summary {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    flex-wrap: wrap;
     gap: 10px;
-    padding: 14px;
+    padding: 12px 14px;
   }
 
-  .provider-heading {
-    min-width: 0;
+  .provider-summary-main {
+    flex: 1 1 200px;
+  }
+
+  .provider-summary-actions {
+    margin-left: auto;
   }
 
   .provider-name-row h2 {
@@ -1071,40 +1163,19 @@ button:disabled {
     overflow-wrap: anywhere;
   }
 
-  .method-chips {
-    grid-column: 2 / -1;
-    grid-row: 2;
-  }
-
-  .provider-summary > .primary-action,
-  .provider-summary > .accent-action {
-    grid-column: 2;
-    grid-row: 3;
-    justify-self: start;
-  }
-
-  .provider-summary > .icon-button {
-    grid-column: 3;
-    grid-row: 1;
-  }
-
   .provider-accounts {
-    margin: 0 14px 14px;
+    margin: 0 12px 12px;
   }
 
-  .provider-account-row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+  .provider-account-row,
+  .account-row {
+    padding: 9px 12px;
   }
 
-  .provider-account-row .method-chip,
-  .provider-account-row .account-state,
-  .provider-account-row button {
-    grid-row: auto;
-  }
-
-  .provider-account-row button {
-    grid-column: 2 / -1;
-    justify-self: start;
+  .account-row-actions {
+    width: 100%;
+    margin-left: 0;
+    padding-left: 36px;
   }
 
   .modal-backdrop {

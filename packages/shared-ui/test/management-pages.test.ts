@@ -681,4 +681,285 @@ describe("shared management pages", () => {
     );
     wrapper.unmount();
   });
+
+  it("isolates per-account loading in ProvidersPage without blocking other rows or providers", async () => {
+    let resolveRefresh!: (value: ServiceResult<unknown>) => void;
+    const refreshDeferred = new Promise<ServiceResult<unknown>>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    const fullSnapshot: ProviderManagementSnapshot = {
+      ...snapshot("inst-local", 1),
+      backend: { contextId: "ctx-local", selected: "private", active: "private" },
+      providers: [
+        {
+          provider: "codex",
+          displayName: "OpenAI Codex",
+          offerings: [
+            {
+              id: "codex",
+              provider: "codex",
+              displayName: "OpenAI Codex",
+              description: "Codex 订阅",
+              authMethods: [{ method: "browser-oauth", interaction: "browser-callback" }],
+              plans: [],
+            },
+          ],
+        },
+        {
+          provider: "claude",
+          displayName: "Claude Code",
+          offerings: [
+            {
+              id: "claude",
+              provider: "claude",
+              displayName: "Claude Code",
+              description: "Claude 订阅",
+              authMethods: [{ method: "browser-oauth", interaction: "browser-callback" }],
+              plans: [],
+            },
+          ],
+        },
+      ],
+      accounts: [
+        {
+          id: "acc-a",
+          provider: "codex",
+          offeringId: "codex",
+          authMethod: "browser-oauth",
+          displayName: "Alice",
+          maskedIdentifier: "alice***@example.com",
+          enabled: true,
+          credentialState: "available",
+          tokenExpiresAt: "2099-09-25T13:00:00.000Z",
+          publicMetadata: {},
+          createdAt: "2026-11-01T00:00:00Z",
+          updatedAt: "2026-11-01T00:00:00Z",
+        },
+        {
+          id: "acc-b",
+          provider: "codex",
+          offeringId: "codex",
+          authMethod: "browser-oauth",
+          displayName: "Bob",
+          maskedIdentifier: "bob***@example.com",
+          enabled: true,
+          credentialState: "available",
+          tokenExpiresAt: "2099-09-25T13:00:00.000Z",
+          publicMetadata: {},
+          createdAt: "2026-11-01T00:00:00Z",
+          updatedAt: "2026-11-01T00:00:00Z",
+        },
+        {
+          id: "acc-c",
+          provider: "claude",
+          offeringId: "claude",
+          authMethod: "browser-oauth",
+          displayName: "Carol",
+          maskedIdentifier: "carol***@example.com",
+          enabled: true,
+          credentialState: "available",
+          tokenExpiresAt: null,
+          publicMetadata: {},
+          createdAt: "2026-11-01T00:00:00Z",
+          updatedAt: "2026-11-01T00:00:00Z",
+        },
+      ],
+      connections: [
+        {
+          accountId: "acc-a",
+          providerId: "codex",
+          offeringId: "codex",
+          displayName: "Alice",
+          recordRevision: "rev-a",
+          routes: [{ protocol: "openai-chat", bindingRevision: "b-a" }],
+          actions: {
+            refreshCredentials: { state: "enabled" },
+            setAccountEnabled: { state: "enabled" },
+            deleteAccount: { state: "enabled" },
+          },
+        },
+        {
+          accountId: "acc-b",
+          providerId: "codex",
+          offeringId: "codex",
+          displayName: "Bob",
+          recordRevision: "rev-b",
+          routes: [{ protocol: "openai-chat", bindingRevision: "b-b" }],
+          actions: {
+            refreshCredentials: { state: "enabled" },
+            setAccountEnabled: { state: "enabled" },
+            deleteAccount: { state: "enabled" },
+          },
+        },
+        {
+          accountId: "acc-c",
+          providerId: "claude",
+          offeringId: "claude",
+          displayName: "Carol",
+          recordRevision: "rev-c",
+          routes: [],
+          actions: {
+            refreshCredentials: { state: "hidden" },
+            setAccountEnabled: { state: "enabled" },
+            deleteAccount: { state: "enabled" },
+          },
+        },
+      ],
+      actions: {
+        startAuth: { state: "enabled" },
+        setAccountEnabled: { state: "enabled" },
+        deleteAccount: { state: "enabled" },
+        refreshCredentials: { state: "enabled" },
+      },
+    };
+    const service = providers();
+    service.getSnapshot = async () => ({ ok: true, value: fullSnapshot });
+    service.refreshCredentials = vi.fn(
+      () => refreshDeferred as ReturnType<IProviderService["refreshCredentials"]>,
+    );
+    const wrapper = mount(ProvidersPage, {
+      global: { provide: { [providerServiceKey as symbol]: service } },
+      slots: {
+        "account-actions": `<template #account-actions="{ account, deleting }">
+          <button class="slot-model-btn" :disabled="deleting">模型配置</button>
+        </template>`,
+      },
+    });
+    await flushPromises();
+
+    const providerCards = wrapper.findAll(".provider-row");
+    const codexPanel = providerCards[0]!.get("[data-collapsible]");
+    const claudePanel = providerCards[1]!.get("[data-collapsible]");
+    expect(codexPanel.attributes("data-open")).toBe("true");
+    expect(claudePanel.attributes("data-open")).toBe("false");
+
+    const rows = providerCards[0]!.findAll(".provider-account-row");
+    expect(rows).toHaveLength(2);
+    // 三段结构且插槽位于 .account-row-actions 内
+    expect(rows[0]!.find(".account-row-main").exists()).toBe(true);
+    expect(rows[0]!.find(".account-row-meta .status-pill.is-enabled").text()).toContain("已启用");
+    expect(rows[0]!.find(".account-row-actions .slot-model-btn").exists()).toBe(true);
+
+    const refreshA = rows[0]!.get('button[aria-label="刷新令牌"]');
+    const toggleA = rows[0]!.findAll("button").find((b) => b.text().trim() === "停用")!;
+    const refreshB = rows[1]!.get('button[aria-label="刷新令牌"]');
+    const modelBtnA = rows[0]!.get(".slot-model-btn");
+    const claudeExpand = providerCards[1]!.get('button[aria-label="展开账号"]');
+
+    await refreshA.trigger("click");
+    // 仅账号 A 的触发按钮显示旋转 Spinner 与 aria-busy，账号 A 的其他状态按钮被锁
+    expect(refreshA.attributes("aria-busy")).toBe("true");
+    expect(refreshA.find(".is-spinning").exists()).toBe(true);
+    expect(toggleA.attributes("disabled")).toBeDefined();
+    // 账号 A 的「模型配置」在非删除时保持可点击，账号 B 与其他供应商保持可交互
+    expect(modelBtnA.attributes("disabled")).toBeUndefined();
+    expect(refreshB.attributes("disabled")).toBeUndefined();
+    expect(refreshB.attributes("aria-busy")).toBeUndefined();
+    expect(claudeExpand.attributes("disabled")).toBeUndefined();
+
+    // 同一时刻可以展开其他供应商
+    await claudeExpand.trigger("click");
+    expect(claudePanel.attributes("data-open")).toBe("true");
+
+    resolveRefresh({
+      ok: true,
+      value: { status: "updated", accountId: "acc-a", tokenExpiresAt: null },
+    });
+    await flushPromises();
+    expect(refreshA.attributes("aria-busy")).toBeUndefined();
+    expect(toggleA.attributes("disabled")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("moves low-frequency actions into DropdownMenu when an account row has more than 4 actions", async () => {
+    const toggleSpy = vi.fn().mockResolvedValue({ ok: true, value: undefined });
+    const fullSnapshot: ProviderManagementSnapshot = {
+      ...snapshot("inst-overflow", 1),
+      backend: { contextId: "ctx-ov", selected: "private", active: "private" },
+      providers: [
+        {
+          provider: "codex",
+          displayName: "OpenAI Codex",
+          offerings: [
+            {
+              id: "codex",
+              provider: "codex",
+              displayName: "OpenAI Codex",
+              connectionKind: "editable-routes",
+              authMethods: [{ method: "browser-oauth", interaction: "browser-callback" }],
+              plans: [],
+            },
+          ],
+        },
+      ],
+      accounts: [
+        {
+          id: "acc-5",
+          provider: "codex",
+          offeringId: "codex",
+          authMethod: "browser-oauth",
+          displayName: "Power User",
+          maskedIdentifier: "power***@example.com",
+          enabled: true,
+          credentialState: "available",
+          tokenExpiresAt: null,
+          publicMetadata: {},
+          createdAt: "2026-11-01T00:00:00Z",
+          updatedAt: "2026-11-01T00:00:00Z",
+        },
+      ],
+      connections: [
+        {
+          accountId: "acc-5",
+          providerId: "codex",
+          offeringId: "codex",
+          displayName: "Power User",
+          recordRevision: "rev-5",
+          routes: [{ protocol: "openai-chat", bindingRevision: "b-5" }],
+          actions: {
+            editConnection: { state: "enabled" },
+            refreshCredentials: { state: "enabled" },
+            setAccountEnabled: { state: "enabled" },
+            deleteAccount: { state: "enabled" },
+          },
+        },
+      ],
+      actions: {
+        createConnection: { state: "enabled" },
+        editConnection: { state: "enabled" },
+        refreshCredentials: { state: "enabled" },
+        setAccountEnabled: { state: "enabled" },
+        deleteAccount: { state: "enabled" },
+      },
+    };
+    const service = providers();
+    service.getSnapshot = async () => ({ ok: true, value: fullSnapshot });
+    service.setAccountEnabled = toggleSpy;
+    const wrapper = mount(ProvidersPage, {
+      global: { provide: { [providerServiceKey as symbol]: service } },
+      slots: {
+        "account-actions": `<template #account-actions>
+          <button class="slot-model-btn">模型配置</button>
+        </template>`,
+      },
+    });
+    await flushPromises();
+
+    const row = wrapper.get(".provider-account-row");
+    // 5 个动作：行内保留模型配置、刷新令牌、编辑连接，将停用与删除收纳到更多菜单
+    expect(row.find(".slot-model-btn").exists()).toBe(true);
+    expect(row.find('button[aria-label="刷新令牌"]').exists()).toBe(true);
+    expect(row.find('button[aria-label="编辑连接"]').exists()).toBe(true);
+    const moreTrigger = row.get('button[aria-label="更多账号操作"]');
+    await moreTrigger.trigger("click");
+    const menuItems = row.findAll('[role="menuitem"]');
+    expect(menuItems.map((i) => i.text().trim())).toEqual(["停用", "删除"]);
+    await menuItems[0]!.trigger("click");
+    await flushPromises();
+    expect(toggleSpy).toHaveBeenCalledWith("acc-5", false, {
+      instanceId: "inst-overflow",
+      contextId: "ctx-ov",
+    });
+    wrapper.unmount();
+  });
 });

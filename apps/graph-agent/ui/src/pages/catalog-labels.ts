@@ -1,4 +1,18 @@
+import {
+  modelEndpointDescriptors,
+  protocolFamilyDescriptors,
+} from "@astra-conductor/contract/common";
 import type { ModelFacts, ModelParameters } from "@astra-conductor/contract/graph-agent";
+
+export function endpointLabel(protocol: string): string {
+  return modelEndpointDescriptors.find((d) => d.protocol === protocol)?.label ?? protocol;
+}
+
+export function protocolFamilyLabel(family: string): string {
+  return (
+    protocolFamilyDescriptors[family as keyof typeof protocolFamilyDescriptors]?.label ?? family
+  );
+}
 
 export const operationLabels: Record<string, string> = {
   chat: "对话与文本生成",
@@ -183,6 +197,46 @@ export const priceKindLabels: Record<string, string> = {
   "cache-read": "缓存读取",
   "cache-write": "缓存写入",
 };
+
+export const basicPriceKinds = ["input", "output", "cache-read", "cache-write"] as const;
+export type BasicPriceKind = (typeof basicPriceKinds)[number];
+
+export const priceFieldLabels: Record<BasicPriceKind, string> = {
+  input: "输入单价 / 每 1,000,000 tokens",
+  output: "输出单价 / 每 1,000,000 tokens",
+  "cache-read": "缓存读取单价 / 每 1,000,000 tokens",
+  "cache-write": "缓存写入单价 / 每 1,000,000 tokens",
+};
+
+export const triStateOptions = [
+  { value: "supported", label: "支持" },
+  { value: "unsupported", label: "不支持" },
+  { value: "unknown", label: "未知" },
+] as const;
+
+export const capabilityFilterLabels: Record<string, string> = {
+  call: "可试聊",
+  tool: "工具调用",
+  structured: "结构化输出",
+};
+
+export const evidenceFilterLabels: Record<string, string> = {
+  manual: "手工登记",
+  remote: "远端目录",
+  missing: "已缺失",
+};
+
+export const accessFilterLabels: Record<string, string> = {
+  api: "API 按量",
+  subscription: "订阅",
+};
+
+export function sourceBadgeClass(label: string, isDirty = false): string {
+  if (isDirty) return "is-dirty";
+  if (label.includes("覆盖")) return "is-override";
+  if (label.includes("供应商默认")) return "is-offering";
+  return "is-neutral";
+}
 
 export function authTagTone(method?: string): "brand" | "blue" | "green" | "amber" | "neutral" {
   switch (method) {

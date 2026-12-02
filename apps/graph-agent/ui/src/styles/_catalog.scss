@@ -147,6 +147,11 @@
   @include flex-row(6px, space-between, center, nowrap);
 }
 
+.catalog-item-badges {
+  @include flex-row(4px, flex-end, center, nowrap);
+  flex-shrink: 0;
+}
+
 .catalog-empty {
   padding: 20px 8px;
   text-align: center;

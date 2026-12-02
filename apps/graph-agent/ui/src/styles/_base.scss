@@ -205,24 +205,7 @@
 }
 
 /* ── 状态标签与徽章 ──────────────────────────────────────────────────────── */
-.status-pill {
-  @include pill(2px 8px, var(--radius-xs, 4px), 11.5px, 600);
-
-  &.is-enabled {
-    color: #15803d;
-    background: #dcfce7;
-  }
-
-  &.is-disabled {
-    color: $text-subtle;
-    background: $surface-soft;
-  }
-
-  &.is-brand {
-    color: var(--brand-hover);
-    background: var(--brand-selected);
-  }
-}
+/* .status-pill 已统一定义在 @astra-conductor/shared-ui/src/styles.css */
 
 .count-pill {
   @include pill(0 6px, 99px, 11.5px, 600);

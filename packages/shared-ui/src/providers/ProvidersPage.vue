@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, useSlots } from "vue";
 import AuthDialog from "./AuthDialog.vue";
 import ConnectionDialog from "./ConnectionDialog.vue";
+import ActionButton from "../components/ActionButton.vue";
 import ProviderMark from "../components/ProviderMark.vue";
 import ChevronIcon from "../components/ChevronIcon.vue";
 import AppIcon from "../components/AppIcon.vue";
 import CollapsiblePanel from "../components/CollapsiblePanel.vue";
+import DropdownMenu, { type DropdownMenuItem } from "../components/DropdownMenu.vue";
 import type { PublicAccount } from "@astra-conductor/contract/common";
 import { authMethodLabel, type ProviderPresentation } from "../presentation";
 
@@ -18,8 +20,12 @@ import type {
 } from "@astra-conductor/contract/common";
 import { useProviderService } from "../ports/services";
 import { catalogPresentations } from "../presentation";
+
+type AccountPendingAction = "refresh" | "toggle" | "delete";
+
 const props = defineProps<{ hideCompatibleTemplate?: boolean; focusAccount?: PublicAccount }>();
 const emit = defineEmits<{ connected: [account: PublicAccount] }>();
+const slots = useSlots();
 const service = useProviderService();
 const snapshot = ref<ProviderManagementSnapshot | null>(null);
 const accounts = computed(() => snapshot.value?.accounts ?? []);
@@ -28,20 +34,28 @@ const presentations = computed(() =>
     (row) => !(props.hideCompatibleTemplate && row.id === "compatible-api-key"),
   ),
 );
-const busy = ref(false);
+const reconnecting = ref(false);
+const pendingAccountActions = ref<Record<string, AccountPendingAction>>({});
 const message = ref("");
+
+function accountPending(accountId: string): AccountPendingAction | undefined {
+  return pendingAccountActions.value[accountId];
+}
+function isAccountBusy(accountId: string): boolean {
+  return accountId in pendingAccountActions.value;
+}
 function context(): CommandContext | undefined {
   const current = snapshot.value;
   return current
     ? { instanceId: current.instanceId, contextId: current.backend.contextId }
     : undefined;
 }
+function connectionOf(account: PublicAccount) {
+  return snapshot.value?.connections.find((connection) => connection.accountId === account.id);
+}
 function action(name: string, account?: PublicAccount): ActionAvailability {
   return (
-    (account
-      ? snapshot.value?.connections.find((connection) => connection.accountId === account.id)
-          ?.actions[name]
-      : undefined) ??
+    (account ? connectionOf(account)?.actions[name] : undefined) ??
     snapshot.value?.actions[name] ?? { state: "disabled", reason: "服务尚未声明此操作能力" }
   );
 }
@@ -90,9 +104,25 @@ function reload(): Promise<void> {
   });
   return loading;
 }
-async function run(operation: () => Promise<void>): Promise<void> {
-  if (busy.value || disposed) return;
-  busy.value = true;
+async function refreshSnapshot(): Promise<void> {
+  if (reconnecting.value || disposed) return;
+  reconnecting.value = true;
+  message.value = "";
+  try {
+    await reload();
+  } catch (error) {
+    if (!disposed) message.value = error instanceof Error ? error.message : "操作失败";
+  } finally {
+    if (!disposed) reconnecting.value = false;
+  }
+}
+async function runAccountAction(
+  accountId: string,
+  kind: AccountPendingAction,
+  operation: () => Promise<void>,
+): Promise<void> {
+  if (disposed || pendingAccountActions.value[accountId]) return;
+  pendingAccountActions.value = { ...pendingAccountActions.value, [accountId]: kind };
   message.value = "";
   try {
     await operation();
@@ -100,27 +130,29 @@ async function run(operation: () => Promise<void>): Promise<void> {
   } catch (error) {
     if (!disposed) message.value = error instanceof Error ? error.message : "操作失败";
   } finally {
-    if (!disposed) busy.value = false;
+    if (!disposed) {
+      const next = { ...pendingAccountActions.value };
+      delete next[accountId];
+      pendingAccountActions.value = next;
+    }
   }
 }
 function toggle(account: PublicAccount): void {
-  void run(async () => {
+  void runAccountAction(account.id, "toggle", async () => {
     unwrap(await service.setAccountEnabled(account.id, !account.enabled, context()));
   });
 }
 function remove(account: PublicAccount): void {
   const baseline = context();
-  const expectedRecordRevision = snapshot.value?.connections.find(
-    (connection) => connection.accountId === account.id,
-  )?.recordRevision;
+  const expectedRecordRevision = connectionOf(account)?.recordRevision;
   if (!baseline || !expectedRecordRevision) return;
   if (!window.confirm(`删除 ${account.displayName}？本端账号与关联凭据将一并删除。`)) return;
-  void run(async () => {
+  void runAccountAction(account.id, "delete", async () => {
     unwrap(await service.deleteAccount(account.id, { ...baseline, expectedRecordRevision }));
   });
 }
 function refreshCredentials(account: PublicAccount): void {
-  void run(async () => {
+  void runAccountAction(account.id, "refresh", async () => {
     const result = unwrap(await service.refreshCredentials(account.id, context()));
     if (result.status === "failed") throw new Error(result.error?.message ?? "令牌刷新失败");
     message.value = result.status === "unchanged" ? "令牌仍然有效" : "令牌已刷新";
@@ -129,7 +161,7 @@ function refreshCredentials(account: PublicAccount): void {
 function connected(account: PublicAccount): void {
   modalProvider.value = null;
   emit("connected", account);
-  void run(async () => {});
+  void refreshSnapshot();
 }
 onMounted(() => {
   unsubscribe = service.subscribe((event) => {
@@ -147,7 +179,7 @@ onMounted(() => {
       if (!disposed) message.value = error instanceof Error ? error.message : "状态更新失败";
     });
   });
-  void run(async () => {});
+  void refreshSnapshot();
 });
 onBeforeUnmount(() => {
   disposed = true;
@@ -188,7 +220,7 @@ function addAccount(provider: ProviderPresentation) {
 }
 function connectionSaved() {
   connectionDialog.value = null;
-  void run(async () => {});
+  void refreshSnapshot();
 }
 
 function providerAccounts(provider: ProviderPresentation): PublicAccount[] {
@@ -199,9 +231,56 @@ function providerAccounts(provider: ProviderPresentation): PublicAccount[] {
 
 function accountMethodLabel(provider: ProviderPresentation, account: PublicAccount): string {
   return (
+    account.authMethodLabel ??
     provider.authMethods.find((method) => method.id === account.authMethod)?.label ??
     authMethodLabel(account.authMethod)
   );
+}
+
+function canEditConnection(provider: ProviderPresentation, account: PublicAccount): boolean {
+  return (
+    Boolean(provider.connectionKind || provider.id === "compatible-api-key") &&
+    action("editConnection", account).state !== "hidden"
+  );
+}
+
+function usesOverflowMenu(provider: ProviderPresentation, account: PublicAccount): boolean {
+  let count = 0;
+  if (slots["account-actions"] && connectionOf(account)?.routes?.length) count += 1;
+  if (canEditConnection(provider, account)) count += 1;
+  if (hasRefreshableToken(account)) count += 1;
+  if (action("setAccountEnabled", account).state !== "hidden") count += 1;
+  if (action("deleteAccount", account).state !== "hidden") count += 1;
+  return count > 4;
+}
+
+function overflowMenuItems(account: PublicAccount): DropdownMenuItem[] {
+  const busy = isAccountBusy(account.id);
+  const items: DropdownMenuItem[] = [];
+  if (action("setAccountEnabled", account).state !== "hidden") {
+    items.push({
+      id: "toggle",
+      label: account.enabled ? "停用" : "启用",
+      disabled: busy || action("setAccountEnabled", account).state !== "enabled",
+      title: actionReason("setAccountEnabled", account),
+    });
+  }
+  if (action("deleteAccount", account).state !== "hidden") {
+    items.push({
+      id: "delete",
+      label: "删除",
+      icon: "trash",
+      danger: true,
+      disabled: busy || action("deleteAccount", account).state !== "enabled",
+      title: actionReason("deleteAccount", account) ?? "删除",
+    });
+  }
+  return items;
+}
+
+function handleOverflowAction(account: PublicAccount, id: string): void {
+  if (id === "toggle") toggle(account);
+  else if (id === "delete") remove(account);
 }
 
 function toggleExpanded(provider: ProviderPresentation): void {
@@ -247,9 +326,15 @@ const connectedCount = computed(
       </div>
     </header>
     <p v-if="message" class="form-message" role="status">{{ message }}</p>
-    <button v-if="!snapshot && !busy" class="outline-action" @click="run(async () => {})">
+    <ActionButton
+      v-if="!snapshot"
+      variant="outline"
+      :loading="reconnecting"
+      loading-label="连接中…"
+      @click="refreshSnapshot"
+    >
       重新连接服务
-    </button>
+    </ActionButton>
     <p v-if="actionReason('startAuth')" class="setting-hint" role="status">
       {{ actionReason("startAuth") }}
     </p>
@@ -262,122 +347,168 @@ const connectedCount = computed(
         >
           <template #header="{ panelId }">
             <div class="provider-summary">
-              <ProviderMark :name="provider.name" :icon="provider.icon" />
-              <div class="provider-heading">
-                <div class="provider-name-row">
-                  <h2>{{ provider.name }}</h2>
-                  <p class="provider-status">
-                    <span
-                      class="status-dot"
-                      :class="{ connected: providerAccounts(provider).length }"
-                    />{{
-                      providerAccounts(provider).length
-                        ? `已接入 · ${providerAccounts(provider).length} 个账号`
-                        : "尚未接入"
-                    }}
-                  </p>
+              <div class="provider-summary-main">
+                <ProviderMark :name="provider.name" :icon="provider.icon" />
+                <div class="provider-heading">
+                  <div class="provider-name-row">
+                    <h2>{{ provider.name }}</h2>
+                    <p class="provider-status">
+                      <span
+                        class="status-dot"
+                        :class="{ connected: providerAccounts(provider).length }"
+                      />{{
+                        providerAccounts(provider).length
+                          ? `已接入 · ${providerAccounts(provider).length} 个账号`
+                          : "尚未接入"
+                      }}
+                    </p>
+                  </div>
+                  <div
+                    v-if="provider.description || provider.authMethods.length"
+                    class="provider-meta-line"
+                  >
+                    <p v-if="provider.description" class="provider-description">
+                      {{ provider.description }}
+                    </p>
+                    <div v-if="provider.authMethods.length" class="method-chips">
+                      <span v-for="method in provider.authMethods" :key="method.id">{{
+                        method.label
+                      }}</span>
+                    </div>
+                  </div>
                 </div>
-                <p class="provider-description">{{ provider.description }}</p>
               </div>
-              <div class="method-chips">
-                <span v-for="method in provider.authMethods" :key="method.id">{{
-                  method.label
-                }}</span>
+              <div class="provider-summary-actions">
+                <button
+                  v-if="action(addAction(provider)).state !== 'hidden'"
+                  class="accent-action"
+                  :disabled="action(addAction(provider)).state !== 'enabled'"
+                  :title="actionReason(addAction(provider))"
+                  @click="addAccount(provider)"
+                >
+                  <AppIcon name="plus" :size="14" /> 添加账号
+                </button>
+                <button
+                  class="icon-button"
+                  :disabled="!providerAccounts(provider).length"
+                  :aria-label="expanded.has(provider.id) ? '收起账号' : '展开账号'"
+                  :aria-expanded="expanded.has(provider.id)"
+                  :aria-controls="panelId"
+                  @click="toggleExpanded(provider)"
+                >
+                  <ChevronIcon :collapsed="!expanded.has(provider.id)" />
+                </button>
               </div>
-              <button
-                v-if="action(addAction(provider)).state !== 'hidden'"
-                class="accent-action"
-                :disabled="busy || action(addAction(provider)).state !== 'enabled'"
-                :title="actionReason(addAction(provider))"
-                @click="addAccount(provider)"
-              >
-                <AppIcon name="plus" :size="14" /> 添加账号
-              </button>
-              <button
-                class="icon-button"
-                :disabled="!providerAccounts(provider).length"
-                :aria-label="expanded.has(provider.id) ? '收起账号' : '展开账号'"
-                :aria-expanded="expanded.has(provider.id)"
-                :aria-controls="panelId"
-                @click="toggleExpanded(provider)"
-              >
-                <ChevronIcon :collapsed="!expanded.has(provider.id)" />
-              </button>
             </div>
           </template>
           <div v-if="providerAccounts(provider).length" class="provider-accounts">
             <div
               v-for="account in providerAccounts(provider)"
               :key="account.id"
-              class="provider-account-row"
+              class="provider-account-row account-row"
             >
-              <span class="account-avatar" aria-hidden="true">
-                <AppIcon name="user" :size="15" />
-              </span>
-              <div class="account-identity">
-                <strong>{{
-                  provider.id === "compatible-api-key"
-                    ? account.displayName
-                    : account.maskedIdentifier
-                }}</strong>
-                <span
-                  v-if="account.tokenExpiresAt"
-                  class="token-expiry"
-                  :class="{ expired: isTokenExpired(account.tokenExpiresAt) }"
-                >
-                  令牌到期：{{ tokenExpiryLabel(account.tokenExpiresAt)
-                  }}{{ isTokenExpired(account.tokenExpiresAt) ? "（已过期）" : "" }}
+              <div class="account-row-main">
+                <span class="account-avatar" aria-hidden="true">
+                  <AppIcon name="user" :size="15" />
+                </span>
+                <div class="account-identity">
+                  <strong>{{
+                    account.isCustom || provider.id === "compatible-api-key"
+                      ? account.displayName
+                      : account.maskedIdentifier
+                  }}</strong>
+                  <span
+                    v-if="account.tokenExpiresAt"
+                    class="token-expiry"
+                    :class="{ expired: isTokenExpired(account.tokenExpiresAt) }"
+                  >
+                    令牌到期：{{ tokenExpiryLabel(account.tokenExpiresAt)
+                    }}{{ isTokenExpired(account.tokenExpiresAt) ? "（已过期）" : "" }}
+                  </span>
+                </div>
+              </div>
+              <div class="account-row-meta">
+                <span class="method-chip">{{ accountMethodLabel(provider, account) }}</span>
+                <span class="status-pill" :class="account.enabled ? 'is-enabled' : 'is-disabled'">
+                  <i aria-hidden="true" />{{ account.enabled ? "已启用" : "已停用" }}
                 </span>
               </div>
-              <span class="method-chip">{{ accountMethodLabel(provider, account) }}</span
-              ><span class="account-state"
-                ><i :class="{ off: !account.enabled }" />{{
-                  account.enabled ? "已启用" : "已停用"
-                }}</span
-              ><button
-                v-if="
-                  (provider.connectionKind || provider.id === 'compatible-api-key') &&
-                  action('editConnection', account).state !== 'hidden'
-                "
-                class="icon-action-btn"
-                aria-label="编辑连接"
-                :disabled="busy || action('editConnection', account).state !== 'enabled'"
-                :title="actionReason('editConnection', account) ?? '编辑连接'"
-                @click="openConnection(provider, account.id)"
-              >
-                <AppIcon name="edit" :size="14" /></button
-              ><button
-                v-if="hasRefreshableToken(account)"
-                class="icon-action-btn"
-                aria-label="刷新令牌"
-                :disabled="busy || action('refreshCredentials', account).state !== 'enabled'"
-                :title="actionReason('refreshCredentials', account) ?? '刷新令牌'"
-                @click="refreshCredentials(account)"
-              >
-                <AppIcon name="refresh" :size="14" /></button
-              ><button
-                v-if="action('setAccountEnabled', account).state !== 'hidden'"
-                :disabled="busy || action('setAccountEnabled', account).state !== 'enabled'"
-                :title="actionReason('setAccountEnabled', account)"
-                @click="toggle(account)"
-              >
-                {{ account.enabled ? "停用" : "启用" }}</button
-              ><button
-                v-if="action('deleteAccount', account).state !== 'hidden'"
-                class="icon-action-btn danger-text"
-                aria-label="删除"
-                :disabled="busy || action('deleteAccount', account).state !== 'enabled'"
-                :title="actionReason('deleteAccount', account) ?? '删除'"
-                @click="remove(account)"
-              >
-                <AppIcon name="trash" :size="14" />
-              </button>
-              <slot
-                name="account-actions"
-                :account="account"
-                :provider="provider"
-                :connection="snapshot?.connections.find((row) => row.accountId === account.id)"
-              />
+              <div class="account-row-actions">
+                <slot
+                  name="account-actions"
+                  :account="account"
+                  :provider="provider"
+                  :connection="connectionOf(account)"
+                  :deleting="accountPending(account.id) === 'delete'"
+                />
+                <ActionButton
+                  v-if="hasRefreshableToken(account)"
+                  variant="icon"
+                  icon="refresh"
+                  aria-label="刷新令牌"
+                  :loading="accountPending(account.id) === 'refresh'"
+                  :disabled="
+                    isAccountBusy(account.id) ||
+                    action('refreshCredentials', account).state !== 'enabled'
+                  "
+                  :title="actionReason('refreshCredentials', account) ?? '刷新令牌'"
+                  @click="refreshCredentials(account)"
+                />
+                <ActionButton
+                  v-if="canEditConnection(provider, account)"
+                  variant="icon"
+                  icon="edit"
+                  aria-label="编辑连接"
+                  :disabled="
+                    isAccountBusy(account.id) ||
+                    action('editConnection', account).state !== 'enabled'
+                  "
+                  :title="actionReason('editConnection', account) ?? '编辑连接'"
+                  @click="openConnection(provider, account.id)"
+                />
+                <DropdownMenu
+                  v-if="usesOverflowMenu(provider, account)"
+                  aria-label="更多账号操作"
+                  :items="overflowMenuItems(account)"
+                  :disabled="isAccountBusy(account.id)"
+                  :loading="
+                    accountPending(account.id) === 'toggle' ||
+                    accountPending(account.id) === 'delete'
+                  "
+                  @select="handleOverflowAction(account, $event)"
+                />
+                <template v-else>
+                  <ActionButton
+                    v-if="action('setAccountEnabled', account).state !== 'hidden'"
+                    variant="outline"
+                    size="sm"
+                    :loading="accountPending(account.id) === 'toggle'"
+                    :loading-label="account.enabled ? '停用中…' : '启用中…'"
+                    :disabled="
+                      isAccountBusy(account.id) ||
+                      action('setAccountEnabled', account).state !== 'enabled'
+                    "
+                    :title="actionReason('setAccountEnabled', account)"
+                    @click="toggle(account)"
+                  >
+                    {{ account.enabled ? "停用" : "启用" }}
+                  </ActionButton>
+                  <ActionButton
+                    v-if="action('deleteAccount', account).state !== 'hidden'"
+                    variant="icon"
+                    icon="trash"
+                    danger
+                    aria-label="删除"
+                    :loading="accountPending(account.id) === 'delete'"
+                    :disabled="
+                      isAccountBusy(account.id) ||
+                      action('deleteAccount', account).state !== 'enabled'
+                    "
+                    :title="actionReason('deleteAccount', account) ?? '删除'"
+                    @click="remove(account)"
+                  />
+                </template>
+              </div>
             </div>
           </div>
         </CollapsiblePanel>

@@ -1,6 +1,18 @@
+<script lang="ts">
+import type { EndpointProtocol } from "@astra-conductor/contract/common";
+
+export interface ModelEndpointTab {
+  protocol: EndpointProtocol;
+  label: string;
+  configured: boolean;
+  isSavedTest: boolean;
+}
+</script>
+
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import {
+  ActionButton,
   AppIcon,
   CollapsiblePanel,
   ConfigField,
@@ -27,18 +39,24 @@ import type {
 } from "@astra-conductor/contract/graph-agent";
 import { graphServiceKey } from "../services/graph-agent-service";
 import {
+  basicPriceKinds,
+  endpointLabel,
   factLabels,
   factSourceLabels,
   formatEffortLabel,
+  modalityLabels,
+  operationLabels,
   parameterLabels,
   parameterSourceLabels,
   paramKeys,
+  priceFieldLabels,
   priceKindLabels,
   priceSourceLabels,
-  valueLabels,
-  modalityLabels,
-  operationLabels,
+  sourceBadgeClass,
+  triStateOptions,
+  type BasicPriceKind,
   typeLabels,
+  valueLabels,
 } from "./catalog-labels";
 import RateCardEditor from "./RateCardEditor.vue";
 
@@ -48,11 +66,18 @@ const props = defineProps<{
   catalog: ModelCatalogView;
   scope: "account" | "offering";
   breadcrumb?: string;
+  endpointOptions?: ModelEndpointTab[];
   readonly: boolean;
   removable?: boolean;
   removeBusy?: boolean;
 }>();
-const emit = defineEmits<{ reload: []; chat: []; pickAccount: []; removeManual: [] }>();
+const emit = defineEmits<{
+  reload: [];
+  chat: [];
+  pickAccount: [];
+  removeManual: [];
+  selectProtocol: [protocol: EndpointProtocol];
+}>();
 const service = inject(graphServiceKey)!;
 
 const tab = ref<"facts" | "parameters" | "prices">("facts");
@@ -71,10 +96,11 @@ const planKey = ref<string>();
 const baseline = ref(props.snapshot.settingsRevision),
   packRevision = ref(props.snapshot.pack.active);
 const currency = ref("USD"),
-  busy = ref(false),
+  pendingAction = ref<"save" | "preview" | "test" | null>(null),
   message = ref(""),
   error = ref<PublicError | null>(null),
   preview = ref<ModelRequestPreview | null>(null);
+const busy = computed(() => pendingAction.value !== null);
 const form = ref<HTMLElement>(),
   leaveOpen = ref(false),
   publicTest = ref(false);
@@ -177,14 +203,6 @@ function parameterSource(k: keyof ModelParameters) {
   return source ? (parameterSourceLabels[source] ?? source) : parameterSourceLabels.default;
 }
 
-const triStateOptions = [
-  { value: "supported", label: "支持" },
-  { value: "unsupported", label: "不支持" },
-  { value: "unknown", label: "未知" },
-] as const;
-
-const defaultEffortFallback = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
-
 function choices(k: keyof ModelFacts): string[] {
   switch (k) {
     case "inputModalities":
@@ -194,7 +212,7 @@ function choices(k: keyof ModelFacts): string[] {
       return Object.keys(operationLabels);
     case "effortLevels": {
       const fromTemplate = parameterSpec("effort")?.choices?.map(String) ?? [];
-      return [...new Set([...(fromTemplate.length ? fromTemplate : defaultEffortFallback)])];
+      return [...new Set(fromTemplate)];
     }
     case "unsupportedParameters":
       return [...Object.keys(parameterLabels), "stream", "stream_options"];
@@ -233,13 +251,6 @@ function fieldSource(k: keyof ModelFacts) {
   if (Object.hasOwn(props.entry.offeringOverrides.facts, k)) return factSourceLabels.offering;
   if (src?.revision === "text-llm-default") return factSourceLabels.default;
   return src ? (factSourceLabels[src.kind] ?? src.kind) : factSourceLabels.unknown;
-}
-
-function sourceBadgeClass(label: string, isDirty = false) {
-  if (isDirty) return "is-dirty";
-  if (label.includes("覆盖")) return "is-override";
-  if (label.includes("供应商默认")) return "is-offering";
-  return "is-neutral";
 }
 
 function factDetails(k: keyof ModelFacts) {
@@ -398,14 +409,6 @@ function entryUnsupported(k: keyof ModelParameters) {
   return !!props.entry.fields.unsupportedParameters.value?.includes(k);
 }
 
-const priceKinds = ["input", "output", "cache-read", "cache-write"] as const;
-type BasicPriceKind = (typeof priceKinds)[number];
-const priceFieldLabels: Record<BasicPriceKind, string> = {
-  input: "输入单价 / 每 1,000,000 tokens",
-  output: "输出单价 / 每 1,000,000 tokens",
-  "cache-read": "缓存读取单价 / 每 1,000,000 tokens",
-  "cache-write": "缓存写入单价 / 每 1,000,000 tokens",
-};
 function priceKey(kind: BasicPriceKind): ModelPriceKey {
   return (
     props.entry.prices.find(
@@ -462,7 +465,7 @@ function resetPrice(kind: BasicPriceKind) {
 }
 const remainingPrices = computed(() =>
   props.entry.prices.filter(
-    (p) => !priceKinds.some((k) => priceId(priceKey(k)) === priceId(p.key)),
+    (p) => !basicPriceKinds.some((k) => priceId(priceKey(k)) === priceId(p.key)),
   ),
 );
 
@@ -567,7 +570,7 @@ function report(e: PublicError) {
 
 async function save() {
   if (busy.value || stale.value || locked.value) return false;
-  busy.value = true;
+  pendingAction.value = "save";
   error.value = null;
   try {
     const r = await service.saveModelDraft(draft());
@@ -591,7 +594,7 @@ async function save() {
       });
     return false;
   } finally {
-    busy.value = false;
+    pendingAction.value = null;
   }
 }
 
@@ -618,7 +621,7 @@ async function chooseTest() {
     return;
   }
   if (busy.value || dirty.value || stale.value) return;
-  busy.value = true;
+  pendingAction.value = "test";
   try {
     const r = await service.saveModelSelection({
       ...context.value,
@@ -635,13 +638,13 @@ async function chooseTest() {
       emit("reload");
     }
   } finally {
-    busy.value = false;
+    pendingAction.value = null;
   }
 }
 
 async function previewDraft() {
   if (busy.value) return;
-  busy.value = true;
+  pendingAction.value = "preview";
   error.value = null;
   const p = { ...props.entry.parameters };
   for (const v of Object.values(params.value))
@@ -657,7 +660,7 @@ async function previewDraft() {
     if (!r.ok) report(r.error);
     else preview.value = r.value;
   } finally {
-    busy.value = false;
+    pendingAction.value = null;
   }
 }
 
@@ -684,6 +687,9 @@ const isSelected = computed(() => {
           <code v-if="entry.displayName !== entry.selection.modelId" class="model-id-code">{{
             entry.selection.modelId
           }}</code>
+          <span v-if="!endpointOptions || endpointOptions.length <= 1" class="subtle-tag">{{
+            endpointLabel(catalog.protocol)
+          }}</span>
           <span class="subtle-tag">{{ typeLabels[entry.modelType] ?? entry.modelType }}</span>
           <span v-for="p in entry.ioProfiles" :key="p.kind" class="subtle-tag">
             {{
@@ -697,16 +703,54 @@ const isSelected = computed(() => {
         </div>
       </div>
       <div v-if="removable" class="editor-header-actions">
-        <button
-          type="button"
-          class="outline-action danger-text compact-btn"
-          :disabled="removeBusy || busy"
+        <ActionButton
+          variant="outline"
+          size="sm"
+          icon="trash"
+          danger
+          :loading="removeBusy"
+          loading-label="移除中…"
+          :disabled="busy"
           @click="emit('removeManual')"
         >
-          <AppIcon name="trash" :size="14" /> 移除当前手工登记
-        </button>
+          移除当前手工登记
+        </ActionButton>
       </div>
     </header>
+
+    <div
+      v-if="endpointOptions && endpointOptions.length > 1"
+      class="editor-endpoint-bar"
+      role="group"
+      aria-label="调用端点"
+    >
+      <span class="endpoint-bar-label">调用端点</span>
+      <div class="endpoint-switcher">
+        <button
+          v-for="ep in endpointOptions"
+          :key="ep.protocol"
+          type="button"
+          class="endpoint-chip"
+          :aria-pressed="ep.protocol === catalog.protocol"
+          :disabled="busy"
+          @click="emit('selectProtocol', ep.protocol)"
+        >
+          <span>{{ ep.label }}</span>
+          <span
+            v-if="ep.isSavedTest"
+            class="endpoint-dot is-test"
+            title="当前测试端点"
+            aria-label="当前测试端点"
+          />
+          <span
+            v-else-if="ep.configured"
+            class="endpoint-dot is-configured"
+            title="已保存配置覆盖"
+            aria-label="已保存配置覆盖"
+          />
+        </button>
+      </div>
+    </div>
 
     <nav class="editor-tabs" aria-label="模型配置页签">
       <button
@@ -1516,7 +1560,7 @@ const isSelected = computed(() => {
           </datalist>
 
           <div class="editor-two-col">
-            <div v-for="k in priceKinds" :key="k" :data-field="k">
+            <div v-for="k in basicPriceKinds" :key="k" :data-field="k">
               <ConfigField
                 :label="priceFieldLabels[k]"
                 :unit="currency || 'USD'"
@@ -1648,38 +1692,41 @@ const isSelected = computed(() => {
         <span v-else class="clean-notice">当前无未保存更改</span>
       </div>
       <div class="footer-actions">
-        <button
+        <ActionButton
           v-if="entry.operation === 'chat'"
-          type="button"
-          class="outline-action"
+          variant="outline"
+          :loading="pendingAction === 'preview'"
+          loading-label="预览中…"
           :disabled="busy || stale || entry.actions.preview.state !== 'enabled'"
           @click="previewDraft"
         >
           预览请求
-        </button>
-        <button
+        </ActionButton>
+        <ActionButton
           v-if="entry.operation === 'chat'"
-          type="button"
-          class="outline-action"
+          variant="outline"
+          :loading="pendingAction === 'test'"
+          loading-label="设置中…"
           :disabled="busy || stale || dirty || entry.actions.select.state !== 'enabled'"
           @click="chooseTest"
         >
           用于测试对话
-        </button>
+        </ActionButton>
         <button v-if="isSelected" type="button" class="outline-action" @click="emit('chat')">
           前往测试对话 <AppIcon name="arrow-right" :size="14" />
         </button>
         <button type="button" class="outline-action" :disabled="!dirty || busy" @click="discard">
           放弃草稿
         </button>
-        <button
-          type="button"
-          class="primary-action"
+        <ActionButton
+          variant="primary"
+          :loading="pendingAction === 'save'"
+          loading-label="保存中…"
           :disabled="!dirty || busy || stale || locked"
           @click="save"
         >
           保存配置
-        </button>
+        </ActionButton>
       </div>
     </footer>
 

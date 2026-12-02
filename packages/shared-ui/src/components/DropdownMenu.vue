@@ -18,11 +18,13 @@ const props = withDefaults(
     align?: "left" | "right";
     ariaLabel?: string;
     disabled?: boolean;
+    loading?: boolean;
   }>(),
   {
     align: "right",
     ariaLabel: "更多操作",
     disabled: false,
+    loading: false,
   },
 );
 
@@ -33,6 +35,7 @@ const trigger = ref<HTMLButtonElement>();
 const menuRef = ref<HTMLElement>();
 const open = ref(false);
 const openAbove = ref(false);
+const popoverStyle = ref<Record<string, string>>({});
 const activeIndex = ref(0);
 const menuId = useId();
 
@@ -46,20 +49,62 @@ function updatePlacement() {
   const estimatedHeight = Math.min(260, props.items.length * 34 + 12);
   const spaceBelow = window.innerHeight - rect.bottom;
   openAbove.value = spaceBelow < estimatedHeight && rect.top > spaceBelow;
+  if (rect.width === 0 && rect.height === 0) {
+    popoverStyle.value = {};
+    return;
+  }
+  const minWidth = 152;
+  const maxWidth = window.innerWidth - 16;
+  const style: Record<string, string> = {
+    position: "fixed",
+    minWidth: `${Math.min(minWidth, maxWidth)}px`,
+  };
+  if (props.align === "left") {
+    style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - minWidth - 8))}px`;
+    style.right = "auto";
+  } else {
+    const rightOffset = Math.max(8, window.innerWidth - rect.right);
+    style.right = `${Math.min(rightOffset, Math.max(8, window.innerWidth - minWidth - 8))}px`;
+    style.left = "auto";
+  }
+  if (openAbove.value) {
+    style.top = "auto";
+    style.bottom = `${window.innerHeight - rect.top + 4}px`;
+  } else {
+    style.top = `${rect.bottom + 4}px`;
+    style.bottom = "auto";
+  }
+  popoverStyle.value = style;
+}
+
+function attachPositionListeners() {
+  if (typeof window === "undefined") return;
+  window.addEventListener("scroll", updatePlacement, true);
+  window.addEventListener("resize", updatePlacement);
+}
+
+function detachPositionListeners() {
+  if (typeof window === "undefined") return;
+  window.removeEventListener("scroll", updatePlacement, true);
+  window.removeEventListener("resize", updatePlacement);
 }
 
 watch(open, async (isOpen) => {
-  if (!isOpen) return;
+  if (!isOpen) {
+    detachPositionListeners();
+    return;
+  }
   updatePlacement();
+  attachPositionListeners();
   activeIndex.value = firstEnabledIndex();
   await nextTick();
   focusActiveItem();
 });
 
 watch(
-  () => props.disabled,
-  (isDisabled) => {
-    if (isDisabled) open.value = false;
+  () => props.disabled || props.loading,
+  (isBlocked) => {
+    if (isBlocked) open.value = false;
   },
 );
 
@@ -69,7 +114,7 @@ function focusActiveItem() {
 }
 
 function toggle() {
-  if (props.disabled) return;
+  if (props.disabled || props.loading) return;
   open.value = !open.value;
 }
 
@@ -101,7 +146,7 @@ function move(delta: number) {
 }
 
 function onTriggerKeydown(event: KeyboardEvent) {
-  if (props.disabled) return;
+  if (props.disabled || props.loading) return;
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     open.value = true;
@@ -147,7 +192,10 @@ function onDocumentPointerDown(event: PointerEvent) {
 }
 
 onMounted(() => document.addEventListener("pointerdown", onDocumentPointerDown));
-onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPointerDown));
+onBeforeUnmount(() => {
+  document.removeEventListener("pointerdown", onDocumentPointerDown);
+  detachPositionListeners();
+});
 </script>
 
 <template>
@@ -165,14 +213,16 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
         class="icon-action-btn dropdown-trigger"
         :aria-label="ariaLabel"
         :title="ariaLabel"
-        :disabled="disabled"
+        :disabled="disabled || loading"
+        :aria-busy="loading ? 'true' : undefined"
         aria-haspopup="menu"
         :aria-expanded="open"
         :aria-controls="menuId"
         @click="toggle"
         @keydown="onTriggerKeydown"
       >
-        <AppIcon name="more" :size="15" />
+        <AppIcon v-if="loading" name="loader" :size="14" class="is-spinning" />
+        <AppIcon v-else name="more" :size="15" />
       </button>
     </slot>
 
@@ -183,6 +233,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
       role="menu"
       class="dropdown-popover"
       :class="[`align-${align}`, { 'is-above': openAbove }]"
+      :style="popoverStyle"
       @keydown="onMenuKeydown"
     >
       <button

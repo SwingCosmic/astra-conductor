@@ -113,6 +113,9 @@ importers:
       '@vitejs/plugin-vue':
         specifier: 'catalog:'
         version: 5.2.1(vite@5.4.11(@types/node@22.20.4)(sass@1.108.2))(vue@3.5.13(typescript@5.6.3))
+      '@vue/test-utils':
+        specifier: 'catalog:'
+        version: 2.4.6
       electron:
         specifier: 'catalog:'
         version: 42.11.6
@@ -122,6 +125,9 @@ importers:
       esbuild:
         specifier: 'catalog:'
         version: 0.21.5
+      happy-dom:
+        specifier: 'catalog:'
+        version: 15.11.7
       sass:
         specifier: ^1.108.2
         version: 1.108.2

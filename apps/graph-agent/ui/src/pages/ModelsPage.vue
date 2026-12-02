@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
+  ActionButton,
   AppIcon,
   authMethodLabel,
   catalogPresentations,
@@ -8,16 +9,22 @@ import {
   RichSelect,
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
+import {
+  modelEndpointDescriptors,
+  type EndpointProtocol,
+  type ProtocolFamily,
+  type PublicProviderDescriptor,
+} from "@astra-conductor/contract/common";
 import type {
+  ChangeModelPackRequest,
+  CustomProvider,
+  FamilyCatalogView,
+  ModelCatalogView,
   ProviderManagementSnapshot,
   PublicAccount,
-  ModelCatalogView,
-  CustomProvider,
-  ChangeModelPackRequest,
 } from "@astra-conductor/contract/graph-agent";
-import { modelEndpointDescriptors } from "@astra-conductor/contract/common";
-import { useModelView, sameRoute } from "./model-view";
-import { authTagTone, typeLabels } from "./catalog-labels";
+import { useModelView } from "./model-view";
+import { authTagTone, protocolFamilyLabel } from "./catalog-labels";
 import CatalogPanel from "./CatalogPanel.vue";
 
 const props = defineProps<{ initialAccount?: PublicAccount }>();
@@ -28,16 +35,24 @@ const management = ref<ProviderManagementSnapshot | null>(null),
 const owner = ref(props.initialAccount?.provider ?? ""),
   offering = ref(props.initialAccount?.offeringId ?? "");
 const account = ref(props.initialAccount?.id ?? ""),
-  protocol = ref(""),
+  family = ref<ProtocolFamily | "">(""),
   source = ref(""),
-  initialModel = ref("");
+  initialModel = ref(""),
+  initialProtocol = ref<EndpointProtocol | "">("");
 const panel = ref<InstanceType<typeof CatalogPanel>>();
 const controlsError = ref(""),
-  packBusy = ref(false),
+  packAction = ref<ChangeModelPackRequest["action"] | null>(null),
   packFile = ref<HTMLInputElement>();
 const sources = new Map<string, string>();
 let disposed = false,
   iteration = 0;
+
+function isLegacyCompatibleTemplate(provider: PublicProviderDescriptor) {
+  return (
+    provider.offerings.length > 0 &&
+    provider.offerings.every((o) => o.connectionKind === "editable-routes" && !o.routeConfig)
+  );
+}
 
 async function directories() {
   const seq = ++iteration;
@@ -77,21 +92,27 @@ onBeforeUnmount(() => {
   stop?.();
 });
 
+const familyCatalogs = computed(() => snapshot.value?.familyCatalogs ?? []);
 const catalogs = computed(() => snapshot.value?.catalogs ?? []);
 const builtinRows = computed(() => catalogPresentations(management.value?.providers));
 
 const providers = computed(() => {
-  const map = new Map<string, { id: string; name: string; icon?: string | null }>();
+  const map = new Map<
+    string,
+    { id: string; name: string; icon?: string | null; isCustom: boolean }
+  >();
   for (const p of management.value?.providers ?? []) {
-    if (p.provider === "compatible-api-key") continue;
+    if (p.isCustom || isLegacyCompatibleTemplate(p)) continue;
     map.set(p.provider, {
       id: p.provider,
       name: p.displayName,
       icon: builtinRows.value.find((r) => r.provider === p.provider)?.icon,
+      isCustom: Boolean(p.isCustom),
     });
   }
-  for (const p of custom.value)
-    map.set(p.providerId, { id: p.providerId, name: p.name, icon: p.icon });
+  for (const p of custom.value) {
+    map.set(p.providerId, { id: p.providerId, name: p.name, icon: p.icon, isCustom: true });
+  }
   return [...map.values()];
 });
 
@@ -106,6 +127,7 @@ const providerSelectOptions = computed<RichSelectOption[]>(() =>
 
 const picked = computed(() => providers.value.find((p) => p.id === owner.value));
 const customOwner = computed(() => custom.value.find((p) => p.providerId === owner.value));
+const isCustomProvider = computed(() => Boolean(picked.value?.isCustom || customOwner.value));
 
 const offerings = computed(
   () =>
@@ -123,17 +145,24 @@ const offeringSelectOptions = computed<RichSelectOption[]>(() =>
   })),
 );
 
-const rows = computed(() =>
-  catalogs.value.filter((c) => c.providerId === owner.value && c.offeringId === offering.value),
+const familyRows = computed(() =>
+  familyCatalogs.value.filter(
+    (c) => c.providerId === owner.value && c.offeringId === offering.value,
+  ),
 );
 
 const accountOptions = computed(() => [
-  ...new Map(rows.value.filter((c) => c.accountId).map((c) => [c.accountId, c])).values(),
+  ...new Map(familyRows.value.filter((c) => c.accountId).map((c) => [c.accountId, c])).values(),
 ]);
+
+function resolveAccountMethodLabel(info?: PublicAccount) {
+  if (!info) return undefined;
+  return info.authMethodLabel || authMethodLabel(info.authMethod);
+}
 
 const accountSelectOptions = computed<RichSelectOption[]>(() => {
   const list: RichSelectOption[] = [];
-  if (picked.value && offering.value && !customOwner.value) {
+  if (picked.value && offering.value && !isCustomProvider.value) {
     list.push({
       value: "*",
       label: "全部账号",
@@ -144,7 +173,6 @@ const accountSelectOptions = computed<RichSelectOption[]>(() => {
   }
   for (const row of accountOptions.value) {
     const info = management.value?.accounts.find((v) => v.id === row.accountId);
-    const methodLabel = info ? authMethodLabel(info.authMethod) : undefined;
     list.push({
       value: row.accountId,
       label: row.accountDisplayName,
@@ -153,7 +181,7 @@ const accountSelectOptions = computed<RichSelectOption[]>(() => {
           ? info.maskedIdentifier
           : undefined,
       iconName: "user",
-      tag: methodLabel,
+      tag: resolveAccountMethodLabel(info),
       tagTone: authTagTone(info?.authMethod),
     });
   }
@@ -161,71 +189,69 @@ const accountSelectOptions = computed<RichSelectOption[]>(() => {
 });
 
 const publicScope = computed(() => account.value === "*");
-const scopeRows = computed(() =>
-  rows.value.filter((c) => publicScope.value || c.accountId === account.value),
+const scopeFamilyRows = computed(() =>
+  familyRows.value.filter((c) => publicScope.value || c.accountId === account.value),
 );
-const typeFilter = ref("");
-const routeTypes = computed(
-  () =>
-    new Set(
-      scopeRows.value
-        .map((c) => modelEndpointDescriptors.find((d) => d.protocol === c.protocol)?.modelType)
-        .filter((v) => !!v),
-    ),
-);
-const protocols = computed(() => [
-  ...new Set(
-    scopeRows.value
-      .filter(
-        (c) =>
-          !typeFilter.value ||
-          modelEndpointDescriptors.find((d) => d.protocol === c.protocol)?.modelType ===
-            typeFilter.value,
-      )
-      .map((c) => c.protocol),
-  ),
+const families = computed<ProtocolFamily[]>(() => [
+  ...new Set(scopeFamilyRows.value.map((c) => c.protocolFamily)),
 ]);
 
-async function changeType(value: string) {
-  if (!(await mayLeave())) return;
-  typeFilter.value = value;
-  if (!protocols.value.some((p) => p === protocol.value)) protocol.value = "";
-  applyDefaults();
-}
-
-const typeSelectOptions = computed<RichSelectOption[]>(() => [
-  { value: "", label: "全部类型" },
-  ...[...routeTypes.value].map((type) => ({
-    value: type,
-    label: typeLabels[type] ?? type,
-  })),
-]);
-
-const protocolSelectOptions = computed<RichSelectOption[]>(() =>
-  protocols.value.map((p) => ({
-    value: p,
-    label: routeName(p),
+const familySelectOptions = computed<RichSelectOption[]>(() =>
+  families.value.map((f) => ({
+    value: f,
+    label: protocolFamilyLabel(f),
   })),
 );
 
-const samples = computed(() => scopeRows.value.filter((c) => c.protocol === protocol.value));
+const familySamples = computed(() =>
+  scopeFamilyRows.value.filter((c) => c.protocolFamily === family.value),
+);
+
 const sampleSelectOptions = computed<RichSelectOption[]>(() =>
-  samples.value
+  familySamples.value
     .filter((r) => r.accountId && r.refresh.state === "enabled")
     .map((r) => ({
       value: r.accountId,
       label: acctLabel(r),
     })),
 );
-const catalog = computed(
+
+const familyCatalog = computed<FamilyCatalogView | undefined>(
   () =>
-    samples.value.find((c) => c.accountId === source.value && c.refresh.state === "enabled") ??
-    samples.value.find((c) => c.refresh.state === "enabled") ??
-    samples.value[0],
+    familySamples.value.find(
+      (c) => c.accountId === source.value && c.refresh.state === "enabled",
+    ) ??
+    familySamples.value.find((c) => c.refresh.state === "enabled") ??
+    familySamples.value[0],
 );
-const routeName = (id: string) =>
-  modelEndpointDescriptors.find((d) => d.protocol === id)?.label ?? id;
-const sampleKey = () => JSON.stringify([owner.value, offering.value, protocol.value]);
+
+const endpointCatalogs = computed<ModelCatalogView[]>(() => {
+  const fc = familyCatalog.value;
+  if (!fc) return [];
+  const matches = catalogs.value.filter((c) => {
+    const cFamily =
+      c.protocolFamily ??
+      modelEndpointDescriptors.find((d) => d.protocol === c.protocol)?.protocolFamily;
+    return (
+      c.providerId === fc.providerId &&
+      c.offeringId === fc.offeringId &&
+      c.accountId === fc.accountId &&
+      cFamily === fc.protocolFamily
+    );
+  });
+  const byProtocol = new Map(matches.map((c) => [c.protocol, c]));
+  const ordered: ModelCatalogView[] = [];
+  for (const ep of fc.endpoints) {
+    const found = byProtocol.get(ep.protocol);
+    if (found) ordered.push(found);
+  }
+  for (const c of matches) {
+    if (!ordered.includes(c)) ordered.push(c);
+  }
+  return ordered;
+});
+
+const sampleKey = () => JSON.stringify([owner.value, offering.value, family.value]);
 
 const breadcrumb = computed(() => {
   const offeringName = offerings.value.find((o) => o.id === offering.value)?.name;
@@ -234,8 +260,10 @@ const breadcrumb = computed(() => {
     offerings.value.length > 1 || (offeringName && offeringName !== picked.value?.name)
       ? offeringName
       : null,
-    publicScope.value ? "全部账号（供应商默认）" : catalog.value?.accountDisplayName,
-    catalog.value ? routeName(catalog.value.protocol) : null,
+    publicScope.value ? "全部账号（供应商默认）" : familyCatalog.value?.accountDisplayName,
+    families.value.length > 1 && familyCatalog.value
+      ? protocolFamilyLabel(familyCatalog.value.protocolFamily)
+      : null,
   ].filter(Boolean);
   return parts.join(" / ");
 });
@@ -245,48 +273,51 @@ function applyDefaults() {
     offering.value = offerings.value[0]!.id;
   }
   if (owner.value && offering.value && !account.value) {
-    if (!customOwner.value) {
+    if (!isCustomProvider.value) {
       account.value = "*";
     } else if (accountOptions.value.length > 0) {
       account.value = accountOptions.value[0]!.accountId;
     }
   }
-  if (account.value && !protocol.value && protocols.value.length === 1) {
-    protocol.value = protocols.value[0]!;
+  if (account.value && families.value.length > 0) {
+    if (!family.value || !families.value.includes(family.value)) {
+      family.value = families.value[0]!;
+    }
+  } else if (!account.value || families.value.length === 0) {
+    family.value = "";
   }
   source.value = sources.get(sampleKey()) ?? "";
 }
-watch([offerings, accountOptions, protocols], applyDefaults, { immediate: true });
+watch([offerings, accountOptions, families], applyDefaults, { immediate: true });
 
 async function mayLeave() {
   return (await panel.value?.mayLeave()) ?? true;
 }
 defineExpose({ mayLeave });
 
-async function change(
-  kind: "owner" | "offering" | "account" | "protocol" | "source",
-  value: string,
-) {
+async function change(kind: "owner" | "offering" | "account" | "family" | "source", value: string) {
   if (!(await mayLeave())) return;
   controlsError.value = "";
   initialModel.value = "";
-  if (["owner", "offering", "account"].includes(kind)) typeFilter.value = "";
+  initialProtocol.value = "";
   if (kind === "owner") {
     owner.value = value;
     offering.value = "";
     account.value = "";
-    protocol.value = "";
+    family.value = "";
   }
   if (kind === "offering") {
     offering.value = value;
     account.value = "";
-    protocol.value = "";
+    family.value = "";
   }
   if (kind === "account") {
     account.value = value;
-    protocol.value = "";
+    family.value = "";
   }
-  if (kind === "protocol") protocol.value = value;
+  if (kind === "family") {
+    family.value = value as ProtocolFamily | "";
+  }
   if (kind === "source") {
     source.value = value;
     sources.set(sampleKey(), value);
@@ -294,73 +325,96 @@ async function change(
   applyDefaults();
 }
 
-async function enterSample(accountId: string, modelId: string) {
+async function enterSample(accountId: string, modelId: string, protocol?: EndpointProtocol) {
   if (!(await mayLeave())) return;
   account.value = accountId;
   initialModel.value = modelId;
+  initialProtocol.value = protocol ?? "";
 }
 
 async function openSaved() {
-  const sel = snapshot.value?.savedSelection?.selection,
-    r = catalogs.value.find((c) => sameRoute(c, sel));
-  if (!r || !sel || !(await mayLeave())) return;
-  typeFilter.value = "";
-  owner.value = r.providerId;
-  offering.value = r.offeringId;
-  account.value = r.accountId;
-  protocol.value = r.protocol;
+  const sel = snapshot.value?.savedSelection?.selection;
+  if (!sel) return;
+  const fc = familyCatalogs.value.find(
+    (c) =>
+      c.accountId === sel.accountId &&
+      c.providerId === sel.providerId &&
+      c.endpoints.some((e) => e.protocol === sel.protocol),
+  );
+  if (!fc || !(await mayLeave())) return;
+  owner.value = fc.providerId;
+  offering.value = fc.offeringId;
+  account.value = fc.accountId;
+  family.value = fc.protocolFamily;
   initialModel.value = sel.modelId;
+  initialProtocol.value = sel.protocol;
 }
 
-function acctLabel(row: ModelCatalogView) {
+function acctLabel(row: FamilyCatalogView) {
   const a = management.value?.accounts.find((v) => v.id === row.accountId);
   return [
     row.accountDisplayName,
-    a && authMethodLabel(a.authMethod),
+    resolveAccountMethodLabel(a),
     a?.maskedIdentifier !== row.accountDisplayName ? a?.maskedIdentifier : null,
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
-const refreshKey = computed(() =>
-  catalog.value && snapshot.value
+const panelKey = computed(() =>
+  familyCatalog.value && snapshot.value
     ? JSON.stringify([
         snapshot.value.stamp.instanceId,
         snapshot.value.backend.contextId,
-        account.value,
-        catalog.value.accountId,
-        catalog.value.protocolFamily,
-        catalog.value.familyBindingRevision,
-        catalog.value.refresh.state,
+        publicScope.value ? "offering" : "account",
+        familyCatalog.value.accountId,
+        familyCatalog.value.protocolFamily,
       ])
     : "",
 );
 
-watch(refreshKey, async (key) => {
-  const r = catalog.value,
-    s = snapshot.value;
-  if (!key || !r?.protocolFamily || !r.familyBindingRevision || !s || r.refresh.state !== "enabled")
-    return;
-  if (r.catalog.state === "not-loaded" || (r.catalog.state === "ready" && r.catalog.stale)) {
-    const result = await service.refreshCatalog({
-      instanceId: s.stamp.instanceId,
-      contextId: s.backend.contextId,
-      accountId: r.accountId,
-      protocolFamily: r.protocolFamily,
-      expectedFamilyBindingRevision: r.familyBindingRevision,
-    });
-    if (!disposed && key === refreshKey.value) {
-      if (!result.ok) controlsError.value = result.error.message;
-      void reload();
+const refreshKey = computed(() =>
+  familyCatalog.value && snapshot.value
+    ? JSON.stringify([
+        snapshot.value.stamp.instanceId,
+        snapshot.value.backend.contextId,
+        account.value,
+        familyCatalog.value.accountId,
+        familyCatalog.value.protocolFamily,
+        familyCatalog.value.familyBindingRevision ?? "",
+        familyCatalog.value.refresh.state,
+      ])
+    : "",
+);
+
+watch(
+  refreshKey,
+  async (key) => {
+    const r = familyCatalog.value,
+      s = snapshot.value;
+    if (!key || !r?.familyBindingRevision || !s || r.refresh.state !== "enabled" || r.refreshing)
+      return;
+    if (r.catalog.state === "not-loaded" || (r.catalog.state === "ready" && r.catalog.stale)) {
+      const result = await service.refreshCatalog({
+        instanceId: s.stamp.instanceId,
+        contextId: s.backend.contextId,
+        accountId: r.accountId,
+        protocolFamily: r.protocolFamily,
+        expectedFamilyBindingRevision: r.familyBindingRevision,
+      });
+      if (!disposed && key === refreshKey.value) {
+        if (!result.ok) controlsError.value = result.error.message;
+        void reload();
+      }
     }
-  }
-});
+  },
+  { immediate: true },
+);
 
 async function pack(action: ChangeModelPackRequest["action"], file?: File) {
   const s = snapshot.value;
-  if (!s || packBusy.value || !(await mayLeave())) return;
-  packBusy.value = true;
+  if (!s || packAction.value !== null || !(await mayLeave())) return;
+  packAction.value = action;
   controlsError.value = "";
   try {
     const r = await service.changeModelPack({
@@ -375,7 +429,7 @@ async function pack(action: ChangeModelPackRequest["action"], file?: File) {
   } catch (e) {
     controlsError.value = e instanceof Error ? e.message : "预置操作失败";
   } finally {
-    packBusy.value = false;
+    packAction.value = null;
     if (packFile.value) packFile.value.value = "";
   }
 }
@@ -443,23 +497,13 @@ async function pack(action: ChangeModelPackRequest["action"], file?: File) {
         />
 
         <RichSelect
-          v-if="account && routeTypes.size > 1"
-          label="模型类型"
-          :model-value="typeFilter"
-          :options="typeSelectOptions"
-          placeholder="全部类型"
-          @select="changeType"
-        />
-
-        <RichSelect
-          v-if="account"
-          label="协议端点"
-          :model-value="protocol"
-          :options="protocolSelectOptions"
-          :disabled="!account || !protocols.length"
-          placeholder="选择协议"
-          empty-text="暂无可用协议端点"
-          @select="change('protocol', $event)"
+          v-if="account && families.length > 1"
+          label="协议族"
+          :model-value="family"
+          :options="familySelectOptions"
+          placeholder="选择协议族"
+          empty-text="暂无可用协议族"
+          @select="change('family', $event)"
         />
       </div>
 
@@ -468,12 +512,12 @@ async function pack(action: ChangeModelPackRequest["action"], file?: File) {
           <AppIcon name="info" :size="15" />
           此配置应用于本接入点的所有账号，账号覆盖优先。
         </span>
-        <div v-if="protocol" class="scope-sample-picker">
+        <div v-if="family" class="scope-sample-picker">
           <span>目录取样账号</span>
           <RichSelect
             size="sm"
             aria-label="目录取样账号"
-            :model-value="catalog?.accountId ?? ''"
+            :model-value="familyCatalog?.accountId ?? ''"
             :options="sampleSelectOptions"
             :disabled="!sampleSelectOptions.length"
             disabled-placeholder="暂无可用账号"
@@ -485,14 +529,16 @@ async function pack(action: ChangeModelPackRequest["action"], file?: File) {
     </section>
 
     <CatalogPanel
-      v-if="snapshot && catalog"
+      v-if="snapshot && familyCatalog"
       ref="panel"
-      :key="refreshKey"
+      :key="panelKey"
       :snapshot="snapshot"
-      :catalog="catalog"
+      :family-catalog="familyCatalog"
+      :endpoint-catalogs="endpointCatalogs"
       :scope="publicScope ? 'offering' : 'account'"
       :breadcrumb="breadcrumb"
       :initial-model="initialModel"
+      :initial-protocol="initialProtocol"
       @reload="reload"
       @chat="emit('chat')"
       @pick-account="enterSample"
@@ -501,12 +547,11 @@ async function pack(action: ChangeModelPackRequest["action"], file?: File) {
     <div v-else class="scope-empty-state">
       <p v-if="!picked">选择供应商和账号后查看模型</p>
       <p v-else-if="!offering">选择接入点后查看模型</p>
-      <p v-else-if="snapshot && !rows.length && customOwner">
+      <p v-else-if="snapshot && !familyRows.length && isCustomProvider">
         当前接入点尚未绑定账号，请前往供应商页添加账号。
       </p>
       <p v-else-if="!account">选择账号后查看模型</p>
-      <p v-else-if="snapshot && !protocols.length">暂无可用模型连接。</p>
-      <p v-else>选择协议端点后查看模型</p>
+      <p v-else>暂无可用模型连接。</p>
     </div>
 
     <CollapsiblePanel
@@ -528,24 +573,34 @@ async function pack(action: ChangeModelPackRequest["action"], file?: File) {
             pack('import', ($event.target as HTMLInputElement).files![0])
           "
         />
-        <button class="outline-action" :disabled="packBusy" @click="packFile?.click()">
+        <ActionButton
+          variant="outline"
+          :loading="packAction === 'import'"
+          loading-label="导入中…"
+          :disabled="packAction !== null"
+          @click="packFile?.click()"
+        >
           导入本地包
-        </button>
-        <button
-          class="outline-action"
-          :disabled="packBusy || !snapshot.pack.updateConfigured"
+        </ActionButton>
+        <ActionButton
+          variant="outline"
+          :loading="packAction === 'update'"
+          loading-label="检查更新中…"
+          :disabled="packAction !== null || !snapshot.pack.updateConfigured"
           :title="snapshot.pack.updateConfigured ? '' : '尚未配置更新源'"
           @click="pack('update')"
         >
           检查并启用更新
-        </button>
-        <button
-          class="outline-action"
-          :disabled="packBusy || !snapshot.pack.previous"
+        </ActionButton>
+        <ActionButton
+          variant="outline"
+          :loading="packAction === 'rollback'"
+          loading-label="回滚中…"
+          :disabled="packAction !== null || !snapshot.pack.previous"
           @click="pack('rollback')"
         >
           回滚{{ snapshot.pack.previous ? "至 " + snapshot.pack.previous : "" }}
-        </button>
+        </ActionButton>
       </div>
     </CollapsiblePanel>
   </section>

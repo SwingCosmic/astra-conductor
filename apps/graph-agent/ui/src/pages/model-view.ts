@@ -6,14 +6,10 @@ import type {
   ModelSelection,
 } from "@astra-conductor/contract/graph-agent";
 import { graphServiceKey } from "../services/graph-agent-service";
+import { endpointLabel } from "./catalog-labels";
 
-const protocolLabels: Record<string, string> = {
-  "openai-chat": "OpenAI Chat",
-  "openai-responses": "OpenAI Responses",
-  "anthropic-messages": "Anthropic Messages",
-};
 export function routeLabel(catalog: ModelCatalogView) {
-  return `${catalog.accountDisplayName || catalog.accountId} · ${protocolLabels[catalog.protocol] ?? catalog.protocol}`;
+  return `${catalog.accountDisplayName || catalog.accountId} · ${endpointLabel(catalog.protocol)}`;
 }
 export function sameRoute(catalog: ModelCatalogView, selection?: ModelSelection | null) {
   return catalog.accountId === selection?.accountId && catalog.protocol === selection.protocol;
