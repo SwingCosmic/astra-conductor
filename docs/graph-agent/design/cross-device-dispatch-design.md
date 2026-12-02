@@ -2,17 +2,17 @@
 
 | 项目   | 内容                                                                                                                                                                                                   |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 状态   | 目标设计草案（纳入[启动与验收计划](../plan.md)阶段 3.3）                                                                                                                                               |
+| 状态   | 目标设计（纳入[启动与验收计划](../plan.md)阶段 3.3）                                                                                                                                                   |
 | 依据   | [dots 设备连接实测报告](../../common/exploration/dots.md)                                                                                                                                            |
 | 主契约 | [01 模板与实例](./01_agent-template-and-instance.md)、[03 执行层](./03_agent-loop-dispatch-and-execution.md)、[04 工具执行](./04_tool-execution.md)、[06 外部对接](./06_workspace-and-integrations.md) |
 
 ## 1. 目标、边界与领域兼容
 
-一个 Workspace 由一个有写入权的控制面维护 Ledger。多个经用户配对和授权的设备可同时登记 Worker，分别提供运行槽、本机工具和资源。用户当前查看哪台设备只改变 UI 焦点，不应撤销其他自主 Worker 的授权。实际并发仍取决于宿主能力、预算、工具锁与第三方限制；dots 适配若未来可用，必须保留其单台个人电脑限制，不能当作通用 Worker 集群。
+一个 Workspace 由一个有写入权的控制面维护 Ledger。多个经用户配对和授权的设备可同时登记 Worker，分别提供运行槽、本机工具和资源。用户当前查看哪台设备只改变 UI 焦点，不撤销其他自主 Worker 的授权。实际并发受宿主能力、预算、工具锁与第三方限制约束；第三方单机连接适配器（如 dots）须保留其单台个人电脑上限，不作为通用多机 Worker 集群调度。
 
 本设计细化[03 §3.7](./03_agent-loop-dispatch-and-execution.md#37-跨设备多客户端派发)，不另建任务系统：
 
-- Goal、TaskRevision、TaskAttempt 和 Assignment 继续表示业务工作；设备不是 Task，也不是员工。
+- Goal、TaskRevision、TaskAttempt 和 Assignment 继续承载业务工作，设备仅作为执行位置参与放置与资源绑定。
 - AgentTemplateRevision 只声明能力、信任区域和工具需求，不写具体主机路径、endpoint 或密钥。设备选择在任务要求与放置策略中绑定，运行实例不因设备变化改身份。
 - AgentInstance 仍有稳定身份与串行邮箱；Assignment 固定一次放置，Activity 只在持有租约的 Worker 上执行。身份、模板版本和设备位置分别展示。
 - 同一 Assignment 的模型 Loop 默认固定一个 Worker。跨设备分工先创建子 Task；跨设备交接创建新 Assignment 并引用旧产物/checkpoint，不在运行中热迁移命令或原生模型会话。
@@ -21,12 +21,12 @@
 
 ## 2. 设备注册、身份与资源寻址
 
-以下为候选领域记录，不是已经发布的 wire schema。
+核心领域记录如下（线上传输 schema 在实施阶段定稿）：
 
 | 记录               | 必需信息                                                                       | 规则                                                             |
 | ------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
 | DeviceRegistration | `deviceId`、显示名、属主、设备公钥/指纹引用、OS/架构、trustZone、登记/撤销时间 | ID 由可信注册分配且稳定；重装可换新 ID，不用显示名或 IP 识别设备 |
-| WorkerRegistration | `workerId`、`deviceId`、运行时/协议版本、工具目录 revision、能力 revision      | 一台设备可有多个 Worker；设备授权不自动等于每个 Worker 均可用    |
+| WorkerRegistration | `workerId`、`deviceId`、运行时/协议版本、工具目录 revision、能力 revision      | 一台设备可有多个 Worker，各 Worker 需分别授权                    |
 | WorkerSession      | `sessionId`、`bootId`、连接 epoch、最后心跳、容量与占用、会话到期              | 每次进程重启用新 bootId；声明容量由控制面策略封顶                |
 | DeviceGrant        | Workspace/主体、设备/Worker、资源、操作、网络/外发范围、有效期、grant revision | 配对只建立身份信任；运行权限需单独授予，撤销可审计               |
 | ResourceBinding    | `bindingId`、deviceId、逻辑资源、根路径、读写模式、版本/基线                   | 同一路径字符串在不同电脑上是不同资源                             |
@@ -40,22 +40,22 @@
 
 ## 3. 能力、授权与连接状态
 
-能力分 `declared / probed / verified`，记录验证时间与版本；工具存在、具备图片解码器或登录某账号只是能力事实，不是执行或外发授权。Worker 启动前和每个工具派发前复核本地权限；控制面无法扩大宿主沙箱。
+能力分 `declared / probed / verified`，记录验证时间与版本；能力探测事实与执行/外发授权分开管理。Worker 启动前和每个工具派发前复核本地权限；控制面无法扩大宿主沙箱。
 
 有效权限取系统、Workspace、模板、Goal、Assignment、DeviceGrant 与当前宿主限制的交集。子派单继承交集和预算，不能因换设备、换 Worker 或使用 subagent 获得额外权限。策略 revision 或目标变化使旧审批失效。凭据引用按目标受众绑定，秘密不进入模型提示、事件或普通产物；模型请求由受信执行边界取得短期凭据，不能把本机秘密自动复制到 Worker。
 
-设备状态分维度存储，避免一个 `connected` 布尔值承担所有含义：
+设备状态分维度存储，避免单一布尔值混用多层含义：
 
 | 维度     | 候选值                                | 调度意义                                         |
 | -------- | ------------------------------------- | ------------------------------------------------ |
 | 注册信任 | pending / paired / revoked            | revoked 不可接新工作                             |
-| 连通性   | online / suspect / offline            | 心跳只证明最近可达，不代表获权                   |
+| 连通性   | online / suspect / offline            | 心跳仅反映连通可达性，派发前仍需校验任务授权     |
 | 任务授权 | granted / missing / expired / revoked | 与在线独立；缺少授权时显示具体范围               |
 | 调度管理 | enabled / draining / disabled         | draining 拒绝新 Assignment，按原规则处理在途工作 |
 | 能力健康 | ready / degraded / incompatible       | 按任务需求过滤，不把部分工具失败视为设备全不可用 |
 | 资源容量 | total / reserved / running            | 模型槽、命令槽、内存与桌面锁分别计量             |
 
-离线不撤权，撤权也不等于命令已经停止。撤权时服务拒绝新租约/续约，在线 Worker 立即关闭派发闸门并报告在途效果；断线设备最多按未过期的本地权限和租约边界行动，不能承诺瞬时撤回已发生的数据外发。UI 焦点 `selectedDeviceId` 与授权状态无关。
+离线不触发撤权；撤权后服务立即拒绝新租约与续约，在线 Worker 关闭派发闸门并回报在途效果。断线设备在租约到期前按本地租约边界自行收尾，已发生的数据外发按事实记账与审计。UI 焦点 `selectedDeviceId` 与授权状态独立。
 
 ## 4. 放置、并发与预算
 
@@ -76,7 +76,7 @@
 
 ## 5. 派发与回报协议
 
-沿用原有 offer/accept 接单协议；员工确认固定职责后，再进入下述执行资源准备流程。Worker 的 prepared 只是宿主资源确认，不能代替员工接单或用户授权。
+沿用原有 offer/accept 接单协议；员工确认固定职责后，再进入下述执行资源准备流程。Worker 返回 `prepared` 仅确认宿主资源就绪，前提为已完成员工接单与有效用户授权。
 
 ```mermaid
 sequenceDiagram
@@ -95,7 +95,7 @@ sequenceDiagram
     S->>S: 结算效果、费用，提交候选产物验收
 ```
 
-命令携带 commandId、expectedRevision 和实际认证主体；消息可重复投递但持久去重。`prepared` 只说明可准备，`start accepted` 不等于进程已经运行，Worker 完成也不等于 Task 通过验收。start 超时先查询 commandId/activityId，不直接发起第二次执行。prepared 预留须有 TTL，控制面崩溃恢复按 outbox、租约与 Worker 收件箱对账。
+命令携带 commandId、expectedRevision 和实际认证主体；消息可重复投递但持久去重。各阶段语义严格区分：`prepared` 表示宿主资源就绪，`start accepted` 表示命令已受理，Worker 完成仅提交候选产物，Task 终态由验收服务决定。start 超时先查询 commandId/activityId，不直接发起第二次执行。prepared 预留须有 TTL，控制面崩溃恢复按 outbox、租约与 Worker 收件箱对账。
 
 Worker 只提交活动事实、效果和产物提案，不能改 TaskRevision、扩预算、批准自身权限或标记整个 Goal 成功。事件带序号与 cursor，丢包重传、重复去重、缺口请求快照；临时 progress 可以降频，终态、授权、效果和结算不可丢弃。
 
@@ -108,15 +108,15 @@ Worker 只提交活动事实、效果和产物提案，不能改 TaskRevision、
 | 已运行时心跳中断       | 标记 suspect，租约到期后不新增活动；保留未知效果/用量  | 到本地租约边界关闸，尽力停止可取消工作，保存效果账本；已发外部请求需核对 |
 | 控制面重启             | 重新取得单写入权并递增 controlEpoch，先 reconciliation | 旧租约不得启动新动作；合法在途结果作为证据核对                           |
 | Worker 重启            | 原 session/boot 的活动不直接续跑                       | 新 session 上报 checkpoint、效果与本地暂存产物，确认无歧义后签新租约     |
-| 明确撤权               | 禁止新派发/续约，记录撤权 revision                     | 在线立即关闸；已发生效果按事实结算，不假称撤回                           |
+| 明确撤权               | 禁止新派发/续约，记录撤权 revision                     | 在线立即关闸；已发生效果按事实结算                                       |
 | 用户切换 UI/关闭查看端 | 只改变显示与订阅                                       | 原放置保持，宿主是否常驻依宿主生命周期策略                               |
-| 收到暂停/停止          | 按既有用户专用管理命令派发，记录 accepted/applied      | 断线时显示 pending；不能仅因服务收到请求就标记已暂停/取消                |
+| 收到暂停/停止          | 按既有用户专用管理命令派发，记录 accepted/applied      | 断线时显示 pending；收到applied回执后再标记已暂停/取消                   |
 
-fencing 保证受控服务拒绝旧 token 的新写入，不能让一个已经发出的、不支持 fencing 的外部请求消失。旧 epoch 的迟到结果保留诊断及费用核对，不得推进新执行状态；合法已发生的效果仍记入原 activity/effect 账本。
+fencing 确保受控服务拒绝旧 token 的新写入；已发出且不支持 fencing 的外部请求按实际执行结果入账核对。旧 epoch 的迟到结果保留诊断及费用核对，不得推进新执行状态；合法已发生的效果仍记入原 activity/effect 账本。
 
 重试按[03 的外部操作分类](./03_agent-loop-dispatch-and-execution.md)区分纯读、可幂等、可核对和未知效果。只对已确认安全且输入版本固定的活动重试；不可判定命令进入 `unknown-effect` 阻塞。非幂等写入未确认前禁止在另一设备重新执行，也不能自动释放其资源写责任或把未知预算当作零。
 
-换机执行只通过交接：安全边界 → 核对效果 → 固定可移植摘要和产物 → 旧 Assignment 以 handed-off 结算 → 新 Assignment 重新获权/预留/放置。不能复制旧模型原生状态、凭据租约、打开的浏览器或 shell 进程。需要“先 work 再 pro”时用两个依赖子 Task 更清晰，无需迁移同一进程。
+换机执行只通过交接：安全边界 → 核对效果 → 固定可移植摘要和产物 → 旧 Assignment 以 handed-off 结算 → 新 Assignment 重新获权/预留/放置。不能复制旧模型原生状态、凭据租约、打开的浏览器或 shell 进程。跨设备顺序接力拆分为两个带依赖关系的子 Task，无需迁移同一进程。
 
 ## 7. 跨设备产物与权限
 
@@ -128,11 +128,11 @@ ArtifactRevision 继续是唯一正式产物模型，增加位置/传输记录�
 | ArtifactManifest | 固定版本、生产 Assignment、来源资源/输入 revision、相对名、字节数、MIME、SHA-256、敏感级别 |
 | ArtifactTransfer | transferId、源/目标、获准 revision、授权 revision、总量/上限、分块进度、完整性结果、回执   |
 
-默认传输流程：源设备验证读取与导出权限 → 服务验证目标导入/消费权限及信任区域 → 传输获准的固定字节版本 → 目标校验大小与哈希 → 原子发布只读内容 → 更新位置并回传 delivery receipt。摘要、缩略图和哈希也属于可能敏感的数据，不能默认跨区。哈希证明字节一致，不证明文件安全或业务正确；验收仍由既有服务执行。
+默认传输流程：源设备验证读取与导出权限 → 服务验证目标导入/消费权限及信任区域 → 传输获准的固定字节版本 → 目标校验大小与哈希 → 原子发布只读内容 → 更新位置并回传 delivery receipt。摘要、缩略图和哈希同样受敏感级别管控，默认不跨区。哈希用于校验传输字节一致，内容安全与业务验收仍由既有拦截与验收服务执行。
 
 首版可用受控加密中继内容库，不依赖两台设备同时在线；直连优化后续验证。中继保留期限、加密、配额与清理必须可配置，不能因源设备离线让已经完整暂存的允许产物失效。分块断点续传按 transferId 与 digest 去重；传输中断不把半文件暴露为产物。校验失败进入隔离并拒绝消费，不盲目覆盖目标文件。路径规范化、压缩包展开上限和 MIME/格式验证防止导入越界。
 
-下游就绪需同时满足“产物已按要求验收”和“目标可读取该固定版本”；上传成功但目标没有权限仍是等待。只回传摘要时可建立摘要产物及原文件出处，不宣称复制完整资源。可按业务契约接受 local-only 交付，但必须展示所属设备与不可远程读取原因；需要传输的交付未取得回执不能显示已送达。
+下游就绪需同时满足“产物已按要求验收”和“目标可读取该固定版本”；上传成功但目标没有权限仍是等待。仅回传摘要时生成摘要产物并记录原文件出处，完整资源保持归属原设备。可按业务契约接受 local-only 交付，但必须展示所属设备与不可远程读取原因；需要传输的交付在取得回执后才标记为已送达。
 
 ## 8. 安全隔离与产品适配
 
@@ -140,7 +140,7 @@ ArtifactRevision 继续是唯一正式产物模型，增加位置/传输记录�
 - 模型产出的设备名、工具参数、网页/文件内容均不成为授权证据。配对、撤权和用户管理命令只由可信用户会话执行，不向 Agent 提供自批入口。
 - Worker 接入不获得全部 Workspace 历史、记忆、技能目录或共享凭据；按 Assignment 的获准内容引用下发，敏感正文与事件投影隔离。
 - 租约和传输凭证短期、受众限定、可审计，日志只存引用和脱敏原因；凭据信任根、密钥轮换与设备注销进入安全验收。
-- 自主 Worker、A2A 远端 Agent、MCP 工具宿主、厂商 coding agent 是不同适配边界。A2A 使用既有 AgentCard/RemoteAgentTemplate；外部 coding agent 使用 [06 的 RemoteAgentPort](./06_workspace-and-integrations.md#82-远程-agent-与-coding-agent-适配)，不能假称都具备完整 Worker 协议。
+- 自主 Worker、A2A 远端 Agent、MCP 工具宿主、厂商 coding agent 各自遵守对应适配边界。A2A 使用既有 AgentCard/RemoteAgentTemplate；外部 coding agent 使用 [06 的 RemoteAgentPort](./06_workspace-and-integrations.md#82-远程-agent-与-coding-agent-适配)，不复用完整 Worker 协议。
 - dots 如没有公开且获准的机器派发接口，只能作为人工协作参照，不实现绕过 UI/授权的私有协议。第三方单台限制、连接要求、能力与未知费用须作为适配器硬约束，UI 选择另一设备不自动触发权限切换。
 
 ## 9. 可观测性与用户操作
@@ -178,7 +178,7 @@ flowchart LR
 | 暂停/停止时设备断线                   | `pending` 与 `applied` 区别明确，不伪造已取消       |
 | 在途撤权、路径逃逸、跨区导出          | 本地/控制面至少一层阻断；合法已发效果如实报告       |
 | 产物断点续传、digest 不同、目标未授权 | 半文件不可消费；错误版本隔离；权限不足保持等待      |
-| 产物仅保存在源设备本地                | UI 标明所属设备，未传输时不声称目标设备可读         |
+| 产物仅保存在源设备本地                | UI 标明所属设备及未传输状态，目标设备不可直接读取   |
 | 桌面任务与 RDP/用户接管               | 同桌面独占，焦点/快照失效后重新定位，不并发争鼠标   |
 
 ## 11. 待决架构事项

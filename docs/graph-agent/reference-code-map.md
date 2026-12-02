@@ -103,3 +103,14 @@ browser use 首版改选按需安装的 Chrome DevTools MCP：复用产品 Elect
 | New API · `669d774` | 站点价表、携带推理 Key 的模型清单、个人令牌管理和额度查询具有各自的权限和响应结构。 | [New API 中转站模板](../common/core/provider/new-api-template.md)按站点和接入账号分别显示目录。[站点价表](../../references/new-api/controller/pricing.go) · [模型清单](../../references/new-api/controller/model.go) · [个人令牌](../../references/new-api/controller/token.go) |
 
 GraphAgent 试聊以 OmniChat AI 示例提交 `6441602` 对应的组件版本为实施基线。升级后外层插槽直接挂接 `StreamMessage` 和 `ActivityPanel`，消息段由示例的 `appendDelta` 与 `finishContent` 更新。[页面接线](./design/test-chat-streaming.md#从原生响应更新-omnichat)
+
+## 模式与环境参考核对
+
+本轮未更新参考子模块，仍以第 1 节固定提交为基线，补充核对以下源码以支撑[07_模式与环境](./design/07_modes-and-environment.md)：
+
+| 参考项目与固定提交 | 源码入口与已观察机制 | GraphAgent 采用与补足 |
+| --- | --- | --- |
+| Hermes Agent · `6a6766f` | [approval.py](../../references/hermes-agent/tools/approval.py) 定义低于 yolo 的无条件 `HARDLINE_PATTERNS`、`sudo -S` 护栏、正则 `DANGEROUS_PATTERNS` 以及辅助模型三态裁决 `_smart_approve`（`APPROVE / DENY / ESCALATE`）与多级白名单 | 借鉴无条件黑名单底线与确定性规则 + 决策模型三态管线；补齐 Windows/PowerShell 高危黑名单、父 Agent 优先分级审批链及需管理员/`root` 特权的安全研究策略 |
+| ZCode · `29628c9` | [workspacePurpose.ts](../../references/zcode/packages/shared/src/workspacePurpose.ts) 区分 `project` 与 `conversation`；[remote-workspace-identity.ts](../../references/zcode/packages/shared/src/remote-workspace-identity.ts) 统一 `remote:ssh/wsl/docker` 身份解析；[skillsService.ts](../../references/zcode/packages/services/src/skills/skillsService.ts) 按 `realpath` 对多根扫描去重；[zcode-task-types-core.ts](../../references/zcode/packages/shared/src/zcode-task-types-core.ts) 定义 `ZCodeTaskGoal` 与 `ZCodeGoalVerification` | 借鉴侧栏 Chat/Project 分离、默认托管项目、统一远程工作区标识、多目录 `realpath` 去重及 Goal 预算与 Verifier 迭代模型；与 GraphAgent 的 `workspaceId` 隔离、`Work + Spec (OpenSpec/SDD)` 及单 Agent 单 Target 硬约束衔接 |
+| DeepSeek Harness · `477b4f4` | [session/types.ts](../../references/deepseek-harness/packages/core/session/src/types.ts) 对子目录 `AGENTS.md` 采用运行时按需 `<system-reminder>` 延迟注入；[acp/index.ts](../../references/deepseek-harness/packages/acp/acp/src/index.ts) 区分主 `cwd` 与 `additionalDirectories`（桥接层显式校验不支持场景） | 借鉴“单 Target 主目录 `cwd` + 附加目录”与子目录/附加目录 `AGENTS.md` 按需延迟注入机制，避免多目录项目首轮全量拼入规则撑爆上下文 |
+| OpenClaw · `47a026e` | [compaction-safeguard.ts](../../references/openclaw/src/agents/agent-hooks/compaction-safeguard.ts) 对工作区 `AGENTS.md` 设置大小上限并拦截 symlink/hardlink 逃逸；[workspace-skill-sources.ts](../../references/openclaw/src/skills/loading/workspace-skill-sources.ts) 区分 `agentWorkspaceDir` 与多根来源分级 | 借鉴多目录 bootstrap 文件容量上限、符号链接/硬链接防逃逸及目录级规则作用域优先级，确保单项目多目录上下文可控且不越权 |

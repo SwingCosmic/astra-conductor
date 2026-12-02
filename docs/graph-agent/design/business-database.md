@@ -38,7 +38,7 @@ GraphAgent 新建的私有凭据文件只保存账号 ID、供应商 ID、账号
 | 表 | 主键和主要列 | 数据粒度与写入边界 |
 | --- | --- | --- |
 | `model_packs` | `revision` 主键，`schema_version, digest, content_json` | 仅保存用户手动导入或在线更新的预置包，含型号、精确 ID、操作、输入输出组合、模板、来源及随包报价；随应用打包的默认预置直接从资源目录 `resources/model-presets/` 读取（manifest.json 携带修订与逐片哈希），不再复制写入数据库。导入失败保留原包。 |
-| `model_catalogs` | `visibility_ref, provider_id, offering_id, account_id, protocol_family_id, family_binding_revision` 联合主键，另存 `retrieved_at, catalog_revision, entries_json`。`account_id` 引用账号，级联删除。 | 一行是当前账号在一个获准协议族上的完整目录快照。条目含原始模型 ID 和供应商实际返回的资料。完整成功后替换，`[]` 是合法空目录，失败保留原值。旧来源或旧绑定的记录不能证明当前可见。 |
+| `model_catalogs` | `visibility_ref, provider_id, offering_id, account_id, protocol_family_id, family_binding_revision` 联合主键，另存 `retrieved_at, catalog_revision, entries_json`。`account_id` 引用账号，级联删除。 | 一行是当前账号在一个获准协议族上的完整目录快照。条目含原始模型 ID 和供应商实际返回的资料。完整成功后替换，`[]` 是合法空目录，失败保留原值。目录可见性须按当前凭据来源与绑定修订判定，不沿用旧记录。 |
 | `model_configs` | `id` 主键，`provider_id, offering_id, route_id, upstream_model_id, account_id, account_identity, model_type, config_json`。非空 `account_id` 引用账号，`account_identity` 记录该账号覆盖所属的已核验身份。 | 账号行存该模型的手工登记／确认、预置关联和用户修改。公共行仅用于内置 offering 的模型默认值，`account_id IS NULL`。同一模型在生成和编辑端点各有一行。单纯浏览远端目录不写用户覆盖；选中或编辑时可创建只有身份的账号行。 |
 | `model_state` | 固定单行，`settings_revision, active_pack, previous_pack, selected_config_id, operation_id, profile_id, binding_revision`。`active_pack`/`previous_pack` 使用 `$bundled` 指向随包资源或引用用户导入包修订，选择引用 `model_configs`。 | 空库默认指向 `$bundled`（直接读取打包资源）且未选模型。选择只指向具体账号、操作及其输入输出组合；不复制预算、价格或其他参数。启用及回滚包在事务内更新引用。目录刷新使用自己的修订，草稿保存与更改测试选择使用 `settings_revision` 做并发检查。 |
 
@@ -111,6 +111,6 @@ erDiagram
 | 空库（文件尚不存在或尚未建表） | 在同一事务中建立业务表和初始模型状态，载入并启用随包预置。 | 离线开库成功，自定义供应商和测试选择为空，预置可用。即使 profile 留有 2A 模型 JSON，初始化结果也相同。 |
 | 已建库 | 直接打开并使用已保存的数据，后续版本仅执行缺少的常规 schema 迁移。 | 分别重开仅完成建表的库，以及已有供应商、账号绑定、模型覆盖和测试选择的库。核对活动预置修订与保存值，用户回滚过的预置仍按所选修订生效。 |
 
-业务库初始化只操作本库。2A 共享测试库的核对结果已作为[环境准备记录](../../common/core/provider/implementation-plan.md#业务库启动与验收)归档。旧模型设置、凭据库和共享授权均不参与启动状态判断。
+业务库初始化只操作本库；旧模型设置、凭据库和共享授权均不参与启动状态判断。
 
 用隔离 profile 验证两种宿主的首次建库、重启、离线预置及回滚、目录空结果／失败、两个窗口保存冲突、字段继承、跨凭据后端的身份核实和撤权。验证两地区各建账号、同区多端点共用凭据、只改一个端点影响的绑定、仅凭据的共享投影及 PolyQuota 忽略未知供应商。独立 Node 验证驱动 ABI，Electron 在开发与安装包中均能实际开库写入并重开。两产品各自打开自己的数据库。[原生构建参照](../../../apps/polyquota/scripts/prepare-native.mjs) · [GraphAgent 打包入口](../../../apps/graph-agent/electron-builder.json)

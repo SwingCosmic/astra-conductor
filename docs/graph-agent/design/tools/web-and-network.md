@@ -2,7 +2,7 @@
 
 | 项目     | 内容                                                                 |
 | -------- | -------------------------------------------------------------------- |
-| 状态     | 目标 API；未实现联网适配器、抓取调度或真实服务验收                   |
+| 状态     | 目标 API                                                             |
 | 层级     | [04 工具调用](../04_tool-execution.md)的深度设计                     |
 | 依赖     | [结果与收据](./results-and-receipts.md)、[拦截与策略门](../05_interception-memory-and-skills.md) |
 | 范围     | `web_search / web_extract / web_crawl`、Browser MCP、`http_request / http_download` |
@@ -11,9 +11,9 @@
 
 | 工具                | 输入对象                         | 返回内容                                            | 使用边界                                          |
 | ------------------- | -------------------------------- | --------------------------------------------------- | ------------------------------------------------- |
-| `web_search`        | 查询词、站点/语言/时间等过滤条件 | 排序的 URL、标题、摘要和搜索结果快照                | 发现候选来源；摘要不等于已经读取正文              |
+| `web_search`        | 查询词、站点/语言/时间等过滤条件 | 排序的 URL、标题、摘要和搜索结果快照                | 发现候选来源；仅返回标题与摘要，正文需调用 `web_extract` 读取 |
 | `web_extract`       | 明确 URL 或已有页面内容引用      | 正文、标题/链接/时间等元信息、固定内容块与来源引用  | 单页或明确小批量抽取；不自动沿链接扩张            |
-| `web_crawl`         | 种子 URL、允许范围与抓取预算     | 有界遍历任务、逐页抽取结果、发现关系与覆盖/失败清单 | 多页资料收集；不承诺搜尽互联网或覆盖网站所有内容  |
+| `web_crawl`         | 种子 URL、允许范围与抓取预算     | 有界遍历任务、逐页抽取结果、发现关系与覆盖/失败清单 | 按限定域名、路径、深度与预算执行有界多页收集      |
 | browser use         | 页面会话、快照引用与用户交互动作 | 页面状态、可访问性/DOM 快照、截图和动作结果         | 登录态或点击/表单等交互任务；独立会话与副作用权限 |
 | `http_request`      | 明确 HTTP API、请求体和响应视图  | 状态、头、原始响应 bytes、解析结果                  | 调用 API、检查响应、上传请求体                    |
 | `http_download`     | URL、目标位置和校验策略          | 后台下载资源、完成/失败事件、文件收据               | 保存响应流为受控制品或获准文件                    |
@@ -22,17 +22,16 @@
 
 ## 2. 后端与来源边界
 
-| 参考资料                         | 已核对能力                               | GraphAgent 采用边界                                      |
+| 后端服务                         | 支持能力                                 | GraphAgent 适配规则                                      |
 | -------------------------------- | ---------------------------------------- | -------------------------------------------------------- |
 | Tavily Search                    | 查询、过滤和结构化结果                   | 统一搜索接口，保留后端身份与返回语义，不默认采用生成答案 |
-| Tavily Extract                   | 指定 URL/批量内容抽取，逐 URL 成功与失败 | 检查每个 URL，不能以 HTTP 200 推断整批成功               |
+| Tavily Extract                   | 指定 URL/批量内容抽取，逐 URL 成功与失败 | 检查每个 URL 结果，不以 HTTP 200 推断整批成功            |
 | Tavily Crawl                     | 种子、路径/域名选择及深度/数量限制       | 以显式范围与预算驱动遍历                                 |
-| Firecrawl Search/Scrape/Crawl    | 搜索、页面抽取/格式输出与多页抓取        | 另一组适配候选，不把 SDK 名称/默认选项当作产品协议       |
-| Hermes `web_tools.py`            | search/extract/crawl 入口与后端选择      | 借鉴按能力选择后端；原文抽取与模型加工分开计量           |
+| Firecrawl Search/Scrape/Crawl    | 搜索、页面抽取/格式输出与多页抓取        | 可选适配候选，统一映射到 GraphAgent 标准参数契约         |
 
-每类能力各自绑定获准 route：真实后端、执行区域、配置 revision、格式/过滤/服务端获取方式、缓存/重试/取消和费用来源。缺少 Tavily 配置时明确诊断，不抓搜索引擎 HTML 假装等价 API，也不自动转发给另一家云服务。换后端可能改变数据接收方、计费和结果语义，必须在获准配置内进行并留下执行记录。
+每类能力各自绑定获准 route：真实后端、执行区域、配置 revision、格式/过滤/服务端获取方式、缓存/重试/取消和费用来源（原文抽取与可选模型加工分开计量）。缺少 Tavily 配置时明确诊断，不抓搜索引擎 HTML 替代 API，也不自动转发给另一家云服务。换后端可能改变数据接收方、计费和结果语义，必须在获准配置内进行并留下执行记录。
 
-连接凭据由可信宿主持有；搜索 query、URL、页面内容和可选加工模型均执行既有外发检查。这些是 GraphAgent 外部工具适配配置，不是新建模型 provider/credential 基础平台。
+连接凭据由可信宿主持有；搜索 query、URL、页面内容和可选加工模型均执行既有外发检查。上述后端接入归属外部工具适配配置，复用宿主凭据与外发检查端口。
 
 ## 3. 来源快照与内容引用
 
@@ -56,7 +55,7 @@ interface WebSourceSnapshot {
 }
 ```
 
-`sourceRevision` 固定本次真实返回内容与处理参数，不承诺远端站点永久不变。`publishedAt/modifiedAt` 保留来源与精度，缺失即缺失；不能把 `fetchedAt` 当作发布日期，也不能依据 URL 猜日期。后端只提供缓存获取时间或无法提供原始抓取时间时如实区分。
+`sourceRevision` 固定本次抓取的内容快照与处理参数（反映抓取时刻状态）。`publishedAt/modifiedAt` 保留来源与精度，缺失即缺失；不能把 `fetchedAt` 当作发布日期，也不能依据 URL 猜日期。后端只提供缓存获取时间或无法提供原始抓取时间时如实区分。
 
 正文按固定快照产生稳定 block ID，记录原始 URL/页面锚点、标题层级、段落/代码/表格等类型与抽取方式。引用可以指到 `sourceId + sourceRevision + blockId`，对用户呈现可访问的原网页链接。工具内部块号不是原站行号，不生成不存在的网页锚点。搜索摘要与已获取正文始终保留不同证据类型。
 
@@ -68,7 +67,7 @@ interface WebSourceSnapshot {
 | --------- | -------------------------------------------------------------------------------------------- |
 | 查询      | 非空 query；不自动把本地秘密、整个用户对话或文件正文拼入查询                                 |
 | 范围      | includeDomains/excludeDomains；支持的 language、region、topic；域名过滤是执行条件             |
-| 时间      | 显式起止时间/时间范围与时区；后端不支持时返回能力诊断，不声称已应用                           |
+| 时间      | 显式起止时间/时间范围与时区；后端不支持时返回能力诊断并拒绝静默忽略                          |
 | 数量/成本 | 缺省 maxResults=5，建议上限 20；searchDepth 等高成本能力显式声明                             |
 | 结果      | URL、标题、摘要、来源类型、后端排名/可得分数与时间事实，不默认附生成答案或抓取全部正文         |
 
@@ -160,7 +159,7 @@ stateDiagram-v2
     lost --> [*]
 ```
 
-completed 表示该次后端调用与本地结果归档已结算，不代表“全站所有内容”或远端队列已穷尽。独立 `coverageState` 记录 `complete-in-scope / partial / unknown`；只有后端提供足够的遍历/截断事实时才能标 `complete-in-scope`。范围外链接仅在实际可见时记录 skipped；已知页面/深度/时间/bytes/预算截断时为 limited，明确停止原因与未处理数量的可知范围。全部页面失败为 failed；部分失败保留逐页原因，覆盖事实不足则标 unknown。
+`completed` 表示本次后端调用与本地结果归档已结算；范围覆盖程度由独立字段 `coverageState`（`complete-in-scope / partial / unknown`）表达，仅在后端提供完整遍历与截断事实时标为 `complete-in-scope`。范围外链接仅在实际可见时记录 skipped；已知页面/深度/时间/bytes/预算截断时为 limited，明确停止原因与未处理数量的可知范围。全部页面失败为 failed；部分失败保留逐页原因，覆盖事实不足则标 unknown。
 
 `action:cancel` 只取消自己的抓取资源，不停止员工/作业。停止新派发并尝试取消在途请求；已下载页面和已发生费用保留。后端未提供可验证取消回执时，只能确认本地停止等待/派发，远端执行与费用仍可能未知。重连先查本地 crawlId/收据，有真实远端查询入口才核对；无法核对时返回 unknown-effect。
 
@@ -170,16 +169,16 @@ completed 表示该次后端调用与本地结果归档已结算，不代表“�
 
 crawl 要求后端声明并验证站点访问/robots 行为，规范依据 [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html)；不能把 robots 允许当作身份授权。远端不提供的规则/跳过记录不得编造。远端服务不能满足任务必需范围、预算或 robots 契约时返回能力不足，不先交给它执行再过滤，也不临时实现本地爬虫来掩盖缺口。
 
-宿主可见的 API 连接及 query/URL 外发由网络执行端检查；远端服务如何解析原站、跟随重定向和访问子资源须以其能力/可审计事实为依据，不能声称本机已逐跳控制远端网络。内网/loopback 等目标需要对应作用域。缓存键包含实际 URL、身份/会话作用域、抽取选项、后端获取方式与处理版本，禁止跨账号泄露登录态正文。
+宿主可见的 API 连接及 query/URL 外发由网络执行端检查；远端抓取服务的原站解析、重定向与子资源访问按其公开能力声明执行并记录审计信息。内网/loopback 等目标需要对应作用域。缓存键包含实际 URL、身份/会话作用域、抽取选项、后端获取方式与处理版本，禁止跨账号泄露登录态正文。
 
 | 情况                           | 结果与恢复                                                        |
 | ------------------------------ | ----------------------------------------------------------------- |
-| 无搜索结果                     | 正常空结果；不等同后端失败，不自动扩大查询权限                    |
+| 无搜索结果                     | 正常空结果；不自动扩大查询权限                                    |
 | 404/410、robots 拒绝或非正文页 | 逐 URL 原因；不伪造正文，不无限换后端重试                         |
 | 401/403、登录/挑战页           | 返回需授权/交互/不可读取状态；不自动继承 Cookie 或切 browser 操作 |
 | 429/暂时网络错误               | 遵守 Retry-After 和有界退避；重试计入请求/时间/费用预算           |
 | 抽取/过滤/渲染能力不足         | 明确缺失项；不静默丢过滤条件或改变外发目标                        |
-| 超限/取消/部分失败             | 返回已获得内容、未完成范围与停止原因；不声称全部抓取完成          |
+| 超限/取消/部分失败             | 返回已获得内容、未完成范围与停止原因                              |
 | 远端创建/取消状态未知          | 先按请求/job 收据核对；无法确认时不自动重建收费任务               |
 
 ## 7. Browser use
@@ -188,7 +187,7 @@ crawl 要求后端声明并验证站点访问/robots 行为，规范依据 [RFC 
 
 browser use 外包给官方 [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp)，不选择 Playwright 后端或另造 `browser_open/browser_act` 核心接口。GraphAgent 负责捆绑清单、按需安装、受管 MCP 进程、能力/权限裁剪、资源所有权和结果归档；页面自动化由该 MCP 提供。
 
-MCP 未安装时按需进入组件安装流程，安装后才注册相应工具；已有授权可以复用。捆绑清单固定包版本、来源、完整性摘要、Node 要求和启动选项；安装到产品组件目录，不全局 npm install，不在运行时使用浮动 `@latest`。探测版本为 1.11.0，正式升级仍需兼容样本。
+MCP 未安装时按需进入组件安装流程，安装后才注册相应工具；已有授权可以复用。捆绑清单固定包版本、来源、完整性摘要、Node 要求和启动选项；安装到产品组件目录，不全局 npm install，不在运行时使用浮动 `@latest`。首版基线版本固定为 1.11.0，升级须通过兼容样本验证。
 
 工具以 `mcp.chrome_devtools.*` 等宿主命名空间注册，保留上游经过校验的 schema。它们属于可选 MCP 工具集，不计入[04 工具目录](../04_tool-execution.md#3-工具目录)的候选内置入口。
 
@@ -199,8 +198,8 @@ MCP 未安装时按需进入组件安装流程，安装后才注册相应工具�
 | 动作                                                 | 判断                                                                           |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Electron 宿主创建窗口/WebContentsView 并加载网页     | 属于 Electron 应用服务；可在创建前启用调试端口                                 |
-| MCP 连接已存在的 Electron renderer target            | 官方连接入口支持此路线，但不是对任意 Electron 应用的完整兼容承诺               |
-| MCP 的 new_page 自行创建新的 Electron 窗口/内嵌 view | 固定版本组合不支持；不能把可连接误写为可完整管理内嵌浏览器生命周期             |
+| MCP 连接已存在的 Electron renderer target            | 通过官方 CDP 调试入口接入已加载的 Electron renderer，按第 7.3 节兼容基线支持   |
+| MCP 的 new_page 自行创建新的 Electron 窗口/内嵌 view | 基线版本不支持新建窗口/view；页面创建由宿主应用服务负责                        |
 
 Electron 支持 `--remote-debugging-port`，Chrome DevTools MCP 提供 `--browserUrl / --wsEndpoint` 连接已有调试实例。这一组合允许先由宿主创建内容，再由 MCP attach；`--autoConnect` 的 Chrome 配置发现不是 Electron 宿主发现协议。
 
@@ -219,13 +218,13 @@ chrome-devtools-mcp 1.11.0 与 Electron 42（Chromium 148）组合的已验证�
 
 | 行为                                   | 基线结论与约束                                                                                              |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 目标发现                               | list_pages 可列出宿主 BrowserWindow 与 WebContentsView 已加载的目标；发现目标不等于完成目标隔离            |
-| WebContentsView 快照、点击与导航       | take_snapshot、click、navigate_page 可完成基础 DOM/可访问性操作与已有 view 导航                             |
-| WebContentsView 截图                   | 窗口需显式 offscreen 并关闭 backgroundThrottling；其他隐藏/嵌入组合不承诺支持，宿主渲染配置固定后纳入验收  |
+| 目标发现                               | `list_pages` 可列出宿主 BrowserWindow 与 WebContentsView 已加载目标；须按第 7.4 节做 target 路由或进程隔离  |
+| WebContentsView 快照、点击与导航       | `take_snapshot`、`click`、`navigate_page` 可完成基础 DOM/可访问性操作与已有 view 导航                       |
+| WebContentsView 截图                   | 窗口需显式 offscreen 并关闭 `backgroundThrottling`；宿主渲染配置固定后纳入验收                              |
 | Electron `<webview>` guest             | 需开启 `experimentalIncludeAllPages` 才可见；点击在不同可见/离屏配置下不稳定，不作为首版路径                |
-| new_page                               | 该版本组合不支持新建 Electron 页面；页面创建由宿主生命周期桥或受控应用服务承担（见 7.4）                    |
+| `new_page`                             | 该版本组合不支持新建 Electron 页面；页面创建由宿主生命周期桥或受控应用服务承担（见 7.4）                    |
 
-基线结论：**由 Electron 宿主创建的 WebContentsView 可以被该 MCP 连接并完成基础操作；新建页面仍需要宿主桥接，完整内嵌浏览器不能直接视为现成能力。**
+基线结论：**Electron 宿主创建的 WebContentsView 可由该 MCP 连接并执行基础操作；页面生命周期创建与关闭须由宿主桥接提供。**
 
 ### 7.4 是否增加本地渲染
 
@@ -237,7 +236,7 @@ chrome-devtools-mcp 1.11.0 与 Electron 42（Chromium 148）组合的已验证�
 - 浏览器宿主与应用管理 UI/秘密隔离；全局 CDP 端口可能看见同进程其他 renderer，优先评估独立浏览器宿主进程或 target 路由隔离。
 - 固定可见/隐藏/离屏配置下的快照、点击、导航与截图稳定性；窗口关闭、MCP 重启和调试端口重建后的旧 handle 失效。
 - 独立 session/partition、跨 Assignment 所有权、重定向/子资源网络边界、上传/下载和用户接管。
-- 比较 Tavily 与本地方案的真实覆盖、延迟、资源和费用，不以“能截图”作为渲染工具完成信号。
+- 比较 Tavily 与本地方案的真实覆盖率、延迟、资源与费用。
 
 样本通过后，仅缺页面创建/关闭时优先补宿主生命周期桥，不重写自动化引擎；只有网页工具确有本地动态内容需求且抽取/隔离样本成立时，才增加本地渲染能力。
 
@@ -269,7 +268,7 @@ HTTP 404/500 仍是已收到响应的事实：工具可为 completed、`data.htt
 {
   "action": "start",
   "url": "https://downloads.example.com/data.zip",
-  "destination": { "kind": "file", "path": "E:/work/data.zip", "mode": "create" },
+  "destination": { "kind": "file", "path": "downloads/data.zip", "mode": "create" },
   "expectedDigest": { "algorithm": "sha256", "value": "<trusted-expected-digest>" },
   "maxBytes": 104857600,
   "waitMs": 0,
@@ -277,7 +276,7 @@ HTTP 404/500 仍是已收到响应的事实：工具可为 completed、`data.htt
 }
 ```
 
-destination 缺省为受控制品 artifact，避免不必要的工作文件修改；file 分支复用 `files_write` 的 create/replace，replace 必须 baseRevision。示例摘要是占位符，schema 要求真实长度的十六进制值；摘要来源必须单独记录，同一不可信响应给出的 checksum 不代表来源可信。
+destination 缺省为受控制品 artifact，避免不必要的工作文件修改；file 分支复用 `files_write` 的 create/replace，replace 必须 baseRevision。schema 要求标准十六进制摘要值并单独记录摘要来源（校验基准须来自独立可信来源，而非同一待验响应）。
 
 start 先持久登记 downloadId、固定参数 digest 与 attemptId，再在受管活动中流式写临时内容。`waitMs` 只决定本次等多久：0 立即返回后台资源，正数有界等待，到期仍在运行就返回 `running + downloadId`，不重复创建任务；下载总运行预算另设 `runtimeLimitMs`。read 分支携带 downloadId/cursor/waitMs，返回 resourceState、attemptId、receivedBytes、expectedBytes（可空）、校验/提交阶段、下一游标与收据。未知总长不展示虚构百分比。
 
@@ -321,7 +320,7 @@ retry 分支接收 downloadId 与 expectedAttemptId，只在上一轮已知 fail
 
 cancel 分支持久登记取消意图，停止后续自动重试与在途流，返回请求收据和实际资源状态；幂等重复取消不重新启动下载。提交已完成时返回 completed/too-late，不伪装 canceled；无法确认停止时返回 cancel-requested/lost 与未知效果。已写临时内容按策略清理/过期，不能覆盖原目标。
 
-首版不提供 resume、offset、Range/If-Range 续传参数，下载入口也不接受这些头来间接开启续传。显式请求返回 `UNSUPPORTED_CAPABILITY`；断线后只能按上述规则从零重试。通用 http_request 的原始 HTTP 能力不等于下载器具备断点续传。
+首版不提供 resume、offset、Range/If-Range 续传参数，下载入口也不接受这些头来间接开启续传。显式请求返回 `UNSUPPORTED_CAPABILITY`；断线后只能按上述规则从零重试。
 
 HTTP 非成功状态不写成最终目标文件；可保留有界错误体用于诊断。只在流完整、长度/摘要与配额核验后提交文件；取消、断线、摘要不符不覆盖已有目标。下载不自动解压、安装或执行；`Content-Disposition` 只作建议，不决定路径或覆盖策略。
 
@@ -333,7 +332,7 @@ HTTP 非成功状态不写成最终目标文件；可保留有界错误体用于
 - GET/HEAD 的有界重试也受预算约束；其他方法不因超时/500 自动重发。只有目标明确支持的幂等键与可核对收据才能支持相应恢复，工具不能自造一个头就声称 exactly-once。
 - 失败返回 DNS/connect/TLS/headers/body/verify/commit 的真实阶段、可得 HTTP 状态、收到多少 bytes、是否可能已发送请求/发生服务端效果、retryable 和恢复入口；禁止只有 Internal Error。
 
-下载取消确认本地流和文件状态，不保证远端停止计费/处理。响应丢失后先查询 request/download 的持久收据，不再次发 POST 或覆盖文件。网络请求和下载各自记录真实费用事实，没有计费信息时标 unavailable。
+下载取消仅停止本地流写入与目标文件提交，远端服务端可能仍按已发出请求计费或处理。响应丢失后先查询 request/download 的持久收据，不再次发 POST 或覆盖文件。网络请求和下载各自记录真实费用事实，没有计费信息时标 unavailable。
 
 ## 11. 验收矩阵
 
@@ -349,4 +348,4 @@ HTTP 非成功状态不写成最终目标文件；可保留有界错误体用于
 | 下载      | 无 curl 环境、waitMs=0/到期转后台、重连、完成/失败唯一事件、重试耗尽、取消与提交竞态、拒绝续传 |
 | 网络/费用 | 解析/重定向目标变化、私网作用域、压缩体积、429、后端回退和收费上限；宿主检查实际生效        |
 
-阶段 1/2.1 固定三个网页工具的分支 schema、来源快照与假适配器；阶段 3.4 优先用 Tavily 贯通 search → 选择 → extract → 引用，以及小范围 crawl 的资源闭环；阶段 4.1 展示来源、覆盖/失败和进度；阶段 4.3/4.4 再验证外部连接器。纯文档检查不构成真实 API、网络隔离、抓取覆盖率或模型引用正确性的验收。
+阶段 1/2.1 固定三个网页工具的分支 schema、来源快照与假适配器；阶段 3.4 优先用 Tavily 贯通 search → 选择 → extract → 引用，以及小范围 crawl 的资源闭环；阶段 4.1 展示来源、覆盖/失败和进度；阶段 4.3/4.4 再验证外部连接器。

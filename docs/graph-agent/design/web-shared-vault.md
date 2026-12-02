@@ -165,7 +165,7 @@ interface DirectoryPicker {
 | GraphAgent、PolyQuota 的 Windows Node 宿主 | Shell 公共文件对话框，见下文 |
 | 其它 Node 宿主 | 空白 `DirectoryPicker` |
 
-两个 Electron 产品在各自的主进程调用 `createElectronDirectoryPicker(dialog, BrowserWindow)`。公共适配器在每次选择时取得焦点窗口，处理两个重载和取消结果。Node 不拉起 Electron。WinForms `FolderBrowserDialog` 与 WinRT `FolderPicker` 都不是这个端口的实现。
+两个 Electron 产品在各自的主进程调用 `createElectronDirectoryPicker(dialog, BrowserWindow)`。公共适配器在每次选择时取得焦点窗口，处理两个重载和取消结果。Windows Node 宿主采用 Shell `IFileOpenDialog`，不拉起 Electron。
 
 Windows Node 的实现打开资源管理器当前的选文件夹界面：左侧导航、地址栏和搜索。COM 类型是 `CLSID_FileOpenDialog`（`IFileOpenDialog`），选项为 `FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT`。标题和确定按钮来自本次请求。有 `startingDirectory` 时把它设为对话框的起始文件夹。结果用 `SIGDN_FILESYSPATH`。
 

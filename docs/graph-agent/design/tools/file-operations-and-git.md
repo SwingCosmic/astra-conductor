@@ -44,7 +44,7 @@
 
 空结果是正常 `NO_MATCH`，不是引擎失败；rg 的 0/1/2 退出状态分别解释，部分文件错误不能包装成“全工作区没有结果”。隐藏/忽略文件的搜索与读取权限分开；调用可以扩大查询范围，但不能扩大授权根。
 
-`scanState` 区分 `complete / limited / canceled / failed`；`hasMorePages` 只表示已物化结果尚有页面，不代表扫描完整。未完成扫描不得返回看似精确的全局总数。
+`scanState` 区分 `complete / limited / canceled / failed`；`hasMorePages` 仅表示已物化结果存在下一页。扫描未完成时不返回全局总数。
 
 ### 2.3 实时会话与命中身份
 
@@ -136,7 +136,7 @@ flowchart LR
 | `explicit-edits` | 文件 ID、baseRevision、精确替换/完整内容；用于一次准备多个已读文件             |
 | `unified-patch`  | patchRef、rootId、stripComponents 与每目标基线；先完整解析路径/hunk，失败不写入 |
 
-`explicit-edits` 另允许显式 `operation:delete + fileId + baseRevision`；unified-patch 的删除也转成同一计划操作，核对原文件完整 bytes 后才删除。空新内容是清空文件，不等于删除；创建要求 absent，删除要求原身份存在且版本匹配。不提供隐式递归删除、目录删除或 rename 快捷语义。
+`explicit-edits` 另允许显式 `operation:delete + fileId + baseRevision`；unified-patch 的删除也转成同一计划操作，核对原文件完整 bytes 后才删除。传入空内容执行清空文件，删除文件必须显式使用 `operation:delete`；创建要求 absent，删除要求原身份存在且版本匹配。不提供隐式递归删除、目录删除或 rename 快捷语义。
 
 筛选大结果时可以声明该 resultRevision 内 include/exclude 文件 glob、fileIds 和 excludeHitIds，宿主物化为不可变选择清单。`all-current-hits` 表示选择明确 revision 的当前全部，刷新新增项不自动加入；它要求 scopeDigest 与完整扫描，limited/canceled 查询只能明确选已有命中。
 
@@ -179,7 +179,7 @@ UI 的正则开关、实际 template 字符串和解释后的每命中 replaceme
 
 提交步骤：校验所有权/期限与完整 digest → 按固定顺序获得宿主资源锁 → 重新核验目标身份、baseRevision、访问权限与审批收据 → 暂存新内容/恢复记录 → 逐文件提交 → 返回真实状态和前后摘要。
 
-**首版只承诺单文件替换的原子可见性，以及整批提交前的全量预检，不承诺普通文件系统上的跨文件原子事务。** 预检发现冲突时整批零写入；进入提交后发生磁盘错误/崩溃可能部分完成，`applicationState` 为 `partial / recovery-required`，列清已改、未改、冲突与未知效果。
+**首版提供单文件替换的原子可见性与整批提交前的全量预检，普通文件系统上不提供跨文件原子事务。** 预检发现冲突时整批零写入；进入提交后发生磁盘错误/崩溃可能部分完成，`applicationState` 为 `partial / recovery-required`，列清已改、未改、冲突与未知效果。
 
 临时文件与目标在同卷创建，以平台支持的 replace/rename 提交。不自动用旧备份覆盖用户后续修改；撤销同样是按当前 revision 验证的新变更。文件工具不隐式执行 Git reset/restore。
 
@@ -218,8 +218,8 @@ UI 的正则开关、实际 template 字符串和解释后的每命中 replaceme
 ```json
 {
   "kind": "file",
-  "left": { "path": "E:/work/before/config.ts", "revision": "file-r1" },
-  "right": { "path": "E:/work/after/config.ts", "revision": "file-r2" },
+  "left": { "path": "before/config.ts", "revision": "file-r1" },
+  "right": { "path": "after/config.ts", "revision": "file-r2" },
   "options": { "contextLines": 3, "ignoreWhitespace": "none" }
 }
 ```
@@ -250,7 +250,7 @@ UI 的正则开关、实际 template 字符串和解释后的每命中 replaceme
 ```json
 {
   "base": { "contentRef": "base-7" },
-  "ours": { "path": "E:/work/current.ts", "revision": "file-r8" },
+  "ours": { "path": "src/current.ts", "revision": "file-r8" },
   "theirs": { "contentRef": "proposed-9" },
   "conflictStyle": "diff3"
 }
@@ -280,19 +280,17 @@ fetch/push、checkout/switch、reset/clean、stash/rebase/仓库 merge 等继续
 
 ## 8. IDE 查找替换调研
 
-人类 IDE 的工作流是“先查找、查看替换 diff，再按单命中、单文件或全部执行”。VS Code 的正则替换支持 `$n` 捕获和大小写变换；JetBrains 提供作用域、预览、逐项/选中替换与排除。GraphAgent 保留同样的连续交互，但把选择、版本和提交冻结成显式契约。
+主流 IDE（如 VS Code、JetBrains）的查找替换采用“先查找、预览 diff，再按单命中、单文件或批量执行”的连续流程。其底层存在明确的层次边界：
 
-VS Code 固定提交 `e7789ad24cee6c17f0a2fbfb7fc110a2f6851d50` 的关键观察：
+| 层次      | 机制特征                                                           |
+| --------- | ------------------------------------------------------------------ |
+| 搜索模型  | 仅对已加载文本模型做延迟重算，外部磁盘修改需依赖独立监听或重扫     |
+| 匹配身份  | 绑定路径、范围与原匹配文本，外部编辑后须按内容重新定位             |
+| 替换串    | 解析转义、编号捕获与大小写变换，与查询正则开关分属不同配置层       |
+| 批量编辑  | 组织多文件撤销历史，但不提供普通文件系统上的跨文件磁盘原子事务     |
+| 保存冲突  | 常规保存依赖 mtime/etag 校验，冲突交由比较与合并流程处理           |
 
-| 机制               | 观察与限制                                                                 |
-| ------------------ | -------------------------------------------------------------------------- |
-| 搜索模型           | 已绑定文本模型时监听内容变化并延迟重算；未绑定模型的外部修改不保证自动重搜 |
-| 匹配 ID            | 包含路径、范围和原匹配文本，不是永久语义身份                               |
-| 替换串             | 解析换行/制表/反斜杠、编号捕获和大小写操作，与界面正则开关不是同一层       |
-| bulk edit          | 多文件撤销有组织，但不是多个磁盘文件的原子保存事务                         |
-| 保存冲突           | 常规保存传 mtime/etag，冲突进入比较/覆盖流程；配置可关闭该保护            |
-
-结论：**搜索结果刷新、内存模型编辑和磁盘保存冲突检查属于不同层次。** 看到结果刷新不能推导提交窗口没有竞态；bulk edit 返回也不能证明所有文件成功保存。GraphAgent 因此使用实时搜索会话 + 固定预览 + 提交前全量预检，并在提交阶段重新核验身份和版本。
+据此，GraphAgent 将搜索结果刷新、内存预览构建与磁盘提交校验显式解耦，通过“实时搜索会话 + 不可变预览 + 提交前全量预检 + 提交期身份与版本复核”确保多文件修改可控可追溯。
 
 ## 9. 验收矩阵
 

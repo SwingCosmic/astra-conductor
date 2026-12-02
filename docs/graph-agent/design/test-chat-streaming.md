@@ -79,11 +79,9 @@ sequenceDiagram
 
 签名、`encrypted_content` 与其他续写字段可以随原生流到达本次调用的读取器。界面只提取获准展示的字段，续写材料不进入消息段、日志或持久历史。收到原生思考块开始信号时可创建同形的空活动节点，展开后采用示例的空文字提示；示例的 `appendDelta` 会跳过空串。只返回正文或只报告 reasoning token 数时，直接展示回答。
 
-**显示沿用 OmniChat AI 示例。** 用户消息使用 `text`。收到正文时调用示例的 `appendDelta(content, "text", delta)`，更新同一助手消息的 `stream` 段，由组件自带的 renderer 读取 `{ markdown, isFinished }`。收到思考文字时调用 `appendDelta(content, "reasoning", delta)`，生成 `ai-activity` 段，`kind` 为 `reasoning`。通过外层 `OmniChat` 的 `#message-ai-activity` 挂载示例的 `ActivityPanel`，按段 ID 独立展开，默认折叠，标题沿用「思考过程」。段 ID 只需本页唯一，普通 HTTP 环境可用本轮代次和递增序号。[AI 聊天示例](https://github.com/SwingCosmic/omnichat/blob/64416029253b1af262ab9c4c2fd7446a3c28548f/src/examples/AIChatExample.vue) · [段更新与收尾](https://github.com/SwingCosmic/omnichat/blob/64416029253b1af262ab9c4c2fd7446a3c28548f/src/examples/ai/model.ts) · [思考节点](https://github.com/SwingCosmic/omnichat/blob/64416029253b1af262ab9c4c2fd7446a3c28548f/src/examples/ai/ActivityPanel.vue)
+**组件接线。** 产品依赖固定为 OmniChat 0.4.5，外层 `<OmniChat>` 绑定 `v-model` 与 `operations`。用户消息使用 `text`；收到正文增量时调用 `appendDelta(content, "text", delta)` 更新同一助手消息的 `stream` 段，交由发布包自带的默认 Markdown 渲染器读取 `{ markdown, isFinished }`；收到思考增量时调用 `appendDelta(content, "reasoning", delta)` 生成 `kind: "reasoning"` 的 `ai-activity` 段，通过 `#message-ai-activity` 将 `message.data` 传入 `ActivityPanel`（按段 ID 独立展开，默认折叠，标题为「思考过程」）。段 ID 只需本页唯一，可用本轮代次加递增序号生成。
 
-原生客户端只提交真实增量。思考转正文时封口当前活动；正常、失败和主动中止分别调用示例的 `finishContent`，保留已显示文字和对应的活动状态。限长、过滤及提前 EOF 分别提示原因。第二次发送替换当前问答，按本地请求代次丢弃迟到更新。示例里的浏览器直连上游、保存 API Key 和多轮历史均不属于单轮试聊。
-
-**实施版本。** 产品依赖固定为 OmniChat 0.4.5，按示例的组件和插槽接线。外层 `<OmniChat>` 接 `v-model` 与 `operations`，`#message-ai-activity` 将 `message.data` 传入 `ActivityPanel`，正文交由 0.4.5 发布包为 `stream` 注册的默认 Markdown 渲染器，示例的 `appendDelta` 与 `finishContent` 分别追加文本和封口。组件类型扩展、活动展开状态和各段收尾也沿用该示例。升级以示例提交 `6441602` 所含行为为验收基线。[示例接线](https://github.com/SwingCosmic/omnichat/blob/64416029253b1af262ab9c4c2fd7446a3c28548f/src/examples/AIChatExample.vue) · [内置 Markdown 渲染](https://github.com/SwingCosmic/omnichat/blob/64416029253b1af262ab9c4c2fd7446a3c28548f/src/omnichat/messages/stream.vue)
+原生客户端只提交真实增量。思考转正文时封口当前活动；正常、失败和主动中止分别调用 `finishContent`，保留已显示文字和对应的活动状态。限长、过滤及提前 EOF 分别提示原因。第二次发送替换当前问答，按本地请求代次丢弃迟到更新。示例里的浏览器直连上游、保存 API Key 和多轮历史均不属于单轮试聊。
 
 ## 与正式会话的衔接
 

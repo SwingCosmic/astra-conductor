@@ -2,7 +2,7 @@
 
 | 项目     | 内容                                                       |
 | -------- | ---------------------------------------------------------- |
-| 状态     | 目标设计；尚未建立运行实现                                 |
+| 状态     | 目标设计                                                   |
 | 层级     | 最底层身份与能力定义                                       |
 | 依赖     | 无；模型与账号目录属于共享 Core，见本文第 7 节             |
 | 后续章节 | [02 消息聊天](./02_conversation-and-messaging.md)、[03 Agent Loop 与派发](./03_agent-loop-dispatch-and-execution.md) |
@@ -14,7 +14,7 @@ GraphAgent 把 Agent 分为两层：
 1. **AgentTemplateRevision（职位模板）**：定义一类 Agent 的稳定职责、能力契约、行为边界、权限要求和实例化策略。模板以不可变修订发布。
 2. **AgentInstance（员工实例）**：由模板创建的可寻址运行实体，拥有独立身份、记忆、邮箱、排班和生命周期。
 
-同一模板可以创建多个正式或临时实例。实例满足相同的技能契约和模型最低要求，但可以有不同的经历、当前上下文和具体模型绑定。实例不是模板的副本，也不是一次任务尝试。
+同一模板可以创建多个正式或临时实例。实例满足相同的技能契约和模型最低要求，并独立演化各自的经历、当前上下文和具体模型绑定，与单次任务尝试分离。
 
 ```mermaid
 flowchart TD
@@ -24,7 +24,7 @@ flowchart TD
     D --> C["A2A AgentCard（对外投影）"]
 ```
 
-`AgentDeployment` 是基础设施绑定，不是第三种 Agent；它把一个模板或职位池投影为可访问服务。A2A 投影与远端导入见[06 外部对接](./06_workspace-and-integrations.md)。
+`AgentDeployment` 是基础设施绑定层，将模板或职位池投影为可访问服务。A2A 投影与远端导入见[06 外部对接](./06_workspace-and-integrations.md)。
 
 ## 2. 标识与地址
 
@@ -93,7 +93,7 @@ interface TemplateIdentity {
 }
 ```
 
-`mission` 是职位的长期使命，不是当前 Goal。`boundaries` 描述必须拒绝或升级的工作。员工姓名、创建原因、当前上级和当前任务不属于模板身份。
+`mission` 定义职位的长期职责定位（独立于具体 Goal）。`boundaries` 描述必须拒绝或升级的工作。员工姓名、创建原因、当前上级和当前任务归属实例层。
 
 ### 3.2 技能契约
 
@@ -177,7 +177,7 @@ interface StaffingPolicy {
 }
 ```
 
-工具出现在 `allowedTools` 不表示实例自动拥有凭据。权限由系统、Workspace、模板、Goal 与 Assignment 的交集决定；实际执行见[04 工具执行](./04_tool-execution.md)。
+`allowedTools` 仅声明模板工具范围；实际凭据与执行权限由系统、Workspace、模板、Goal 与 Assignment 的交集决定，详见[04 工具执行](./04_tool-execution.md)。
 
 ## 4. AgentInstance
 
@@ -359,7 +359,7 @@ interface StaffingDecision {
 6. `RELEASED` 实例不能接受新 Assignment。
 7. 临时实例释放前按策略生成交接摘要或明确丢弃记忆。
 8. AgentCard 的 URL、协议绑定、安全方案和签名只由 Deployment 生成。
-9. 外部 AgentSkill 默认是声明能力，不是可信证明。
+9. 外部 AgentSkill 默认标记为未验证声明能力，需经本地核验后方可信任。
 
 ## 7. 边界
 

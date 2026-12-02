@@ -2,15 +2,14 @@
 
 | 项目     | 内容                                                                                                                       |
 | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 状态     | 目标 API；复用共享 provider 能力与多模态 codec，不另造推理协议                                                             |
-| 更新日期 | 2026-10-18                                                                                                                 |
+| 状态     | 目标 API（复用共享 provider 能力与多模态 codec）                                                                           |
 | 依赖     | [提示组合](../03_agent-loop-dispatch-and-execution.md#5-提示词组合)、[模型与预算](../03_agent-loop-dispatch-and-execution.md#6-模型选择预算与亲和)、[结果引用](./results-and-receipts.md) |
 
 ## 1. 查看是把真实媒体交给当前模型
 
-原生支持视觉的模型需要主动调用 media_view，将获准文件/制品的真实像素或视频内容放入下一次原生模型请求。仅返回路径、Markdown 图片、Base64 字符串或对用户打开预览面板，都不能证明模型看到图片。首版不强制先交另一个模型生成描述；外部视觉分析服务若后续提供，作为明确的另一次推理和费用，不冒充当前模型的直接观察。
+原生支持视觉的模型通过调用 `media_view`，将获准文件或制品的真实像素/视频内容送入下一次原生模型请求（路径文本、Markdown 图片链接、Base64 字符串或 UI 预览面板均不进入模型视觉输入）。首版直接提交给当前模型；若后续引入外部视觉分析服务，须作为独立推理请求单独计量费用。
 
-首版仅提供原生图片与短视频查看，视频采用产品默认不超过 30s 的边界，并取实际 route 时长/字节/分辨率/上下文与文件大小限制的更小值。image-input、多图、video-input、原生工具结果媒体块和上传能力分别查实际 route 能力；支持图片不等于支持视频。例如 [Gemini 图片](https://ai.google.dev/gemini-api/docs/image-understanding)与[视频说明](https://ai.google.dev/gemini-api/docs/video-understanding)有不同输入选项，实际支持仍须经过协议/代理/codec 样本验证。
+首版提供原生图片与短视频查看，视频默认上限 30s，并取实际 route 时长、字节、分辨率、上下文与文件大小限制中的最小值。`image-input`、多图、`video-input`、原生工具结果媒体块和上传能力按实际 route 分别判定（图片与视频输入能力相互独立，例如 [Gemini 图片](https://ai.google.dev/gemini-api/docs/image-understanding)与[视频说明](https://ai.google.dev/gemini-api/docs/video-understanding)采用不同输入选项）。
 
 ## 2. media_view：唯一内置查看入口
 
@@ -20,7 +19,7 @@ source 路径必须经过文件根和权限检查，文件固定 bytes 后再解
 
 ```json
 {
-  "source": { "path": "E:/work/screenshot.png", "revision": "image-r4" },
+  "source": { "path": "docs/screenshot.png", "revision": "image-r4" },
   "presentation": "image",
   "image": { "detail": "original", "region": { "x": 120, "y": 80, "width": 800, "height": 500 } }
 }
@@ -41,9 +40,9 @@ native-video 仅在实际 route 支持时生成原生视频块/受管上传引�
 
 不支持原生视频的 image-only route 返回 UNSUPPORTED_CAPABILITY，不隐式改成图片序列；需要更换模型时仍由模型策略处理。资源已由其他流程裁剪成合规短视频时，可以把该新 artifact 交给本工具，返回原资源 lineage 和实际片段范围。查看 API 不接收 startMs/endMs、fps、sample、frameIds 或 contact-sheet 参数，避免把资源转换塞回查看工具。
 
-记录 actualDurationMs、effectiveMaxDurationMs、处理状态、可得的服务端采样事实及音轨是否参与；供应商内部采样不构成 GraphAgent 抽帧工具。首版不提供独立音频查看/转录能力，route 未处理音轨时不能声称已听到声音。文件上传是外发操作，走同一 Gate、预算与凭据端口；上传失败/处理未就绪返回 running 或具体失败，不给无效引用冒充已送达。
+记录 `actualDurationMs`、`effectiveMaxDurationMs`、处理状态、可得的服务端采样事实及音轨是否参与。首版不提供独立音频查看或转录能力，route 未处理音轨时在回执中标明。文件上传属于外发操作，走同一 Gate、预算与凭据端口；上传失败或处理未就绪时返回 running 或具体失败。
 
-视频抽帧、视频裁剪/转码、时间戳/PTS 处理和 contact sheet 属于资源操作层，按独立需求决定实现，不在本批内置工具集中注册。后续资源流程产出的图片可按图片来源查看，但必须保留原视频与采样时刻信息，不能声称这是原生视频观看结果。本稿不为此预置 FFmpeg 安装流程或通用媒体处理 API。
+视频抽帧、视频裁剪/转码、时间戳/PTS 处理和 contact sheet 归属资源操作层，不在本批内置工具集中注册。后续资源流程产出的图片可按图片来源查看，并保留原视频与采样时刻出处。本阶段不包含 FFmpeg 安装流程或通用媒体处理 API。
 
 ## 4. 多模态结果如何进入 Loop
 
@@ -55,4 +54,4 @@ native-video 仅在实际 route 支持时生成原生视频块/受管上传引�
 
 ## 5. 验收
 
-图片工具调用后下一请求确实含可解码原生块；验证 crop/旋转/缩放、过大原图、损坏/伪装 MIME、动画静态呈现、敏感像素和模型切换。短视频覆盖 14999/30000/30001ms、route 更小限制、时长未知/损坏输入、image-only route 明确拒绝、上传生命周期、音轨事实和上下文预算；验证没有抽帧/自动截断/分段入口。以真实模型观察样本验收，不能仅检查文件预览 UI 已打开。
+图片工具调用后下一请求确实含可解码原生块；验证 crop/旋转/缩放、过大原图、损坏/伪装 MIME、动画静态呈现、敏感像素和模型切换。短视频覆盖 14999/30000/30001ms、route 更小限制、时长未知/损坏输入、image-only route 明确拒绝、上传生命周期、音轨事实和上下文预算；验证无抽帧/自动截断/分段入口。验收须通过真实模型视觉观察样本核验。

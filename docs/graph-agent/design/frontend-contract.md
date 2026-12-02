@@ -1,6 +1,6 @@
 # GraphAgent 前端服务契约
 
-2026-11-15 · 公共管理、模型配置与单轮测试聊天已接入同一产品门面。本文只定义 GraphAgent 的产品 Service、模型页投影、命令与事件。双向凭据操作与迁移状态由两款产品共用 [contract/common 凭据契约](../../../packages/contract/src/common/dto/credential-sharing.ts)；模型配置按[三阶段实施方案](../../common/core/provider/implementation-plan.md)阶段二、三交付，聊天与任务 API 随 [02 消息聊天](./02_conversation-and-messaging.md)和 [03 执行层](./03_agent-loop-dispatch-and-execution.md)另行细化。
+公共管理、模型配置与单轮测试聊天已接入同一产品门面。本文只定义 GraphAgent 的产品 Service、模型页投影、命令与事件。双向凭据操作与迁移状态由两款产品共用 [contract/common 凭据契约](../../../packages/contract/src/common/dto/credential-sharing.ts)；模型配置按[三阶段实施方案](../../common/core/provider/implementation-plan.md)阶段二、三交付，聊天与任务 API 随 [02 消息聊天](./02_conversation-and-messaging.md)和 [03 执行层](./03_agent-loop-dispatch-and-execution.md)另行细化。
 
 ## 1. 契约归属与入口
 
@@ -219,11 +219,11 @@ interface ModelParameters {
 
 **思考配置。** 在 2B `ModelParameters` 中增加 `thinkingEnabled: boolean` 和 `returnFullReasoning: boolean`。新快照回传确定值；读取旧配置或接收缺少新字段的旧命令时保留已有配置，尚无值时分别取 `true`、`false`。旧客户端修改其他字段不得清空这两个设置。前置开关关闭时，服务端把有效 `effort` 归一为 `null`，全文归一为 `false`。前置开启时再按实际部署校验强度和公开全文能力。保存、预览和试聊使用同一解析规则，预览使用草稿，执行使用已保存的修订。输出能力事实 `reasoningOutputMode` 随绑定投影给 UI，且保留来源。[思考参数与可见输出](../../common/core/provider/model-structure.md#思考参数与可见输出)
 
-目录读取状态与模型能力三态分别表达。`ready` 且远端条目为空是一次成功的空列表；`not-loaded` 表示没有成功目录；`unavailable` 表示当前不能发现。刷新失败但有同绑定的成功缓存时保持 `ready`，并设置 `stale` 和 `lastRefreshError`。未完成的分页不发布为新目录。没有列表接口时仍可展示手工条目；手工登记和预置关联都不能把授权失败或缺少推理实现变成可调用证明。
+目录读取状态与模型能力三态分别表达。`ready` 且远端条目为空是一次成功的空列表；`not-loaded` 表示没有成功目录；`unavailable` 表示当前不能发现。刷新失败但有同绑定的成功缓存时保持 `ready`，并设置 `stale` 和 `lastRefreshError`。未完成的分页不发布为新目录。没有列表接口时仍可展示手工条目；手工登记与预置关联仅补充模型配置，实际调用资格仍取决于账号授权与可执行推理实现。
 
-`FieldSource` 标明用户覆盖、账号路由返回或预置及其依据；未知值、能力和计价语义沿用公共契约。预置关联只提供参数参考，不证明账号调用权限。
+`FieldSource` 标明用户覆盖、账号路由返回或预置及其依据；未知值、能力和计价语义沿用公共契约，预置关联仅提供参数与定价参考。
 
-2A 的 `settingsRevision` 来自活动后端的模型设置；2B 改由 profile SQLite 模型仓储返回，后端切换仍由独立的 `contextId` 约束。目录刷新只改变目录修订；它不擅自改写保存的四元选择。已保存选择不在新目录时仍以 `missing` 显示原 ID 和原因。换 Key 或改址产生新的 `bindingRevision`，旧目录不能充当新绑定的有效目录。`presence: "missing"` 用于保留已保存选择或覆盖的引用，不是自动补建可执行模型。条目另携带参数模板、价卡与账号/offering 两层覆盖，支撑三页签编辑器的单草稿保存；`publicEntries` 是「本接入点全部账号」取样生成的公共默认条目，`register` 标记手工登记可用性。`quotes` 由服务端从基础价与全部价卡展开（`planKey` 标记来源卡，无生效卡时为基础价行），目录页只做筛选与排序，不重复实现规则命中。 [2B 表结构](./business-database.md)
+2A 的 `settingsRevision` 来自活动后端的模型设置；2B 改由 profile SQLite 模型仓储返回，后端切换仍由独立的 `contextId` 约束。目录刷新只改变目录修订，不改写已保存的四元选择。已保存选择不在新目录时仍以 `missing` 显示原 ID 和原因。换 Key 或改址产生新的 `bindingRevision`，旧目录随原绑定失效。`presence: "missing"` 仅用于保留已保存选择或覆盖的引用，不可直接执行调用。条目另携带参数模板、价卡与账号/offering 两层覆盖，支撑三页签编辑器的单草稿保存；`publicEntries` 是「本接入点全部账号」取样生成的公共默认条目，`register` 标记手工登记可用性。`quotes` 由服务端从基础价与全部价卡展开（`planKey` 标记来源卡，无生效卡时为基础价行），目录页只做筛选与排序，不重复实现规则命中。 [2B 表结构](./business-database.md)
 
 ## 4. 模型配置命令与请求预览
 

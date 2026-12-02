@@ -2,7 +2,7 @@
 
 | 项目     | 内容                                                                 |
 | -------- | -------------------------------------------------------------------- |
-| 状态     | 目标 API；未实现进程监督器、Windows helper 或 PTY                     |
+| 状态     | 目标 API                                                             |
 | 层级     | [04 工具调用](../04_tool-execution.md)的深度设计                     |
 | 依赖     | [结果与收据](./results-and-receipts.md)、[拦截与策略门](../05_interception-memory-and-skills.md) |
 | 范围     | 执行目标、shell profile、argv、stdio、后台进程、PTY、Node/Python 脚本 |
@@ -50,7 +50,7 @@ WSL 的 cwd/文件路径使用其目标命名空间，文件工具也须选择�
 {
   "executable": "git",
   "args": ["log", "-1", "--format=%s", "--", "docs/中文 文档.md"],
-  "cwd": "E:/work/project",
+  "cwd": "C:/projects/demo",
   "targetId": "native",
   "waitMs": 10000
 }
@@ -58,19 +58,19 @@ WSL 的 cwd/文件路径使用其目标命名空间，文件工具也须选择�
 
 宿主先在固定环境中解析 executable，再将真实目标和 argv 固定到授权 envelope，使用不经过 shell 的进程 API。cwd、环境增量和 stdin 都是单独字段，不能拼入命令字符串。JSON 解码只发生一次；参数中的 `$()`、反引号、空格等按字面传递，不再交 PowerShell 求值。
 
-Node 宿主使用 `spawn/execFile` 的无 shell 路径；Windows helper 也可用 `ProcessStartInfo.ArgumentList`。两者都需要目标程序兼容性验证，Windows 最终仍使用进程命令行，不能承诺任意 CLI 都有 POSIX `execve` 的精确 argv 语义。
+Node 宿主使用 `spawn/execFile` 的无 shell 路径；Windows helper 也可用 `ProcessStartInfo.ArgumentList`。Windows 进程启动最终仍经由命令行组装，目标 CLI 的参数解析兼容性须按样本验证。
 
-Windows 的 `.cmd/.bat` 不能当作普通 PE 可执行文件直接启动。包管理器等已知 launcher 可以由受信任 resolver 映射为 `node.exe + 固定 CLI 入口 + 原 argv`；收据展示实际启动对象与映射 revision。无法可靠解析时返回 `SHELL_REQUIRED`，由明确的 shell profile 执行。禁止把任意 `.cmd` 参数临时拼进 `cmd /c` 再声称“无 shell 转义问题”。
+Windows 的 `.cmd/.bat` 不能当作普通 PE 可执行文件直接启动。包管理器等已知 launcher 可以由受信任 resolver 映射为 `node.exe + 固定 CLI 入口 + 原 argv`；收据展示实际启动对象与映射 revision。无法可靠解析时返回 `SHELL_REQUIRED`，由明确的 shell profile 执行。禁止把任意 `.cmd` 参数临时拼进 `cmd /c` 绕过转义检查。
 
-直接执行不是只读保证，构建脚本和 Git 参数同样可能写文件或外发。副作用无法可靠推导时按执行区权限限制，不能仅以 executable 在 allowlist 就允许任意参数。
+直接执行同样可能触发文件写入或网络外发（如构建脚本与 Git 参数）；副作用无法可靠推导时按执行区权限与完整参数校验约束，不以可执行文件白名单单独放行。
 
 ## 4. terminal_run
 
 ```json
 {
   "shellProfileId": "windows-pwsh-utf8",
-  "script": "Get-ChildItem -LiteralPath 'E:/work/project/docs' -File | Select-Object Name, Length",
-  "cwd": "E:/work/project",
+  "script": "Get-ChildItem -LiteralPath 'C:/projects/demo/docs' -File | Select-Object Name, Length",
+  "cwd": "C:/projects/demo",
   "targetId": "native",
   "waitMs": 10000
 }
@@ -93,7 +93,7 @@ $PSNativeCommandArgumentPassing = 'Windows'
 
 这些设置仅作用于本次 pwsh，不污染用户会话。`Windows` 模式保留已知旧 launcher 兼容性；需要 Standard 等模式时声明另一个已测试 profile，而非在失败后悄悄切换。
 
-bootstrap 对 PowerShell 错误采用明确的异常/退出收据，但不能把 shell 退出码当作每一个原生命令都成功的证明。原生命令不会仅因 `$ErrorActionPreference = 'Stop'` 就获得统一 fail-fast 语义；本设计不自动改写脚本控制流，也不靠遗留的 `$LASTEXITCODE` 代表整段脚本结果。调用多个关键 CLI 时必须逐项处理退出码：
+bootstrap 对 PowerShell 错误生成明确的异常/退出收据。原生命令不会仅因 `$ErrorActionPreference = 'Stop'` 自动 fail-fast，且脚本不自动改写控制流；调用多个关键 CLI 时须逐项检查 `$LASTEXITCODE`：
 
 ```powershell
 & git diff --check
@@ -110,7 +110,7 @@ exit $LASTEXITCODE
 {
   "language": "javascript",
   "code": "const total = inputs.values.reduce((a, b) => a + b, 0);\nemit({ total });",
-  "cwd": "E:/work/project",
+  "cwd": "C:/projects/demo",
   "inputs": { "values": [1, 2, 3] }
 }
 ```
@@ -129,7 +129,7 @@ JavaScript 使用 Node ESM 源文件，允许顶层 await；`console/stdout` 和
 
 返回 executionId、processId、sourceDigest、实际 runtime、`statePersistence=none`、exitCode/terminationReason、structuredResults、stdoutRef/stderrRef、artifactRefs 和效果收据。running 时继续使用 `process_read/wait/cancel`；脚本语法错误返回源文件对应行列/堆栈，不把宿主 bootstrap 路径当成唯一报错。输出超限仍归档并可 `result_read`，不需重跑脚本。
 
-优先提供受管 Node，Python 可按需安装或选用户环境；不因为产品宿主恰好是 Python 就默认它适合所有项目。环境快照列出默认 runtimeId、Node ESM、Python venv、可用依赖和限制；指定 runtime 缺失/不兼容返回安装/选择入口，不静默换语言、解释器或环境。标准库默认可用；项目依赖通过明确的 workspace 解析配置开放，不隐式 npm/pip install。
+优先提供受管 Node，Python 按需安装或选用用户环境。环境快照列出默认 runtimeId、Node ESM、Python venv、可用依赖和限制；指定 runtime 缺失/不兼容返回安装/选择入口，不静默换语言、解释器或环境。标准库默认可用；项目依赖通过明确的 workspace 解析配置开放，不隐式 npm/pip install。
 
 Node 的临时 `.mjs` 不会因为 cwd 指向项目就自动按项目定位所有 import；宿主提供基于项目 `package.json` 的 require/解析 helper，ESM loader 的支持范围单独 fixture 验证，不做任意源码重写。Python 也固定解释器、sys.path/venv，不继承另一终端后来激活的环境。相对文件读写基于 cwd，模块路径与文件 cwd 的区别必须明确。
 
@@ -168,7 +168,7 @@ stateDiagram-v2
     lost --> [*]
 ```
 
-监督器丢失或无法核对时进入 `lost`，对应工具效果另记 unknown-effect。`exited` 携带正常/非零/取消/运行超限等原因；“请求取消成功”不等于所有子进程已消失。结束状态与输出尾部一起结算后才发布最终收据。
+监督器丢失或无法核对时进入 `lost`，对应工具效果另记 `unknown-effect`。`exited` 携带正常/非零/取消/运行超限等原因；取消请求受理后进入 `cancel-requested`，待关联进程树退出且尾部输出结算后再发布最终收据。
 
 | 工具             | 主要字段与返回                                                                               |
 | ---------------- | -------------------------------------------------------------------------------------------- |
@@ -180,17 +180,17 @@ stateDiagram-v2
 
 ### 7.1 输出分页与反压
 
-stdout/stderr 以有序事件记录，游标指向固定事件序列，不是可变的字符串索引。多读取者各自维护游标，不互相消费日志。每次返回量受限，缺省可为 32 KiB；完整输出进入有配额/保留期的受控日志。跨两个 OS pipe 的观察顺序不保证等同子进程内部写入的绝对顺序。
+stdout/stderr 以有序事件记录，游标指向固定事件序列，而非可变字符串索引。多读取者各自维护游标，互不消费日志。每次返回量受限，缺省为 32 KiB；完整输出进入有配额/保留期的受控日志。stdout 与 stderr 经两条独立 OS pipe 采集，跨流相对顺序以到达监督器的时序为准。
 
-后台 reader 持续排空 pipe，不因 Agent 没有读取而使子进程阻塞。输出超限遵循已声明的保留/滚动或终止策略；丢弃时返回 `gap / droppedBytes / earliestCursor`，不能把跳过的内容伪装成完整日志。压缩历史可改用输出引用，但引用读取仍走相同权限与脱敏规则。
+后台 reader 持续排空 pipe，不因 Agent 没有读取而使子进程阻塞。输出超限遵循已声明的保留/滚动或终止策略；丢弃时返回 `gap / droppedBytes / earliestCursor`。压缩历史可改用输出引用，引用读取走相同权限与脱敏规则。
 
 ### 7.2 stdin 与 PTY
 
-默认使用 pipe，stdin 可关闭或保持开启，保持策略在启动时确定。写输入不隐式加换行，工具支持显式 EOF/closeStdin；发送成功只代表字节被监督器接收/写入，不保证应用已经处理。
+默认使用 pipe，stdin 可关闭或保持开启，保持策略在启动时确定。写输入不隐式加换行，工具支持显式 EOF/closeStdin；写入成功表示字节已由监督器写入 pipe，具体消费进度取决于目标进程。
 
-每次输入携带 `inputId` 去重。监督器在写 pipe 与持久收据间崩溃时可能无法确定是否送达，返回 unknown-effect，不自动重放；这个边界不能靠 inputId 获得跨崩溃的 exactly-once。密码等敏感输入走宿主秘密引用，不进入模型参数和普通日志；输出回显仍须脱敏。
+每次输入携带 `inputId` 去重。监督器在写 pipe 与持久收据间崩溃时无法确定送达状态，返回 `unknown-effect` 且不自动重放。密码等敏感输入走宿主秘密引用，不进入模型参数和普通日志；输出回显仍须脱敏。
 
-需要 TTY 的程序显式选择 PTY，Windows 使用经过样本验证的 ConPTY 后端；返回终端尺寸、能力和合并流说明。不支持时明确失败，不偷偷换成 pipe。Ctrl-C 属于终端控制动作，pipe 中写一个 `\u0003` 字节不保证产生系统中断。TTY 的交互状态属于该进程，不能被另一个员工任意写入。
+需要 TTY 的程序显式选择 PTY，Windows 使用经过样本验证的 ConPTY 后端；返回终端尺寸、能力和合并流说明。不支持时明确失败，不回退到 pipe。Ctrl-C 等终端控制信号仅在 PTY 模式下有效，pipe 模式写入 `\u0003` 视为普通字节流。TTY 交互状态归属对应进程，禁止其他员工写入。
 
 ## 8. 退出事件与等待
 
@@ -200,7 +200,7 @@ owner 活跃时按[03 执行层](../03_agent-loop-dispatch-and-execution.md)的�
 
 `process_wait` 满足“等固定时间看是否结束”的场景。若 Agent 只需延迟继续且不占工具连接，使用 Loop 的持久定时等待端口；不依赖执行 `sleep` 命令。等待收到用户输入/取消可提前结束，其结果不是进程已退出。
 
-`process_wait` 补充 `condition:exit | ready | output | state`，默认 exit；`afterEventSeq` 固定已见事件。`waitMs:0` 立即快照，1000 就按约 1000ms 的截止时间等待，不隐含最少 5 秒轮询 floor；计时/调度误差返回 actualWaitMs，不保证硬实时。状态满足/用户输入/取消可提前结束，返回 wakeReason。
+`process_wait` 补充 `condition:exit | ready | output | state`，默认 exit；`afterEventSeq` 固定已见事件。`waitMs:0` 立即快照，正值按对应截止时间等待（无 5 秒最小轮询下限），实际等待时长受系统调度影响并通过 `actualWaitMs` 如实返回。状态满足、用户输入或取消可提前结束，返回 `wakeReason`。
 
 服务就绪与进程存活分离：启动可附 `readiness:{kind:http,url,expectedStatus,deadlineMs,intervalMs}` 或 tcp 的具名分支，受网络 Gate 和资源所有权检查。返回 `readinessState=not-configured / pending / ready / failed`、探测时间和诊断，不把进程 running 或日志某行出现 ready 当健康。readiness 失败不自动杀已有服务。
 
@@ -212,7 +212,7 @@ stdoutRef/stderrRef 和原事件日志都登记到 `result_read`；`process_read
 
 Windows 优先验证 Job Object 进程组：在允许的宿主条件下，将新进程加入 Job 后再运行，并约束子进程逃逸；需要原生 helper 时单独固定和打包。Unix 用进程组/会话及适用的隔离设施。不要只 kill 一个 shell PID、关闭 stdout 或按进程名批量杀同名程序。
 
-Job、PTY、容器或 WSL 后端的实际可取消范围进入能力声明。不保证已脱离监管/远端启动的程序都可回收；无法确认时显示遗留资源和 unknown-effect。取消命令也不回滚已写文件或已发出的网络请求。
+Job、PTY、容器或 WSL 后端的实际可取消范围进入能力声明。已脱离监管或远端派生的子进程无法确认回收时，报告遗留资源与 `unknown-effect`。取消命令不回滚已写文件或已发出的网络请求。
 
 持久账本记录 `operationId → processId → start receipt`。重试先查询监督器，不能因为首次响应丢失就再启动一次。PID 必须与启动时间、监督器 generation、目标和所有者一起核验，避免 PID 复用；找不到有效资源时标记 lost。
 
@@ -224,9 +224,9 @@ Assignment 完成前必须列出仍运行资源，明确关闭、保留为有租
 
 ## 10. 脚本权限与副作用
 
-`execute_code` 运行任意代码，其执行权限不能高于 `process_exec`。独立进程、去除环境秘密或 Node vm 均不构成完整 OS 沙箱；[Node 官方](https://nodejs.org/api/vm.html)明确 vm 不是安全机制。文件/网络/子进程强限制要由已验证执行区实现，不能宣称未暴露某个内置 HTTP 工具就阻止了 Node fetch 或 Python socket。没有可靠只读执行区时，plan profile 不开放通用代码执行。
+`execute_code` 运行任意代码，其执行权限不高于 `process_exec`。独立进程、剥离环境变量或 Node `vm`（[Node 官方文档](https://nodejs.org/api/vm.html)已明确其非安全机制）均不提供 OS 级沙箱。文件、网络与子进程强限制须由执行区隔离实现（脚本内部仍可直接调用 Node `fetch` 或 Python `socket`）。缺少只读执行区时，plan profile 不开放通用代码执行。
 
-脚本可使用选定运行时、已开放依赖、显式 inputs 与普通文件/网络/子进程能力，权限与 `process_exec` 相同。宿主不注入 `tools.*`、内部应用服务、MCP 转发或文件提交 SDK；不提供 mode、子调用白名单、childOperationId 或工具 RPC 参数。inputs/emit 仅是脚本输入与结构结果传输，不构成内部 API 通道。
+脚本可使用选定运行时、已开放依赖、显式 `inputs` 与普通文件/网络/子进程能力，权限与 `process_exec` 相同。宿主不注入 `tools.*`、内部应用服务、MCP 转发或文件提交 SDK，不提供 `mode`、子调用白名单、`childOperationId` 或工具 RPC 参数。`inputs / emit` 仅用于脚本入参与结构化输出传输。
 
 脚本需要的原工具结果由 Agent 先通过正常工具取得，再以获准内容引用作为输入；脚本输出需修改文件时，由 Agent 正常调用文件工具并核对收据。首批不提供“代码内部调用 Agent 工具”或恢复任意执行栈的能力。
 
@@ -251,4 +251,4 @@ Assignment 完成前必须列出仍运行资源，明确关闭、保留为有租
 | 脚本      | Node/Python 多行、依赖解析、结构化 inputs/emit、stdio、大输出、错误堆栈、超时与直接副作用；不暴露内部工具 API |
 | 评测      | 固定模型与 route，比较首选率、首轮完成率、转义失败、重复运行、token/延迟与语义正确性                       |
 
-阶段 2.1 的最小实现先覆盖 native Windows、pipe、受管 pwsh 与按平台解析的 rg 和 Job 资源回收；PTY、WSL 与其他平台按明确能力逐个补齐。只有真实 Windows 样本通过，才把“可靠执行”列为已验证产品能力。
+阶段 2.1 的最小实现先覆盖 native Windows、pipe、受管 pwsh、按平台解析的 rg 与 Job 资源回收；PTY、WSL 与其他平台按明确能力逐个补齐。
