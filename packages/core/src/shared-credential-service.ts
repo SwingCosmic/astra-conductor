@@ -119,6 +119,8 @@ const subscriptionClaims: Record<string, readonly string[]> = {
   "github-copilot": [],
   glm: [],
   "opencode-go": [],
+  // 刷新必须复用授权时的设备标识；clientIdentity 决定是否携带 CLI 指纹。
+  kimi: ["clientIdentity", "deviceId", "deviceName", "deviceModel", "osVersion"],
 };
 function providerClaims(provider: string, metadata: PublicMetadata): PublicMetadata {
   return Object.fromEntries(

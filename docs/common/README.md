@@ -66,6 +66,8 @@
 ## 前端重构与通用 UI
 
 - [共用 UI 组件与项目结构详细设计](./ui/design.md)
+- [配色规范、深浅模式与主题系统设计](./ui/theme/design.md)
+- [配色规范与主题系统实施方案](./ui/theme/implementation-plan.md)
 
 ## 产品族图标
 

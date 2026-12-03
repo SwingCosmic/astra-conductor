@@ -659,11 +659,10 @@ export class CommonProviderApplicationService {
     }
     this.writable();
     const contextId = this.getBackend().contextId;
-    const result = await this.options.auth.start(
-      request.offeringId,
-      request.method,
-      request.apiKey === undefined ? {} : { apiKey: request.apiKey },
-    );
+    const result = await this.options.auth.start(request.offeringId, request.method, {
+      ...(request.apiKey === undefined ? {} : { apiKey: request.apiKey }),
+      ...(request.options ? { options: request.options } : {}),
+    });
     if (result.status === "pending") this.sessions.set(result.sessionId, contextId);
     this.changed();
     return result.status === "completed"

@@ -94,15 +94,15 @@ interface ProviderAuthMethodDescriptor {
   interaction: AuthMethodInteraction;
   sourceLabel?: string; // cli-import 来源名，如 "ZCode"、"Claude Code"（已落地）
   sourcePathHint?: string; // 已实现：cli-import 展示用凭据路径提示
-  fields?: readonly AuthFieldDescriptor[]; // 待实施：通用表单输入声明
+  options?: readonly ProviderAuthOptionDescriptor[]; // 已实现：声明式授权选项（2026-12-02）
 }
 
-interface AuthFieldDescriptor {
-  key: string;
-  type: "text" | "secret" | "select";
-  required: boolean;
+interface ProviderAuthOptionDescriptor {
+  key: string; // slug，同一认证方式内唯一，至多 8 项
+  type: "boolean"; // 当前词表只有布尔；新增类型时在此扩展并同步契约解析
   label: string;
-  options?: readonly { value: string; label: string }[];
+  description?: string;
+  default?: boolean;
 }
 ```
 
@@ -110,7 +110,7 @@ interface AuthFieldDescriptor {
 
 `sourcePathHint` 是展示事实（如 `~/.codex/auth.json`、`~/.zcode/v2/credentials.json`）：真实路径解析（`CODEX_HOME`、平台差异、ZCode 凭据库定位）在 core 各 auth-flow 内部，descriptor 的提示与它同源维护，UI 不得自行拼路径。
 
-`fields` 只描述可提交输入，让 renderer 能按声明生成表单（如 API Key 输入；GLM 地区差异已由 offering 承载）。服务商实现必须再次执行运行时校验，不能信任 renderer 根据 descriptor 生成的表单。
+`options` 是声明式授权选项（2026-12-02 随 Kimi 接入落地，取代此前“待实施”的 `fields` 通用表单设想）：目录只声明键、控件类型与说明，共享 UI 的 `AuthDialog` 按 `type` 渲染控件并把绑定值放进 `StartAuthRequest.options`，**不解释任何选项的含义**；协调器只交叉校验“键已由当前认证方式声明”，取值原样进入 `AuthStartOptions.options`，语义完全由供应商实现在 `startAuth` 内解释。契约解析只约束结构（slug 键、布尔取值、至多 8 项）。首个用例是 Kimi Code 设备码授权的 `cli-identity` 兼容开关。服务商实现仍必须再次执行运行时校验，不能信任 renderer 根据 descriptor 生成的表单。
 
 ### 2.4 内部认证开始结果
 
@@ -138,7 +138,7 @@ interface ProviderAuthFlow {
 
 `finish` 与 `cancel` 是闭包，携带各自的 AbortController 与回调 completion，由创建它的 flow 持有全部私有状态；`AuthCoordinator` 的会话表只存句柄，`finishAuth(sessionId)` 固定绑定创建会话的实现，即使未来注册表更新也不会按标识查到另一代实现。句柄绝不跨 IPC：公开投影 `AuthStartResult` 只含 `sessionId`、`interaction` 与设备码展示字段（用户码、验证地址），不包含上游 device auth ID、code verifier 或 token。
 
-与完整形态的差异（该设计 §11 已列，2026-10-13 更新）：认证输入已改为 `offeringId + method`（协调器对目录交叉验证，secret-form 输入为可选 `apiKey`）；flow 已作为 account facet 并入 contribution（阶段 B 完成）。仍保留的差异：flow 内部直接调用各 provisioner 保存，尚未经 accountRepository 与 credentialService 统一收口——保存归属迁移留给后续独立实施。
+与完整形态的差异（该设计 §11 已列，2026-10-13 更新）：认证输入已改为 `offeringId + method`（协调器对目录交叉验证，secret-form 输入为可选 `apiKey`；2026-12-02 起还可携带当前认证方式已声明的 `options` 绑定值）；flow 已作为 account facet 并入 contribution（阶段 B 完成）。仍保留的差异：flow 内部直接调用各 provisioner 保存，尚未经 accountRepository 与 credentialService 统一收口——保存归属迁移留给后续独立实施。
 
 2026-11-01 补充：上述保存差异仍存在。认证会话、候选验证和 token 刷新保留在应用侧；共享模式先取得 broker 的记录级更新许可，再读取当前不透明信封、执行 provider 并提交。broker 只验证通用权限、许可、修订和字节格式，原子保存结果与回执。产品绑定通过本地事务恢复，不宣称与共享库跨库原子。
 
@@ -218,7 +218,7 @@ const refreshCoordinator = new RefreshCoordinator(storage, credentialService, pr
 
 同一个 `providerRegistry` 同时交给认证、刷新、模型目录、推理准备、公共快照和诊断服务。不得为每个子系统重新构造服务商表。
 
-当前落地形态（阶段 B 完成）：七家供应商的 adapter、provisioner、auth-flow 与重置卡兑换协议全部位于 core `providers/<id>/`，各供应商的组合细节收在 `providers/<id>/bundle.ts` 组合工厂并由 `createProviderContributions(services)` 聚合；产品服务端组合根只创建宿主端口（http/browser/callbackServer/storage/vault）并构造唯一 `ProviderRegistry`，无任何按供应商命名的构造与映射。`RefreshCoordinator` 与 `AuthCoordinator` 均从注册表取得对应 facet，重复 provider 或 facet 与能力声明不符在注册表构造期即失败。
+当前落地形态（阶段 B 完成）：八家供应商（Codex、GLM、Grok Build、Antigravity、Claude Code、OpenCode Go、GitHub Copilot、Kimi）的 adapter、provisioner、auth-flow 与重置卡兑换协议全部位于 core `providers/<id>/`，各供应商的组合细节收在 `providers/<id>/bundle.ts` 组合工厂并由 `createProviderContributions(services)` 聚合；产品服务端组合根只创建宿主端口（http/browser/callbackServer/storage/vault）并构造唯一 `ProviderRegistry`，无任何按供应商命名的构造与映射。`RefreshCoordinator` 与 `AuthCoordinator` 均从注册表取得对应 facet，重复 provider 或 facet 与能力声明不符在注册表构造期即失败。
 
 ### 4.2 Codex 绑定
 
@@ -271,6 +271,32 @@ DeepSeek 按内置普通 API Key 接入，注册 ID 为 `deepseek`，offering �
 | `anthropic-messages` | Anthropic 族根 `https://api.deepseek.com/anthropic/v1`，追加 `messages`（`x-api-key` + `anthropic-version: 2023-06-01`）。 | 输出上限用 `max_tokens`，按开关写入 `thinking.type`（`enabled`/`disabled`），抑制 `thinking.display: "summarized"`，开启且未消费时写入 `output_config.effort`。官方端点无目录时允许手工登记。 |
 
 三个端点均属通用 LLM，选择中显式保存明细。共用的 `ConnectionDialog` 按 `offering.routeConfig` 数据驱动渲染，不保留任何针对 `deepseek` 的代码特判。已有指向相同域名的 `custom-*` 通用账号保留原身份与 v4 迁移固化的 `chatOutputLimitField`，不自动启用 DeepSeek 思考字段规则。
+
+### 4.7 Kimi 绑定
+
+Kimi 贡献（2026-12-02 接入）包含一个 `providerId: "kimi"` 和三个接入点，形态是 GLM（同一服务商的国内 / 国际两个订阅接入点）与 Codex（订阅 + 按量 API）两种先例的组合：
+
+| 接入点                  | 能力                     | 认证方式                                                                                     |  说明                                                                                                                                                  |
+| ----------------------- | ------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kimi-code-cn`          | 账号 + 订阅用量          | `api-key`（默认标签页）、`device-code`（声明 `cli-identity` 布尔选项）                       |  Kimi Code 国内版：`api.kimi.com/coding/v1`、`auth.kimi.com`                                                                                           |
+| `kimi-code-global`      | 账号 + 订阅用量          | 同上                                                                                         |  Kimi Code 国际版：`api.kimi.ai/coding/v1`、`auth.kimi.ai`（API 主机见官方模型配置文档；鉴权主机来自第三方观测，待验收确认）                           |
+| `kimi-api-key`          | 模型目录 + 推理          | `api-key`（`connectionKind: "editable-routes"`，经 Key 连接创建账号）                        |  Moonshot 开放平台：`openai-chat` / `openai-responses` 根 `https://api.moonshot.cn/v1`，`anthropic-messages` 根 `https://api.moonshot.cn/anthropic/v1` |
+
+地区与 GLM 相同，是 Kimi 实现内部按 `offeringId` 解析端点的私有绑定（`providers/kimi/regions.ts`），不出现在 descriptor、认证输入或账号元数据中。两个订阅接入点本轮只提供账号与用量：服务商虽声明 `model-catalog` / `inference`（由 `kimi-api-key` 承载），但这两个接入点的模型策略不带路由，`resolveModelRoutes` 返回空，不参与目录与推理；Kimi Code 端点上的推理与预置列为后续接入内容。
+
+**客户端身份**是本接入的核心边界。Kimi Code 订阅按官方社区规范“仅限交互式使用、兼容主流编程工具”，同时明确禁止伪造或篡改客户端身份（海外指引注明篡改 User-Agent 可能导致会员权益暂停）。上游 OmniRoute 对授权、刷新与用量请求无条件携带官方 CLI 指纹（`X-Msh-Platform: kimi_code_cli` 与 `kimi-code-cli/<version>`），本项目不沿用：默认以真实身份 `astra-conductor` 发起设备码授权、令牌刷新与 `/usages` 查询（只携带事实性的设备字段）；CLI 指纹改为设备码认证方式上的声明式选项 `cli-identity`，仅当用户显式开启时记录 `publicMetadata.clientIdentity = "kimi-code-cli"`，此后的刷新与用量读取沿用授权时的选择。
+
+其余绑定事实：
+
+- 用量读取 `GET {apiBaseUrl}/usages` 有两种生产形态，叶子层同时解析：计数形态（`usage` 为周窗口、`limits[]` 为各自独立的滚动窗口，键由窗口时长派生，如 `code_5h` / `code_7d`，`rawAmounts` 为真）与比例池形态（`usages.limit_5h` / `limit_7d` / `limit_month_total` / `limit_month_code`，字段 `used_ratio` + `reset_time`，百分比合成刻度）。同一窗口两种形态并存时，只有计数是真实读数、重置时刻相差不超过 2 秒且计数更耗尽才保留计数，其余以有效比例池为准（来源：CodexBar 线上 issue #3694 / #3754 / #4306 的合并规则）。`limit_month_total` 是与 Kimi 其余功能共享的月度总额度窗口（`month_total`）；`limit_month_code` 只是其中 Kimi Code 的占用，作为附加信息 `month-code-share` 输出。utilization 回退形态同样是百分比合成刻度。加油包（`boosterWallet`）以 extras 输出：`extra-credits` 余额、`extra-usage` 状态、`monthly-used`、`monthly-limit`；上游支付方式等非白名单字段不进入快照。
+- 无额度账号（2026-12-02 真实账号验证）：Free 账号的返回既没有会员等级也没有任何窗口。已连接但无窗口是成功形态，快照的分组为空，由 PolyQuota 卡片在用量区显示“当前订阅暂无额度信息”；返回体只剩未知键时抛出带顶层键名的上游错误（`用量返回形态未识别`），不把形态漂移伪装成无额度。
+- 套餐标识是叶子层映射后的档位名：上游未给出等级（缺省或 `LEVEL_UNSPECIFIED`）时为空串，公开快照不显示套餐标签；适配器在“无等级且无任何窗口”时归为 `free`（官方口径：Kimi Code 仅新套餐 Plus 及以上、旧套餐 Andante 及以上可用，Free 与 Go 不含编程额度；Go 账号是否带等级待验证）。旧档 `Allegro` 等按 `legacy` 保留，新档倍率以 Plus 为基准 1（`go` 0.5、`plus` 1、`pro` 2、`max` 7、`ultra` 14，`published`：官方会员定价页的 Agent 额度倍数相对 Go 为 2 / 4 / 14 / 28，Kimi Code 与会员共享同一额度），详见[套餐目录目标](../2026-10-drift-review/plan-catalog-target.md) 第 9 节。
+- 设备标识：Kimi 按设备签发并在每次刷新旋转令牌，授权与刷新必须复用同一 `deviceId`。稳定标识保存在产品设置库（`provider.kimi.deviceId`），设备名称 / 型号 / 系统版本随授权结果写入 `publicMetadata`；这些键与 `clientIdentity` 一并列入共享凭据的订阅声明（`subscriptionClaims.kimi`），共享模式下刷新同样可用。
+- 账号稳定身份：API Key 账号为 `kimi-code:<region>:<sha256 指纹>`；设备码账号优先取访问令牌 JWT 的 `sub`，缺失时退回 refresh token 指纹（跨重新授权不稳定，属降级形态）。刷新提前量走 `provider-expiry-window`；API Key 账号没有过期与刷新协议，`canUseCurrentCredentials` 恒为真。
+- 开放平台策略 `kimiApiKeyModelPolicy`：K3 系列思考始终开启（拒绝关闭与 `low / high / max` 之外的强度）、推理输出为完整思考内容；采样参数由服务端固定（`temperature` 1.0、`top_p` 0.95、`n` 1、两项 penalty 0），编译请求丢弃所设温度与 top P 并告警，原生代理请求体中的这些字段由 `forbiddenFields` 显式拒绝；Chat Completions 额外禁止 `thinking` 开关字段。Moonshot 的 Messages 端点同样是 Bearer 鉴权，`transformAuthHeaders` 把 `x-api-key` 换成 `Authorization: Bearer`（自定义供应商显式选择鉴权头时尊重其选择）。
+- 模型预置按 vendor `moonshot` 绑定到 `kimi-api-key`：服务商 `displayName` 为 “Moonshot Kimi”，使 `moonshot` 家族的预置（`kimi-k3` / `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed`）经 `matchesVendor` 命中该接入点。
+
+[Kimi 组合工厂](../../../../packages/core/src/providers/kimi/bundle.ts) · [Kimi 适配器](../../../../packages/core/src/providers/kimi/adapter.ts) · [Kimi 策略](../../../../packages/core/src/providers/kimi/model-policy.ts) · [特征测试](../../../../packages/core/test/kimi-adapter.test.ts)
 
 ## 5. 连接、记录与并发写入
 

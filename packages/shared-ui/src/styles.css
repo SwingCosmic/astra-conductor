@@ -974,6 +974,44 @@ button:disabled {
   text-decoration: none;
 }
 
+.auth-options {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.auth-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.auth-option input {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+}
+
+.auth-option > span {
+  display: grid;
+  gap: 3px;
+}
+
+.auth-option strong {
+  font-size: 13px;
+}
+
+.auth-option small {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .auth-modal footer {
   display: flex;
   justify-content: flex-end;

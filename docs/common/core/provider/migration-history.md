@@ -22,12 +22,12 @@ OmniRoute 并不存在一个包办所有职责的 `ProviderAdapter`。它的完�
 
 ### 1.2 已经搬运的范围
 
-当前 `packages/core/src/vendor/omniroute` 固定来源为 `references/omniroute` 的 `3ee283bb944d6d62cc219f74317d5186942e1780`，阶段 7 后已经搬运 49 个一一留有 diff 的产物（Claude Code 与 OpenCode Go 接入后由 38 个扩展而来），范围包括：
+当前 `packages/core/src/vendor/omniroute` 固定来源为 `references/omniroute` 的 `3ee283bb944d6d62cc219f74317d5186942e1780`，已经搬运 60 个一一留有 diff 的产物（阶段 7 时 49 个，Claude Code 与 OpenCode Go 接入后由 38 个扩展而来；2026-10-16 Antigravity 批次后 51 个；2026-12-02 Kimi 批次后 60 个），范围包括：
 
 - 通用配额标量、配额构造、窗口标题和 Codex 配额归一化；
 - Codex 浏览器 OAuth、设备授权、CLI 凭据解析、JWT/工作区映射；
 - Codex token refresh、旋转刷新串行和提前刷新时间；
-- Codex 用量请求、GLM Coding Plan 配额与重置卡查询、Grok Build 与 Antigravity 的认证、刷新和用量协议、Claude Code 的 CLI 凭据导入/刷新/用量，以及 OpenCode Go 的 API Key 用量；
+- Codex 用量请求、GLM Coding Plan 配额与重置卡查询、Grok Build 与 Antigravity 的认证、刷新和用量协议、Claude Code 的 CLI 凭据导入/刷新/用量、OpenCode Go 的 API Key 用量，以及 GitHub Copilot 与 Kimi Code 的用量协议（Kimi 另含设备码授权与令牌刷新）；
 - 为本项目注入 `fetchImpl`、收窄声明和替换路径别名所需的可审查改动。
 
 阶段 6 起按[同步工具形态设计](../omniroute-sync-tool-design.md)的最小修改原则维护：抽取产物可以保留尚未支持厂商的纯声明与数据，只要其依赖闭包不超出清单和外部依赖白名单；vendor 的惰性声明不构成能力声明，共享 Core 的公开边界仍由 `ProviderDescriptor` 与能力 facet 决定。
@@ -49,13 +49,13 @@ OmniRoute 并不存在一个包办所有职责的 `ProviderAdapter`。它的完�
 | OAuth、设备码、CLI 解析                                                                                         | `ProviderAccountCapability` 内部协议叶子  | 保留原始请求语义，由 Codex contribution 组合 |
 | token refresh 与串行器                                                                                          | 凭据生命周期与共享凭据服务                | 保留服务商专属旋转规则，不进入 UI 协议       |
 | Codex/GLM usage 叶子                                                                                            | `ProviderUsageCapability`                 | 继续输出 `groups + extras`，不与推理执行耦合 |
-| `CodexAdapter` / `GlmAdapter` 等七家 adapter（含 Grok Build、Antigravity、Claude、OpenCode Go、GitHub Copilot） | 现有过渡 facade                           | 分阶段拆成 account、usage 等能力实现         |
+| `CodexAdapter` / `GlmAdapter` / `KimiAdapter` 等八家 adapter（含 Grok Build、Antigravity、Claude、OpenCode Go、GitHub Copilot、Kimi） | 现有过渡 facade                           | 分阶段拆成 account、usage 等能力实现         |
 | `RefreshCoordinator`                                                                                            | PolyQuota 应用协调层                      | 通过 ProviderRegistry 取 usage/account 能力  |
 | 尚未搬运的 translator                                                                                           | `ProtocolCodecRegistry` 候选来源          | 先确定 IR 和状态保真规则，再选择性抽取       |
 | 尚未搬运的 Executor                                                                                             | `ProviderInferenceCapability` 候选来源    | 只抽纯协议/执行叶子，宿主策略由本项目实现    |
 | 尚未搬运的模型能力                                                                                              | `ProviderModelCatalogCapability` 候选来源 | 保留来源、静态/动态目录和模型级协议覆盖      |
 
-现有[手工抽取基线](../omniroute-manual-extraction-baseline.md)仍是当前产物清单的事实记录（阶段 7 时为 49 个，2026-10-16 批次后为 51 个）。本设计扩大未来共享 Core 的能力边界，不追溯修改该基线来假装推理协议已经搬运。
+现有[手工抽取基线](../omniroute-manual-extraction-baseline.md)仍是当前产物清单的事实记录（阶段 7 时为 49 个，2026-10-16 批次后为 51 个，2026-12-02 Kimi 批次后为 60 个）。本设计扩大未来共享 Core 的能力边界，不追溯修改该基线来假装推理协议已经搬运。
 
 ## 2. 参考架构的综合取舍
 

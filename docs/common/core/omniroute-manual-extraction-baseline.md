@@ -8,7 +8,7 @@
 2. 哪些文件保持原文，哪些文件做了手工裁剪或改写；
 3. 哪些变化已由现有同步工具维护，哪些仍需在阶段 6 评估自动化程度。
 
-本文不是机器可读 manifest，也不替代逐文件 diff 和特征测试。阶段 6 已在[同步工具形态设计](./omniroute-sync-tool-design.md)中定稿工具形态，并已按其收敛方案完成一次手动迁移：扩大清单闭包、取消成员裁剪、合并 `stage7.ts`、反内联帧解码；Claude Code 与 OpenCode Go 边界验证又把产物从 45 个扩展到 49 个，2026-10-16 批次再为 Antigravity 扩入共享模型目录与模型别名两个整文件复制产物，当前共 51 个（见第 3、4 节的当前形态）。同步工具本身尚未实现（`tools/omniroute-sync` 只有 README，同步命令尚未注册），清单化仍待实施。当前输出、`.diff` 与测试结果仍是实际基线。真实账号验证发现遗漏时，应先修正手工样板和本文，再按工具设计转化为清单条目。
+本文不是机器可读 manifest，也不替代逐文件 diff 和特征测试。阶段 6 已在[同步工具形态设计](./omniroute-sync-tool-design.md)中定稿工具形态，并已按其收敛方案完成一次手动迁移：扩大清单闭包、取消成员裁剪、合并 `stage7.ts`、反内联帧解码；Claude Code 与 OpenCode Go 边界验证又把产物从 45 个扩展到 49 个，2026-10-16 批次再为 Antigravity 扩入共享模型目录与模型别名两个整文件复制产物（51 个），2026-12-02 批次为 Kimi Code 与 Moonshot 开放平台扩入 9 个协议叶子（当前共 60 个，见第 3、4 节的当前形态）。同步工具本身尚未实现（`tools/omniroute-sync` 只有 README，同步命令尚未注册），清单化仍待实施。当前输出、`.diff` 与测试结果仍是实际基线。真实账号验证发现遗漏时，应先修正手工样板和本文，再按工具设计转化为清单条目。
 
 ## 2. 基线与目录约定
 
@@ -25,6 +25,7 @@
 | Anti 测试  | `packages/core/test/antigravity-adapter.test.ts`               |
 | Claude 测试 | `packages/core/test/claude-adapter.test.ts`                    |
 | OpenCode 测试 | `packages/core/test/opencode-go-adapter.test.ts`              |
+| Kimi 测试  | `packages/core/test/kimi-adapter.test.ts`                       |
 
 vendor 内部使用两个明确的路径别名：
 
@@ -39,7 +40,7 @@ vendor 内部使用两个明确的路径别名：
 git -c core.safecrlf=false diff --no-index --ignore-space-at-eol --no-ext-diff --text -- <source> <target>
 ```
 
-空 diff 表示文本内容没有需要审查的变化，不代表文件哈希一定相同。正式同步工具对整文件复制应优先使用字节复制，并单独固定换行策略。
+空 diff 表示文本内容没有需要审查的变化，不代表文件哈希一定相同。正式同步工具对整文件复制应优先使用字节复制，并单独固定换行策略。`.diff` 目录不入库，每次改动 vendor 产物后都应按上述命令整体重算；2026-12-02 重算时发现 Antigravity 批次（`antigravityModelAliases.ts`、`antigravityUpstream.ts`、`antigravityHeaders.ts`、`usage/antigravity.ts`、`usage/quota.ts` 等）提交后遗留的是旧 diff，本文第 7 节的行数已按重算结果更新。
 
 ## 3. 复制范围
 
@@ -55,7 +56,7 @@ git -c core.safecrlf=false diff --no-index --ignore-space-at-eol --no-ext-diff -
 | `open-sse/services/codexUsageQuotas.ts` | 整文件复制   | Codex 主窗口、周窗口、附加窗口和只读重置次数归一化         |
 | `open-sse/utils/publicCreds.ts`         | 整文件复制   | 公共凭证编解码与全部嵌入式公开客户端凭证                   |
 
-按最小修改原则收敛后，`publicCreds.ts` 不再裁剪 `EMBEDDED_DEFAULTS` 成员：上游全部公开客户端凭证都是零依赖纯数据，项目继续只消费 `codex_id`、`grok_id`、`antigravity_id`、`antigravity_alt` 四项，特征测试相应改为断言所需键可解析。
+按最小修改原则收敛后，`publicCreds.ts` 不再裁剪 `EMBEDDED_DEFAULTS` 成员：上游全部公开客户端凭证都是零依赖纯数据，项目当前消费 `codex_id`、`grok_id`、`antigravity_id`、`antigravity_alt`、`kimi_id` 五项（`kimi_id` 经整文件复制的 `oauth.ts` 中 `KIMI_CODING_CONFIG.clientId` 读取），特征测试相应改为断言所需键可解析。
 
 ### 3.2 Codex 完整协议
 
@@ -76,7 +77,7 @@ git -c core.safecrlf=false diff --no-index --ignore-space-at-eol --no-ext-diff -
 | `open-sse/services/tokenRefresh.ts`                 | 声明裁剪     | 提前量、全部厂商 lead 成员、废弃 provider 表和 `getRefreshLeadMs` |
 | `open-sse/services/tokenRefresh/providers/codex.ts` | 宿主依赖替换 | Codex 刷新请求、旋转 refresh token 和不可恢复错误分类 |
 
-这一范围只包含稳定授权与用量协议，不包含页面、数据库、桌面宿主或同步工具自身。当前 51 个产物是手工维护的事实基线（含第 3.7 节闭包扩展模块），不是共享 Core 的永久能力上限；阶段 6 的目标是把它们全部纳入同步清单，GraphAgent 所需的 provider/model registry、协议 codec 和 Executor 必须按[跨服务商服务协议设计](./provider/design.md)另立清单分节、固定来源并选择性抽取，不能无记录地扩进本基线。
+这一范围只包含稳定授权与用量协议，不包含页面、数据库、桌面宿主或同步工具自身。当前 60 个产物是手工维护的事实基线（含第 3.7 节闭包扩展模块、第 3.8 节的 GitHub Copilot 用量叶子与第 3.9 节的 Kimi 协议叶子），不是共享 Core 的永久能力上限；阶段 6 的目标是把它们全部纳入同步清单，GraphAgent 所需的 provider/model registry、协议 codec 和 Executor 必须按[跨服务商服务协议设计](./provider/design.md)另立清单分节、固定来源并选择性抽取，不能无记录地扩进本基线。
 
 ### 3.3 GLM Coding Plan
 
@@ -150,6 +151,28 @@ Claude Code 当前只开放官方 CLI OAuth 凭据只读导入，不增加与现
 | `open-sse/services/usage/github.ts`     | 传输注入、原始 plan 值透传 | `copilot_internal/user` 付费/免费两形态配额解析（含 #2876 免费档剩余计数语义）；原始 `copilot_plan` / `access_type_sku` 透传为数据层标识，推断合成标签降级为未命中回退（`planLabel`），并补 AI Credits 时代的 Max 分支 |
 
 该叶子随 2026-10-14 的 Copilot 接入加入闭包但当时遗漏了 `.diff`，于 2026-10-15 数据侧批次补建（含 `rawAmounts` 标注、严格 TS 收窄与 plan 透传三族偏差）。
+
+### 3.9 Kimi Code 与 Moonshot 开放平台
+
+| 上游相对路径                                                  | 处理方式                                                    |  当前保留内容                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `open-sse/config/providers/registry/kimi/coding/runtime.ts`   | 整文件复制                                                  |  Kimi Code CLI 指纹常量、`X-Msh-*` 身份头构造、设备标识归一化与 CLI User-Agent                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `open-sse/utils/kimiDevice.ts`                                | 整文件复制                                                  |  按操作系统推导设备型号                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `open-sse/utils/kimiJwt.ts`                                   | 整文件复制                                                  |  访问令牌 JWT 载荷解析（`sub` / `exp`）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `src/shared/utils/formatting.ts`                              | 整文件复制                                                  |  `safePercentage`（用量叶子的 utilization 回退）与 `maskSegment`                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/shared/utils/maskEmail.ts`                               | 整文件复制                                                  |  `formatting.ts` 的邮箱脱敏依赖                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `src/shared/utils/kimiBilling.ts`                             | 最小补丁（去除跟踪参数）                                    |  加油包（Extra Usage）公开契约与展示行；`KIMI_CODE_ADDITIONAL_CREDITS_URL` 去掉上游的 `aff=omniroute` 推广跟踪参数，本项目不复用 OmniRoute 的联盟跟踪身份                                                                                                                                                                                                                                                                                                                                                                                |
+| `open-sse/services/usage/kimi.ts`                             | 宿主解耦、传输注入、客户端身份可选、比例池解析              |  `/usages` 用量读取：会员等级映射、`usage` 周窗口与 `limits[]` 滚动窗口（计数形态）、`usages.limit_5h` / `limit_7d` / `limit_month_total` / `limit_month_code` 比例池（`used_ratio` + `reset_time`）、同一窗口计数与比例的合并规则、utilization 回退、加油包钱包定点换算；每个配额带 `rawAmounts`；`plan` 只表示档位（未知为空串，不再回退服务名 “Kimi Coding”）；`fetchImpl` 与 `apiBaseUrl` 注入（国内 `api.kimi.com`、国际 `api.kimi.ai`），CLI 指纹仅在 `clientIdentity = "kimi-code-cli"` 时携带，否则用调用方传入的真实 User-Agent |
+| `src/lib/oauth/providers/kimi-coding.ts`                      | 宿主解耦、传输注入、端点参数化                              |  设备码申请与轮询、令牌映射；不再读写 OmniRoute 数据目录（稳定设备标识由调用方的宿主设置提供），鉴权端点作为参数（两个地区各自的主机），验证 URL 只接受 https 或本机回环，`expires_in` 缺失时回退 JWT `exp` 再回退 30 分钟                                                                                                                                                                                                                                                                                                               |
+| `open-sse/services/tokenRefresh/providers/kimiCoding.ts`      | 宿主解耦、传输注入（改名 `tokenRefresh/providers/kimi.ts`） |  用持久化的设备身份刷新令牌；删除 `@ts-nocheck`、代理上下文与日志参数，`invalid_grant` / `invalid_request` 归为不可恢复错误，客户端身份同样遵循持久化的 `clientIdentity`                                                                                                                                                                                                                                                                                                                                                                 |
+
+Kimi 的 vendor 产物只保留订阅用量读取与设备码授权两条协议链路；开放平台（按量 API）的推理走项目自有的模型策略与通用协议编译器，不引入上游 executor。客户端身份是本批次的核心偏差：上游无条件携带官方 CLI 指纹（`X-Msh-Platform: kimi_code_cli` 与 `kimi-code-cli/<version>`），而 Kimi 官方社区规范明确禁止篡改客户端身份，因此本项目默认使用真实身份（`astra-conductor`），CLI 指纹改为用户显式开启的兼容选项，并在账号公开元数据记录 `clientIdentity`，刷新与用量读取沿用授权时的选择。国际版端点（`api.kimi.ai` / `auth.kimi.ai`）的 API 主机已由官方模型配置文档确认，鉴权主机仍来自第三方实现的观测，待真实账号验收确认。
+
+`/usages` 存在两种生产形态，上游叶子只认计数形态。2026-12-02 真实账号验收（国内版、设备码、真实身份）确认：Free 账号的返回既没有会员等级也没有任何配额窗口，上游把它回退成 `plan: "Kimi Coding"` 并附带 “Usage tracked per request” 的 `message`，在 PolyQuota 里显示为未识别档位加一张空卡片。同期核对的 CodexBar 线上记录（`steipete/CodexBar` issue #3694 / #3754 / #4306 与 PR #4311，commit `a26ca57b`）表明新版套餐还会返回比例池 `usages.limit_5h` / `limit_7d` / `limit_month_total` / `limit_month_code`（字段 `used_ratio` 与 `reset_time`），并且可以完全没有 `user` 键。本批次的处理：
+
+- 叶子层同时解析两种形态。同一窗口同时存在计数与比例池时，只有在计数是真实读数（上报了 `used` 或 `remaining`）、两者重置时刻相差不超过 2 秒、且计数更耗尽的情况下保留计数；其余情况以有效的比例池为准，无效比例池不压掉计数。`limit_month_total` 作为与 Kimi 其余功能共享的月度总额度窗口，`limit_month_code` 只是其中 Kimi Code 的占用比例，单独上报，不作为独立限额。
+- 已连接但没有任何窗口是成功形态；返回体只剩未知键时以 `unrecognizedKeys` 标出，适配器抛出带键名的上游错误，不把形态漂移伪装成“暂无额度”。
+- 会员等级缺失或为 `LEVEL_UNSPECIFIED` 时 `plan` 为空串；适配器在“无等级且无任何窗口”时归为 `free`。官方口径是 Kimi Code 仅新套餐 Plus 及以上、旧套餐 Andante 及以上可用，Free 与 Go 不含编程额度；Go 账号的返回是否带等级尚未验证，若同样不带等级会被归为 Free，待校准。
 
 ## 4. 手工改动明细
 
@@ -243,6 +266,12 @@ Claude Code 当前只开放官方 CLI OAuth 凭据只读导入，不增加与现
 - 将已知 OAuth 错误以及任意 HTTP 401 归为不可恢复错误；
 - 对非 JSON 错误、未知响应字段和未知异常做显式类型收窄。
 
+#### Kimi Code
+
+`getKimiUsage`、`requestKimiDeviceCode`、`pollKimiDeviceToken` 与 `refreshKimiCodingToken` 均增加 `fetchImpl`，由 Core 适配器注入桌面 HTTP 宿主。上游的宿主耦合（OmniRoute 数据目录中的设备标识文件、`PROVIDERS` 配置表、代理上下文）全部替换为调用方传入的参数：稳定设备标识保存在产品设置库（`provider.kimi.deviceId`），鉴权端点由 `providers/kimi/regions.ts` 按接入点给出。上游错误体只留在叶子层返回的 `message` 中，适配器按其形态归类为认证失效、上游失败或网络失败，公开错误不回显原文。
+
+用量返回的成功形态不再携带 `message`（上游用 “Usage tracked per request” 表示已连接但无窗口），`message` 只表示失败；形态漂移通过 `unrecognizedKeys` 单独返回，公开错误只回显未知的顶层键名。
+
 代理策略属于阶段 3 的 HTTP 宿主端口，不能重新复制 `proxyFetch` 或 OmniRoute 的全局代理上下文。
 
 ## 5. 明确排除的来源
@@ -288,13 +317,13 @@ Claude Code 当前只开放官方 CLI OAuth 凭据只读导入，不增加与现
 
 当前手工输出满足以下条件，后续迁移或同步方式至少需要保持同等约束：
 
-- vendor 共有 51 个 TypeScript 协议产物与一份 LICENSE（含第 3.7 节的 7 个闭包扩展模块与第 3.8 节的 GitHub Copilot 用量叶子），另有 52 份可追溯到上游来源的 `.diff`（51 份产物 diff 与 LICENSE.diff；`github.ts` 的 diff 于 2026-10-15 数据侧批次补建，此前接入时遗漏）；
-- 其中 19 个为零 diff 整文件复制（`grokBuild.ts` 随版本同步转为带补丁偏差；改名产物 `claude.ts`、`grok.ts` 对照各自上游来源计算差异）；非空差异合计为 -4684 / +1547 行（2026-10-16 批次后按第 2 节命令重算）；
-- 51 个产物当前全部手工维护；阶段 6 的目标是按[同步工具形态设计](./omniroute-sync-tool-design.md)把它们全部纳入清单，工具实现落地前清单完备门禁不生效；
+- vendor 共有 60 个 TypeScript 协议产物与一份 LICENSE（含第 3.7 节的 7 个闭包扩展模块、第 3.8 节的 GitHub Copilot 用量叶子与第 3.9 节的 9 个 Kimi 协议叶子），另有 61 份可追溯到上游来源的 `.diff`（60 份产物 diff 与 LICENSE.diff；`github.ts` 的 diff 于 2026-10-15 数据侧批次补建，此前接入时遗漏）；
+- 其中 22 个为零 diff 整文件复制（含 Kimi 批次的 5 个整文件复制；`grokBuild.ts` 随版本同步转为带补丁偏差，`antigravityModelAliases.ts` 与 `antigravityUpstream.ts` 随 Antigravity 批次转为带补丁偏差；改名产物 `claude.ts`、`kimi.ts` 按目标路径、`grok.ts` 按上游来源路径保存并对照各自上游来源计算差异）；非空差异共 38 份，合计 -4940 / +2190 行（2026-12-03 按 Kimi 真实账号验收结果补入比例池解析后，按第 2 节命令重算 `usage/kimi.ts` 并更新合计；统计 `^-` / `^+` 行且不含 diff 头；2026-12-02 Kimi 批次后的整体重算发现 Antigravity 批次遗留旧 diff，使此前记录的 -4684 / +1547 偏低）；
+- 60 个产物当前全部手工维护；阶段 6 的目标是按[同步工具形态设计](./omniroute-sync-tool-design.md)把它们全部纳入清单，工具实现落地前清单完备门禁不生效；
 - 不存在 `references/omniroute` 运行时导入、单个 `@/*` 或外部 `@omniroute/*` 依赖；vendor 的外部依赖只有 Node 内置模块与 `zod`；
 - 浏览器 OAuth、设备授权、CLI 导入、换票、刷新和用量均有无网络特征测试；
 - Core 的类型检查、测试、构建和编译后模块加载通过；
 - 编译后的 JavaScript 不残留未解析的 `@omniroute/*`；
-- Codex 三种认证方式已经完成真实账号闭环；Grok Build 与 Antigravity 已随阶段 7 完成逐种交互式真实账号验收；Claude Code 与 OpenCode Go 已于 2026-10-12 通过真实账号测试验收。
+- Codex 三种认证方式已经完成真实账号闭环；Grok Build 与 Antigravity 已随阶段 7 完成逐种交互式真实账号验收；Claude Code 与 OpenCode Go 已于 2026-10-12 通过真实账号测试验收；Kimi Code 国内版已于 2026-12-02 通过真实账号验证设备码授权（真实身份）与 Free 账号的用量读取，API Key、付费账号的比例池与月度总额度、令牌刷新、国际版以及 Moonshot 开放平台目录 / 推理仍只有无网络特征测试，待真实账号验收。
 
 阶段 6 应以四家手工样板的实际差异为依据，决定自动生成、辅助迁移和差异校验各自覆盖的范围。为了让工具通过而新增的例外，必须先回到手工样板说明原因并补充测试。

@@ -10,6 +10,8 @@ const policies = {
   claude: "account-expiry-window",
   antigravity: "provider-expiry-window",
   "grok-build": "provider-expiry-window",
+  // Kimi 每次刷新都旋转令牌；提前量取 vendored tokenRefresh 的默认缓冲（5 分钟）。
+  kimi: "provider-expiry-window",
   "github-copilot": "copilot-oauth",
 } satisfies Record<string, CredentialReusePolicy>;
 

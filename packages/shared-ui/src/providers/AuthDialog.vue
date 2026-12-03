@@ -21,10 +21,22 @@ const apiKey = ref("");
 const selectedMethod = computed(() =>
   props.provider.authMethods.find((method) => method.id === selected.value),
 );
+// 目录声明的授权选项：这里只按 type 准备控件与初值，不解释任何选项语义。
+const methodOptions = computed(() => selectedMethod.value?.options ?? []);
+const booleanOptions = computed(() =>
+  methodOptions.value.filter((option) => option.type === "boolean"),
+);
+const optionValues = ref<Record<string, boolean>>({});
 const secretForm = computed(() => selectedMethod.value?.interaction === "secret-form");
 const cliImportSourceLabel = computed(
   () => props.provider.authMethods.find((method) => method.id === "cli-import")?.label ?? "CLI",
 );
+function resetOptions(): void {
+  optionValues.value = Object.fromEntries(
+    methodOptions.value.map((option) => [option.key, option.default === true]),
+  );
+}
+resetOptions();
 const service = useProviderService();
 const commandContext = props.context;
 const sessionKey = `${useProviderUiOptions().sessionPrefix}.auth.${props.provider.id}`;
@@ -72,6 +84,7 @@ async function restoreSession(): Promise<void> {
     }
     const state = unwrap(result);
     selected.value = state.method;
+    resetOptions();
     if (state.status === "completed" && state.account) {
       pending.value = null;
       sessionStorage.removeItem(sessionKey);
@@ -140,11 +153,22 @@ async function begin(): Promise<void> {
   message.value = "";
   try {
     // 接入点与认证方式由目录声明；主进程对 offeringId 交叉验证，secret-form
-    // 输入由供应商实现再次校验，UI 不维护按供应商的白名单分支。
+    // 输入由供应商实现再次校验，UI 不维护按供应商的白名单分支。授权选项
+    // 同样只回传目录声明字段的绑定值，未声明的键由主进程拒绝。
     const request: StartAuthRequest = {
       offeringId: props.provider.id,
       method: selected.value,
       ...(secretForm.value ? { apiKey: apiKey.value } : {}),
+      ...(methodOptions.value.length
+        ? {
+            options: Object.fromEntries(
+              methodOptions.value.map((option) => [
+                option.key,
+                optionValues.value[option.key] === true,
+              ]),
+            ),
+          }
+        : {}),
     };
     apiKey.value = "";
     const result = unwrap(await service.startAuth(request, commandContext));
@@ -197,6 +221,7 @@ function select(method: string): void {
   if (method === selected.value) return;
   cancelPending();
   selected.value = method;
+  resetOptions();
   message.value = "";
 }
 
@@ -317,6 +342,20 @@ onBeforeUnmount(() => {
         <a v-if="provider.websiteUrl" :href="provider.websiteUrl" target="_blank" rel="noreferrer"
           >前往服务商管理页面</a
         >
+      </div>
+
+      <div v-if="booleanOptions.length" class="auth-options">
+        <label v-for="option in booleanOptions" :key="option.key" class="auth-option">
+          <input
+            v-model="optionValues[option.key]"
+            type="checkbox"
+            :disabled="busy || Boolean(pending)"
+          />
+          <span>
+            <strong>{{ option.label }}</strong>
+            <small v-if="option.description">{{ option.description }}</small>
+          </span>
+        </label>
       </div>
 
       <p v-if="message" class="form-message" role="alert">{{ message }}</p>

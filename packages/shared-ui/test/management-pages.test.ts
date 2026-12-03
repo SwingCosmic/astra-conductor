@@ -15,6 +15,7 @@ import {
   ConnectionDialog,
   CredentialsPage,
   ProvidersPage,
+  catalogPresentations,
   credentialServiceKey,
   providerServiceKey,
   providerUiOptionsKey,
@@ -452,6 +453,115 @@ describe("shared management pages", () => {
     expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe("");
     expect(sessionStorage.getItem("graphagent.auth.test")).toBeNull();
     wrapper.unmount();
+  });
+
+  it("renders declared auth options generically and binds their values into the auth request", async () => {
+    const service = providers();
+    const start = vi.spyOn(service, "startAuth").mockImplementation(unavailable);
+    const wrapper = mount(AuthDialog, {
+      props: {
+        provider: {
+          id: "kimi-code-cn",
+          provider: "kimi",
+          name: "Kimi Code 国内版",
+          mark: "K",
+          description: "",
+          authMethods: [
+            { id: "api-key", label: "API Key", interaction: "secret-form" },
+            {
+              id: "device-code",
+              label: "设备码",
+              interaction: "device-code",
+              options: [
+                {
+                  key: "cli-identity",
+                  type: "boolean",
+                  label: "兼容模式",
+                  description: "以官方 CLI 身份请求",
+                  default: false,
+                },
+                { key: "verbose", type: "boolean", label: "详细输出", default: true },
+              ],
+            },
+          ],
+        },
+      },
+      global: {
+        provide: {
+          [providerServiceKey as symbol]: service,
+          [providerUiOptionsKey as symbol]: { sessionPrefix: "graphagent" },
+        },
+      },
+    });
+    // 默认标签页没有声明选项：不渲染任何选项控件，请求也不带 options。
+    expect(wrapper.findAll(".auth-option")).toHaveLength(0);
+    await wrapper.get('input[type="password"]').setValue("fictional-key");
+    await wrapper.get("footer .primary-action").trigger("click");
+    await flushPromises();
+    expect(start).toHaveBeenLastCalledWith(
+      { offeringId: "kimi-code-cn", method: "api-key", apiKey: "fictional-key" },
+      undefined,
+    );
+
+    await wrapper.findAll('[role="tablist"] button')[1]!.trigger("click");
+    const options = wrapper.findAll(".auth-option");
+    expect(options.map((option) => option.get("strong").text())).toEqual(["兼容模式", "详细输出"]);
+    expect(options[0]!.get("small").text()).toBe("以官方 CLI 身份请求");
+    const checkboxes = wrapper.findAll('.auth-option input[type="checkbox"]');
+    expect(checkboxes.map((checkbox) => (checkbox.element as HTMLInputElement).checked)).toEqual([
+      false,
+      true,
+    ]);
+    await checkboxes[0]!.setValue(true);
+    await checkboxes[1]!.setValue(false);
+    await wrapper.get("footer .primary-action").trigger("click");
+    await flushPromises();
+    // 展示层不解释选项：目录声明的键与绑定值原样进入认证请求。
+    expect(start).toHaveBeenLastCalledWith(
+      {
+        offeringId: "kimi-code-cn",
+        method: "device-code",
+        options: { "cli-identity": true, verbose: false },
+      },
+      undefined,
+    );
+
+    // 切回没有选项的认证方式后，控件与绑定值一起消失。
+    await wrapper.findAll('[role="tablist"] button')[0]!.trigger("click");
+    expect(wrapper.findAll(".auth-option")).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it("projects declared auth options from the catalog without interpreting them", () => {
+    const rows = catalogPresentations([
+      {
+        provider: "kimi",
+        displayName: "Moonshot Kimi",
+        offerings: [
+          {
+            id: "kimi-code-cn",
+            provider: "kimi",
+            displayName: "Kimi Code 国内版",
+            authMethods: [
+              { method: "api-key", interaction: "secret-form" },
+              {
+                method: "device-code",
+                interaction: "device-code",
+                options: [
+                  { key: "cli-identity", type: "boolean", label: "兼容模式", default: false },
+                ],
+              },
+            ],
+            plans: [],
+          },
+        ],
+      },
+    ]);
+    expect(rows[0]?.name).toBe("Kimi Code 国内版");
+    expect(rows[0]?.authMethods.map((method) => method.options)).toEqual([
+      undefined,
+      [{ key: "cli-identity", type: "boolean", label: "兼容模式", default: false }],
+    ]);
   });
 
   const connectionResult = (overrides: Partial<PublicConnection> = {}): PublicConnection => ({

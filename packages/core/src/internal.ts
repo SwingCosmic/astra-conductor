@@ -18,6 +18,8 @@ export * from "./providers/claude/adapter.js";
 export * from "./providers/claude/auth-flow.js";
 export * from "./providers/opencode-go/adapter.js";
 export * from "./providers/opencode-go/auth-flow.js";
+export * from "./providers/kimi/adapter.js";
+export * from "./providers/kimi/auth-flow.js";
 export * from "./providers/index.js";
 export * from "./providers/model-routes.js";
 export {

@@ -680,6 +680,19 @@
   margin: 18px 16px;
 }
 
+/* 已连接但订阅不含任何额度窗口（如 Kimi Code 的 Free / Go）。 */
+.empty-quota {
+  margin: 0;
+  padding: 12px 0 16px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* 空分组不留内边距：说明文案下方不出现空白。 */
+.quota-list:empty {
+  display: none;
+}
+
 .detail-modal {
   width: min(440px, 100%);
   /* 限制在视口内（backdrop 上下留白各 24px）；条目多时由列表内部滚动。 */

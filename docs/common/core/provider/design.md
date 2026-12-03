@@ -26,7 +26,7 @@
 平台统一的是**注册机制、能力发现、调用生命周期、错误模型、安全边界与可序列化事实**；各服务商在认证方式、协议格式、计费与原生状态上的差异，保留在接入点（offering）、路由、能力 facet 与版本化扩展中。
 
 支持三类主要接入形态：
-- **内置订阅服务商**：Codex、GLM（BigModel / Z.ai）、Grok Build、Antigravity、Claude Code、OpenCode Go、GitHub Copilot，支持各自原生认证与用量/推理能力。
+- **内置订阅服务商**：Codex、GLM（BigModel / Z.ai）、Grok Build、Antigravity、Claude Code、OpenCode Go、GitHub Copilot等，支持各自原生认证与用量/推理能力。
 - **内置官方 API 服务商**：OpenAI API、DeepSeek、Google Gemini 等，支持 API Key 接入、自定义协议根地址与模型目录发现。
 - **自定义供应商与模板**：通用兼容接口与 New API 中转站模板，按自定义 `providerId` 独立保存地址、协议族配置与模型目录。
 
@@ -44,7 +44,7 @@
 | `protocolFamily` | 原生 API 协议族，声明共同认证机制、附加参数与目录协议 |
 | `protocol` | 归属协议族的明细端点协议，决定实际请求路径与数据格式 |
 
-- 一个服务商实现可提供多个接入点与协议族（如 GLM 同时提供 BigModel 与 Z.ai；同一网关可同时绑定 OpenAI 与 Anthropic 协议族）。
+- 一个服务商实现可提供多个接入点与协议族（如 GLM 同时提供 BigModel 与 Z.ai；Kimi 同时提供 Kimi Code 国内版、国际版两个订阅接入点与一个按量 API 接入点；同一网关可同时绑定 OpenAI 与 Anthropic 协议族）。
 - 账号保存 `providerId`、`offeringId` 与认证方式；长期模型选择由 `providerId + accountId + protocol + modelId` 四元组锚定。
 - `familyBindingRevision` 固定账号在该接入点下的族连接与授权，用于目录读取与缓存失效；执行期结合明细端点配置构成完整 `bindingRevision`。
 

@@ -70,6 +70,10 @@ const resetCreditsCount = computed(() => {
     : credits.totals.reduce((sum, total) => sum + total.total, 0);
 });
 const hasExtras = computed(() => Boolean(resetCredits.value || props.usage?.extras.length));
+// 已连接但订阅不含任何可展示的额度窗口（如 Kimi Code 的 Free / Go）。
+const hasQuotas = computed(() =>
+  Boolean(props.usage?.groups.some((group) => group.quotas.length > 0)),
+);
 const fetchedAt = computed(() => (props.usage ? shortTimeLabel(props.usage.fetchedAt) : null));
 
 function groupRemainingPercentage(group: UsageQuotaGroup): number | null {
@@ -151,6 +155,7 @@ function useAggregateResetCredit(type: string | null): void {
     </header>
 
     <div v-if="usage" class="quota-card-body">
+      <p v-if="!hasQuotas" class="empty-quota">当前订阅暂无额度信息</p>
       <section v-for="group in usage.groups" :key="group.key" class="quota-group">
         <CollapsiblePanel
           v-if="groupLabel(group)"

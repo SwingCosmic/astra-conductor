@@ -208,4 +208,55 @@ describe("auth coordinator", () => {
     const extra = fakeFlow("codex", [...CODEX_METHODS, "api-key"]);
     expect(() => coordinatorWith([extra.flow])).toThrow(/uncatalogued method: api-key/);
   });
+
+  it("passes declared auth options to the facet and rejects undeclared keys", async () => {
+    const kimiDescriptor = providerCatalog.find((item) => item.provider === "kimi");
+    if (!kimiDescriptor) throw new Error("missing kimi descriptor");
+    const start = vi.fn<ProviderAuthFlow["start"]>(
+      async (): Promise<AuthFlowStart> => ({
+        status: "completed",
+        account,
+      }),
+    );
+    const coordinator = new AuthCoordinator(
+      new ProviderRegistry([
+        {
+          descriptor: { ...kimiDescriptor, capabilities: ["account"] },
+          account: {
+            providerId: "kimi",
+            supportedMethods: ["api-key", "device-code"],
+            startAuth: start,
+          },
+        },
+      ]),
+    );
+
+    // 协调器只做“键已声明”的交叉校验，取值原样绑定给供应商实现。
+    await coordinator.start("kimi-code-cn", "device-code", { options: { "cli-identity": true } });
+    await coordinator.start("kimi-code-global", "device-code", {
+      apiKey: "ignored",
+      options: { "cli-identity": false },
+    });
+    expect(start.mock.calls).toEqual([
+      ["kimi-code-cn", "device-code", { options: { "cli-identity": true } }],
+      [
+        "kimi-code-global",
+        "device-code",
+        { apiKey: "ignored", options: { "cli-identity": false } },
+      ],
+    ]);
+
+    // 选项属于具体认证方式：api-key 未声明，其它接入点也未声明。
+    await expect(
+      coordinator.start("kimi-code-cn", "api-key", { options: { "cli-identity": true } }),
+    ).rejects.toThrow("未声明授权选项：cli-identity");
+    await expect(
+      coordinator.start("kimi-code-cn", "device-code", { options: { "unknown-flag": true } }),
+    ).rejects.toThrow("未声明授权选项：unknown-flag");
+    const codex = coordinatorWith([fakeFlow().flow]);
+    await expect(
+      codex.start("codex", "device-code", { options: { "cli-identity": true } }),
+    ).rejects.toThrow("未声明授权选项：cli-identity");
+    expect(start).toHaveBeenCalledTimes(2);
+  });
 });

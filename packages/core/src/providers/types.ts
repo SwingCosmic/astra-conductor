@@ -1,4 +1,7 @@
-import type { OfferingRouteConfig } from "@astra-conductor/contract/common";
+import type {
+  OfferingRouteConfig,
+  PublicAuthOptionDescriptor,
+} from "@astra-conductor/contract/common";
 import type { AuthMethod, ProviderId } from "../models.js";
 
 export type AuthMethodInteraction =
@@ -6,6 +9,9 @@ export type AuthMethodInteraction =
   | "device-code"
   | "local-import"
   | "secret-form";
+
+/** 声明式授权选项：目录声明字段与说明，语义由供应商实现在认证时解释。 */
+export type ProviderAuthOptionDescriptor = PublicAuthOptionDescriptor;
 
 /**
  * 服务商贡献提供的共享能力面。`account`、`usage`、`model-catalog` 与
@@ -25,6 +31,11 @@ export interface ProviderAuthMethodDescriptor {
   sourceLabel?: string;
   /** cli-import 展示用凭据路径提示；真实路径解析在各 auth-flow 内部，两者同源维护。 */
   sourcePathHint?: string;
+  /**
+   * 该认证方式的可选附加字段。前端只按 `type` 渲染控件并回传绑定值，协调器
+   * 只做“键已声明”的交叉校验；取值含义由 `startAuth` 的实现解释。
+   */
+  options?: readonly ProviderAuthOptionDescriptor[];
 }
 
 export interface ProviderOfferingDescriptor {

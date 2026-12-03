@@ -73,9 +73,28 @@ export function parseCommandContext(value: unknown): CommandContext {
   return { instanceId, contextId };
 }
 
+const authOptionKeyPattern = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const maxAuthOptions = 8;
+
+/**
+ * 选项键是否可用由主进程按目录交叉验证；这里只约束结构：slug 键、当前
+ * 词表（布尔）取值与数量上限。
+ */
+function parseAuthOptions(value: unknown): Record<string, boolean> {
+  const record = object(value, "authRequest.options");
+  const entries = Object.entries(record);
+  if (entries.length > maxAuthOptions) return fail("authRequest.options");
+  const options: Record<string, boolean> = {};
+  for (const [key, option] of entries) {
+    if (!authOptionKeyPattern.test(key)) return fail("authRequest.options");
+    options[key] = boolean(option, "authRequest.options");
+  }
+  return options;
+}
+
 export function parseStartAuthRequest(value: unknown): StartAuthRequest {
   const record = object(value, "authRequest");
-  exact(record, ["offeringId", "method", "apiKey"], "authRequest");
+  exact(record, ["offeringId", "method", "apiKey", "options"], "authRequest");
   const offeringId = string(record.offeringId, "authRequest.offeringId");
   if (!slugPattern.test(offeringId)) return fail("authRequest.offeringId");
   const method = string(record.method, "authRequest.method");
@@ -85,6 +104,9 @@ export function parseStartAuthRequest(value: unknown): StartAuthRequest {
     const apiKey = string(record.apiKey, "authRequest.apiKey");
     if (!apiKey.trim() || apiKey.length > 4096) return fail("authRequest.apiKey");
     request.apiKey = apiKey;
+  }
+  if (record.options !== undefined) {
+    request.options = parseAuthOptions(record.options);
   }
   return request;
 }

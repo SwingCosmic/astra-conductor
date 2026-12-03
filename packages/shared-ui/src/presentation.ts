@@ -4,12 +4,14 @@ import claudeIcon from "./assets/icon/claude.svg";
 import copilotIcon from "./assets/icon/copilot.svg";
 import gptIcon from "./assets/icon/gpt.png";
 import grokIcon from "./assets/icon/grok.svg";
+import kimiIcon from "./assets/icon/kimi.svg";
 import opencodeIcon from "./assets/icon/opencode.png";
 import zaiIcon from "./assets/icon/zai.svg";
 import type {
   OfferingRouteConfig,
   PublicAccount,
   PublicAuthInteraction,
+  PublicAuthOptionDescriptor,
   PublicOfferingDescriptor,
   PublicProviderDescriptor,
 } from "@astra-conductor/contract/common";
@@ -31,6 +33,7 @@ const iconAssets: Record<string, string> = {
   claude: claudeIcon,
   opencode: opencodeIcon,
   copilot: copilotIcon,
+  kimi: kimiIcon,
 };
 
 /** 无图标时的占位字符：取展示名的第一个字符大写，不维护逐供应商清单。 */
@@ -58,6 +61,8 @@ export interface AuthMethodPresentation {
   id: string;
   label: string;
   interaction: PublicAuthInteraction;
+  /** 目录声明的附加选项；展示层只按 type 渲染控件并回传绑定值，不解释语义。 */
+  options?: readonly PublicAuthOptionDescriptor[];
 }
 
 export interface ProviderPresentation {
@@ -95,6 +100,7 @@ function toPresentation(
       id: method.method,
       label: method.sourceLabel ?? authMethodLabel(method.method),
       interaction: method.interaction,
+      ...(method.options?.length ? { options: method.options } : {}),
     })),
     cliImportPath: offering.authMethods.find((method) => method.method === "cli-import")
       ?.sourcePathHint,

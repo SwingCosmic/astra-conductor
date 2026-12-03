@@ -13,6 +13,7 @@ import {
   type ProviderOfferingModelPolicy,
 } from "./model-policy.js";
 import type {
+  ProviderAuthOptionDescriptor,
   ProviderCapability,
   ProviderDescriptor,
   ProviderOfferingDescriptor,
@@ -53,6 +54,47 @@ function isHttpUrl(value: string): boolean {
     return new URL(value).protocol === "https:" || new URL(value).protocol === "http:";
   } catch {
     return false;
+  }
+}
+
+const authOptionKeyPattern = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const maxAuthOptions = 8;
+
+function validateAuthOptions(
+  offeringId: string,
+  method: string,
+  options: readonly ProviderAuthOptionDescriptor[],
+): void {
+  const label = `${offeringId}/${method}`;
+  if (options.length > maxAuthOptions) {
+    throw new Error(`Provider catalog declares too many auth options: ${label}`);
+  }
+  const seenKeys = new Set<string>();
+  for (const option of options) {
+    if (!authOptionKeyPattern.test(option.key)) {
+      throw new Error(`Provider catalog declares invalid auth option key: ${label}/${option.key}`);
+    }
+    if (seenKeys.has(option.key)) {
+      throw new Error(`Provider catalog declares duplicate auth option: ${label}/${option.key}`);
+    }
+    seenKeys.add(option.key);
+    if (option.type !== "boolean") {
+      throw new Error(`Provider catalog declares invalid auth option type: ${label}/${option.key}`);
+    }
+    if (typeof option.label !== "string" || !option.label.trim()) {
+      throw new Error(`Provider catalog has empty auth option label: ${label}/${option.key}`);
+    }
+    if (
+      option.description !== undefined &&
+      (typeof option.description !== "string" || !option.description.trim())
+    ) {
+      throw new Error(
+        `Provider catalog has invalid auth option description: ${label}/${option.key}`,
+      );
+    }
+    if (option.default !== undefined && typeof option.default !== "boolean") {
+      throw new Error(`Provider catalog has invalid auth option default: ${label}/${option.key}`);
+    }
   }
 }
 
@@ -191,6 +233,7 @@ export function validateProviderCatalog(descriptors: readonly ProviderDescriptor
         ) {
           throw new Error(`Offering ${offering.id} has invalid source path hint`);
         }
+        validateAuthOptions(offering.id, method.method, method.options ?? []);
       }
       validatePlans(offering, offering.plans);
     }
@@ -304,6 +347,17 @@ export function toPublicProviderDescriptor(
           interaction: method.interaction,
           ...(method.sourceLabel ? { sourceLabel: method.sourceLabel } : {}),
           ...(method.sourcePathHint ? { sourcePathHint: method.sourcePathHint } : {}),
+          ...(method.options?.length
+            ? {
+                options: method.options.map((option) => ({
+                  key: option.key,
+                  type: option.type,
+                  label: option.label,
+                  ...(option.description ? { description: option.description } : {}),
+                  ...(option.default !== undefined ? { default: option.default } : {}),
+                })),
+              }
+            : {}),
         })),
         plans: offering.plans.map(({ key, displayName }) => ({ key, displayName })),
       };

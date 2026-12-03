@@ -44,6 +44,8 @@
 
 `StartAuthRequest`、`AuthStartResult`、`PublicAuthSession`、`PublicAccount` 和凭据刷新结果从现有契约迁移，保持七家供应商的交互与脱敏含义。现有定义见[认证 DTO](../../../packages/contract/src/common/dto/auth.ts)、[账号 DTO](../../../packages/contract/src/common/dto/account.ts)及[操作 DTO](../../../packages/contract/src/common/dto/operations.ts)。凭据管理状态与专用密钥交付结果见[公共 DTO](../../../packages/contract/src/common/dto/credential-sharing.ts)。
 
+声明式授权选项：公开目录的 `PublicAuthMethodDescriptor.options` 为当前认证方式声明附加字段（`key` / `type` / `label` / `description?` / `default?`，当前 `type` 只有 `"boolean"`，每个认证方式至多 8 项）；前端只按 `type` 渲染控件，并把绑定值放进 `StartAuthRequest.options`（slug 键 → 布尔值）。契约解析只约束结构；主进程按目录交叉验证“键已由该接入点的该认证方式声明”，未声明的键返回 `validation`；取值原样进入供应商实现的 `startAuth`，语义不在前端也不在协调器解释。首个用例是 Kimi Code 设备码授权的 `cli-identity` 兼容开关。
+
 现有连接与管理 DTO 的节选如下。代码块使用的 `PublicProviderDescriptor`、`PublicAccount`、`ServiceResult` 为 `contract/common` 的既有类型。
 
 下表是固定协议族与明细协议枚举的映射关系。命名约定：`xxxId` 仅用于数据库主键、运行时动态业务标识或上游动态条目编号（如 `accountId`、`providerId`、`offeringId`、`modelId`）；固定代码枚举不以 `Id` 结尾，统一使用 `ProtocolFamily`（字段 `protocolFamily`）、`EndpointProtocol`（字段 `protocol`）与 `ProviderOperation`（字段 `operation`）。

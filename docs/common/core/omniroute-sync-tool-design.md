@@ -18,7 +18,7 @@
 
 ### 2.1 产物现状
 
-- vendor 共 51 个协议与许可证产物，覆盖基础协议叶子以及 Codex、GLM、Grok Build、Antigravity、Claude Code、OpenCode Go 与 GitHub Copilot 七家；
+- vendor 共 60 个 TypeScript 协议产物与一份许可证，覆盖基础协议叶子以及 Codex、GLM、Grok Build、Antigravity、Claude Code、OpenCode Go、GitHub Copilot 与 Kimi 八家（2026-12-02 Kimi 批次前为 51 个）；
 - 每个产物有一份本地再生成的 `.diff`，属于审查产物而非提交物；
 - vendor 的外部依赖只有 Node 内置模块（`crypto` 等）和 `zod` 4.5.4（`@astra-conductor/core` 现有运行时依赖）。
 
@@ -220,7 +220,7 @@ flowchart LR
 | 13 处 `fetchImpl` 注入                   | 手工修改                   | 已是目标形态，待工具以 `injectFetch` 规则接管                            |
 | `pkce.ts` 等类型补充                     | 手工修改                   | 已是目标形态，待工具以带理由头的小补丁接管                               |
 
-上述"已执行"项于 2026-09-30 以手动迁移完成并通过 Core 与全工作区的类型检查、测试、构建及编译后模块加载验证；产物从 38 个调整为 45 个，零 diff 整文件复制从 8 个增加到 20 个，全部 `.diff` 合计从约 -5761 / +1186 行降到约 -3750 / +990 行（其后 Claude Code、OpenCode Go 边界验证与 Antigravity 目录叶子把产物扩展到 51 个）。当前事实记录见[手工抽取基线](./omniroute-manual-extraction-baseline.md)第 3、4 节。
+上述"已执行"项于 2026-09-30 以手动迁移完成并通过 Core 与全工作区的类型检查、测试、构建及编译后模块加载验证；产物从 38 个调整为 45 个，零 diff 整文件复制从 8 个增加到 20 个，全部 `.diff` 合计从约 -5761 / +1186 行降到约 -3750 / +990 行（其后 Claude Code、OpenCode Go 边界验证与 Antigravity 目录叶子把产物扩展到 51 个，2026-12-02 Kimi 批次扩到 60 个）。当前事实记录见[手工抽取基线](./omniroute-manual-extraction-baseline.md)第 3、4 节。
 
 收敛完成标志（手动迁移已达成前两条，后两条随工具实施生效）：
 

@@ -158,6 +158,36 @@ describe("PolyQuota contract request validation", () => {
     ).toEqual({ offeringId: "codex", method: "api-key", apiKey: "k".repeat(4096) });
   });
 
+  it("accepts shape-valid auth options and leaves key availability to the catalog", () => {
+    // 授权选项是目录声明的动态字段：契约只约束 slug 键与布尔取值。
+    expect(
+      parseStartAuthRequest({
+        offeringId: "kimi-code-cn",
+        method: "device-code",
+        options: { "cli-identity": true, nested: false },
+      }),
+    ).toEqual({
+      offeringId: "kimi-code-cn",
+      method: "device-code",
+      options: { "cli-identity": true, nested: false },
+    });
+    expect(
+      parseStartAuthRequest({ offeringId: "kimi-code-cn", method: "device-code", options: {} }),
+    ).toEqual({ offeringId: "kimi-code-cn", method: "device-code", options: {} });
+    for (const options of [
+      { "cli-identity": "yes" },
+      { "cli-identity": 1 },
+      { "Cli-Identity": true },
+      { cli_identity: true },
+      { "": true },
+      ["cli-identity"],
+      Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`option-${index}`, true])),
+    ])
+      expect(() =>
+        parseStartAuthRequest({ offeringId: "kimi-code-cn", method: "device-code", options }),
+      ).toThrow(ContractValidationError);
+  });
+
   it("accepts only bounded reset-credit redemptions", () => {
     expect(parseResetCreditRedemption({ kind: "aggregate" })).toEqual({ kind: "aggregate" });
     expect(parseResetCreditRedemption({ kind: "aggregate", type: "five-hour" })).toEqual({

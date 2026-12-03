@@ -91,6 +91,18 @@ export class AuthCoordinator {
     if (!found.offering.authMethods.some((item) => item.method === method)) {
       throw new AppError("validation", `接入点 ${offeringId} 不支持认证方式：${method}`);
     }
+    // 授权选项是目录声明的动态字段：这里只交叉校验“键已声明”，取值语义
+    // 留给供应商实现。
+    const declaredOptions =
+      found.offering.authMethods.find((item) => item.method === method)?.options ?? [];
+    for (const key of Object.keys(options.options ?? {})) {
+      if (!declaredOptions.some((option) => option.key === key)) {
+        throw new AppError(
+          "validation",
+          `接入点 ${offeringId} 的认证方式 ${method} 未声明授权选项：${key}`,
+        );
+      }
+    }
     let result: Awaited<ReturnType<typeof account.startAuth>>;
     try {
       result = await account.startAuth(offeringId, method, options);

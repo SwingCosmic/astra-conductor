@@ -534,6 +534,7 @@ describe("desktop account UI", () => {
     expect(extraLabel({ key: "extra-credits", value: "$1.00" })).toBe("额外额度");
     expect(extraLabel({ key: "auto-top-up", value: "已停用" })).toBe("自动充值");
     expect(extraLabel({ key: "future-extra", value: "x" })).toBe("future extra");
+    expect(extraLabel({ key: "month-code-share", value: "4.3%" })).toBe("本月 Code 占用");
     // 旧版套餐判定：消费 planLegacy，只对已识别档位生效。
     const legacyUsage = (planKey: string | null, planLegacy: boolean) =>
       ({
@@ -798,6 +799,34 @@ describe("desktop account UI", () => {
     expect(refresh).toBeDefined();
     await refresh!.trigger("click");
     expect(wrapper.emitted("refresh")).toHaveLength(1);
+  });
+
+  it("explains a subscription without any quota window instead of leaving the card blank", () => {
+    const wrapper = mount(QuotaCard, {
+      props: {
+        account,
+        busy: false,
+        providers: providerCatalogFixture,
+        usage: {
+          accountId: account.id,
+          // 已连接但订阅不含额度窗口（如 Kimi Code 的 Free / Go）：套餐名照常展示，
+          // 用量区给出说明；与“尚无用量数据”（尚未刷新）区分。
+          plan: "free",
+          planKey: "free",
+          planLabel: "Free",
+          overallRemainingPercentage: null,
+          groups: [{ key: "default", displayName: null, quotas: [] }],
+          extras: [{ key: "extra-usage", value: "不可用" }],
+          resetCredits: null,
+          fetchedAt: "2026-12-02T14:00:00.000Z",
+        },
+      },
+    });
+    expect(wrapper.get(".plan-tag").text()).toBe("Free");
+    expect(wrapper.get(".empty-quota").text()).toBe("当前订阅暂无额度信息");
+    expect(wrapper.find(".quota-window").exists()).toBe(false);
+    expect(wrapper.find(".empty-usage").exists()).toBe(false);
+    expect(wrapper.text()).toContain("不可用");
   });
 
   it("keeps BigModel and Z.ai as separate UI services by offering id", () => {

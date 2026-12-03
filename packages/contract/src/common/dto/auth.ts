@@ -2,11 +2,25 @@ import type { PublicAccount } from "./account.js";
 import type { OfferingRouteConfig } from "./connection.js";
 import type { PublicAuthInteraction } from "../vocabularies.js";
 
+/**
+ * 声明式授权选项：目录只声明字段键、控件类型与说明，前端按 `type` 渲染
+ * 控件并把绑定值放进 `StartAuthRequest.options`；选项的语义完全由供应商
+ * 实现在认证时解释，前端不维护任何按选项的分支。
+ */
+export interface PublicAuthOptionDescriptor {
+  key: string;
+  type: "boolean";
+  label: string;
+  description?: string;
+  default?: boolean;
+}
+
 export interface PublicAuthMethodDescriptor {
   method: string;
   interaction: PublicAuthInteraction;
   sourceLabel?: string;
   sourcePathHint?: string;
+  options?: readonly PublicAuthOptionDescriptor[];
 }
 
 /**
@@ -50,6 +64,8 @@ export interface StartAuthRequest {
   offeringId: string;
   method: string;
   apiKey?: string;
+  /** 认证方式声明的授权选项绑定值；未声明的键由主进程按目录拒绝。 */
+  options?: Record<string, boolean>;
 }
 
 export type AuthStartResult =

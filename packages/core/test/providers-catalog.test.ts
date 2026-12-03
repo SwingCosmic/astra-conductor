@@ -6,7 +6,9 @@ import {
   matchOfferingPlan,
   planMultiplier,
   providerCatalog,
+  toPublicProviderDescriptor,
   validateProviderCatalog,
+  type ProviderAuthOptionDescriptor,
   type ProviderDescriptor,
 } from "../src/internal.js";
 
@@ -36,6 +38,7 @@ describe("provider catalog", () => {
       "claude",
       "opencode-go",
       "github-copilot",
+      "kimi",
       "compatible-api-key",
       "deepseek",
       "gemini",
@@ -44,6 +47,24 @@ describe("provider catalog", () => {
       "bigmodel-coding-plan",
       "zai-coding-plan",
     ]);
+    // Kimi Code 国内版 / 国际版是同一服务商的两个订阅接入点，按量 API 是第三个接入点。
+    expect(getProviderDescriptor("kimi").offerings.map((offering) => offering.id)).toEqual([
+      "kimi-code-cn",
+      "kimi-code-global",
+      "kimi-api-key",
+    ]);
+    for (const id of ["kimi-code-cn", "kimi-code-global"]) {
+      const offering = findOffering(id)?.offering;
+      expect(offering?.authMethods.map((method) => method.method)).toEqual([
+        "api-key",
+        "device-code",
+      ]);
+      expect(offering?.authMethods[0]?.interaction).toBe("secret-form");
+      expect(offering?.supportsSubscriptionUsage).toBeUndefined();
+      expect(offering?.routeConfig).toBeUndefined();
+    }
+    expect(findOffering("kimi-api-key")?.offering.supportsSubscriptionUsage).toBe(false);
+    expect(findOffering("kimi-api-key")?.offering.connectionKind).toBe("editable-routes");
     expect(
       getProviderDescriptor("codex").offerings[0]!.authMethods.map((method) => method.method),
     ).toEqual(["browser-oauth", "device-code", "cli-import"]);
@@ -86,6 +107,7 @@ describe("provider catalog", () => {
         "glm",
         "grok-build",
         "opencode-go",
+        "kimi",
         "compatible-api-key",
         "deepseek",
         "gemini",
@@ -269,6 +291,66 @@ describe("provider catalog", () => {
       ]),
     ).toThrow(/invalid source path hint/);
   });
+
+  it("validates declarative auth options on catalog methods", () => {
+    // 故意传入非法形态，断言目录校验逐项拒绝。
+    const withOptions = (options: unknown[]): void =>
+      validateProviderCatalog([
+        {
+          ...catalogFixture,
+          offerings: [
+            {
+              ...catalogFixture.offerings[0]!,
+              authMethods: [
+                {
+                  method: "device-code",
+                  interaction: "device-code",
+                  options: options as ProviderAuthOptionDescriptor[],
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+    const option = { key: "cli-identity", type: "boolean", label: "兼容模式" };
+
+    expect(() => withOptions([option])).not.toThrow();
+    expect(() => withOptions([{ ...option, default: false, description: "说明" }])).not.toThrow();
+    expect(() => withOptions([option, option])).toThrow(/duplicate auth option/);
+    expect(() => withOptions([{ ...option, key: "Bad Key" }])).toThrow(/invalid auth option key/);
+    expect(() => withOptions([{ ...option, type: "string" }])).toThrow(/invalid auth option type/);
+    expect(() => withOptions([{ ...option, label: " " }])).toThrow(/empty auth option label/);
+    expect(() => withOptions([{ ...option, description: "" }])).toThrow(
+      /invalid auth option description/,
+    );
+    expect(() => withOptions([{ ...option, default: "yes" }])).toThrow(
+      /invalid auth option default/,
+    );
+    expect(() =>
+      withOptions(Array.from({ length: 9 }, (_, index) => ({ ...option, key: `option-${index}` }))),
+    ).toThrow(/too many auth options/);
+  });
+
+  it("projects declared auth options into the public catalog snapshot", () => {
+    const kimi = toPublicProviderDescriptor(getProviderDescriptor("kimi"));
+    const cnDeviceCode = kimi.offerings[0]!.authMethods.find(
+      (method) => method.method === "device-code",
+    );
+    expect(cnDeviceCode?.options).toEqual([
+      {
+        key: "cli-identity",
+        type: "boolean",
+        label: "兼容模式：以 Kimi Code CLI 客户端身份请求",
+        description: expect.stringContaining("篡改客户端身份"),
+        default: false,
+      },
+    ]);
+    // 未声明选项的认证方式不携带空的 options 字段。
+    expect(kimi.offerings[0]!.authMethods[0]).not.toHaveProperty("options");
+    expect(
+      toPublicProviderDescriptor(getProviderDescriptor("glm")).offerings[0]!.authMethods[0],
+    ).not.toHaveProperty("options");
+  });
 });
 
 describe("provider plan catalog", () => {
@@ -322,6 +404,42 @@ describe("provider plan catalog", () => {
     expect(planMultiplier("github-copilot", "free")).toBe(0.1);
     expect(planMultiplier("github-copilot", "free_limited")).toBe(0.1);
     expect(planMultiplier("github-copilot", "individual")).toBe(0.1);
+    // Kimi Code：数据层标识是叶子层映射后的档位名。旧档按 legacy 保留。新档倍率来自
+    // 官方会员定价页的 Agent 额度倍数（相对 Go：Plus 2 / Pro 4 / Max 14 / Ultra 28，
+    // 2026-12-03 核实），按 Plus = 1 折算并标记 published，带出处与核实时间。
+    expect(planMultiplier("kimi-code-cn", "Allegro")).toBe(5);
+    expect(matchOfferingPlan("kimi-code-cn", "Allegro")).toMatchObject({
+      key: "allegro",
+      legacy: true,
+    });
+    expect(planMultiplier("kimi-code-global", "moderato")).toBe(5);
+    for (const [plan, multiplier] of [
+      ["go", 0.5],
+      ["plus", 1],
+      ["pro", 2],
+      ["max", 7],
+      ["ultra", 14],
+    ] as const) {
+      expect(matchOfferingPlan("kimi-code-cn", plan)).toMatchObject({
+        key: plan,
+        multiplier,
+        source: "published",
+        sourceUrl: "https://www.kimi.com/help/membership/membership-pricing",
+        verifiedAt: "2026-12-03",
+      });
+    }
+    expect(planMultiplier("kimi-code-global", "LEVEL_PLUS")).toBe(1);
+    expect(matchOfferingPlan("kimi-code-cn", "Kimi Code Ultra")?.key).toBe("ultra");
+    // Free 与 Go 不含 Kimi Code 额度。Free 账号的 /usages 不带等级，适配器在无窗口时
+    // 归为 free（2026-12-02 真实账号验证）。Free 取目录内最小档（inferred），Go 取官方倍数。
+    const kimiFree = matchOfferingPlan("kimi-code-cn", "free");
+    expect(kimiFree).toMatchObject({ key: "free", displayName: "Free", source: "inferred" });
+    expect(kimiFree?.legacy).toBeUndefined();
+    expect(planMultiplier("kimi-code-global", "free")).toBe(0.1);
+    // "Kimi Coding" 是叶子上游的缺省标识，不是档位：落默认倍率。
+    expect(planMultiplier("kimi-code-cn", "Kimi Coding")).toBe(DEFAULT_PLAN_MULTIPLIER);
+    // 按量 API 接入点没有套餐目录。
+    expect(matchOfferingPlan("kimi-api-key", "plus")).toBeNull();
     expect(planMultiplier("bigmodel-coding-plan", "")).toBe(DEFAULT_PLAN_MULTIPLIER);
     // 未知接入点不查表、不回退到相似 provider 的目录。
     expect(planMultiplier("unknown-offering", "plus")).toBe(DEFAULT_PLAN_MULTIPLIER);

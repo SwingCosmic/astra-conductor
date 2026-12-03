@@ -85,5 +85,6 @@ sha256( JSON.stringify({ presets, templates?, sources?, rateCards? }) )
 - 文本模型:OpenRouter 目录 API(`https://openrouter.ai/api/v1/models`)的上下文、模态、推理档位、计价(含长上下文阶梯);
 - 图像模型(`gpt-image-2.5/2.6-*`):OpenAI 官方模型页与定价页,OpenRouter 未收录;
 - 人工甄选点:Claude 采用 Anthropic API 连字符 ID;DeepSeek v4.1 flash 错峰档取自官方定价页时段表;Qwen 3.8 max 取 0902 快照。
+- 人工甄选点(2026-12-02):Kimi K3 系列(`kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed` / `kimi-k3`)的事实以 Moonshot 官方[模型参数参考](https://platform.kimi.ai/docs/api/models-overview)为准,替换 OpenRouter 口径:思考始终开启,档位只有 `low / high / max`(OpenRouter 另列 `none`);`temperature` / `topP` / `count`(`n`)由服务端固定,列入 `unsupportedParameters`;`maxOutputTokens` 取官方上限 1048576(OpenRouter 为 943718)。价格仍沿用 OpenRouter 目录(`source.55` / `source.56`,2026-11-23),官方定价页为脚本渲染无法直接取数;`kimi-k3.1-pro-highspeed` 官方标注与 K3.1 Pro 能力相同(约 2–3 倍速度),OpenRouter 未收录,暂无价格。
 
 没有提交全自动重生成脚本:数据混合了多个来源与人工甄选,自动覆盖会丢失这些修正。批量刷新新出现的模型时,按上文结构把新模型的 preset(及 sources)手工加入对应家族文件(取数可直接用 OpenRouter 目录 API),再跑第 2、3 步即可;校验器会拦截所有结构性错误。

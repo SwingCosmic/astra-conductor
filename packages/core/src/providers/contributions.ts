@@ -25,6 +25,13 @@ import { openCodeGoModelPolicy } from "./opencode-go/model-policy.js";
 import { createOpencodeGoProvider } from "./opencode-go/bundle.js";
 import { githubCopilotDescriptor } from "./github-copilot/descriptor.js";
 import { createGithubCopilotProvider } from "./github-copilot/bundle.js";
+import { kimiDescriptor } from "./kimi/descriptor.js";
+import {
+  kimiApiKeyModelPolicy,
+  kimiCodeCnModelPolicy,
+  kimiCodeGlobalModelPolicy,
+} from "./kimi/model-policy.js";
+import { createKimiProvider } from "./kimi/bundle.js";
 import { compatibleKeyDescriptor, compatibleKeyId } from "./compatible-api-key/descriptor.js";
 import { deepSeekDescriptor, deepSeekModelPolicy } from "./deepseek/index.js";
 import { geminiDescriptor, geminiModelPolicy } from "./gemini/index.js";
@@ -83,6 +90,11 @@ const builtInProviderSpecs: readonly BuiltInProviderSpec[] = [
     descriptor: githubCopilotDescriptor,
     modelPolicies: [],
     create: createGithubCopilotProvider,
+  },
+  {
+    descriptor: kimiDescriptor,
+    modelPolicies: [kimiCodeCnModelPolicy, kimiCodeGlobalModelPolicy, kimiApiKeyModelPolicy],
+    create: createKimiProvider,
   },
   {
     descriptor: compatibleKeyDescriptor,

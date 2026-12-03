@@ -4,6 +4,8 @@ import type { OAuthCallbackHandler } from "./callback-handler.js";
 /** 可提交输入；接入点、端点与实现由 offeringId 决定，不再携带供应商私有字段。 */
 export interface AuthStartOptions {
   apiKey?: string;
+  /** 当前认证方式已声明的授权选项绑定值；未声明的键已在协调器被拒绝。 */
+  options?: Readonly<Record<string, boolean>>;
 }
 
 export type AuthStartResult =

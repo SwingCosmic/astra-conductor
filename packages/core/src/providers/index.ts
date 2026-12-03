@@ -1,6 +1,7 @@
 export type {
   AuthMethodInteraction,
   ProviderAuthMethodDescriptor,
+  ProviderAuthOptionDescriptor,
   ProviderCapability,
   ProviderDescriptor,
   ProviderOfferingDescriptor,
@@ -90,5 +91,11 @@ export {
 } from "./glm/model-policy.js";
 export { openCodeGoModelPolicy, openCodeGoRouteConfig } from "./opencode-go/model-policy.js";
 export { claudeModelPolicy } from "./claude/model-policy.js";
+export {
+  kimiApiKeyModelPolicy,
+  kimiApiKeyRouteConfig,
+  kimiCodeCnModelPolicy,
+  kimiCodeGlobalModelPolicy,
+} from "./kimi/model-policy.js";
 export { genericModelPolicy } from "./custom-templates/generic.js";
 export { newApiModelPolicy, projectNewApiFamilyModels } from "./new-api/model-policy.js";
