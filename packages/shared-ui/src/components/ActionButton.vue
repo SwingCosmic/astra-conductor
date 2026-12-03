@@ -81,13 +81,13 @@ const sizeClass = computed(() => {
 }
 
 .action-btn--sm {
-  height: var(--control-h-sm, 28px);
+  height: var(--control-h-sm);
   padding: 0 9px;
   font-size: 12px;
 }
 
 .action-btn--lg {
-  height: var(--control-h-lg, 34px);
+  height: var(--control-h-lg);
   padding: 0 16px;
   font-size: 13.5px;
 }

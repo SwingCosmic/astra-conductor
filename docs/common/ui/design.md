@@ -133,3 +133,4 @@ GraphAgent Web 页面呈现 broker 未接入、连接中、可用、断连和权
 - 使用方向键、Enter、Esc 完成选择。窄窗和 200% 缩放时仍可操作，错误摘要能聚焦字段，读屏能区分同名账号的认证类型。浮层随两端主题取色。[WAI-ARIA Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) · [Reka Select](https://www.reka-ui.com/docs/components/select)
 - 先在模型页使用共用字段，再逐个迁移连接编辑和认证弹窗。回归原生弹窗与原有焦点循环的行为，特别核对取消授权、关闭后清空 Key、重复提交保护及焦点归位。[认证弹窗](../../../packages/shared-ui/src/providers/AuthDialog.vue) · [连接弹窗](../../../packages/shared-ui/src/providers/ConnectionDialog.vue)
 - 共用控件的紧凑桌面 Token、统一 `CollapsiblePanel` 折叠过渡、细粒度 Loading 模型、服务商账号行对齐以及凭据迁移独占向导设计，见 [UI 交互优化与数据结构调整设计](../../graph-agent/ui/interaction-refinement/design.md)。
+- 浅色/深色外观模式、基于 VS Code 与 Shiki 提取的多主题配色体系以及全仓 Design Token CSS 变量收口规范，见 [配色规范、深浅模式与主题系统设计](./theme/design.md) 与 [主题系统实施方案](./theme/implementation-plan.md)。

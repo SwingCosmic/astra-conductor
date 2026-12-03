@@ -793,6 +793,40 @@
   text-decoration: none;
 }
 
+.global-message {
+  position: fixed;
+  z-index: 80;
+  top: 18px;
+  left: 50%;
+  max-width: min(420px, calc(100vw - 36px));
+  margin: 0;
+  padding: 11px 15px;
+  border: 1px solid var(--status-info-border);
+  border-radius: var(--radius-md);
+  color: var(--status-info-fg);
+  background: var(--status-info-bg);
+  box-shadow: var(--shadow-toast);
+  font-size: 13px;
+  font-weight: 650;
+  transform: translateX(-50%);
+}
+
+.global-message.message-success {
+  border-color: var(--status-success-border);
+  color: var(--status-success-fg);
+  background: var(--status-success-bg);
+}
+
+.global-message.message-error {
+  border-color: var(--status-danger-border);
+  color: var(--status-danger-fg);
+  background: var(--status-danger-bg);
+}
+
+.settings-page {
+  max-width: 900px;
+}
+
 .reconnect-action {
   margin: 16px 28px 0;
 }
@@ -827,7 +861,6 @@
     margin-left: 0;
   }
 
-  .auth-modal,
   .detail-modal {
     max-height: calc(100vh - 24px);
     overflow-y: auto;

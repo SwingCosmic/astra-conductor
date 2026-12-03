@@ -20,6 +20,7 @@ import type {
 } from "@astra-conductor/contract/common";
 import { useProviderService } from "../ports/services";
 import { catalogPresentations } from "../presentation";
+import "../styles/patterns/provider-list.scss";
 
 type AccountPendingAction = "refresh" | "toggle" | "delete";
 

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import type { HostCapabilities } from "@astra-conductor/contract/common";
 import { ActionButton } from "@astra-conductor/shared-ui";
+import "@astra-conductor/shared-ui/styles/patterns/settings-card";
 import { useHostService } from "../services/host-service-vue";
 import {
   notificationPermission,

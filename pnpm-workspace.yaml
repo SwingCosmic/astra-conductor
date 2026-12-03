@@ -19,3 +19,4 @@ catalog:
   better-sqlite3: "12.11.1"
   "@types/better-sqlite3": "9.6.0"
   "@electron/rebuild": "4.2.0"
+  sass: "1.108.2"

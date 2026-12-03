@@ -148,23 +148,23 @@ defineExpose({ open: isOpen, setOpen, toggle });
 }
 
 .collapsible-panel--card {
-  border: 1px solid var(--border-subtle, #e8edf4);
-  border-radius: var(--radius-md, 8px);
-  background: var(--surface-subtle, #f7f9fc);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
   overflow: hidden;
 }
 
 .collapsible-panel--subtle {
-  border: 1px solid var(--border-subtle, #e8edf4);
-  border-radius: var(--radius-md, 8px);
-  background: var(--surface-subtle, #f7f9fc);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
   overflow: hidden;
 }
 
 .collapsible-panel--inline {
-  border: 1px solid var(--border, #dde3ec);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface, #ffffff);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   overflow: hidden;
 }
 
@@ -187,7 +187,7 @@ defineExpose({ open: isOpen, setOpen, toggle });
   min-width: 0;
   border: 0;
   background: transparent;
-  color: var(--text-primary, #172033);
+  color: var(--text-primary);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -206,22 +206,22 @@ defineExpose({ open: isOpen, setOpen, toggle });
   padding: 8px 12px;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--text-secondary, #475569);
+  color: var(--text-secondary);
 }
 
 .collapsible-panel--inline .collapsible-trigger {
   padding: 7px 10px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
 }
 
 .collapsible-trigger:hover:not(:disabled) {
-  background: rgba(15, 23, 42, 0.025);
+  background: var(--surface-hover);
 }
 
 .collapsible-trigger:focus-visible {
-  outline: 2px solid var(--brand-accent, #1475f7);
+  outline: 2px solid var(--brand-accent);
   outline-offset: -2px;
 }
 
@@ -239,7 +239,7 @@ defineExpose({ open: isOpen, setOpen, toggle });
 
 .collapsible-summary {
   margin-left: auto;
-  color: var(--text-muted, #718096);
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 400;
   min-width: 0;
@@ -251,7 +251,7 @@ defineExpose({ open: isOpen, setOpen, toggle });
 .collapsible-chevron {
   flex: 0 0 auto;
   margin-left: auto;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
   transition: transform 180ms ease;
 }
 

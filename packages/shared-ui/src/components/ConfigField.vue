@@ -79,7 +79,7 @@ const badgeTone = computed(() => {
 .config-source-badge {
   justify-self: start;
   padding: 1px 6px;
-  border-radius: var(--radius-xs, 4px);
+  border-radius: var(--radius-xs);
   font-size: 11px;
   font-weight: 500;
   line-height: 1.5;
@@ -90,19 +90,19 @@ const badgeTone = computed(() => {
 }
 
 .config-source-badge.is-neutral {
-  color: #64748b;
-  background: #f1f5f9;
+  color: var(--status-neutral-fg);
+  background: var(--status-neutral-bg);
 }
 
 .config-source-badge.is-override,
 .config-source-badge.is-dirty {
-  color: var(--brand-hover);
+  color: var(--brand-text);
   background: var(--brand-selected);
 }
 
 .config-source-badge.is-offering {
-  color: #1d4ed8;
-  background: #eff6ff;
+  color: var(--status-info-fg);
+  background: var(--status-info-bg);
 }
 
 .config-field-control {
@@ -128,7 +128,7 @@ const badgeTone = computed(() => {
   background: transparent;
   border: 0;
   padding: 1px 2px;
-  color: var(--brand-accent);
+  color: var(--brand-text);
   font: inherit;
   font-size: 12px;
   font-weight: 500;
@@ -136,7 +136,7 @@ const badgeTone = computed(() => {
 }
 
 .config-reset-link:hover {
-  color: var(--brand-hover);
+  color: var(--brand-text);
   text-decoration: underline;
 }
 
@@ -150,11 +150,11 @@ const badgeTone = computed(() => {
 .config-field :deep(select) {
   width: 100%;
   min-width: 0;
-  height: var(--control-h-md, 32px);
+  height: var(--control-h-md);
   padding: 0 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface, #ffffff);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--text-primary);
   font: inherit;
   font-size: 13px;
@@ -166,9 +166,9 @@ const badgeTone = computed(() => {
   width: 100%;
   min-width: 0;
   padding: 6px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface, #ffffff);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--text-primary);
   font: inherit;
   font-size: 13px;
@@ -182,13 +182,13 @@ const badgeTone = computed(() => {
 .config-field :deep(textarea:focus) {
   border-color: var(--brand-accent);
   outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 12%, transparent);
+  box-shadow: var(--focus-ring);
 }
 
 .config-field :deep(input:disabled),
 .config-field :deep(select:disabled),
 .config-field :deep(textarea:disabled) {
-  background: #f8fafc;
+  background: var(--surface-disabled);
   color: var(--text-muted);
 }
 </style>

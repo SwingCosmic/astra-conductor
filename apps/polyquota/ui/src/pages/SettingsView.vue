@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ActionButton, CredentialsPage } from "@astra-conductor/shared-ui";
+import "@astra-conductor/shared-ui/styles/patterns/settings-card";
 import HostStatus from "../components/HostStatus.vue";
 import { onMounted, ref, watch } from "vue";
 import type { IpcResult, PublicRefreshSchedulerState, Settings } from "../models";

@@ -54,6 +54,7 @@
     "@vitejs/plugin-vue": "catalog:",
     "vue-tsc": "catalog:",
     "@vue/test-utils": "catalog:",
-    "happy-dom": "catalog:"
+    "happy-dom": "catalog:",
+    "sass": "catalog:"
   }
 }

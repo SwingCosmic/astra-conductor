@@ -400,10 +400,12 @@ describe("shared management pages", () => {
       slots: { default: "Product page" },
     });
     expect(wrapper.classes()).toContain("theme-purple");
+    expect(document.documentElement.getAttribute("data-product")).toBe("graph-agent");
     await wrapper.findAll("nav button")[1]!.trigger("click");
     expect(wrapper.emitted("navigate")).toEqual([["providers"]]);
     expect(wrapper.text()).toContain("Product page");
     wrapper.unmount();
+    expect(document.documentElement.getAttribute("data-product")).toBeNull();
   });
   it("shows host restrictions and never calls authentication when a broker is unavailable", async () => {
     const service = providers();

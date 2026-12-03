@@ -10,6 +10,7 @@ import type {
 } from "@astra-conductor/contract/common";
 import type { ProviderPresentation } from "../presentation";
 import { useProviderService, useProviderUiOptions } from "../ports/services";
+import "../styles/patterns/dialog.scss";
 
 const props = defineProps<{ provider: ProviderPresentation; context?: CommandContext }>();
 const emit = defineEmits<{ close: []; connected: [account: PublicAccount] }>();
@@ -237,7 +238,7 @@ onBeforeUnmount(() => {
   <div class="modal-backdrop" @click.self="close">
     <section
       ref="dialog"
-      class="auth-modal"
+      class="dialog-surface"
       @keydown="trapFocus"
       role="dialog"
       aria-modal="true"
@@ -327,7 +328,7 @@ onBeforeUnmount(() => {
         <p>只读取现有凭据并保存应用自己的加密副本，不修改 CLI 文件。</p>
       </div>
 
-      <div v-else-if="secretForm" class="api-key-panel">
+      <div v-else-if="secretForm" class="dialog-form-panel">
         <label for="provider-api-key">{{ provider.name }} API Key</label>
         <input
           id="provider-api-key"
@@ -389,3 +390,146 @@ onBeforeUnmount(() => {
     </section>
   </div>
 </template>
+
+<style scoped>
+.auth-tabs {
+  display: flex;
+  margin-top: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+}
+
+.auth-tabs button {
+  flex: 1;
+  padding: 8px;
+  border: 0;
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.auth-tabs button.active {
+  color: var(--brand-text);
+  background: var(--brand-selected);
+  box-shadow: inset 0 0 0 1px var(--brand-border);
+}
+
+.auth-steps {
+  display: grid;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.auth-step {
+  display: flex;
+  gap: 11px;
+  color: var(--text-subtle);
+}
+
+.auth-step > span {
+  display: grid;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--border);
+  font-size: 11px;
+}
+
+.auth-step.active {
+  color: var(--text-primary);
+}
+
+.auth-step.active > span {
+  color: var(--text-on-brand);
+  background: var(--brand-accent);
+}
+
+.auth-step strong {
+  font-size: 13px;
+}
+
+.auth-step p {
+  margin: 3px 0 0;
+  font-size: 11px;
+}
+
+.device-code {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--brand-soft);
+  font-size: 25px;
+  font-weight: 750;
+  letter-spacing: 3px;
+  text-align: center;
+}
+
+.verification-uri {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.cli-import-panel {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  font-size: 12px;
+}
+
+.cli-import-panel code {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.cli-import-panel p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.auth-options {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.auth-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.auth-option input {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+}
+
+.auth-option > span {
+  display: grid;
+  gap: 3px;
+}
+
+.auth-option strong {
+  font-size: 13px;
+}
+
+.auth-option small {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+</style>

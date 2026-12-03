@@ -28,6 +28,7 @@ import CustomProviderEditor from "./CustomProviderEditor.vue";
 import NewApiSiteCatalog from "./NewApiSiteCatalog.vue";
 import NewApiAccountDialog from "./NewApiAccountDialog.vue";
 import { graphServiceKey } from "../services/graph-agent-service";
+import "@astra-conductor/shared-ui/styles/patterns/provider-list";
 
 type ProviderPendingAction = "references" | "remove" | "detach";
 type AccountPendingAction = "toggle" | "delete" | "bind";

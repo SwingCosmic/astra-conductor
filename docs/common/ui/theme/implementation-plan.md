@@ -1,0 +1,232 @@
+# PolyQuota 与 GraphAgent 配色规范与主题系统实施方案
+
+设计依据：[配色规范、深浅模式与主题系统设计](./design.md)。所有 Token 命名、色值表、状态转换、配置文件持久化、交互与对比度约束均以设计文档为准；包边界与验证要求遵循[项目架构](../../../architecture.md)。
+
+## 阶段总览与依赖关系
+
+```mermaid
+flowchart LR
+  S1["阶段 1<br/>样式 Token 化与长 CSS 拆分（UI 基线对齐）"] --> S2["阶段 2<br/>基础设施、主题运行时与首批 4 套主题"]
+  S2 --> S3["阶段 3<br/>动态主题切换 UI 与双端入口"]
+  S3 --> S4A["阶段 4A（并行）<br/>PolyQuota 样式拆分与适配"]
+  S3 --> S4B["阶段 4B（并行）<br/>GraphAgent 与 omnichat 适配"]
+  S4A --> S5["阶段 5<br/>扩展其余内置主题"]
+  S4B --> S5
+  S5 --> S6["阶段 6<br/>供应商与产品图标适配及全量验收"]
+```
+
+- **进入下一批条件**：每批完成后须使改动范围内 `pnpm format:check`、`pnpm typecheck` 与受影响包单测全部通过，并满足本批全部验收项。
+- **基线优先与样式重构策略**：阶段 1 在完成共用样式与共用组件语义 Token 化的同时，将过长的平铺 CSS（`packages/shared-ui/src/styles.css`，1245 行）拆分重写为模块化 SCSS；仅在单个 `.vue` 组件内部使用的较短样式块保留普通 CSS，不强制转写为 SCSS。阶段 1 保持颜色值与交互同现有 UI 完全一致，先锁定视觉回归基线，再在阶段 2 引入主题运行时与深浅色预设。
+- **基础功能可用里程碑**：阶段 4（4A 与 4B 可并行）完成后，两款产品与 `@lovekicher/omnichat` 均已完成适配，具备完整的深浅/跟随系统切换、Default Light/Dark 与 VS Code Light+/Dark+ 主题以及配置文件持久化，基础功能达到可用状态。
+- **图标专项**：阶段 3 具备深浅切换能力后即可同步准备图标评审样例；阶段 6 在视觉评审通过后接入代码并完成全量验收。
+
+---
+
+## 阶段 1：设计样式 Token 化与过长 CSS 拆分重写（视觉基线对齐）
+
+**前置依赖**：无。
+
+**目标与交付物**：
+
+- `pnpm-workspace.yaml` 与 `packages/shared-ui/package.json`、`apps/polyquota/package.json`、`apps/graph-agent/package.json`：将 `sass` 纳入 workspace `catalog:`，并在 `shared-ui` 与 `polyquota` 补齐 `devDependencies`（保证 pnpm 依赖隔离下各包 Vite 构建与 Vitest 单测均可正常编译 SCSS）。
+- `packages/shared-ui/src/theme/tokens.css`：建立 `:root` 布局静态变量与[第 3 节](./design.md#3-design-token-css-变量规范)定义的全部语义颜色 Token，初始色值严格对齐现有浅色 UI 基线（含 PolyQuota 现有蓝 `#1475f7` 与 GraphAgent 现有紫 `#6554c9`），不改变现行视觉表现与交互。
+- `packages/shared-ui/src/styles/`（拆分重写原 1245 行 `packages/shared-ui/src/styles.css`，移除旧平铺文件，按**全局底座 / 按需页面模式 / 组件内聚 / 单产品归位**四类清晰分层）：
+  - **全局基础入口**（`@astra-conductor/shared-ui/styles` → `src/styles/index.scss`，仅保留无业务语义的 Design System 底座）：
+    - `index.scss`：按层叠顺序 `@use` 引入 `../theme/tokens` 与以下基础分片；
+    - `_base.scss`：全局重置、字体、焦点外环、`.tabular-nums` 及 `prefers-reduced-motion`；
+    - `_layout.scss`：`.content-page`、`.content-header`、`.setting-hint` 及窄屏页面内边距；
+    - `_buttons.scss`：`.outline-action`、`.primary-action`、`.accent-action`、`.ghost-action`、`.icon-button`、`.icon-action-btn`、`.danger-text` 及图标旋转/折叠动效；
+    - `_primitives.scss`：跨页高频基础原语（`.empty-state`、`.status-dot`、`.method-chips` / `.method-chip`、`.status-pill`、`.form-message`）。
+  - **跨产品按需页面模式**（`@astra-conductor/shared-ui/styles/patterns/*` → `src/styles/patterns/*.scss`，**不在 `index.scss` 中默认加载**，由实际消费页面/组件显式导入）：
+    - `patterns/settings-card.scss`：`.settings-card`、`.setting-row`（由 `CredentialsPage.vue`、PolyQuota `SettingsView.vue` 与 `HostStatus.vue` 显式引入）；
+    - `patterns/provider-list.scss`：`.provider-list`、`.provider-row`、`.provider-summary`、`.provider-accounts`、`.provider-account-row` / `.account-row` 及窄屏适配（由 `ProvidersPage.vue` 与 GraphAgent `CustomProvidersPanel.vue` 显式引入）；
+    - `patterns/dialog.scss`：`.modal-backdrop`、`.dialog-surface`（原 `.auth-modal`，去业务化命名）、`.dialog-form-panel`（原 `.api-key-panel`，去业务化命名），本次仅修正含业务含义的类名，不合并弹窗组件实现（由 `FormDialog.vue`、`AuthDialog.vue`、`ConnectionDialog.vue` 与 PolyQuota `QuotaCard.vue` 显式引入）。
+  - **单组件私有样式内聚与单产品样式归位**：
+    - `AppShell.vue` 收回 `.app-shell`、`.sidebar`、`.brand`、`.version`、`.main-panel`（移除原 `.app-shell` 重复声明的基础变量块）；`ProviderMark.vue` 收回 `.provider-mark`；`AuthDialog.vue` 收回 `.auth-tabs` / `.auth-steps` / `.device-code` / `.cli-import-panel` / `.auth-options`；`CredentialsPage.vue` 收回 `.path-field` / `.input-with-action`；
+    - 仅 PolyQuota 使用的 `.global-message`、`.settings-page` 迁回 `apps/polyquota/ui/src/styles.css`，移除 `shared-ui` 中被 PolyQuota 覆盖的旧版 `.group-toggle` / `.group-summary`。
+  - 重写过程中利用 SCSS 嵌套与 `@use` 消除冗长重复选择器，全部硬编码颜色替换为语义 Token；拆分浅底品牌文字（`--brand-text`）与主按钮悬停填充（`--brand-hover`），基线阶段两者赋相同现行色值以保证像素一致。
+- `packages/shared-ui/package.json` 与两端 `main.ts`：导出 `"./styles": "./src/styles/index.scss"` 与 `"./styles/patterns/*": "./src/styles/patterns/*.scss"`（同步更新 `apps/polyquota/ui/src/main.ts` 与 `apps/graph-agent/ui/src/main.ts` 的全局样式导入，以及消费页面的按需 Pattern 导入）。
+- `packages/shared-ui/src/shell/AppShell.vue`：将产品标识同步至 `<html>` 的 `data-product` 属性，移除对 `.theme-${brand.theme}` 的颜色耦合，同时保留 `AppBrand.theme` 向后兼容映射。
+- 共用 `.vue` 组件样式 Token 化：`RichSelect.vue`、`CollapsiblePanel.vue`、`ConfigField.vue`、`DropdownMenu.vue`、`TagToggleGroup.vue`、`SegmentedControl.vue`、`FormDialog.vue`、`ActionButton.vue`、`CredentialsPage.vue`、`ConnectionDialog.vue`、`AuthDialog.vue`、`ProviderMark.vue`，清理全部字面色值与冗余的 `var(--x, #hex)` 硬编码兜底。**上述仅在单组件内部使用的较短 `<style>` 块保留普通 CSS，不强制改写为 SCSS。**
+
+**步骤**：
+
+1. 将 `sass` 加入 `pnpm-workspace.yaml` `catalog:` 并同步至 `shared-ui`、`polyquota`、`graph-agent` 的 `devDependencies`。
+2. 创建 `packages/shared-ui/src/theme/tokens.css`，按[第 3 节](./design.md#3-design-token-css-变量规范)声明全量表面、文字、边框、品牌、状态、控件轨道与阴影 Token，并填入与当前线上 UI 一致的浅色基线值（同时声明 `:root[data-product="graph-agent"]` 紫色基线并兼容 `.theme-purple`）。
+3. 将 `packages/shared-ui/src/styles.css` 按全局底座（`styles/_base`、`_layout`、`_buttons`、`_primitives`）、跨产品按需页面模式（`styles/patterns/settings-card`、`provider-list`、`dialog`）、单组件内聚与单产品归位进行拆分重写；弹窗共享类名去业务化为 `.dialog-surface` 与 `.dialog-form-panel`（不合并弹窗实现）；更新包导出、两端 `main.ts` 与消费方按需导入；同步更新 `AppShell.vue`，使 `body`、原生 `<dialog>::backdrop` 与浮层均可直接继承 `:root` Token。
+4. 逐个改造共用 `.vue` 文件的 `<style>` 块，统一改用语义 Token（单组件内较短样式保留普通 CSS 语法，不强制转 SCSS）。
+5. 回归 `packages/shared-ui` 与双产品 UI 单测，对照改造前界面逐页核对渲染与交互基线一致。
+
+**验收**：
+
+- [ ] `packages/shared-ui/src/styles.css` 已按“全局底座 + 按需 `patterns/` 子入口 + 单组件内聚 + 单产品归位”完成拆分重写，弹窗共享类名已去除业务词前缀（`.dialog-surface` / `.dialog-form-panel`），两端与测试均可正常编译加载；单组件内较短样式块保持普通 CSS 未过度迁移。
+- [ ] PolyQuota 与 GraphAgent 启动后的页面配色、边框、阴影、悬停/选中反馈与交互行为与改造前完全一致，无可见视觉回归。
+- [ ] `packages/shared-ui/src/styles/` 与全部共用 `.vue` 组件样式均已改用语义 Token，原生 `<dialog>::backdrop` 与浮层正确继承 `:root` 变量。
+- [ ] `packages/shared-ui` 及受影响 UI 单测、工作区 `pnpm format:check`、`pnpm typecheck` 与 `pnpm build` 全部通过。
+
+---
+
+## 阶段 2：基础设施与主题运行时（Default Light/Dark 与原版 VS Code Light+/Dark+）
+
+**前置依赖**：阶段 1 完成。
+
+**目标与交付物**：
+
+- `packages/shared-ui/src/theme/tokens.css`：补齐 `:root[data-color-scheme="light"]` 与 `:root[data-color-scheme="dark"]` 两套通用状态语义色、控件轨道、阴影、遮罩与 `color-scheme` 基线。
+- `packages/shared-ui/src/theme/presets/default.css`：声明产品默认主题 `default-light` 与 `default-dark`（复制自 VS Code Light+/Dark+ 中性色板，按 `[data-product="polyquota"]` / `[data-product="graph-agent"]` 替换蓝/紫品牌与交互 Token，后续产品配色微调均落于此文件）。
+- `packages/shared-ui/src/theme/presets/upstream.css`：声明首批原版冻结主题 `vscode-light-plus` 与 `vscode-dark-plus`（保持原版 VS Code 蓝，不编写 `[data-product]` 覆盖规则）。
+- `packages/shared-ui/src/theme/registry.ts`：定义并导出主题配置注册表与动态查询方法（`THEME_PRESETS`、`getThemesByScheme()`、`getThemePreset()`、`isValidThemeId()` 等）及类型 `ThemeId`、`ColorMode`、`ThemePreference`、`ThemePresetMeta`。首批注册 `default-light`、`default-dark`、`vscode-light-plus`、`vscode-dark-plus` 4 套主题，为后续按配置扩展提供唯一数据源。
+- `packages/shared-ui/src/theme/runtime.ts`：实现 `initTheme()`、`hydrateTheme()`、`useTheme()`、`resolveTheme()`、`resetTheme()`、`prefers-color-scheme` 实时监听与清理、非法/未知/跨极性字段回退，以及后端配置读写适配器与 `localStorage` 首屏同步镜像。
+- 配置文件持久化契约与服务（落实[第 4.2 节](./design.md#42-配置文件持久化csp-合规防闪烁与-electron-宿主协调)）：
+  - `packages/contract/src/common/`：新增 `AppearancePreference` DTO、纯格式校验器、通用 `appearanceOperations`（`GET /api/v1/appearance`、`POST /api/v1/appearance`）及 `IAppearanceService` 切片。
+  - `packages/core/src/` 与 `packages/core/src/http/`：新增基于 `StoragePort.settings`（键 `"appearance"`，对应 PolyQuota profile 设置与 GraphAgent `app-settings.json`）的通用外观偏好服务与 `createAppearanceRoutes()`，支持注册变更回调供宿主联动。
+  - `apps/polyquota/src/server/http/create-hono-app.ts` 与 `apps/graph-agent/src/server/create-hono-app.ts`：挂载 `createAppearanceRoutes()`。
+  - `packages/shared-ui/src/services/`：新增 `appearance` 公共服务客户端切片，保持 `/services` 子入口无 Vue 与 DOM 依赖。
+- `packages/shared-ui/src/index.ts` 与 `packages/shared-ui/src/styles/index.scss`：在 `styles/index.scss` 顶部按层叠顺序引入 `../theme/tokens`、`../theme/presets/upstream`、`../theme/presets/default`；在 `index.ts` 导出主题类型、注册表查询与运行时接口。
+- 单测：`packages/shared-ui/test/theme-runtime.test.ts`、`packages/shared-ui/test/theme-contrast.test.ts`（按注册表动态遍历执行 WCAG 2.1 AA 对比度断言）以及 `contract` / `core` 外观配置路由单测。
+
+**步骤**：
+
+1. 在 `tokens.css` 补全明暗通用状态色与阴影基线，在 `presets/upstream.css` 与 `presets/default.css` 落地 `vscode-light-plus`、`vscode-dark-plus`、`default-light`、`default-dark` 4 套主题色板（色值见[第 5.2 节](./design.md#52-首批-6-组-12-套内置主题色表)）。
+2. 实现 `registry.ts` 与 `runtime.ts`：默认偏好为 `{ mode: "system", lightTheme: "default-light", darkTheme: "default-dark" }`，支持幂等初始化、跨组件响应式共享、系统极性切换监听、本地首屏镜像与后端配置文件回填/写透。
+3. 在 `contract/common`、`core/http`、`shared-ui/services` 及两端 Hono 应用中接入 `/api/v1/appearance` 配置文件持久化链路，确保不新增绕开 Hono 的业务 IPC 通道。
+4. 编写运行时、对比度与配置文件持久化单测。
+
+**验收**：
+
+- [ ] 调用 `initTheme({ product })` 后同步写入 `<html data-product="..." data-color-scheme="..." data-theme="...">`；无历史记录时按系统极性生效 `default-light` 或 `default-dark`。
+- [ ] `default-light` 与 `default-dark` 按 `data-product` 分别呈现 PolyQuota 蓝与 GraphAgent 紫；切换至 `vscode-light-plus` 或 `vscode-dark-plus` 时两端均保持原版 VS Code 蓝，不受 `data-product` 影响。
+- [ ] `mode === "system"` 时 `prefers-color-scheme` 变化可自动在 `lightTheme` 与 `darkTheme` 间切换且不覆盖未激活极性偏好；损坏 JSON、未知主题 ID 或跨极性主题 ID 仅回退非法字段且不抛异常。
+- [ ] `GET /api/v1/appearance` 与 `POST /api/v1/appearance` 可在两端正常读写 profile 配置文件（PolyQuota profile 设置 / GraphAgent `app-settings.json`），重启服务后偏好保留。
+- [ ] `theme-contrast.test.ts` 对当前已注册的 6 组产品/主题组合（`default-light` 双产品 + `default-dark` 双产品 + `vscode-light-plus` / `vscode-dark-plus`）与明暗状态色执行 WCAG 2.1 AA（≥ 4.5:1）断言全部通过。
+- [ ] `packages/shared-ui/services` 子入口构建与单测无 DOM/Vue 依赖泄漏。
+
+---
+
+## 阶段 3：UI 切换和外观入口（动态主题配置与双端接线）
+
+**前置依赖**：阶段 2 完成。
+
+**目标与交付物**：
+
+- `packages/shared-ui/src/components/ThemeSettingsPanel.vue`：完整外观设置面板（模式三段切换 + 浅/深两组可视化色卡网格 + 恢复默认），色卡列表**完全通过注册表配置动态获取**（调用 `getThemesByScheme("light")` / `getThemesByScheme("dark")`），组件内不硬编码主题 ID、数量或文案。
+- `packages/shared-ui/src/components/ThemeQuickSwitch.vue`：侧栏底部紧凑外观触发器与浮层菜单（模式三段切换 + 当前极性下动态获取的主题列表 + 键盘导航、点击外部关闭与焦点归位），窄屏（`≤ 720px`）折叠为图标按钮。
+- `packages/shared-ui/src/shell/AppShell.vue`：在侧栏底部版本号上方默认挂载 `ThemeQuickSwitch`，**PolyQuota 与 GraphAgent 两个产品均提供快捷切换入口**。
+- `apps/polyquota/ui/src/pages/SettingsView.vue`：在页面顶部挂载「外观与主题」`settings-card` 并嵌入 `ThemeSettingsPanel`，切换即时生效并写入配置文件，与下方「自动刷新」草稿及手动保存按钮解耦。
+- `apps/polyquota/ui/src/main.ts` 与 `apps/graph-agent/ui/src/main.ts`：在 `createApp()` 前通过 `localStorage` 镜像同步调用 `initTheme({ product })` 消除首帧闪烁（满足 PolyQuota `script-src 'self'` CSP），应用服务就绪后调用 `hydrateTheme()` 从后端配置文件同步并绑定写透。
+- `apps/polyquota/src/platform/electron/main.ts` 与 `apps/graph-agent/src/platform/electron/main.ts`：创建 `BrowserWindow` 前从 profile 配置读取已保存的外观偏好，同步设置 `nativeTheme.themeSource`（并在运行时偏好变更后实时更新）与匹配的初始 `backgroundColor`（`#1e1e1e` / `#f3f3f3`）；GraphAgent 补齐 `show: false` + `ready-to-show`。
+- `packages/shared-ui/test/theme-components.test.ts`：覆盖 `ThemeSettingsPanel`、`ThemeQuickSwitch` 的动态配置渲染、键盘交互、所见即所得切换规则及配置写透回调。
+
+**步骤**：
+
+1. 实现 `ThemeSettingsPanel.vue` 与 `ThemeQuickSwitch.vue` 并从 `packages/shared-ui/src/index.ts` 导出；所有主题选项由注册表动态驱动，`usesProductBrand === true` 的主题缩略预览按当前 `product` 取产品色，其余主题取自身色板。
+2. 在 `AppShell.vue` 侧栏底部默认启用 `ThemeQuickSwitch`（同时覆盖 PolyQuota 与 GraphAgent）并适配窄屏折叠布局。
+3. 在 PolyQuota `SettingsView.vue` 接入 `ThemeSettingsPanel`。
+4. 在两端 `main.ts` 完成同步首屏初始化与后端配置双向同步接线，并在两端 Electron 主进程接入配置文件预读、`nativeTheme.themeSource` 联动、`backgroundColor` 动态选择与 `ready-to-show`。
+5. 编写并运行 `theme-components.test.ts`。
+
+**验收**：
+
+- [ ] `ThemeSettingsPanel` 与 `ThemeQuickSwitch` 展示的主题列表完全来自主题注册表配置，不含硬编码主题枚举；在测试中增减注册项时选择器渲染结果自动同步，无需修改组件代码。
+- [ ] PolyQuota 与 GraphAgent 侧栏底部均提供 `ThemeQuickSwitch` 快捷入口，支持方向键、`Enter`、`Esc` 关闭并归位焦点，点击浮层外区域自动收起；PolyQuota 设置页同时提供完整 `ThemeSettingsPanel`。
+- [ ] 两端切换模式或主题（Default Light/Dark、VS Code Light+/Dark+）后即时生效并持久化至配置文件，刷新页面、重启 Electron 后保持不变；GraphAgent 桌面端与独立 Web 共用同一 profile 时偏好保持一致。
+- [ ] 在「跟随系统」模式下点击非当前极性主题卡仅更新该极性配对偏好并提示，不退出「跟随系统」；固定浅/深模式下点击另一极性主题卡自动切至目标极性并即时展示；点击「恢复默认」回到「跟随系统」与 Default Light/Dark。
+- [ ] 深色操作系统或已保存深色偏好下启动两端 Electron 窗口无首帧白屏闪烁，且 PolyQuota 生产态无 CSP 控制台报错。
+
+---
+
+## 阶段 4：双产品样式适配与 `@lovekicher/omnichat` 桥接（基础功能可用）
+
+**前置依赖**：阶段 3 完成。阶段 4A 与 4B 互不修改同一文件，可并行实施。
+
+### 阶段 4A：PolyQuota 样式拆分与适配
+
+**交付物**：
+
+- `apps/polyquota/ui/src/styles/`（将原 836 行平铺 `apps/polyquota/ui/src/styles.css` 拆分重写为模块化 SCSS，移除旧平铺文件；单组件内部较短样式保持普通 CSS 不强制转 SCSS）：
+  - `index.scss`：统一入口，按[第 3.6 节](./design.md#36-产品与第三方组件桥接规则)声明 `--quota-*` 别名映射并 `@use` 引入各分片；
+  - `_overview.scss`：用量总览双环轨道、三档环色与账号统计卡；
+  - `_toolbar.scss`：筛选工具栏与空态；
+  - `_quota-card.scss`：账号卡片网格、顶条与悬停阴影、禁用态、未识别/旧版套餐标签、开关轨道与圆钮、进度条、附加信息列表与卡片页脚；
+  - `_detail-modal.scss`：重置额度详情弹窗、保存提示与宿主状态辅助样式。
+- `apps/polyquota/ui/src/main.ts`：改为引入 `./styles/index.scss`。
+
+**步骤**：
+
+1. 将 `apps/polyquota/ui/src/styles.css` 拆分重写至 `apps/polyquota/ui/src/styles/` 各 SCSS 分片，并在入口声明 `--quota-*` 语义映射变量。
+2. 将全部 55 处字面色值替换为 `--quota-*`、`--status-*`、`--track-bg`、`--switch-*`、`--surface-*` 与 `--shadow-*` Token，同步更新 `main.ts` 导入。
+3. 回归 `apps/polyquota/ui/test/` 全部单测。
+
+### 阶段 4B：GraphAgent 样式适配与 `@lovekicher/omnichat` 桥接
+
+**交付物**：
+
+- `apps/graph-agent/ui/src/styles/_mixins.scss`：将全部静态 SCSS 颜色常量改为引用语义 CSS 变量（见[第 3.6 节](./design.md#36-产品与第三方组件桥接规则)）。
+- `apps/graph-agent/ui/src/styles/_base.scss`、`_catalog.scss`、`_custom-providers.scss`、`_editor.scss`、`_pricing.scss`、`_scope.scss`：替换残余硬编码色，将 `_base.scss` 窄屏 `.app-shell.theme-purple` 迁移为 `:root[data-product="graph-agent"] .app-shell`。
+- `apps/graph-agent/ui/src/pages/TestChatPage.vue`、`CustomProviderEditor.vue`、`ActivityPanel.vue`、`ModelRequestRuleEditor.vue`：清理全部字面色与冗余 `var(--x, #hex)` 兜底，并在 `TestChatPage.vue` 补全 `@lovekicher/omnichat` 全部 16 个 `--omnichat-*` 颜色变量桥接。
+
+**步骤**：
+
+1. 更新 `_mixins.scss` 并确认 SCSS 编译无对 CSS 变量调用 `darken()`/`rgba()` 等编译期函数错误。
+2. 替换 `_editor.scss`（`.editor-sticky-footer` 改 `--surface-overlay`、`.stale-banner`、`.saved-notice`、`.endpoint-dot.is-configured`）、`_catalog.scss`（`.catalog-warning`）及其他 SCSS 子文件中的全部硬编码色。
+3. 在 `TestChatPage.vue` 补全 `--omnichat-*` 桥接并替换发送按钮禁用色（`--control-disabled-bg`）及按钮文字（`--text-on-brand`）；清理其余三个页面组件的硬编码色值。
+4. 回归 `apps/graph-agent/ui/test/` 全部单测。
+
+**里程碑验收（基础功能可用）**：
+
+- [ ] PolyQuota 在 Default Light/Dark 与 VS Code Light+/Dark+ 4 套主题下，用量总览双环、三档配额条（健康/注意/危险/极危/未知）、禁用态账号卡、未识别套餐虚线签与重置额度详情弹窗均清晰可辨、无白底残留。
+- [ ] GraphAgent 在上述 4 套主题下，测试对话页（消息列表、用户/助手/系统气泡、`ActivityPanel` 思考过程折叠卡、输入框与发送按钮）与模型配置页（粘性底栏磨砂背景、陈旧警告横幅、端点指示点、价卡表头、自定义供应商协议卡片）均与当前主题协调、无白底块。
+- [ ] 两款产品在 Web 与 Electron 正式入口均可完成模式切换、首批 4 套主题切换与配置文件持久化，相关包单测与构建全部通过。
+
+---
+
+## 阶段 5：扩展其余内置主题支持
+
+**前置依赖**：阶段 4 完成。
+
+**目标与交付物**：
+
+- `packages/shared-ui/src/theme/presets/upstream.css`：按[第 5.2 节](./design.md#52-首批-6-组-12-套内置主题色表)补齐其余 4 组 8 套原版冻结主题：
+  - `github-light` / `github-dark`
+  - `solarized-light` / `solarized-dark`
+  - `catppuccin-latte` / `catppuccin-mocha`
+  - `one-light` / `one-dark-pro`
+- `packages/shared-ui/src/theme/registry.ts`：在主题配置注册表中追加上述 8 套主题的元数据（含 `shikiThemeId`、`usesProductBrand: false` 与 `preview` 色块）。
+
+**步骤**：
+
+1. 在 `presets/upstream.css` 写入 8 套冻结主题色板，不添加 `[data-product]` 覆盖。
+2. 在 `registry.ts` 注册 8 套主题元数据并更新导出的主题 ID 类型；不改动 `ThemeSettingsPanel.vue` 与 `ThemeQuickSwitch.vue` 选择器逻辑。
+3. 运行 `theme-contrast.test.ts` 与 `theme-runtime.test.ts`，在两端目视回归全部 12 套主题。
+
+**验收**：
+
+- [ ] 未改动 `ThemeSettingsPanel.vue` 与 `ThemeQuickSwitch.vue` 代码，两处外观选择器自动呈现全部 6 套浅色与 6 套深色主题。
+- [ ] 两款产品逐一应用全部 10 套原版冻结编辑器主题，Token 值与设计色表一致且不受 `data-product` 影响。
+- [ ] `theme-contrast.test.ts` 对全部 14 组产品/主题组合（`default-light` 双产品 + `default-dark` 双产品 + 10 套原版主题）及明暗状态色执行 WCAG 2.1 AA（≥ 4.5:1）断言全部通过。
+
+---
+
+## 阶段 6：供应商与产品图标适配及全量验收
+
+**前置依赖**：阶段 5 完成（图标评审样例可在阶段 3 后并行准备，视觉方案通过评审后接入代码）。适配边界见[供应商与产品图标适配](./design.md#61-供应商与产品图标适配)。
+
+**步骤与交付物**：
+
+1. 盘点两端的供应商卡片、下拉选项、筛选芯片及产品侧栏 Logo。使用实际资产制作浅/深对照，覆盖适用的悬停和禁用状态、暗色单色/彩色/自带底色/自定义供应商图标，以及两款产品的宽屏/窄屏侧栏。
+2. 单独提交图标视觉评审，记录各展示位的底板、边框、留白及尺寸。涉及供应商明暗变体时，提交官方发布或明确授权的依据。禁止自行反色、滤镜改色、重绘、裁剪或变形。
+3. 评审通过后，在 `ProviderMark.vue`、`TagToggleGroup.vue`、实际下拉图标位与 `AppShell.vue` 中落实获准方案；若选用已获准的供应商变体，同步更新 `presentation.ts` 图标映射并记录来源。
+4. 执行工作区全量格式、类型、单测、构建及双产品 Electron 桌面打包验证，并在 PolyQuota 与 GraphAgent 的 Web 与 Electron 正式入口执行全量视觉回归。
+
+**验收**：
+
+- [ ] 有独立的图标视觉评审结论，包含两端的对照截图、各展示位采用的方案及所用变体来源（如有）。
+- [ ] 浅/深色下，供应商图标在实际卡片、下拉和筛选芯片中清晰可辨，采用的资产保持其原有颜色、轮廓及比例；`ProviderMark` 缺图或加载失败时显示名称首字符。
+- [ ] 两款产品侧栏 Logo 在宽屏和窄屏清晰可辨，沿用产品族母版；PolyQuota Windows 托盘与任务栏图标沿用现有资产及生成流程。
+- [ ] `theme-contrast.test.ts` 与工作区全量 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 全部通过。
+- [ ] PolyQuota 与 GraphAgent 的 `pnpm package:polyquota`、`pnpm package:graph-agent` 均构建成功。
+- [ ] 两款产品在以下矩阵均无视觉截断、不可读文字、白底残留或图标消失问题：
+  - 产品默认主题：`default-light`（PolyQuota 蓝 / GraphAgent 紫）与 `default-dark`（PolyQuota 深蓝 / GraphAgent 深紫）；
+  - 原版冻结主题：`vscode-light-plus` / `vscode-dark-plus`（两端均保持原版蓝，不随产品变色）、`github-light` / `github-dark`、`solarized-light` / `solarized-dark`、`catppuccin-latte` / `catppuccin-mocha`、`one-light` / `one-dark-pro`；
+  - 宽屏（≥ 1280px）、中等宽度（900px）与最小受支持窄屏（720px）；
+  - 模态框（`AuthDialog`、`ConnectionDialog`、`FormDialog`、详情弹框）、下拉浮层（`RichSelect`、`DropdownMenu`、`ThemeQuickSwitch`）与折叠面板（`CollapsiblePanel`）。

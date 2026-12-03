@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useId } from "vue";
 import AppIcon from "./AppIcon.vue";
+import "../styles/patterns/dialog.scss";
 defineProps<{ title: string }>();
 const emit = defineEmits<{ close: [] }>();
 const dialog = ref<HTMLDialogElement>();
@@ -18,7 +19,7 @@ onBeforeUnmount(() => {
 <template>
   <dialog
     ref="dialog"
-    class="auth-modal form-dialog"
+    class="dialog-surface form-dialog"
     :aria-labelledby="heading"
     @cancel.prevent="emit('close')"
   >
@@ -39,6 +40,6 @@ onBeforeUnmount(() => {
   overflow: auto;
 }
 .form-dialog::backdrop {
-  background: #17203399;
+  background: var(--surface-backdrop);
 }
 </style>

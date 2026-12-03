@@ -1,0 +1,118 @@
+/* 按需引入的页面级样式模式：弹窗遮罩、弹窗容器与表单分区面板 */
+
+.modal-backdrop {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--surface-backdrop);
+
+  @media (max-width: 720px) {
+    padding: 12px;
+  }
+}
+
+.dialog-surface {
+  width: min(540px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-modal);
+
+  > header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 17px;
+  }
+
+  header p {
+    margin: 5px 0 0;
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 9px;
+    margin-top: 18px;
+  }
+
+  @media (max-width: 720px) {
+    max-height: calc(100vh - 24px);
+    padding: 16px;
+  }
+}
+
+:where(.dialog-surface footer button:not(.primary-action)) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control-h-md);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  padding: 0 12px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--surface-subtle);
+    border-color: var(--border-control-hover);
+  }
+}
+
+.dialog-form-panel {
+  display: grid;
+  gap: 9px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  font-size: 12px;
+
+  label {
+    font-weight: 650;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]) {
+    width: 100%;
+    height: var(--control-h-md);
+    box-sizing: border-box;
+    padding: 0 10px;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    background: var(--surface);
+    font: inherit;
+    font-size: 13px;
+  }
+
+  p {
+    margin: 0;
+    color: var(--text-muted);
+  }
+
+  a {
+    width: fit-content;
+    color: var(--brand-text);
+    text-decoration: none;
+  }
+}

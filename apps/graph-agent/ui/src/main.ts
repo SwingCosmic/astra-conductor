@@ -4,7 +4,7 @@ import {
   providerServiceKey,
   providerUiOptionsKey,
 } from "@astra-conductor/shared-ui";
-import "@astra-conductor/shared-ui/styles.css";
+import "@astra-conductor/shared-ui/styles";
 import App from "./App.vue";
 import { createGraphAgentService, graphServiceKey } from "./services/graph-agent-service.js";
 

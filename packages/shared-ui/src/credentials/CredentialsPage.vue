@@ -6,6 +6,7 @@ import type {
   ServiceResult,
 } from "@astra-conductor/contract/common";
 import { useCredentialService } from "../ports/services";
+import "../styles/patterns/settings-card.scss";
 
 withDefaults(defineProps<{ showBack?: boolean }>(), { showBack: true });
 const service = useCredentialService();
@@ -744,12 +745,52 @@ onUnmounted(() => {
   line-height: 1.6;
 }
 .path-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: var(--control-h-md);
   margin: 8px 0;
   max-width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .setting-row > .path-field {
   margin: 0;
   max-width: 65%;
+}
+.input-with-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.input-with-action > input,
+.input-with-action > .path-field {
+  min-width: 0;
+  width: 100%;
+  height: var(--control-h-md);
+  border-radius: var(--radius-sm);
+}
+.input-with-action > button {
+  flex: 0 0 auto;
+  height: var(--control-h-md);
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .input-with-action {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .input-with-action > button {
+    justify-self: start;
+  }
 }
 .field-group {
   display: grid;
@@ -768,11 +809,11 @@ onUnmounted(() => {
 }
 .sharing-directory input,
 .key-delivery input {
-  height: var(--control-h-md, 32px);
+  height: var(--control-h-md);
   padding: 0 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface, white);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--text-primary);
   font: inherit;
   font-size: 13px;
@@ -780,9 +821,9 @@ onUnmounted(() => {
 }
 .key-delivery textarea {
   padding: 6px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface, white);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--text-primary);
   font: inherit;
   font-size: 13px;
@@ -791,15 +832,15 @@ onUnmounted(() => {
 }
 .sharing-directory input:disabled,
 .key-delivery input:disabled {
-  background: var(--surface-subtle, #f7f9fc);
-  color: #64748b;
+  background: var(--surface-disabled);
+  color: var(--text-muted);
 }
 .key-delivery {
   margin-top: 14px;
   padding: 12px 14px;
-  background: var(--surface-subtle, #f7f9fc);
-  border: 1px solid var(--border-subtle, #e8edf4);
-  border-radius: var(--radius-md, 8px);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
   display: grid;
   gap: 8px;
 }

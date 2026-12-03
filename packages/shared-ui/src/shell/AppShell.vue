@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onBeforeUnmount, watchEffect } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import { isIconName, type IconName } from "../components/icons";
 
@@ -7,19 +8,43 @@ export interface AppBrand {
   icon: string;
   version?: string;
   theme?: "blue" | "purple";
+  product?: "polyquota" | "graph-agent";
 }
 export interface NavigationItem {
   id: string;
   label: string;
   icon?: IconName | (string & {});
 }
-defineProps<{
+const props = defineProps<{
   brand: AppBrand;
   navigation: readonly NavigationItem[];
   activeId: string;
   width?: "wide" | "normal";
 }>();
 defineEmits<{ navigate: [id: string] }>();
+
+const previousProduct =
+  typeof document !== "undefined" ? document.documentElement.getAttribute("data-product") : null;
+let lastWrittenProduct: string | null = null;
+
+watchEffect(() => {
+  if (typeof document === "undefined") return;
+  const resolved =
+    props.brand.product ?? (props.brand.theme === "purple" ? "graph-agent" : "polyquota");
+  const current = document.documentElement.getAttribute("data-product");
+  if (current === null || current === lastWrittenProduct) {
+    document.documentElement.setAttribute("data-product", resolved);
+    lastWrittenProduct = resolved;
+  }
+});
+
+onBeforeUnmount(() => {
+  if (typeof document === "undefined" || lastWrittenProduct === null) return;
+  if (document.documentElement.getAttribute("data-product") === lastWrittenProduct) {
+    if (previousProduct === null) document.documentElement.removeAttribute("data-product");
+    else document.documentElement.setAttribute("data-product", previousProduct);
+  }
+});
 </script>
 
 <template>
@@ -50,3 +75,156 @@ defineEmits<{ navigate: [id: string] }>();
     </main>
   </div>
 </template>
+
+<style lang="scss">
+.app-shell {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  height: 100vh;
+  flex-direction: column;
+  padding: 22px 12px 18px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-sidebar);
+
+  nav {
+    display: grid;
+    gap: 5px;
+
+    button {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      width: 100%;
+      padding: 8px 11px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition:
+        background-color 0.14s ease,
+        color 0.14s ease;
+
+      &:hover:not(.active) {
+        background: var(--surface-hover);
+        color: var(--text-primary);
+      }
+
+      span,
+      .nav-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        width: 20px;
+        height: 20px;
+        color: var(--text-muted);
+        font-size: 18px;
+        text-align: center;
+      }
+
+      &.active {
+        color: var(--brand-text);
+        background: var(--brand-selected);
+        font-weight: 600;
+
+        span,
+        .nav-icon {
+          color: var(--brand-accent);
+        }
+      }
+    }
+  }
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 24px;
+  font-size: 15.5px;
+}
+
+.brand-mark {
+  display: block;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+}
+
+.version {
+  margin-top: auto;
+  padding: 0 10px;
+  color: var(--text-subtle);
+  font-size: 12px;
+}
+
+.main-panel {
+  position: relative;
+  min-width: 0;
+
+  &--wide > .content-page {
+    max-width: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .app-shell {
+    display: block;
+  }
+
+  .sidebar {
+    position: sticky;
+    z-index: 20;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+
+    nav {
+      display: flex;
+      gap: 4px;
+      margin-left: auto;
+
+      button {
+        width: auto;
+        gap: 5px;
+        padding: 8px;
+        font-size: 13px;
+
+        span {
+          width: 16px;
+          font-size: 15px;
+        }
+      }
+    }
+  }
+
+  .brand {
+    gap: 6px;
+    padding: 0;
+    font-size: 14px;
+  }
+
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+
+  .version {
+    display: none;
+  }
+}
+</style>

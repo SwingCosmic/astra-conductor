@@ -37,10 +37,10 @@ const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 .segmented-control {
   display: inline-flex;
   width: 100%;
-  height: var(--control-h-md, 32px);
-  border: 1px solid #d4dce7;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface-subtle, #f7f9fc);
+  height: var(--control-h-md);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
   overflow: hidden;
 }
 
@@ -51,7 +51,7 @@ const emit = defineEmits<{ "update:modelValue": [value: string] }>();
   padding: 0 10px;
   border: 0;
   background: transparent;
-  color: #475569;
+  color: var(--text-secondary);
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
@@ -62,17 +62,17 @@ const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 }
 
 .segmented-option + .segmented-option {
-  border-left: 1px solid #d4dce7;
+  border-left: 1px solid var(--border-control);
 }
 
 .segmented-option:hover:not(:disabled):not(.is-selected) {
-  background: #eef2f7;
+  background: var(--surface-hover);
   color: var(--text-primary);
 }
 
 .segmented-option.is-selected {
   background: var(--brand-accent);
-  color: #ffffff;
+  color: var(--text-on-brand);
   font-weight: 600;
 }
 

@@ -28,6 +28,7 @@ import {
   shortTimeLabel,
 } from "../presentation";
 import QuotaMeter from "./QuotaMeter.vue";
+import "@astra-conductor/shared-ui/styles/patterns/dialog";
 
 const props = defineProps<{
   account: PublicAccount;

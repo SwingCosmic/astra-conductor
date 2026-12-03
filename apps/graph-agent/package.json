@@ -41,7 +41,7 @@
     "electron-builder": "catalog:",
     "esbuild": "catalog:",
     "happy-dom": "catalog:",
-    "sass": "^1.108.2",
+    "sass": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",

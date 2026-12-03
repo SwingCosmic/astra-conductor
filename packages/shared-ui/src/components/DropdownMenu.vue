@@ -268,10 +268,10 @@ onBeforeUnmount(() => {
   top: calc(100% + 4px);
   min-width: 152px;
   padding: 4px;
-  border: 1px solid var(--border, #dde3ec);
-  border-radius: var(--radius-md, 8px);
-  background: var(--surface, #ffffff);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-popover);
   display: grid;
   gap: 2px;
 }
@@ -297,9 +297,9 @@ onBeforeUnmount(() => {
   height: 30px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-primary, #172033);
+  color: var(--text-primary);
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
@@ -314,19 +314,19 @@ onBeforeUnmount(() => {
 .dropdown-item:hover:not(:disabled),
 .dropdown-item:focus-visible:not(:disabled),
 .dropdown-item.is-active:not(:disabled) {
-  background: var(--surface-subtle, #f7f9fc);
+  background: var(--surface-subtle);
   outline: none;
 }
 
 .dropdown-item.is-danger {
-  color: #dc2626;
+  color: var(--status-danger-fg);
 }
 
 .dropdown-item.is-danger:hover:not(:disabled),
 .dropdown-item.is-danger:focus-visible:not(:disabled),
 .dropdown-item.is-danger.is-active:not(:disabled) {
-  background: #fef2f2;
-  color: #b91c1c;
+  background: var(--status-danger-bg);
+  color: var(--status-danger-emphasis);
 }
 
 .dropdown-item:disabled {

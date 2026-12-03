@@ -3,7 +3,7 @@ import { hostServiceKey } from "./services/host-service-vue";
 import { createApp } from "vue";
 import App from "./App.vue";
 import { polyQuotaServiceKey } from "./services/polyquota-service-vue";
-import "@astra-conductor/shared-ui/styles.css";
+import "@astra-conductor/shared-ui/styles";
 import "./styles.css";
 
 const { service, host } = createServices(

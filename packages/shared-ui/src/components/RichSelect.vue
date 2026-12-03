@@ -382,12 +382,12 @@ onBeforeUnmount(() => {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  height: var(--control-h-md, 32px);
-  min-height: var(--control-h-md, 32px);
+  height: var(--control-h-md);
+  min-height: var(--control-h-md);
   padding: 0 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface, #ffffff);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--text-primary);
   font: inherit;
   font-size: 13px;
@@ -401,25 +401,25 @@ onBeforeUnmount(() => {
 }
 
 .rich-select--sm .rich-select-trigger {
-  height: var(--control-h-sm, 28px);
-  min-height: var(--control-h-sm, 28px);
+  height: var(--control-h-sm);
+  min-height: var(--control-h-sm);
   padding: 0 8px;
   font-size: 12.5px;
 }
 
 .rich-select-trigger:hover:not(:disabled) {
-  border-color: #94a3b8;
+  border-color: var(--border-control-hover);
 }
 
 .rich-select.is-open .rich-select-trigger,
 .rich-select-trigger:focus-visible {
   border-color: var(--brand-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 14%, transparent);
+  box-shadow: var(--focus-ring);
   outline: none;
 }
 
 .rich-select-trigger:disabled {
-  background: #f8fafc;
+  background: var(--surface-disabled);
   color: var(--text-muted);
   cursor: not-allowed;
   opacity: 0.72;
@@ -441,7 +441,7 @@ onBeforeUnmount(() => {
 }
 
 .rich-select-placeholder {
-  color: #94a3b8;
+  color: var(--text-subtle);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -454,7 +454,7 @@ onBeforeUnmount(() => {
 .rich-select-mark {
   width: 20px;
   height: 20px;
-  border-radius: var(--radius-xs, 4px);
+  border-radius: var(--radius-xs);
   font-size: 11px;
 }
 
@@ -464,7 +464,7 @@ onBeforeUnmount(() => {
 }
 
 .rich-select-chevron {
-  color: #64748b;
+  color: var(--text-muted);
   transition: transform 0.15s ease;
 }
 
@@ -481,13 +481,13 @@ onBeforeUnmount(() => {
   min-width: 180px;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border, #dde3ec);
-  border-radius: var(--radius-md, 8px);
-  background: var(--surface, #ffffff);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
   color: var(--text-primary);
   font-weight: 400;
   text-align: left;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--shadow-popover);
   overflow: hidden;
 }
 
@@ -502,30 +502,30 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding: 7px 9px;
-  border-bottom: 1px solid var(--border-subtle, #e8edf4);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .rich-select-search-icon {
-  color: #94a3b8;
+  color: var(--text-subtle);
 }
 
 .rich-select-search input {
   width: 100%;
   min-width: 0;
-  height: var(--control-h-sm, 28px);
-  border: 1px solid var(--border, #dde3ec);
-  border-radius: var(--radius-sm, 6px);
+  height: var(--control-h-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   padding: 0 8px;
   font: inherit;
   font-size: 12.5px;
   color: var(--text-primary);
-  background: var(--surface-subtle, #f7f9fc);
+  background: var(--surface-subtle);
 }
 
 .rich-select-search input:focus {
   outline: none;
   border-color: var(--brand-accent);
-  background: var(--surface, #ffffff);
+  background: var(--surface);
 }
 
 .rich-select-list {
@@ -543,19 +543,19 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 9px;
   padding: 7px 9px;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: 13px;
   transition: background-color 0.12s ease;
 }
 
 .rich-select-option.is-active {
-  background: #f4f6fa;
+  background: var(--surface-hover);
 }
 
 .rich-select-option.is-selected {
   background: var(--brand-selected);
-  color: var(--brand-hover);
+  color: var(--brand-text);
 }
 
 .rich-select-option.is-disabled {
@@ -588,7 +588,7 @@ onBeforeUnmount(() => {
 .rich-select-tag {
   flex: 0 0 auto;
   padding: 1px 7px;
-  border-radius: var(--radius-xs, 4px);
+  border-radius: var(--radius-xs);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.5;
@@ -596,28 +596,28 @@ onBeforeUnmount(() => {
 }
 
 .rich-select-tag.tone-neutral {
-  color: #475569;
-  background: #eef2f6;
+  color: var(--status-neutral-fg);
+  background: var(--surface-soft);
 }
 
 .rich-select-tag.tone-brand {
-  color: var(--brand-hover);
+  color: var(--brand-text);
   background: var(--brand-selected);
 }
 
 .rich-select-tag.tone-blue {
-  color: #1d4ed8;
-  background: #e7f1ff;
+  color: var(--status-info-fg);
+  background: var(--status-info-bg);
 }
 
 .rich-select-tag.tone-green {
-  color: #15803d;
-  background: #dcfce7;
+  color: var(--status-success-fg);
+  background: var(--status-success-bg);
 }
 
 .rich-select-tag.tone-amber {
-  color: #b45309;
-  background: #fef3c7;
+  color: var(--status-warning-fg);
+  background: var(--status-warning-bg);
 }
 
 .rich-select-empty {

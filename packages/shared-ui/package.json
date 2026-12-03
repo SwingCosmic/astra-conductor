@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./styles.css": "./src/styles.css",
+    "./styles": "./src/styles/index.scss",
+    "./styles/patterns/*": "./src/styles/patterns/*.scss",
     "./services": "./src/services/index.ts"
   },
   "scripts": {
@@ -24,6 +25,7 @@
     "@vitejs/plugin-vue": "catalog:",
     "@vue/test-utils": "catalog:",
     "happy-dom": "catalog:",
+    "sass": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",

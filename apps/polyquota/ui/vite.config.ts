@@ -11,6 +11,13 @@ export default defineConfig({
   define: { "import.meta.env.VITE_APP_VERSION": JSON.stringify(product.version) },
   root: fileURLToPath(new URL(".", import.meta.url)),
   plugins: [vue()],
+  css: {
+    preprocessorOptions: {
+      scss: {
+        api: "modern",
+      },
+    },
+  },
   base: "./",
   server: {
     host: "127.0.0.1",

@@ -1,0 +1,62 @@
+.content-page {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 24px 28px 36px;
+
+  /* 用量页放开容器宽度上限：卡片网格随窗口宽度自动增加列数，
+     其它页（服务商/设置）保留上限以维持可读行宽。 */
+  &--wide {
+    max-width: none;
+  }
+}
+
+.content-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px 16px;
+  align-items: center;
+  margin-bottom: 18px;
+
+  h1 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 22px;
+    font-weight: 680;
+    line-height: 1.25;
+  }
+
+  p {
+    margin: 5px 0 0;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+
+  .outline-action {
+    flex: none;
+  }
+}
+
+.content-header-copy {
+  min-width: 0;
+}
+
+.setting-hint {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+@media (max-width: 720px) {
+  .content-page {
+    padding: 22px 14px 32px;
+  }
+
+  .content-header {
+    margin-bottom: 16px;
+
+    h1 {
+      font-size: 24px;
+    }
+  }
+}

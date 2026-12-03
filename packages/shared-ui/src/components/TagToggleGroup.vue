@@ -62,12 +62,12 @@ function isSelected(value: string) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: var(--control-h-sm, 28px);
+  height: var(--control-h-sm);
   padding: 0 9px;
-  border: 1px solid #d4dce7;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface, #ffffff);
-  color: #475569;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
   font: inherit;
   font-size: 12px;
   font-weight: 500;
@@ -79,14 +79,14 @@ function isSelected(value: string) {
 }
 
 .tag-toggle-chip:hover:not(:disabled) {
-  border-color: #94a3b8;
-  background: #f8fafc;
+  border-color: var(--border-control-hover);
+  background: var(--surface-subtle);
 }
 
 .tag-toggle-chip.is-selected {
-  border-color: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  border-color: var(--brand-border);
   background: var(--brand-selected);
-  color: var(--brand-hover);
+  color: var(--brand-text);
   font-weight: 600;
 }
 
@@ -106,9 +106,9 @@ function isSelected(value: string) {
   min-width: 18px;
   height: 16px;
   padding: 0 5px;
-  border-radius: var(--radius-xs, 4px);
-  background: #eef2f7;
-  color: var(--text-muted, #718096);
+  border-radius: var(--radius-xs);
+  background: var(--surface-soft);
+  color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
   line-height: 16px;
@@ -118,7 +118,7 @@ function isSelected(value: string) {
 
 .tag-toggle-chip.is-selected .tag-toggle-count {
   background: color-mix(in srgb, var(--brand-accent) 14%, transparent);
-  color: var(--brand-hover);
+  color: var(--brand-text);
 }
 
 .tag-state-note {

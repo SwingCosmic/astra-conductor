@@ -1,0 +1,66 @@
+/* 按需引入的页面级样式模式：设置卡片与键值设置行 */
+
+.settings-card {
+  margin-bottom: 14px;
+  padding: 0 18px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+
+  h2 {
+    margin: 0 -18px 4px;
+    padding: 11px 18px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+    font-size: 14.5px;
+    font-weight: 650;
+  }
+
+  > .primary-action {
+    margin-top: 16px;
+  }
+}
+
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  min-width: 0;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+
+  span {
+    display: grid;
+    gap: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  strong {
+    font-size: 13px;
+  }
+
+  small {
+    color: var(--text-subtle);
+    font-size: 12px;
+  }
+
+  input[type="number"] {
+    width: 100px;
+    height: var(--control-h-md);
+    padding: 0 10px;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-size: 13px;
+  }
+
+  code {
+    color: var(--text-secondary);
+  }
+}

@@ -11,6 +11,7 @@ import {
   type ProtocolFamily,
 } from "@astra-conductor/contract/common";
 import { useProviderService } from "../ports/services";
+import "../styles/patterns/dialog.scss";
 
 const props = defineProps<{
   context: CommandContext;
@@ -342,7 +343,7 @@ onBeforeUnmount(() => {
   <FormDialog :title="accountId ? '编辑 API 连接' : '添加 API 连接'" @close="emit('close')">
     <p v-if="offeringLabel" class="setting-hint">{{ offeringLabel }}</p>
     <form @submit.prevent="save">
-      <fieldset class="api-key-panel" :disabled="busy">
+      <fieldset class="dialog-form-panel" :disabled="busy">
         <ConfigField label="账号名称"
           ><input id="connection-name" v-model="name" required autocomplete="off"
         /></ConfigField>
@@ -360,7 +361,7 @@ onBeforeUnmount(() => {
           :placeholder="accountId ? '留空以保留已保存的密钥' : ''"
         />
       </fieldset>
-      <fieldset v-if="editableRoutes" class="api-key-panel" :disabled="busy">
+      <fieldset v-if="editableRoutes" class="dialog-form-panel" :disabled="busy">
         <legend>协议基础地址</legend>
         <p>至少填写一种协议的 API 根地址。密钥将发送到填写的地址。</p>
         <template v-if="groupByFamily">
@@ -442,9 +443,9 @@ legend {
   display: grid;
   gap: 6px;
   padding: 8px 10px;
-  border: 1px solid var(--border-subtle, #e8edf4);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface, #ffffff);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
 .protocol-check-item {
   display: inline-flex;
