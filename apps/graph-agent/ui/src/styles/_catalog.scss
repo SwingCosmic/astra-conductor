@@ -32,10 +32,10 @@
 .catalog-warning {
   margin: 0 0 10px;
   padding: 7px 10px;
-  border-radius: var(--radius-sm, 6px);
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
-  color: #9a3412;
+  border-radius: var(--radius-sm);
+  background: var(--status-warning-bg);
+  border: 1px solid var(--status-warning-border);
+  color: var(--status-warning-fg);
   font-size: 12px;
   line-height: 1.45;
 }
@@ -65,7 +65,7 @@
 .catalog-search-icon {
   position: absolute;
   left: 9px;
-  color: #94a3b8;
+  color: var(--text-subtle);
   pointer-events: none;
 }
 
@@ -121,13 +121,13 @@
       border-color 0.12s ease;
 
     &:hover:not([aria-pressed="true"]) {
-      background: var(--bg-canvas, #f4f6fa);
+      background: var(--surface-hover);
     }
 
     &[aria-pressed="true"] {
-      border-color: color-mix(in srgb, var(--brand-accent) 28%, transparent);
+      border-color: var(--brand-border);
       background: var(--brand-selected);
-      color: var(--brand-hover);
+      color: var(--brand-text);
     }
   }
 

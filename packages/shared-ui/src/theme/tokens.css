@@ -1,6 +1,12 @@
 /*
  * PolyQuota 与 GraphAgent 统一 Design Token 基线。
- * 阶段 1 对齐现有浅色 UI 基线色值，阶段 2 扩展明暗极性与多套主题预设。
+ *
+ * 层叠顺序（由低到高）：
+ * 1. :root（布局静态变量 + Default Light 安全浅色基线，等价 default-light + polyquota；
+ *    旧版基线色值已归档保留于同目录 legacy.css 备查）
+ * 2. :root[data-color-scheme="light" | "dark"]（明暗通用状态色、控件轨道、阴影、遮罩与 color-scheme）
+ * 3. :root[data-theme="<themeId>"]（presets/upstream.css 与 presets/default.css）
+ * 4. :root[data-theme="default-light" | "default-dark"][data-product="<product>"]（产品默认主色）
  */
 
 :root {
@@ -15,42 +21,42 @@
   --control-h-md: 32px;
   --control-h-lg: 34px;
 
-  /* 表面与层级（Surface） */
-  --bg-canvas: #f4f6fa;
-  --bg-sidebar: var(--surface-subtle);
+  /* 表面与层级（Default Light 基线） */
+  --bg-canvas: #f3f3f3;
+  --bg-sidebar: #f8f8f8;
   --surface: #ffffff;
-  --surface-subtle: #f7f9fc;
-  --surface-soft: #f1f5f9;
-  --surface-hover: #eef2f6;
-  --surface-disabled: #f8fafc;
+  --surface-subtle: #f8f8f8;
+  --surface-soft: #efefef;
+  --surface-hover: #eaeaea;
+  --surface-disabled: #f6f6f6;
   --surface-overlay: rgba(255, 255, 255, 0.96);
   --surface-backdrop: rgba(23, 32, 51, 0.6);
   --surface-icon-plate: var(--surface);
 
-  /* 文字与图标（Text） */
-  --text-primary: #172033;
-  --text-secondary: #475569;
-  --text-muted: #718096;
-  --text-subtle: #94a3b8;
+  /* 文字与图标（Default Light 基线） */
+  --text-primary: #1f1f1f;
+  --text-secondary: #424242;
+  --text-muted: #616161;
+  --text-subtle: #767676;
   --text-on-brand: #ffffff;
 
-  /* 边框与分割线（Border） */
-  --border: #dde3ec;
-  --border-subtle: #e8edf4;
-  --border-faint: #edf1f7;
-  --border-control: #cbd5e1;
-  --border-control-hover: #94a3b8;
+  /* 边框与分割线（Default Light 基线） */
+  --border: #e0e0e0;
+  --border-subtle: #e8e8e8;
+  --border-faint: #efefef;
+  --border-control: #cccccc;
+  --border-control-hover: #a6a6a6;
 
-  /* 品牌与交互强调（PolyQuota 蓝基线） */
-  --brand-accent: #1475f7;
-  --brand-hover: #0969e8;
-  --brand-text: #0969e8;
-  --brand-selected: #e7f1ff;
+  /* 品牌与交互强调（Default Light · PolyQuota 蓝基线） */
+  --brand-accent: #0d6ce8;
+  --brand-hover: #0958c4;
+  --brand-text: #0958c4;
+  --brand-selected: #e6f0ff;
   --brand-soft: #eef5ff;
   --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
 
-  /* 状态语义（Status） */
+  /* 状态语义（浅色默认） */
   --status-success: #16a34a;
   --status-success-fg: #117a43;
   --status-success-bg: #e8f8ef;
@@ -77,13 +83,13 @@
   --status-neutral-bg: #f1f5f9;
   --status-neutral-border: #dde3ec;
 
-  /* 控件轨道（Controls） */
+  /* 控件轨道（浅色默认） */
   --track-bg: #e5e9f0;
   --switch-track: #cbd5e1;
   --switch-thumb: #ffffff;
   --control-disabled-bg: #bac1cd;
 
-  /* 阴影海拔（Elevation） */
+  /* 阴影海拔（浅色默认） */
   --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-card-hover: 0 4px 12px rgba(15, 23, 42, 0.08);
   --shadow-popover: 0 10px 28px rgba(15, 23, 42, 0.12);
@@ -92,9 +98,9 @@
   --shadow-knob: 0 1px 2px rgba(15, 23, 42, 0.14);
 }
 
-/* GraphAgent 紫基线（根节点优先，保留 .theme-purple 向后兼容） */
-:root[data-product="graph-agent"],
-.theme-purple {
+/* 未显式写入 data-theme 时，GraphAgent 默认采用 Default Light 紫（保留 .theme-purple 兼容且不干扰显式主题） */
+:root:not([data-theme])[data-product="graph-agent"],
+:root:not([data-theme]) .theme-purple {
   --brand-accent: #6554c9;
   --brand-hover: #5342b8;
   --brand-text: #5342b8;
@@ -102,4 +108,104 @@
   --brand-soft: #f5f2ff;
   --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+}
+
+/* 浅色极性通用基线 */
+:root[data-color-scheme="light"] {
+  color-scheme: light;
+
+  --surface-overlay: rgba(255, 255, 255, 0.96);
+  --surface-backdrop: rgba(23, 32, 51, 0.6);
+  --surface-icon-plate: var(--surface);
+  --text-on-brand: #ffffff;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+
+  --status-success: #16a34a;
+  --status-success-fg: #117a43;
+  --status-success-bg: #e8f8ef;
+  --status-success-border: #86d9af;
+
+  --status-warning: #f59e0b;
+  --status-warning-fg: #a64d08;
+  --status-warning-bg: #fff4e0;
+  --status-warning-border: #fcd34d;
+
+  --status-danger: #ef4444;
+  --status-danger-fg: #c4231c;
+  --status-danger-bg: #fef2f2;
+  --status-danger-border: #fecaca;
+  --status-danger-emphasis: #991b1b;
+
+  --status-info: #2563eb;
+  --status-info-fg: #1858c8;
+  --status-info-bg: #eff6ff;
+  --status-info-border: #bfdbfe;
+
+  --status-neutral: #94a3b8;
+  --status-neutral-fg: #526071;
+  --status-neutral-bg: #f1f5f9;
+  --status-neutral-border: #dde3ec;
+
+  --track-bg: #e5e9f0;
+  --switch-track: #cbd5e1;
+  --switch-thumb: #ffffff;
+  --control-disabled-bg: #bac1cd;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-popover: 0 10px 28px rgba(15, 23, 42, 0.12);
+  --shadow-modal: 0 22px 60px rgba(15, 23, 42, 0.33);
+  --shadow-toast: 0 8px 24px rgba(100, 116, 139, 0.14);
+  --shadow-knob: 0 1px 2px rgba(15, 23, 42, 0.14);
+}
+
+/* 深色极性通用基线 */
+:root[data-color-scheme="dark"] {
+  color-scheme: dark;
+
+  --surface-overlay: rgba(37, 37, 38, 0.94);
+  --surface-backdrop: rgba(0, 0, 0, 0.68);
+  --surface-icon-plate: #e8edf4;
+  --text-on-brand: #ffffff;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+
+  --status-success: #22c55e;
+  --status-success-fg: #4ade80;
+  --status-success-bg: #132d21;
+  --status-success-border: #1f5138;
+
+  --status-warning: #f59e0b;
+  --status-warning-fg: #fbbf24;
+  --status-warning-bg: #332611;
+  --status-warning-border: #664b19;
+
+  --status-danger: #ef4444;
+  --status-danger-fg: #f87171;
+  --status-danger-bg: #381a1c;
+  --status-danger-border: #6e2c30;
+  --status-danger-emphasis: #fca5a5;
+
+  --status-info: #3b82f6;
+  --status-info-fg: #60a5fa;
+  --status-info-bg: #17273d;
+  --status-info-border: #294770;
+
+  --status-neutral: #71717a;
+  --status-neutral-fg: #a1a1aa;
+  --status-neutral-bg: #2c2c30;
+  --status-neutral-border: #3f3f46;
+
+  --track-bg: #3a3d42;
+  --switch-track: #4b5058;
+  --switch-thumb: #e5e7eb;
+  --control-disabled-bg: #4b5058;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.36);
+  --shadow-popover: 0 12px 30px rgba(0, 0, 0, 0.48);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.42);
+  --shadow-knob: 0 1px 2px rgba(0, 0, 0, 0.36);
 }

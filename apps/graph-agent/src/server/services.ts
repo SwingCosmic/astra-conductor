@@ -2,6 +2,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import {
   AppError,
+  AppearanceService,
   AuthCoordinator,
   CommonProviderApplicationService,
   CredentialVault,
@@ -93,6 +94,7 @@ async function assembleGraphServices(
   const storage = new SelectedBusinessStorage(profileStorage, (identity) =>
     business.source(identity),
   );
+  const appearance = new AppearanceService({ settings: storage.settings });
   const mutations = new CredentialMutationGate();
   const unavailable = async (): Promise<never> => {
     throw new AppError("service-unavailable", "请接入已授权的共享凭据服务");
@@ -374,6 +376,7 @@ async function assembleGraphServices(
   else if (binding) await retryWeb().catch(() => undefined);
 
   return {
+    appearance,
     providers,
     customProviders,
     async listSiteModels(

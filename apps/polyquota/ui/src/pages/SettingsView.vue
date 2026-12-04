@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ActionButton, CredentialsPage } from "@astra-conductor/shared-ui";
+import { ActionButton, CredentialsPage, ThemeSettingsPanel } from "@astra-conductor/shared-ui";
 import "@astra-conductor/shared-ui/styles/patterns/settings-card";
 import HostStatus from "../components/HostStatus.vue";
 import { onMounted, ref, watch } from "vue";
@@ -49,9 +49,16 @@ onMounted(() => void load());
     <header class="content-header">
       <div>
         <h1>应用设置</h1>
-        <p>管理自动刷新、通知与网络参数</p>
+        <p>管理外观主题、自动刷新、通知与网络参数</p>
       </div>
     </header>
+    <section class="settings-card">
+      <h2>外观与主题</h2>
+      <ThemeSettingsPanel
+        product="polyquota"
+        hint="外观偏好即时生效并自动保存，与下方“保存设置”独立"
+      />
+    </section>
     <section class="settings-card">
       <h2>自动刷新</h2>
       <label class="setting-row"

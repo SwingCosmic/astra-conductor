@@ -1,4 +1,13 @@
-import { app, BrowserWindow, dialog, net, protocol, safeStorage, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  nativeTheme,
+  net,
+  protocol,
+  safeStorage,
+  shell,
+} from "electron";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -37,6 +46,7 @@ else {
   let window: BrowserWindow | undefined;
   let services: GraphServices | undefined;
   let release: (() => void) | undefined;
+  let detachAppearance: (() => void) | undefined;
   let closing = false;
   const requests = new AbortController();
   app.on("second-instance", () => {
@@ -91,6 +101,10 @@ else {
         directoryPicker: createElectronDirectoryPicker(dialog, BrowserWindow),
       });
       const hono = createGraphHonoApp(services);
+      nativeTheme.themeSource = services.appearance.getPreference().mode;
+      detachAppearance = services.appearance.onChanged((preference) => {
+        nativeTheme.themeSource = preference.mode;
+      });
       const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
       protocol.handle(scheme, (request) => {
         const url = new URL(request.url);
@@ -114,12 +128,14 @@ else {
         height: 830,
         minWidth: 820,
         minHeight: 600,
+        show: false,
         title: "GraphAgent",
         icon: path.join(root, "assets/icons/graphagent.ico"),
-        backgroundColor: "#f6f7fa",
+        backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e1e1e" : "#f3f3f3",
         autoHideMenuBar: true,
         webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
       });
+      window.once("ready-to-show", () => window?.show());
       window.webContents.setWindowOpenHandler(({ url }) => {
         if (new URL(url).protocol === "https:") void shell.openExternal(url);
         return { action: "deny" };
@@ -146,6 +162,8 @@ else {
     closing = true;
     requests.abort();
     void (async () => {
+      detachAppearance?.();
+      detachAppearance = undefined;
       await services?.stop();
       release?.();
       app.quit();

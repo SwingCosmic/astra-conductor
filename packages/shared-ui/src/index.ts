@@ -30,3 +30,7 @@ export { default as CollapsiblePanel } from "./components/CollapsiblePanel.vue";
 export { default as ActionButton } from "./components/ActionButton.vue";
 export { default as DropdownMenu } from "./components/DropdownMenu.vue";
 export type { DropdownMenuItem } from "./components/DropdownMenu.vue";
+export { default as ThemeSettingsPanel } from "./components/ThemeSettingsPanel.vue";
+export { default as ThemeQuickSwitch } from "./components/ThemeQuickSwitch.vue";
+export * from "./theme/registry";
+export * from "./theme/runtime";

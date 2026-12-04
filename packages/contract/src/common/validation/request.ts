@@ -1,3 +1,4 @@
+import type { AppearanceColorMode, AppearancePreference } from "../dto/appearance.js";
 import type { StartAuthRequest } from "../dto/auth.js";
 import type { ResetCreditRedemption } from "../dto/usage.js";
 import type { CommandContext } from "../service.js";
@@ -159,6 +160,25 @@ export function parseAdoptVaultRequest(value: unknown): {
   const clientId = string(record.clientId, "adoptVault.clientId");
   if (!credentialClientId.test(clientId)) return fail("adoptVault.clientId");
   return { vaultDirectory, clientId };
+}
+
+const appearanceModes: readonly AppearanceColorMode[] = ["system", "light", "dark"];
+
+/** Pure format validation: theme IDs use kebab-case slugs without hardcoding built-in theme enums. */
+export function parseAppearancePreference(value: unknown): AppearancePreference {
+  const record = object(value, "appearance");
+  exact(record, ["mode", "lightTheme", "darkTheme"], "appearance");
+  const mode = string(record.mode, "appearance.mode");
+  if (!appearanceModes.includes(mode as AppearanceColorMode)) return fail("appearance.mode");
+  const lightTheme = string(record.lightTheme, "appearance.lightTheme");
+  if (!slugPattern.test(lightTheme)) return fail("appearance.lightTheme");
+  const darkTheme = string(record.darkTheme, "appearance.darkTheme");
+  if (!slugPattern.test(darkTheme)) return fail("appearance.darkTheme");
+  return {
+    mode: mode as AppearanceColorMode,
+    lightTheme,
+    darkTheme,
+  };
 }
 
 export function parseCredentialExportRequest(value: unknown): { vaultDirectory: string } {

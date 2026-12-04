@@ -726,9 +726,9 @@ async function save() {
 .offering-form {
   margin: 12px 0 0;
   padding: 12px 14px;
-  border: 1px solid var(--border, #dde3ec);
-  border-radius: var(--radius-md, 8px);
-  background: var(--surface-subtle, #f7f9fc);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
 }
 
 .offering-form-head {
@@ -756,9 +756,9 @@ async function save() {
   display: grid;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--border, #dde3ec);
-  border-radius: var(--radius-md, 8px);
-  background: var(--surface, #ffffff);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
 }
 
 .family-card--unknown {
@@ -789,9 +789,9 @@ async function save() {
 
 .family-count-badge {
   padding: 1px 7px;
-  border-radius: var(--radius-xs, 4px);
-  background: var(--surface-subtle, #f7f9fc);
-  color: var(--text-muted, #64748b);
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
   font-size: 11px;
   font-weight: 500;
 }
@@ -804,7 +804,7 @@ async function save() {
 .family-section-label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-secondary, #475569);
+  color: var(--text-secondary);
 }
 
 .endpoint-chip-grid {
@@ -818,9 +818,9 @@ async function save() {
   align-items: flex-start;
   gap: 8px;
   padding: 7px 9px;
-  border: 1px solid var(--border, #dde3ec);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface-subtle, #f7f9fc);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
   cursor: pointer;
   user-select: none;
   transition:
@@ -829,12 +829,12 @@ async function save() {
 }
 
 .endpoint-toggle-chip:hover:not(.is-locked) {
-  border-color: #b7c4d8;
+  border-color: var(--border-control-hover);
 }
 
 .endpoint-toggle-chip.is-checked {
-  border-color: color-mix(in srgb, var(--brand-accent) 45%, transparent);
-  background: var(--brand-soft, #f5f2ff);
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
 }
 
 .endpoint-toggle-chip.is-locked {
@@ -865,7 +865,7 @@ async function save() {
 
 .endpoint-chip-path {
   font-size: 10.5px;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -887,7 +887,7 @@ async function save() {
 
 .add-family-label {
   font-size: 12px;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
   margin-right: 2px;
 }
 
@@ -900,8 +900,8 @@ async function save() {
   display: grid;
   gap: 10px;
   padding: 10px 12px 12px;
-  border-top: 1px solid var(--border-subtle, #e8edf4);
-  background: var(--surface, #ffffff);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface);
 }
 
 .inline-check {

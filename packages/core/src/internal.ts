@@ -1,4 +1,5 @@
 export * from "./errors.js";
+export * from "./appearance-service.js";
 export * from "./services/registry.js";
 export * from "./services/contracts.js";
 export * from "./credential-vault.js";

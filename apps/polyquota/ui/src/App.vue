@@ -214,6 +214,7 @@ onBeforeUnmount(() => {
     :active-id="page"
     :width="page === 'usage' ? 'wide' : 'normal'"
     @navigate="navigate"
+    @open-theme-settings="navigate('settings')"
   >
     <p
       v-if="message"

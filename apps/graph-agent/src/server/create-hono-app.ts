@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { graphModelOperations } from "@astra-conductor/contract/graph-agent";
 import { maxModelPackBytes } from "./model-pack.js";
 import {
+  createAppearanceRoutes,
   createCredentialRoutes,
   createProviderRoutes,
   installCommonMiddleware,
@@ -39,6 +40,7 @@ export function createGraphHonoApp(services: GraphServices): Hono {
   };
   app.route("/", createProviderRoutes(services.providers, options));
   app.route("/", createCredentialRoutes(services.credentials, options));
+  app.route("/", createAppearanceRoutes(services.appearance, { track: services.track }));
   app.route("/", customProviderRoutes(services));
   app.route("/", createModelRoutes(services));
   app.route("/", createGraphChatRoutes(services));

@@ -55,6 +55,6 @@ function update(input: HTMLTextAreaElement) {
   display: grid;
   gap: 8px;
   padding: 10px 12px 12px;
-  border-top: 1px solid var(--border-subtle, #e8edf4);
+  border-top: 1px solid var(--border-subtle);
 }
 </style>

@@ -17,7 +17,7 @@
   td {
     padding: 7px 12px;
     text-align: left;
-    border-top: 1px solid var(--border-subtle, #e8edf4);
+    border-top: 1px solid $border-subtle;
   }
 
   th {
@@ -80,7 +80,7 @@
   display: grid;
   gap: 10px;
   padding: 10px 12px 12px;
-  border-top: 1px solid var(--border-subtle, #e8edf4);
+  border-top: 1px solid $border-subtle;
 }
 
 .time-windows-block {
@@ -94,15 +94,17 @@
   gap: 8px;
   padding: 5px 9px;
   border: 1px solid $border;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: var(--radius-sm);
   background: $surface;
   font-size: 12.5px;
 
   input[type="time"] {
-    height: var(--control-h-sm, 28px);
+    height: var(--control-h-sm);
     padding: 0 6px;
     border: 1px solid $border-input;
-    border-radius: var(--radius-xs, 4px);
+    border-radius: var(--radius-xs);
+    background: $surface;
+    color: var(--text-primary);
   }
 }
 
@@ -160,17 +162,17 @@
   display: grid;
   gap: 8px;
   padding: 12px 14px;
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
   background: $surface;
-  border: 1px solid color-mix(in srgb, var(--brand-accent) 25%, transparent);
+  border: 1px solid var(--brand-border);
   font-variant-numeric: tabular-nums;
 }
 
 .trial-result-badge {
-  @include pill(4px 10px, var(--radius-sm, 6px), 13.5px, 600);
+  @include pill(4px 10px, var(--radius-sm), 13.5px, 600);
   justify-self: start;
   background: var(--brand-selected);
-  color: var(--brand-hover);
+  color: var(--brand-text);
 }
 
 .trial-result-lines {

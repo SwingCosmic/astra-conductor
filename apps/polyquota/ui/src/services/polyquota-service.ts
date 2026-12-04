@@ -1,8 +1,11 @@
-import type {
-  IProviderService,
-  ICredentialManagementService,
-  ProviderManagementSnapshot,
-  StartAuthRequest,
+import {
+  DEFAULT_APPEARANCE_PREFERENCE,
+  type AppearancePreference,
+  type IAppearanceService,
+  type IProviderService,
+  type ICredentialManagementService,
+  type ProviderManagementSnapshot,
+  type StartAuthRequest,
 } from "@astra-conductor/contract/common";
 import {
   POLYQUOTA_SCHEMA_VERSION,
@@ -41,6 +44,14 @@ function cloneSnapshot(snapshot: PolyQuotaSnapshot): PolyQuotaSnapshot {
  * 其余写操作（删除账号、刷新令牌、认证、保存设置）仍报告不可用。
  */
 export class EmptyPolyQuotaService implements IPolyQuotaService {
+  private appearancePreference: AppearancePreference = { ...DEFAULT_APPEARANCE_PREFERENCE };
+  readonly appearance: IAppearanceService = {
+    getPreference: () => Promise.resolve({ ok: true, value: { ...this.appearancePreference } }),
+    savePreference: (preference) => {
+      this.appearancePreference = { ...preference };
+      return Promise.resolve({ ok: true, value: { ...this.appearancePreference } });
+    },
+  };
   readonly providers: IProviderService = {
     getConnection: unavailable,
     createConnection: unavailable,

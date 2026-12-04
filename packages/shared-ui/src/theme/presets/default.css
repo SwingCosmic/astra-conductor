@@ -1,0 +1,109 @@
+/*
+ * 产品默认主题（Default Light / Default Dark）。
+ * 初版中性色板复制自 VS Code Light+ / Dark+，并按 [data-product] 替换为产品品牌主色；
+ * 后续面向产品的配色微调均落于本文件，不修改 presets/upstream.css 内的冻结原版主题。
+ */
+
+/* Default Light：共用中性色板 + PolyQuota 蓝默认回退 */
+:root[data-theme="default-light"] {
+  --bg-canvas: #f3f3f3;
+  --bg-sidebar: #f8f8f8;
+  --surface: #ffffff;
+  --surface-subtle: #f8f8f8;
+  --surface-soft: #efefef;
+  --surface-hover: #eaeaea;
+  --surface-disabled: #f6f6f6;
+  --surface-overlay: rgba(255, 255, 255, 0.96);
+
+  --text-primary: #1f1f1f;
+  --text-secondary: #424242;
+  --text-muted: #616161;
+  --text-subtle: #767676;
+  --text-on-brand: #ffffff;
+
+  --border: #e0e0e0;
+  --border-subtle: #e8e8e8;
+  --border-faint: #efefef;
+  --border-control: #cccccc;
+  --border-control-hover: #a6a6a6;
+
+  --brand-accent: #0d6ce8;
+  --brand-hover: #0958c4;
+  --brand-text: #0958c4;
+  --brand-selected: #e6f0ff;
+  --brand-soft: #eef5ff;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+}
+
+:root[data-theme="default-light"][data-product="polyquota"] {
+  --brand-accent: #0d6ce8;
+  --brand-hover: #0958c4;
+  --brand-text: #0958c4;
+  --brand-selected: #e6f0ff;
+  --brand-soft: #eef5ff;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+}
+
+:root[data-theme="default-light"][data-product="graph-agent"] {
+  --brand-accent: #6554c9;
+  --brand-hover: #5342b8;
+  --brand-text: #5342b8;
+  --brand-selected: #efeafd;
+  --brand-soft: #f5f2ff;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+}
+
+/* Default Dark：共用中性色板 + PolyQuota 深蓝默认回退 */
+:root[data-theme="default-dark"] {
+  --bg-canvas: #1e1e1e;
+  --bg-sidebar: #252526;
+  --surface: #252526;
+  --surface-subtle: #2d2d30;
+  --surface-soft: #333337;
+  --surface-hover: #37373d;
+  --surface-disabled: #232325;
+  --surface-overlay: rgba(37, 37, 38, 0.94);
+
+  --text-primary: #e0e0e0;
+  --text-secondary: #cccccc;
+  --text-muted: #9d9d9d;
+  --text-subtle: #7d7d7d;
+  --text-on-brand: #ffffff;
+
+  --border: #3c3c3c;
+  --border-subtle: #333336;
+  --border-faint: #2d2d30;
+  --border-control: #4a4a4a;
+  --border-control-hover: #646464;
+
+  --brand-accent: #1362cf;
+  --brand-hover: #1a71e8;
+  --brand-text: #75baff;
+  --brand-selected: #1c3554;
+  --brand-soft: #182a42;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+}
+
+:root[data-theme="default-dark"][data-product="polyquota"] {
+  --brand-accent: #1362cf;
+  --brand-hover: #1a71e8;
+  --brand-text: #75baff;
+  --brand-selected: #1c3554;
+  --brand-soft: #182a42;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+}
+
+:root[data-theme="default-dark"][data-product="graph-agent"] {
+  --brand-accent: #6350c4;
+  --brand-hover: #715dd4;
+  --brand-text: #c2b5ff;
+  --brand-selected: #2f2752;
+  --brand-soft: #25203f;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+}

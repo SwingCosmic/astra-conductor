@@ -59,10 +59,10 @@ flowchart LR
 
 **验收**：
 
-- [ ] `packages/shared-ui/src/styles.css` 已按“全局底座 + 按需 `patterns/` 子入口 + 单组件内聚 + 单产品归位”完成拆分重写，弹窗共享类名已去除业务词前缀（`.dialog-surface` / `.dialog-form-panel`），两端与测试均可正常编译加载；单组件内较短样式块保持普通 CSS 未过度迁移。
-- [ ] PolyQuota 与 GraphAgent 启动后的页面配色、边框、阴影、悬停/选中反馈与交互行为与改造前完全一致，无可见视觉回归。
-- [ ] `packages/shared-ui/src/styles/` 与全部共用 `.vue` 组件样式均已改用语义 Token，原生 `<dialog>::backdrop` 与浮层正确继承 `:root` 变量。
-- [ ] `packages/shared-ui` 及受影响 UI 单测、工作区 `pnpm format:check`、`pnpm typecheck` 与 `pnpm build` 全部通过。
+- [x] `packages/shared-ui/src/styles.css` 已按“全局底座 + 按需 `patterns/` 子入口 + 单组件内聚 + 单产品归位”完成拆分重写，弹窗共享类名已去除业务词前缀（`.dialog-surface` / `.dialog-form-panel`），两端与测试均可正常编译加载；单组件内较短样式块保持普通 CSS 未过度迁移。
+- [x] PolyQuota 与 GraphAgent 启动后的页面配色、边框、阴影、悬停/选中反馈与交互行为与改造前完全一致，无可见视觉回归。
+- [x] `packages/shared-ui/src/styles/` 与全部共用 `.vue` 组件样式均已改用语义 Token，原生 `<dialog>::backdrop` 与浮层正确继承 `:root` 变量。
+- [x] `packages/shared-ui` 及受影响 UI 单测、工作区 `pnpm format:check`、`pnpm typecheck` 与 `pnpm build` 全部通过。
 
 ---
 
@@ -72,7 +72,8 @@ flowchart LR
 
 **目标与交付物**：
 
-- `packages/shared-ui/src/theme/tokens.css`：补齐 `:root[data-color-scheme="light"]` 与 `:root[data-color-scheme="dark"]` 两套通用状态语义色、控件轨道、阴影、遮罩与 `color-scheme` 基线。
+- `packages/shared-ui/src/theme/legacy.css`：将阶段 1 的旧版浅色 UI 基线（原 PolyQuota `#1475f7` / `#f4f6fa` 与 GraphAgent 紫基线）归档保存为独立文件以备查，不在运行时入口加载。
+- `packages/shared-ui/src/theme/tokens.css`：将双产品 `:root` 默认浅色基线切换为 `Default Light`（PolyQuota 默认蓝 `#0d6ce8` + GraphAgent 默认紫 `#6554c9`，且在写入显式 `data-theme` 时不干扰冻结主题），并补齐 `:root[data-color-scheme="light"]` 与 `:root[data-color-scheme="dark"]` 两套通用状态语义色、控件轨道、阴影、遮罩与 `color-scheme` 基线。
 - `packages/shared-ui/src/theme/presets/default.css`：声明产品默认主题 `default-light` 与 `default-dark`（复制自 VS Code Light+/Dark+ 中性色板，按 `[data-product="polyquota"]` / `[data-product="graph-agent"]` 替换蓝/紫品牌与交互 Token，后续产品配色微调均落于此文件）。
 - `packages/shared-ui/src/theme/presets/upstream.css`：声明首批原版冻结主题 `vscode-light-plus` 与 `vscode-dark-plus`（保持原版 VS Code 蓝，不编写 `[data-product]` 覆盖规则）。
 - `packages/shared-ui/src/theme/registry.ts`：定义并导出主题配置注册表与动态查询方法（`THEME_PRESETS`、`getThemesByScheme()`、`getThemePreset()`、`isValidThemeId()` 等）及类型 `ThemeId`、`ColorMode`、`ThemePreference`、`ThemePresetMeta`。首批注册 `default-light`、`default-dark`、`vscode-light-plus`、`vscode-dark-plus` 4 套主题，为后续按配置扩展提供唯一数据源。
@@ -94,12 +95,12 @@ flowchart LR
 
 **验收**：
 
-- [ ] 调用 `initTheme({ product })` 后同步写入 `<html data-product="..." data-color-scheme="..." data-theme="...">`；无历史记录时按系统极性生效 `default-light` 或 `default-dark`。
-- [ ] `default-light` 与 `default-dark` 按 `data-product` 分别呈现 PolyQuota 蓝与 GraphAgent 紫；切换至 `vscode-light-plus` 或 `vscode-dark-plus` 时两端均保持原版 VS Code 蓝，不受 `data-product` 影响。
-- [ ] `mode === "system"` 时 `prefers-color-scheme` 变化可自动在 `lightTheme` 与 `darkTheme` 间切换且不覆盖未激活极性偏好；损坏 JSON、未知主题 ID 或跨极性主题 ID 仅回退非法字段且不抛异常。
-- [ ] `GET /api/v1/appearance` 与 `POST /api/v1/appearance` 可在两端正常读写 profile 配置文件（PolyQuota profile 设置 / GraphAgent `app-settings.json`），重启服务后偏好保留。
-- [ ] `theme-contrast.test.ts` 对当前已注册的 6 组产品/主题组合（`default-light` 双产品 + `default-dark` 双产品 + `vscode-light-plus` / `vscode-dark-plus`）与明暗状态色执行 WCAG 2.1 AA（≥ 4.5:1）断言全部通过。
-- [ ] `packages/shared-ui/services` 子入口构建与单测无 DOM/Vue 依赖泄漏。
+- [x] 调用 `initTheme({ product })` 后同步写入 `<html data-product="..." data-color-scheme="..." data-theme="...">`；无历史记录时按系统极性生效 `default-light` 或 `default-dark`。
+- [x] `default-light` 与 `default-dark` 按 `data-product` 分别呈现 PolyQuota 蓝与 GraphAgent 紫；切换至 `vscode-light-plus` 或 `vscode-dark-plus` 时两端均保持原版 VS Code 蓝，不受 `data-product` 影响。
+- [x] `mode === "system"` 时 `prefers-color-scheme` 变化可自动在 `lightTheme` 与 `darkTheme` 间切换且不覆盖未激活极性偏好；损坏 JSON、未知主题 ID 或跨极性主题 ID 仅回退非法字段且不抛异常。
+- [x] `GET /api/v1/appearance` 与 `POST /api/v1/appearance` 可在两端正常读写 profile 配置文件（PolyQuota profile 设置 / GraphAgent `app-settings.json`），重启服务后偏好保留。
+- [x] `theme-contrast.test.ts` 对当前已注册的 6 组产品/主题组合（`default-light` 双产品 + `default-dark` 双产品 + `vscode-light-plus` / `vscode-dark-plus`）与明暗状态色执行 WCAG 2.1 AA（≥ 4.5:1）断言全部通过。
+- [x] `packages/shared-ui/services` 子入口构建与单测无 DOM/Vue 依赖泄漏。
 
 ---
 
@@ -109,10 +110,10 @@ flowchart LR
 
 **目标与交付物**：
 
-- `packages/shared-ui/src/components/ThemeSettingsPanel.vue`：完整外观设置面板（模式三段切换 + 浅/深两组可视化色卡网格 + 恢复默认），色卡列表**完全通过注册表配置动态获取**（调用 `getThemesByScheme("light")` / `getThemesByScheme("dark")`），组件内不硬编码主题 ID、数量或文案。
-- `packages/shared-ui/src/components/ThemeQuickSwitch.vue`：侧栏底部紧凑外观触发器与浮层菜单（模式三段切换 + 当前极性下动态获取的主题列表 + 键盘导航、点击外部关闭与焦点归位），窄屏（`≤ 720px`）折叠为图标按钮。
-- `packages/shared-ui/src/shell/AppShell.vue`：在侧栏底部版本号上方默认挂载 `ThemeQuickSwitch`，**PolyQuota 与 GraphAgent 两个产品均提供快捷切换入口**。
-- `apps/polyquota/ui/src/pages/SettingsView.vue`：在页面顶部挂载「外观与主题」`settings-card` 并嵌入 `ThemeSettingsPanel`，切换即时生效并写入配置文件，与下方「自动刷新」草稿及手动保存按钮解耦。
+- `packages/shared-ui/src/components/ThemeSettingsPanel.vue`：完整外观设置面板（带太阳/月亮/组合图标的模式三段切换 + 浅/深两组可视化色卡网格 + 恢复默认），色卡列表**完全通过注册表配置动态获取**（调用 `getThemesByScheme("light")` / `getThemesByScheme("dark")`），组件内不硬编码主题 ID、数量或文案。
+- `packages/shared-ui/src/components/ThemeQuickSwitch.vue`：侧栏底部紧凑外观模式触发器（模式图标 + 模式名称）与浮层菜单（仅提供跟随系统 / 浅色 / 深色切换 + 底部展示当前主题名称与「更换主题」跳转按钮，支持键盘导航、点击外部关闭与焦点归位），窄屏（`≤ 720px`）折叠为图标按钮。
+- `packages/shared-ui/src/shell/AppShell.vue`：在侧栏底部版本号上方默认挂载 `ThemeQuickSwitch` 并透传 `openThemeSettings` 事件，**PolyQuota 与 GraphAgent 两个产品均提供快捷切换入口**。
+- `apps/polyquota/ui/src/pages/SettingsView.vue` 与 `apps/graph-agent/ui/src/pages/SettingsPage.vue`：两端设置页挂载「外观与主题」`settings-card` 并嵌入 `ThemeSettingsPanel`（PolyQuota 置顶且与下方「自动刷新」草稿及手动保存按钮解耦；GraphAgent 新增一级「设置」导航页），侧栏「更换主题」均跳转至对应设置页。
 - `apps/polyquota/ui/src/main.ts` 与 `apps/graph-agent/ui/src/main.ts`：在 `createApp()` 前通过 `localStorage` 镜像同步调用 `initTheme({ product })` 消除首帧闪烁（满足 PolyQuota `script-src 'self'` CSP），应用服务就绪后调用 `hydrateTheme()` 从后端配置文件同步并绑定写透。
 - `apps/polyquota/src/platform/electron/main.ts` 与 `apps/graph-agent/src/platform/electron/main.ts`：创建 `BrowserWindow` 前从 profile 配置读取已保存的外观偏好，同步设置 `nativeTheme.themeSource`（并在运行时偏好变更后实时更新）与匹配的初始 `backgroundColor`（`#1e1e1e` / `#f3f3f3`）；GraphAgent 补齐 `show: false` + `ready-to-show`。
 - `packages/shared-ui/test/theme-components.test.ts`：覆盖 `ThemeSettingsPanel`、`ThemeQuickSwitch` 的动态配置渲染、键盘交互、所见即所得切换规则及配置写透回调。
@@ -127,11 +128,11 @@ flowchart LR
 
 **验收**：
 
-- [ ] `ThemeSettingsPanel` 与 `ThemeQuickSwitch` 展示的主题列表完全来自主题注册表配置，不含硬编码主题枚举；在测试中增减注册项时选择器渲染结果自动同步，无需修改组件代码。
-- [ ] PolyQuota 与 GraphAgent 侧栏底部均提供 `ThemeQuickSwitch` 快捷入口，支持方向键、`Enter`、`Esc` 关闭并归位焦点，点击浮层外区域自动收起；PolyQuota 设置页同时提供完整 `ThemeSettingsPanel`。
-- [ ] 两端切换模式或主题（Default Light/Dark、VS Code Light+/Dark+）后即时生效并持久化至配置文件，刷新页面、重启 Electron 后保持不变；GraphAgent 桌面端与独立 Web 共用同一 profile 时偏好保持一致。
-- [ ] 在「跟随系统」模式下点击非当前极性主题卡仅更新该极性配对偏好并提示，不退出「跟随系统」；固定浅/深模式下点击另一极性主题卡自动切至目标极性并即时展示；点击「恢复默认」回到「跟随系统」与 Default Light/Dark。
-- [ ] 深色操作系统或已保存深色偏好下启动两端 Electron 窗口无首帧白屏闪烁，且 PolyQuota 生产态无 CSP 控制台报错。
+- [x] `ThemeSettingsPanel` 展示的主题列表完全来自主题注册表配置，不含硬编码主题枚举；在测试中增减注册项时选择器渲染结果自动同步，无需修改组件代码。
+- [x] PolyQuota 与 GraphAgent 侧栏底部均提供 `ThemeQuickSwitch` 快捷入口（图标 + 模式名称，浮层仅切换深浅/跟随系统模式并展示当前主题名称与「更换主题」按钮），支持方向键、`Enter`、`Esc` 关闭并归位焦点，点击浮层外区域自动收起；两端设置页均提供完整 `ThemeSettingsPanel`，点击「更换主题」可跳转进入设置页。
+- [x] 两端切换模式或主题（Default Light/Dark、VS Code Light+/Dark+）后即时生效并持久化至配置文件，刷新页面、重启 Electron 后保持不变；GraphAgent 桌面端与独立 Web 共用同一 profile 时偏好保持一致。
+- [x] 在「跟随系统」模式下点击非当前极性主题卡仅更新该极性配对偏好并提示，不退出「跟随系统」；固定浅/深模式下点击另一极性主题卡自动切至目标极性并即时展示；点击「恢复默认」回到「跟随系统」与 Default Light/Dark。
+- [x] 深色操作系统或已保存深色偏好下启动两端 Electron 窗口无首帧白屏闪烁，且 PolyQuota 生产态无 CSP 控制台报错。
 
 ---
 
@@ -174,9 +175,9 @@ flowchart LR
 
 **里程碑验收（基础功能可用）**：
 
-- [ ] PolyQuota 在 Default Light/Dark 与 VS Code Light+/Dark+ 4 套主题下，用量总览双环、三档配额条（健康/注意/危险/极危/未知）、禁用态账号卡、未识别套餐虚线签与重置额度详情弹窗均清晰可辨、无白底残留。
-- [ ] GraphAgent 在上述 4 套主题下，测试对话页（消息列表、用户/助手/系统气泡、`ActivityPanel` 思考过程折叠卡、输入框与发送按钮）与模型配置页（粘性底栏磨砂背景、陈旧警告横幅、端点指示点、价卡表头、自定义供应商协议卡片）均与当前主题协调、无白底块。
-- [ ] 两款产品在 Web 与 Electron 正式入口均可完成模式切换、首批 4 套主题切换与配置文件持久化，相关包单测与构建全部通过。
+- [x] PolyQuota 在 Default Light/Dark 与 VS Code Light+/Dark+ 4 套主题下，用量总览双环、三档配额条（健康/注意/危险/极危/未知）、禁用态账号卡、未识别套餐虚线签与重置额度详情弹窗均清晰可辨、无白底残留。
+- [x] GraphAgent 在上述 4 套主题下，测试对话页（消息列表、用户/助手/系统气泡、`ActivityPanel` 思考过程折叠卡、输入框与发送按钮）与模型配置页（粘性底栏磨砂背景、陈旧警告横幅、端点指示点、价卡表头、自定义供应商协议卡片）均与当前主题协调、无白底块。
+- [x] 两款产品在 Web 与 Electron 正式入口均可完成模式切换、首批 4 套主题切换与配置文件持久化，相关包单测与构建全部通过。
 
 ---
 
@@ -201,7 +202,7 @@ flowchart LR
 
 **验收**：
 
-- [ ] 未改动 `ThemeSettingsPanel.vue` 与 `ThemeQuickSwitch.vue` 代码，两处外观选择器自动呈现全部 6 套浅色与 6 套深色主题。
+- [ ] 未改动 `ThemeSettingsPanel.vue` 代码，两端设置页外观选择器自动呈现全部 6 套浅色与 6 套深色主题，侧栏 `ThemeQuickSwitch` 当前主题名随切换自动同步。
 - [ ] 两款产品逐一应用全部 10 套原版冻结编辑器主题，Token 值与设计色表一致且不受 `data-product` 影响。
 - [ ] `theme-contrast.test.ts` 对全部 14 组产品/主题组合（`default-light` 双产品 + `default-dark` 双产品 + 10 套原版主题）及明暗状态色执行 WCAG 2.1 AA（≥ 4.5:1）断言全部通过。
 

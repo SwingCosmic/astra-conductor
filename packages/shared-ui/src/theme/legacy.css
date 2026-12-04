@@ -1,0 +1,108 @@
+/*
+ * Legacy pre-theme-system light UI baseline (preserved for reference only).
+ *
+ * This file captures the original Stage 1 token values matching the pre-Default-Light
+ * PolyQuota (#1475f7 / #f4f6fa) and GraphAgent (#6554c9 / #f4f6fa) light styling.
+ * It is NOT imported by `packages/shared-ui/src/styles/index.scss` at runtime.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Layout & control sizing */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --control-h-sm: 28px;
+  --control-h-md: 32px;
+  --control-h-lg: 34px;
+
+  /* Surface */
+  --bg-canvas: #f4f6fa;
+  --bg-sidebar: var(--surface-subtle);
+  --surface: #ffffff;
+  --surface-subtle: #f7f9fc;
+  --surface-soft: #f1f5f9;
+  --surface-hover: #eef2f6;
+  --surface-disabled: #f8fafc;
+  --surface-overlay: rgba(255, 255, 255, 0.96);
+  --surface-backdrop: rgba(23, 32, 51, 0.6);
+  --surface-icon-plate: var(--surface);
+
+  /* Text */
+  --text-primary: #172033;
+  --text-secondary: #475569;
+  --text-muted: #718096;
+  --text-subtle: #94a3b8;
+  --text-on-brand: #ffffff;
+
+  /* Border */
+  --border: #dde3ec;
+  --border-subtle: #e8edf4;
+  --border-faint: #edf1f7;
+  --border-control: #cbd5e1;
+  --border-control-hover: #94a3b8;
+
+  /* Brand (legacy PolyQuota blue) */
+  --brand-accent: #1475f7;
+  --brand-hover: #0969e8;
+  --brand-text: #0969e8;
+  --brand-selected: #e7f1ff;
+  --brand-soft: #eef5ff;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+
+  /* Status */
+  --status-success: #16a34a;
+  --status-success-fg: #117a43;
+  --status-success-bg: #e8f8ef;
+  --status-success-border: #86d9af;
+
+  --status-warning: #f59e0b;
+  --status-warning-fg: #a64d08;
+  --status-warning-bg: #fff4e0;
+  --status-warning-border: #fcd34d;
+
+  --status-danger: #ef4444;
+  --status-danger-fg: #c4231c;
+  --status-danger-bg: #fef2f2;
+  --status-danger-border: #fecaca;
+  --status-danger-emphasis: #991b1b;
+
+  --status-info: #2563eb;
+  --status-info-fg: #1858c8;
+  --status-info-bg: #eff6ff;
+  --status-info-border: #bfdbfe;
+
+  --status-neutral: #94a3b8;
+  --status-neutral-fg: #526071;
+  --status-neutral-bg: #f1f5f9;
+  --status-neutral-border: #dde3ec;
+
+  /* Controls */
+  --track-bg: #e5e9f0;
+  --switch-track: #cbd5e1;
+  --switch-thumb: #ffffff;
+  --control-disabled-bg: #bac1cd;
+
+  /* Elevation */
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-popover: 0 10px 28px rgba(15, 23, 42, 0.12);
+  --shadow-modal: 0 22px 60px rgba(15, 23, 42, 0.33);
+  --shadow-toast: 0 8px 24px rgba(100, 116, 139, 0.14);
+  --shadow-knob: 0 1px 2px rgba(15, 23, 42, 0.14);
+}
+
+/* Legacy GraphAgent purple */
+:root[data-product="graph-agent"],
+.theme-purple {
+  --brand-accent: #6554c9;
+  --brand-hover: #5342b8;
+  --brand-text: #5342b8;
+  --brand-selected: #efeafd;
+  --brand-soft: #f5f2ff;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+}

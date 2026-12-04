@@ -1,0 +1,198 @@
+/* 用量总览：两个大环 + 账号统计 */
+.usage-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 32px;
+  margin-bottom: 16px;
+  padding: 20px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.usage-score-rings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 44px;
+}
+
+.usage-score-ring {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  &.is-healthy .usage-score-band {
+    background: var(--quota-ok-bg);
+    color: var(--quota-ok-text);
+  }
+
+  &.is-attention .usage-score-band {
+    background: var(--quota-warning-bg);
+    color: var(--quota-warning-text);
+  }
+
+  &.is-critical .usage-score-band {
+    background: var(--quota-danger-bg);
+    color: var(--quota-danger-text);
+  }
+}
+
+.usage-score-dial {
+  position: relative;
+  flex: 0 0 auto;
+  width: 120px;
+  height: 120px;
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+}
+
+.usage-score-track,
+.usage-score-fill {
+  fill: none;
+  stroke-width: 10;
+}
+
+.usage-score-track {
+  stroke: var(--track-bg);
+}
+
+.usage-score-fill {
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.3s ease;
+
+  &.score-band-healthy {
+    stroke: var(--quota-ok);
+  }
+
+  &.score-band-attention {
+    stroke: var(--quota-warning);
+  }
+
+  &.score-band-critical {
+    stroke: var(--quota-danger);
+  }
+
+  &.score-band-unknown {
+    stroke: transparent;
+  }
+}
+
+.usage-score-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.usage-score-value {
+  color: var(--text-primary);
+  font-size: 32px;
+  font-weight: 720;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.usage-score-unit {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.usage-score-meta {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.usage-score-caption {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.usage-score-band {
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-soft);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.usage-score-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.usage-stats {
+  display: grid;
+  flex: 1 1 260px;
+  grid-template-columns: repeat(2, minmax(110px, 1fr));
+  gap: 10px;
+  max-width: 420px;
+  margin: 0 0 0 auto;
+}
+
+.usage-stat {
+  padding: 10px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+
+  dt {
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  dd {
+    margin: 4px 0 0;
+    color: var(--text-primary);
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+
+    small {
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+    }
+  }
+
+  &.is-attention {
+    border-color: var(--status-danger-border);
+    background: var(--status-danger-bg);
+
+    dd {
+      color: var(--status-danger-fg);
+    }
+  }
+}
+
+@media (max-width: 720px) {
+  .usage-score-dial {
+    width: 96px;
+    height: 96px;
+  }
+
+  .usage-score-value {
+    font-size: 26px;
+  }
+
+  .usage-stats {
+    margin-left: 0;
+  }
+}

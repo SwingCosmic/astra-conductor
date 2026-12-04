@@ -6,6 +6,7 @@ import icon from "../../assets/icons/graphagent.svg";
 import TestChatPage from "./pages/TestChatPage.vue";
 import ModelsPage from "./pages/ModelsPage.vue";
 import CustomProvidersPanel from "./pages/CustomProvidersPanel.vue";
+import SettingsPage from "./pages/SettingsPage.vue";
 import "./styles/index.scss";
 const active = ref("home"),
   account = ref<PublicAccount>(),
@@ -17,6 +18,7 @@ const navigation = [
   { id: "models", label: "模型配置", icon: "models" },
   { id: "providers", label: "供应商", icon: "providers" },
   { id: "credentials", label: "凭据管理", icon: "credentials" },
+  { id: "settings", label: "设置", icon: "settings" },
 ] as const;
 async function navigate(id: string, fromAccount?: PublicAccount) {
   if (id === active.value) return;
@@ -32,6 +34,7 @@ async function navigate(id: string, fromAccount?: PublicAccount) {
     :navigation="navigation"
     :active-id="active"
     @navigate="navigate($event)"
+    @open-theme-settings="navigate('settings')"
   >
     <ProvidersPage
       v-if="active === 'providers'"
@@ -57,6 +60,7 @@ async function navigate(id: string, fromAccount?: PublicAccount) {
           模型配置 <AppIcon name="arrow-right" :size="14" /></button></template
     ></ProvidersPage>
     <CredentialsPage v-else-if="active === 'credentials'" :show-back="false" />
+    <SettingsPage v-else-if="active === 'settings'" />
     <ModelsPage
       v-else-if="active === 'models'"
       ref="editor"

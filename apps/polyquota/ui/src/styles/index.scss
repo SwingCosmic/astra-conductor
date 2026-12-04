@@ -1,0 +1,20 @@
+@use "./overview";
+@use "./toolbar";
+@use "./quota-card";
+@use "./detail-modal";
+
+/* PolyQuota 配额语义映射 */
+:root {
+  --quota-ok: var(--status-success);
+  --quota-ok-text: var(--status-success-fg);
+  --quota-ok-bg: var(--status-success-bg);
+  --quota-warning: var(--status-warning);
+  --quota-warning-text: var(--status-warning-fg);
+  --quota-warning-bg: var(--status-warning-bg);
+  --quota-danger: var(--status-danger);
+  --quota-danger-text: var(--status-danger-fg);
+  --quota-danger-bg: var(--status-danger-bg);
+  --quota-critical-ring: var(--status-danger-emphasis);
+  --quota-unknown: var(--status-neutral);
+  --quota-unknown-text: var(--status-neutral-fg);
+}

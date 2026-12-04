@@ -5,12 +5,14 @@ import { BrokerError } from "@astra-conductor/credentials";
 import {
   ContractValidationError,
   parseAccountId,
+  parseAppearancePreference,
   parseCommandContext,
   parseAdoptVaultRequest,
   parseCredentialExportRequest,
   parseSessionId,
   parseStartAuthRequest,
   parseConnectionRequest,
+  type AppearancePreference,
   type CreateConnectionRequest,
   type EditConnectionRequest,
   type CommandContext,
@@ -63,8 +65,15 @@ export interface CredentialHttpService {
   cancelImport?(): Awaitable<unknown>;
   retry?(): Awaitable<unknown>;
 }
+export interface AppearanceHttpService {
+  getPreference(): Awaitable<AppearancePreference>;
+  savePreference(preference: AppearancePreference): Awaitable<AppearancePreference>;
+}
 export interface CommonRouteOptions {
   assertContext(context: CommandContext): void;
+  track?<T>(operation: () => Awaitable<T>): Promise<T>;
+}
+export interface AppearanceRouteOptions {
   track?<T>(operation: () => Awaitable<T>): Promise<T>;
 }
 
@@ -98,7 +107,7 @@ async function command(c: Context, options: CommonRouteOptions, keys: readonly s
   options.assertContext(parseCommandContext({ instanceId, contextId }));
   return request;
 }
-function routes(options: CommonRouteOptions) {
+function routes(options: Pick<CommonRouteOptions, "track">) {
   const app = new Hono();
   const route = (
     method: "GET" | "POST",
@@ -315,6 +324,21 @@ export function createCredentialRoutes(
     return service.confirmImport
       ? service.confirmImport(parseSessionId(request.previewId))
       : unavailable();
+  });
+  return app;
+}
+
+export function createAppearanceRoutes(
+  service: AppearanceHttpService,
+  options: AppearanceRouteOptions = {},
+): Hono {
+  const { app, route } = routes(options);
+  route("GET", "/api/v1/appearance", () => service.getPreference());
+  route("POST", "/api/v1/appearance", async (c) => {
+    const preference = parseAppearancePreference(
+      await readJsonBody(c, ["mode", "lightTheme", "darkTheme"]),
+    );
+    return service.savePreference(preference);
   });
   return app;
 }

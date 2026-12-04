@@ -57,14 +57,14 @@
   border: 0;
   padding: 2px 4px;
   background: transparent;
-  color: var(--brand-accent);
+  color: var(--brand-text);
   font: inherit;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    color: var(--brand-hover);
+    color: var(--brand-text);
     text-decoration: underline;
   }
 
@@ -87,14 +87,14 @@
 }
 
 .model-entry-action {
-  border-color: color-mix(in srgb, var(--brand-accent) 34%, transparent) !important;
-  color: var(--brand-hover) !important;
-  background: var(--brand-soft, #f5f2ff) !important;
+  border-color: var(--brand-border) !important;
+  color: var(--brand-text) !important;
+  background: var(--brand-soft) !important;
   font-weight: 550;
 
   &:hover:not(:disabled) {
     background: var(--brand-selected) !important;
-    border-color: color-mix(in srgb, var(--brand-accent) 56%, transparent) !important;
+    border-color: var(--brand-accent) !important;
   }
 }
 
@@ -218,27 +218,27 @@
 
   &.is-brand {
     background: var(--brand-selected);
-    color: var(--brand-hover);
+    color: var(--brand-text);
   }
 }
 
 .subtle-tag {
-  @include pill(2px 7px, var(--radius-xs, 4px), 11.5px, 400);
+  @include pill(2px 7px, var(--radius-xs), 11.5px, 400);
   background: var(--surface-subtle);
   color: $text-secondary;
 }
 
 .mini-badge {
-  @include pill(1px 6px, var(--radius-xs, 4px), 10.5px, 600);
+  @include pill(1px 6px, var(--radius-xs), 10.5px, 600);
 
   &.is-brand {
-    color: var(--brand-hover);
+    color: var(--brand-text);
     background: var(--brand-selected);
   }
 }
 
 .source-pill {
-  @include pill(1px 6px, var(--radius-xs, 4px), 11px, 500);
+  @include pill(1px 6px, var(--radius-xs), 11px, 500);
   line-height: 1.5;
 
   &.is-neutral {
@@ -248,18 +248,18 @@
 
   &.is-override,
   &.is-dirty {
-    color: var(--brand-hover);
+    color: var(--brand-text);
     background: var(--brand-selected);
   }
 
   &.is-offering {
-    color: #1d4ed8;
-    background: #eff6ff;
+    color: var(--status-info-fg);
+    background: var(--status-info-bg);
   }
 }
 
 @media (max-width: 540px) {
-  .app-shell.theme-purple {
+  :root[data-product="graph-agent"] .app-shell {
     .brand strong,
     .sidebar nav button .nav-icon {
       display: none;

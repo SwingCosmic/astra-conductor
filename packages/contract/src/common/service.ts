@@ -1,3 +1,4 @@
+import type { AppearancePreference } from "./dto/appearance.js";
 import type { PublicAccount } from "./dto/account.js";
 import type {
   PublicConnection,
@@ -130,6 +131,11 @@ export interface IProviderService {
   ): Promise<ServiceResult<CredentialRefreshOutcomeDto>>;
 }
 
+export interface IAppearanceService {
+  getPreference(): Promise<ServiceResult<AppearancePreference>>;
+  savePreference(preference: AppearancePreference): Promise<ServiceResult<AppearancePreference>>;
+}
+
 export interface IProductServiceLifecycle {
   waitForEvents(): Promise<ServiceResult<void>>;
   dispose(): void;
@@ -138,6 +144,7 @@ export interface IProductServiceLifecycle {
 export interface ICommonProductService extends IProductServiceLifecycle {
   readonly providers: IProviderService;
   readonly credentials: ICredentialManagementService;
+  readonly appearance: IAppearanceService;
 }
 
 /** Trusted contract descriptors are created by the contract package, never by a component URL. */

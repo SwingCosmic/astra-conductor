@@ -1,5 +1,6 @@
 export * from "./vocabularies.js";
 export * from "./dto/account.js";
+export * from "./dto/appearance.js";
 export * from "./dto/auth.js";
 export * from "./dto/connection.js";
 export * from "./dto/errors.js";
@@ -19,6 +20,7 @@ export {
   parseResetCreditRedemption,
   parseCredentialExportRequest,
   parseAdoptVaultRequest,
+  parseAppearancePreference,
 } from "./validation/request.js";
 export * from "./dto/model.js";
 export * from "./dto/rate-card.js";

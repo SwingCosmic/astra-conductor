@@ -379,8 +379,8 @@ onBeforeUnmount(() => {
 }
 .graph-chat-panel {
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 10px);
-  background: var(--surface, white);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   box-shadow: var(--shadow-card);
   overflow: hidden;
   display: flex;
@@ -420,9 +420,22 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   height: auto;
-  --omnichat-bg-color: #fff;
+  --omnichat-bg-color: var(--surface);
+  --omnichat-text-color: var(--text-primary);
+  --omnichat-name-color: var(--text-muted);
+  --omnichat-border-color: var(--border);
+  --omnichat-other-bg: var(--surface-subtle);
+  --omnichat-other-text: var(--text-primary);
   --omnichat-self-bg: var(--brand-selected);
   --omnichat-self-text: var(--text-primary);
+  --omnichat-system-bg: var(--surface-soft);
+  --omnichat-system-text: var(--text-secondary);
+  --omnichat-primary-color: var(--brand-accent);
+  --omnichat-primary-hover: var(--brand-hover);
+  --omnichat-success-color: var(--status-success);
+  --omnichat-warning-color: var(--status-warning);
+  --omnichat-error-color: var(--status-danger);
+  --omnichat-failed-color: var(--status-danger-fg);
   --omnichat-border-width: 0;
   --omnichat-avatar-size: 28px;
   --omnichat-gap: 20px;
@@ -447,7 +460,8 @@ onBeforeUnmount(() => {
 .ai-composer {
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 10px);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   box-shadow: var(--shadow-card);
 }
 .ai-composer:focus-within {
@@ -462,6 +476,8 @@ onBeforeUnmount(() => {
   padding: 4px;
   border: 0;
   outline: 0;
+  background: transparent;
+  color: var(--text-primary);
   font: inherit;
   line-height: 1.6;
 }
@@ -480,10 +496,13 @@ onBeforeUnmount(() => {
   height: 34px;
   border-radius: 50%;
   background: var(--brand-accent);
-  color: white;
+  color: var(--text-on-brand);
   cursor: pointer;
 }
+.ai-send-button:hover:not(:disabled) {
+  background: var(--brand-hover);
+}
 .ai-send-button:disabled {
-  background: #bac1cd;
+  background: var(--control-disabled-bg);
 }
 </style>

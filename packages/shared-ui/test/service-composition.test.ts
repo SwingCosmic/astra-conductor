@@ -1,3 +1,6 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import {
   apiOperation,
@@ -15,6 +18,7 @@ import {
   ServiceClientBase,
   defineServiceSlice,
   mixin,
+  withAppearance,
   withCredentialManagement,
   withProviderManagement,
 } from "../src/services/index.js";
@@ -226,6 +230,55 @@ describe("service slice composition", () => {
       input: { sessionId: "session-1", instanceId: "host", contextId: "old" },
     });
     expect(requests.at(-1)?.input).toMatchObject({ contextId: "form-baseline" });
+  });
+
+  it("supports the appearance service slice over /api/v1/appearance without Vue or DOM dependencies", async () => {
+    const calls: { method: string; path: string; body?: unknown }[] = [];
+    const saved = {
+      mode: "dark" as const,
+      lightTheme: "vscode-light-plus",
+      darkTheme: "vscode-dark-plus",
+    };
+    const transport = new FetchServiceTransport({
+      baseUrl: "http://127.0.0.1:4877",
+      fetchImpl: async (input, init) => {
+        const pathName = new URL(String(input)).pathname;
+        calls.push({
+          method: init?.method ?? "GET",
+          path: pathName,
+          ...(init?.body ? { body: JSON.parse(String(init.body)) as unknown } : {}),
+        });
+        return Response.json({ ok: true, value: saved });
+      },
+    });
+    class Client extends mixin(ServiceClientBase, withAppearance) {}
+    const client = new Client(transport);
+    expect(await client.appearance.getPreference()).toEqual({ ok: true, value: saved });
+    expect(await client.appearance.savePreference(saved)).toEqual({ ok: true, value: saved });
+    expect(calls).toEqual([
+      { method: "GET", path: "/api/v1/appearance" },
+      { method: "POST", path: "/api/v1/appearance", body: saved },
+    ]);
+    client.dispose();
+
+    const servicesDir = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "../src/services",
+    );
+    const walk = (dir: string): string[] => {
+      const files: string[] = [];
+      for (const entry of readdirSync(dir)) {
+        const full = path.join(dir, entry);
+        if (statSync(full).isDirectory()) files.push(...walk(full));
+        else if (entry.endsWith(".ts")) files.push(full);
+      }
+      return files;
+    };
+    for (const file of walk(servicesDir)) {
+      const source = readFileSync(file, "utf8");
+      expect(source, file).not.toMatch(/from\s+["']vue["']/);
+      expect(source, file).not.toMatch(/\b(?:document|window|HTMLElement)\b/);
+    }
   });
 });
 

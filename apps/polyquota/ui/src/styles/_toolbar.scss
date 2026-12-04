@@ -1,0 +1,60 @@
+/* 筛选工具栏：首行状态分段 + 结果计数 + 排序，次行供应商标签 */
+.usage-toolbar {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.usage-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.usage-status-filter {
+  flex: 0 0 300px;
+}
+
+.usage-provider-filter {
+  min-width: 0;
+}
+
+.usage-sort {
+  flex: 0 0 170px;
+  margin-left: auto;
+}
+
+.usage-result-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-filter-empty {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+
+  p {
+    margin: 0 0 10px;
+  }
+}
+
+.empty-state p,
+.empty-usage {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .usage-status-filter,
+  .usage-sort {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+}

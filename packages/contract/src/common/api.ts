@@ -6,6 +6,7 @@ import type {
   ProviderChangedEvent,
   ProviderManagementSnapshot,
 } from "./service.js";
+import type { AppearancePreference } from "./dto/appearance.js";
 import type { AuthStartResult, PublicAuthSession, StartAuthRequest } from "./dto/auth.js";
 import type { PublicAccount } from "./dto/account.js";
 import type {
@@ -254,6 +255,15 @@ export function commonEventChannel(
 
 export const providerEventChannel = commonEventChannel("providers");
 export const credentialEventChannel = commonEventChannel("credentials");
+
+export const appearanceOperations = {
+  getPreference: apiOperation<void, AppearancePreference>("GET", "/api/v1/appearance"),
+  savePreference: apiOperation<AppearancePreference, AppearancePreference>(
+    "POST",
+    "/api/v1/appearance",
+    { body },
+  ),
+} as const;
 
 export const hostOperations = {
   getCapabilities: apiOperation<void, HostCapabilities>("GET", "/api/v1/host/capabilities"),

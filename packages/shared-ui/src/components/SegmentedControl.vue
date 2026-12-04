@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import AppIcon from "./AppIcon.vue";
+import type { IconName } from "./icons";
+
 export interface SegmentOption {
   value: string;
   label: string;
+  icon?: IconName;
   disabled?: boolean;
 }
 
@@ -28,7 +32,8 @@ const emit = defineEmits<{ "update:modelValue": [value: string] }>();
       :disabled="disabled || option.disabled"
       @click="emit('update:modelValue', option.value)"
     >
-      {{ option.label }}
+      <AppIcon v-if="option.icon" :name="option.icon" :size="14" class="segmented-option-icon" />
+      <span>{{ option.label }}</span>
     </button>
   </div>
 </template>
@@ -45,6 +50,10 @@ const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 }
 
 .segmented-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   flex: 1 1 0;
   min-width: 0;
   height: 100%;
@@ -55,10 +64,15 @@ const emit = defineEmits<{ "update:modelValue": [value: string] }>();
   font: inherit;
   font-size: 12.5px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color 0.14s ease,
     color 0.14s ease;
+}
+
+.segmented-option-icon {
+  flex: 0 0 auto;
 }
 
 .segmented-option + .segmented-option {

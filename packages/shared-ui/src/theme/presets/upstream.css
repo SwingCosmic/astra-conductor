@@ -1,0 +1,68 @@
+/*
+ * 上游原版冻结编辑器主题色板（不包含任何 [data-product] 覆盖规则）。
+ * 阶段 2 首批落地 VS Code Light+ 与 VS Code Dark+；阶段 5 扩展其余 4 组 8 套原版主题。
+ */
+
+/* VS Code Light+（原版冻结 · shiki: light-plus） */
+:root[data-theme="vscode-light-plus"] {
+  --bg-canvas: #f3f3f3;
+  --bg-sidebar: #f8f8f8;
+  --surface: #ffffff;
+  --surface-subtle: #f8f8f8;
+  --surface-soft: #efefef;
+  --surface-hover: #eaeaea;
+  --surface-disabled: #f6f6f6;
+  --surface-overlay: rgba(255, 255, 255, 0.96);
+
+  --text-primary: #1f1f1f;
+  --text-secondary: #424242;
+  --text-muted: #616161;
+  --text-subtle: #767676;
+  --text-on-brand: #ffffff;
+
+  --border: #e0e0e0;
+  --border-subtle: #e8e8e8;
+  --border-faint: #efefef;
+  --border-control: #cccccc;
+  --border-control-hover: #a6a6a6;
+
+  --brand-accent: #007acc;
+  --brand-hover: #0062a3;
+  --brand-text: #005a9e;
+  --brand-selected: #e4f0fb;
+  --brand-soft: #eef6fd;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+}
+
+/* VS Code Dark+（原版冻结 · shiki: dark-plus） */
+:root[data-theme="vscode-dark-plus"] {
+  --bg-canvas: #1e1e1e;
+  --bg-sidebar: #252526;
+  --surface: #252526;
+  --surface-subtle: #2d2d30;
+  --surface-soft: #333337;
+  --surface-hover: #37373d;
+  --surface-disabled: #232325;
+  --surface-overlay: rgba(37, 37, 38, 0.94);
+
+  --text-primary: #e0e0e0;
+  --text-secondary: #cccccc;
+  --text-muted: #9d9d9d;
+  --text-subtle: #7d7d7d;
+  --text-on-brand: #ffffff;
+
+  --border: #3c3c3c;
+  --border-subtle: #333336;
+  --border-faint: #2d2d30;
+  --border-control: #4a4a4a;
+  --border-control-hover: #646464;
+
+  --brand-accent: #0e639c;
+  --brand-hover: #1177bb;
+  --brand-text: #75beff;
+  --brand-selected: #1f3a54;
+  --brand-soft: #1c2d3e;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+}

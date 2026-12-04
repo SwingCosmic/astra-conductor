@@ -11,6 +11,7 @@ import {
   FetchServiceTransport,
   ServiceClientBase,
   mixin,
+  withAppearance,
   withCredentialManagement,
   withProviderManagement,
 } from "@astra-conductor/shared-ui/services";
@@ -21,6 +22,7 @@ export const graphServiceKey: InjectionKey<IGraphAgentService> = Symbol("graphAg
 
 const GraphAgentServiceBase = mixin(
   ServiceClientBase,
+  withAppearance,
   withProviderManagement,
   withCredentialManagement,
   withGraphModels,

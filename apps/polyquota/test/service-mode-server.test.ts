@@ -46,6 +46,8 @@ describe("service mode backend", () => {
     expect(routes.sort()).toEqual(
       [
         "GET /api/v1/status",
+        "GET /api/v1/appearance",
+        "POST /api/v1/appearance",
         "GET /api/v1/host/capabilities",
         "POST /api/v1/host/window/show",
         "GET /api/v1/polyquota/snapshot",
@@ -538,5 +540,42 @@ describe("service mode backend", () => {
     expect(JSON.stringify(publicError(new Error("token=do-not-leak")))).not.toContain(
       "do-not-leak",
     );
+  });
+
+  it("persists appearance preferences in profile settings across restarts", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "polyquota-appearance-test-"));
+    directories.push(directory);
+    const first = await startServer({ port: 0, dataDirectory: directory, env: {} });
+    const initial = await first.app.request("/api/v1/appearance");
+    expect(initial.status).toBe(200);
+    expect(await initial.json()).toEqual({
+      ok: true,
+      value: { mode: "system", lightTheme: "default-light", darkTheme: "default-dark" },
+    });
+
+    const save = await first.app.request("/api/v1/appearance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "dark",
+        lightTheme: "vscode-light-plus",
+        darkTheme: "vscode-dark-plus",
+      }),
+    });
+    expect(save.status).toBe(200);
+    await first.stop();
+
+    const second = await startServer({ port: 0, dataDirectory: directory, env: {} });
+    stops.push(() => second.stop());
+    const reloaded = await second.app.request("/api/v1/appearance");
+    expect(reloaded.status).toBe(200);
+    expect(await reloaded.json()).toEqual({
+      ok: true,
+      value: {
+        mode: "dark",
+        lightTheme: "vscode-light-plus",
+        darkTheme: "vscode-dark-plus",
+      },
+    });
   });
 });

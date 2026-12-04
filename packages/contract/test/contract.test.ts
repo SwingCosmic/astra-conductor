@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ContractValidationError,
   POLYQUOTA_SCHEMA_VERSION,
+  parseAppearancePreference,
   parseRedeemResetCreditRequest,
   parseResetCreditRedemption,
   parseSettings,
@@ -249,6 +250,43 @@ describe("PolyQuota contract request validation", () => {
     expect(() =>
       parseRedeemResetCreditRequest({ accountId: "glm-1", selectionToken: "record-42" }),
     ).toThrow(ContractValidationError);
+  });
+
+  it("validates appearance preferences structurally without hardcoding built-in theme enums", () => {
+    expect(
+      parseAppearancePreference({
+        mode: "system",
+        lightTheme: "default-light",
+        darkTheme: "default-dark",
+      }),
+    ).toEqual({
+      mode: "system",
+      lightTheme: "default-light",
+      darkTheme: "default-dark",
+    });
+    // Future built-in theme IDs pass format validation without contract changes
+    expect(
+      parseAppearancePreference({
+        mode: "dark",
+        lightTheme: "catppuccin-latte",
+        darkTheme: "one-dark-pro",
+      }),
+    ).toEqual({
+      mode: "dark",
+      lightTheme: "catppuccin-latte",
+      darkTheme: "one-dark-pro",
+    });
+    for (const invalid of [
+      null,
+      {},
+      { mode: "auto", lightTheme: "default-light", darkTheme: "default-dark" },
+      { mode: "light", lightTheme: "DefaultLight", darkTheme: "default-dark" },
+      { mode: "dark", lightTheme: "default-light", darkTheme: "dark_theme" },
+      { mode: "light", lightTheme: "a".repeat(65), darkTheme: "default-dark" },
+      { mode: "light", lightTheme: "default-light", darkTheme: "default-dark", token: "nope" },
+    ]) {
+      expect(() => parseAppearancePreference(invalid)).toThrow(ContractValidationError);
+    }
   });
 });
 

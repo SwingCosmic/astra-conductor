@@ -1,18 +1,18 @@
-$border: var(--border, #dde3ec);
-$border-subtle: var(--border-subtle, #e8edf4);
-$border-faint: #edf1f7;
-$border-input: #cbd5e1;
+$border: var(--border);
+$border-subtle: var(--border-subtle);
+$border-faint: var(--border-faint);
+$border-input: var(--border-control);
 
-$surface: var(--surface, #ffffff);
-$surface-muted: var(--surface-subtle, #f7f9fc);
-$surface-subtle: var(--surface-subtle, #f7f9fc);
-$surface-soft: #f1f5f9;
+$surface: var(--surface);
+$surface-muted: var(--surface-subtle);
+$surface-subtle: var(--surface-subtle);
+$surface-soft: var(--surface-soft);
 
-$text-secondary: var(--text-secondary, #475569);
-$text-subtle: #64748b;
-$danger: #dc2626;
-$danger-bg: #fef2f2;
-$danger-border: #fecaca;
+$text-secondary: var(--text-secondary);
+$text-subtle: var(--text-muted);
+$danger: var(--status-danger-fg);
+$danger-bg: var(--status-danger-bg);
+$danger-border: var(--status-danger-border);
 
 @mixin flex-row($gap: 8px, $justify: null, $align: center, $wrap: wrap) {
   display: flex;
@@ -29,10 +29,10 @@ $danger-border: #fecaca;
 @mixin focus-ring {
   border-color: var(--brand-accent);
   outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 12%, transparent);
+  box-shadow: var(--focus-ring);
 }
 
-@mixin pill($padding: 2px 7px, $radius: var(--radius-xs, 4px), $size: 11.5px, $weight: 600) {
+@mixin pill($padding: 2px 7px, $radius: var(--radius-xs), $size: 11.5px, $weight: 600) {
   display: inline-flex;
   align-items: center;
   padding: $padding;

@@ -2,6 +2,7 @@ import { AppError } from "@astra-conductor/core/internal";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
+  createAppearanceRoutes,
   createProviderRoutes,
   createCredentialRoutes,
   migrationHttpService,
@@ -100,6 +101,7 @@ export function createHonoApp(runtime: PolyQuotaRuntime): Hono {
   app.route("/", createProviderRoutes(runtime.providers, commonOptions));
   const credentials = migrationHttpService(runtime.credentialSharing, runtime.providers);
   app.route("/", createCredentialRoutes(credentials, commonOptions));
+  app.route("/", createAppearanceRoutes(runtime.appearance, { track: runtime.track }));
   app.get("/api/v1/events", async (c) => {
     await empty(c);
     return eventStream(runtime, c.req.raw.signal, true);

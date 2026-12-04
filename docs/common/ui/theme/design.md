@@ -386,12 +386,12 @@ stateDiagram-v2
 
 ## 7. 外观切换入口与交互原型
 
-两款产品导航结构存在差异（PolyQuota 有「设置」一级页，GraphAgent 一级导航为「测试对话 / 模型配置 / 供应商 / 凭据管理」），采用**一套共用组件 + 两类入口**满足两端一致体验：
+两款产品均提供一级「设置」页与侧栏底部快捷入口，采用**一套共用组件 + 两类入口**满足两端一致体验：
 
 | 共用组件 | 位置与适用产品 | 能力与交互规则 |
 | --- | --- | --- |
-| `ThemeSettingsPanel.vue` | 嵌入 PolyQuota [SettingsView.vue](../../../../apps/polyquota/ui/src/pages/SettingsView.vue)（置顶为「外观与主题」卡），后续 GraphAgent 新增设置页时直接复用 | 顶部三段 `SegmentedControl` 切换「跟随系统 / 浅色 / 深色」；下方分「浅色主题」与「深色主题」两组可视化色卡，列表**完全从主题注册表配置动态读取**（新增主题无需修改选择器组件），显示实时生效标签与「恢复默认」按钮。所有修改即时生效并持久化至 profile 配置文件（同步更新 `localStorage` 镜像），与下方「自动刷新」的手动保存按钮解耦。 |
-| `ThemeQuickSwitch.vue` | 挂载于 [AppShell.vue](../../../../packages/shared-ui/src/shell/AppShell.vue) 侧栏底部版本号上方（**PolyQuota 与 GraphAgent 两个产品均默认开启**） | 紧凑触发按钮显示当前模式色点与主题短名；点击展开上方浮层（与 `DropdownMenu` 相同的键盘导航、点击外部关闭、`Esc` 关闭并焦点归位），支持一键切换「跟随系统 / 浅色 / 深色」及选择当前极性下注册表动态提供的全部主题；窄屏（`≤ 720px`）折叠为图标按钮。 |
+| `ThemeSettingsPanel.vue` | 嵌入 PolyQuota [SettingsView.vue](../../../../apps/polyquota/ui/src/pages/SettingsView.vue)（置顶为「外观与主题」卡）与 GraphAgent [SettingsPage.vue](../../../../apps/graph-agent/ui/src/pages/SettingsPage.vue) | 顶部三段 `SegmentedControl`（附太阳/月亮/太阳月亮组合图标）切换「跟随系统 / 浅色 / 深色」；下方分「浅色主题」与「深色主题」两组可视化色卡，列表**完全从主题注册表配置动态读取**（新增主题无需修改选择器组件），显示实时生效标签与「恢复默认」按钮。所有修改即时生效并持久化至 profile 配置文件（同步更新 `localStorage` 镜像），与 PolyQuota 下方「自动刷新」的手动保存按钮解耦。 |
+| `ThemeQuickSwitch.vue` | 挂载于 [AppShell.vue](../../../../packages/shared-ui/src/shell/AppShell.vue) 侧栏底部版本号上方（**PolyQuota 与 GraphAgent 两个产品均默认开启**） | 紧凑触发按钮显示当前外观模式图标（太阳/月亮/组合图标）与模式名称（跟随系统 / 浅色 / 深色）；点击展开上方浮层（支持方向键、`Enter`、`Esc` 关闭并焦点归位、点击外部关闭），仅提供「跟随系统 / 浅色 / 深色」模式切换，并在底部展示当前生效主题名称与「更换主题」入口按钮（点击跳转至对应产品的设置页），避免后续主题扩充后干扰深浅色快捷切换；窄屏（`≤ 720px`）折叠为模式图标按钮。 |
 
 **交互细则：**
 
@@ -426,4 +426,4 @@ stateDiagram-v2
 | 编号 | 决策项 | 确认方案 |
 | --- | --- | --- |
 | D1 | 外观偏好持久化位置 | 持久化至各产品后端 profile 配置文件（通过通用 `/api/v1/appearance` 写入 profile 级 `StoragePort.settings`：PolyQuota profile 设置 / GraphAgent `app-settings.json`），同时以 `localStorage` 作为首屏无闪烁同步镜像，Electron 主进程启动时预读并联动 `nativeTheme.themeSource`。 |
-| D2 | 侧栏快捷切换入口范围 | PolyQuota 与 GraphAgent 两个产品均在 `AppShell` 侧栏底部提供 `ThemeQuickSwitch` 快捷切换入口；PolyQuota 设置页同时提供完整 `ThemeSettingsPanel`。 |
+| D2 | 侧栏快捷切换与设置页入口范围 | PolyQuota 与 GraphAgent 两个产品均在 `AppShell` 侧栏底部提供 `ThemeQuickSwitch`（仅提供带太阳/月亮图标的深浅模式切换、当前主题名称展示及「更换主题」跳转按钮），并均在一级「设置」页挂载完整 `ThemeSettingsPanel`。 |

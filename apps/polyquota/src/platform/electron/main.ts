@@ -12,6 +12,7 @@ import {
   Menu,
   Tray,
   nativeImage,
+  nativeTheme,
   protocol,
   powerMonitor,
   session,
@@ -64,6 +65,7 @@ let polyQuotaService: PolyQuotaApplicationService | null = null;
 let refreshScheduler: RefreshScheduler | null = null;
 let tray: Tray | null = null;
 let mainWindow: BrowserWindow | null = null;
+let detachAppearance: (() => void) | null = null;
 let quitting = false;
 let shutdownComplete = false;
 let shutdownPromise: Promise<void> | null = null;
@@ -192,6 +194,10 @@ async function configureSessionProxy(): Promise<void> {
   });
 }
 
+function resolveInitialWindowBackground(): string {
+  return nativeTheme.shouldUseDarkColors ? "#1e1e1e" : "#f3f3f3";
+}
+
 async function createWindow(): Promise<void> {
   const win = new BrowserWindow({
     width: 1280,
@@ -199,7 +205,7 @@ async function createWindow(): Promise<void> {
     minWidth: 760,
     minHeight: 560,
     show: false,
-    backgroundColor: "#f3f4f6",
+    backgroundColor: resolveInitialWindowBackground(),
     title: "PolyQuota",
     icon: loadProductIcon(process.platform === "win32" ? "polyquota.ico" : "polyquota.png"),
     webPreferences: {
@@ -309,6 +315,8 @@ function requestGracefulQuit(): void {
 }
 
 async function shutdownServices(): Promise<void> {
+  detachAppearance?.();
+  detachAppearance = null;
   mainWindow?.destroy();
   mainWindow = null;
   powerMonitor.removeListener("resume", handleSystemResume);
@@ -387,6 +395,10 @@ if (hasSingleInstanceLock) {
         () => outgoing.abort(),
       );
       runtime.host.capabilities.credentials = await new ElectronSafeStorageCipher().isAvailable();
+      nativeTheme.themeSource = runtime.appearance.getPreference().mode;
+      detachAppearance = runtime.appearance.onChanged((preference) => {
+        nativeTheme.themeSource = preference.mode;
+      });
       polyQuotaService = runtime.application;
       refreshScheduler = runtime.scheduler;
       polling = runtime.registry.get(Services.polling);

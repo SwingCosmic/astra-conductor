@@ -1,5 +1,6 @@
 import {
   AppError,
+  AppearanceService,
   CommonProviderApplicationService,
   CoreServices,
   ServiceRegistry,
@@ -30,6 +31,10 @@ export async function startRuntime(
     const polling = registry.get(Services.polling);
     const host = registry.get(Services.host);
     const browserNotifications = registry.get(Services.browserNotifications);
+    const appearance = new AppearanceService({
+      settings: registry.get(CoreServices.storage).settings,
+      now: () => registry.get(CoreServices.clock).now(),
+    });
     const providers = new CommonProviderApplicationService({
       allowLegacyConnections: false,
       offeringFilter: (offering, provider) =>
@@ -73,6 +78,7 @@ export async function startRuntime(
     return {
       registry,
       application,
+      appearance,
       providers,
       credentialSharing,
       scheduler,

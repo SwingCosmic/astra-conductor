@@ -3,6 +3,7 @@ import type { IHostService, INotificationService } from "@astra-conductor/contra
 import {
   ServiceClientBase,
   mixin,
+  withAppearance,
   withProviderManagement,
   withCredentialManagement,
 } from "@astra-conductor/shared-ui/services";
@@ -13,6 +14,7 @@ import { withHost } from "./slices/host";
 export class HttpPolyQuotaService
   extends mixin(
     ServiceClientBase,
+    withAppearance,
     withProviderManagement,
     withCredentialManagement,
     withSnapshot,

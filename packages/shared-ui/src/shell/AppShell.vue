@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watchEffect } from "vue";
+import { computed, onBeforeUnmount, watchEffect } from "vue";
 import AppIcon from "../components/AppIcon.vue";
+import ThemeQuickSwitch from "../components/ThemeQuickSwitch.vue";
 import { isIconName, type IconName } from "../components/icons";
 
 export interface AppBrand {
@@ -15,13 +16,23 @@ export interface NavigationItem {
   label: string;
   icon?: IconName | (string & {});
 }
-const props = defineProps<{
-  brand: AppBrand;
-  navigation: readonly NavigationItem[];
-  activeId: string;
-  width?: "wide" | "normal";
-}>();
-defineEmits<{ navigate: [id: string] }>();
+const props = withDefaults(
+  defineProps<{
+    brand: AppBrand;
+    navigation: readonly NavigationItem[];
+    activeId: string;
+    width?: "wide" | "normal";
+    showThemeSwitch?: boolean;
+  }>(),
+  {
+    showThemeSwitch: true,
+  },
+);
+defineEmits<{ navigate: [id: string]; openThemeSettings: [] }>();
+
+const resolvedProduct = computed<"polyquota" | "graph-agent">(
+  () => props.brand.product ?? (props.brand.theme === "purple" ? "graph-agent" : "polyquota"),
+);
 
 const previousProduct =
   typeof document !== "undefined" ? document.documentElement.getAttribute("data-product") : null;
@@ -29,8 +40,7 @@ let lastWrittenProduct: string | null = null;
 
 watchEffect(() => {
   if (typeof document === "undefined") return;
-  const resolved =
-    props.brand.product ?? (props.brand.theme === "purple" ? "graph-agent" : "polyquota");
+  const resolved = resolvedProduct.value;
   const current = document.documentElement.getAttribute("data-product");
   if (current === null || current === lastWrittenProduct) {
     document.documentElement.setAttribute("data-product", resolved);
@@ -68,7 +78,14 @@ onBeforeUnmount(() => {
           >{{ item.label }}
         </button>
       </nav>
-      <span v-if="brand.version" class="version">v{{ brand.version }}</span>
+      <div class="sidebar-footer">
+        <ThemeQuickSwitch
+          v-if="showThemeSwitch"
+          :product="resolvedProduct"
+          @open-theme-settings="$emit('openThemeSettings')"
+        />
+        <span v-if="brand.version" class="version">v{{ brand.version }}</span>
+      </div>
     </aside>
     <main class="main-panel" :class="{ 'main-panel--wide': width === 'wide' }">
       <slot />
@@ -86,6 +103,7 @@ onBeforeUnmount(() => {
 .sidebar {
   position: sticky;
   top: 0;
+  z-index: 20;
   display: flex;
   height: 100vh;
   flex-direction: column;
@@ -162,9 +180,16 @@ onBeforeUnmount(() => {
   height: 30px;
 }
 
-.version {
+.sidebar-footer {
   margin-top: auto;
-  padding: 0 10px;
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.version {
+  padding: 0 4px;
   color: var(--text-subtle);
   font-size: 12px;
 }
@@ -221,6 +246,15 @@ onBeforeUnmount(() => {
   .brand-mark {
     width: 28px;
     height: 28px;
+  }
+
+  .sidebar-footer {
+    margin-top: 0;
+    margin-left: 6px;
+    padding-top: 0;
+    border-top: 0;
+    display: flex;
+    align-items: center;
   }
 
   .version {

@@ -19,7 +19,7 @@
   min-width: 0;
 
   + .custom-offering {
-    border-top: 1px solid #e8edf3;
+    border-top: 1px solid $border-subtle;
   }
 }
 
@@ -51,7 +51,7 @@
 .unbound-row {
   @include flex-row(10px, space-between);
   padding: 8px 0;
-  border-top: 1px solid #eef2f6;
+  border-top: 1px solid $border-faint;
 }
 
 .unbound-name {
@@ -87,5 +87,5 @@
 }
 
 .reference-impact {
-  color: #b45309 !important;
+  color: var(--status-warning-fg) !important;
 }

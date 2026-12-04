@@ -35,7 +35,8 @@ const labels = { running: "进行中", completed: "已完成", failed: "失败",
 <style scoped>
 .ai-activity {
   border: 1px solid var(--border);
-  border-radius: var(--radius-md, 8px);
+  border-radius: var(--radius-md);
+  background: var(--surface);
   overflow: hidden;
 }
 .ai-activity__summary {
