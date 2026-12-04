@@ -1,7 +1,7 @@
 import { createServices } from "./services/create-services";
 import { hostServiceKey } from "./services/host-service-vue";
 import { createApp } from "vue";
-import { hydrateTheme, initTheme } from "@astra-conductor/shared-ui";
+import { hydrateTheme, initTheme, whenThemeReady } from "@astra-conductor/shared-ui";
 import App from "./App.vue";
 import { polyQuotaServiceKey } from "./services/polyquota-service-vue";
 import "@astra-conductor/shared-ui/styles";
@@ -17,4 +17,4 @@ if (host) {
 }
 const app = createApp(App).provide(polyQuotaServiceKey, service);
 if (host) app.provide(hostServiceKey, host);
-app.mount("#app");
+void whenThemeReady().then(() => app.mount("#app"));

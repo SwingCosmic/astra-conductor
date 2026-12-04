@@ -1,0 +1,34 @@
+/* [隐藏] Solarized Light（原版冻结 · shiki: solarized-light） */
+:root[data-theme="solarized-light"] {
+  --bg-canvas: #eee8d5;
+  --bg-sidebar: #eee8d5;
+  --surface: #fdf6e3;
+  --surface-subtle: #f5efdc;
+  --surface-soft: #ebe4d0;
+  --surface-hover: #e6dec8;
+  --surface-disabled: #f6f0de;
+  --surface-overlay: rgba(253, 246, 227, 0.95);
+
+  --text-primary: #073642;
+  --text-secondary: #495e65;
+  --text-muted: #52676e;
+  --text-subtle: #657b83;
+  --text-on-brand: #ffffff;
+
+  --border: #ddd6c1;
+  --border-subtle: #e5dec9;
+  --border-faint: #eee7d4;
+  --border-control: #c9c0a6;
+  --border-control-hover: #aba186;
+
+  --brand-accent: #1d72b0;
+  --brand-hover: #165c8f;
+  --brand-text: #145687;
+  --brand-selected: #dce8ed;
+  --brand-soft: #e6efe8;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+
+  --track-bg: #e4ddc8;
+  --switch-track: #cfc6ae;
+}

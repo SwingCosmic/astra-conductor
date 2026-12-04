@@ -1,3 +1,4 @@
+import { whenThemeReady } from "../src/theme/runtime";
 import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -8,6 +9,7 @@ import {
   disposeThemeRuntime,
   initTheme,
   isIconName,
+  setDarkTheme,
   setLightTheme,
   type AppearancePersistenceAdapter,
   type ThemePresetMeta,
@@ -89,41 +91,63 @@ describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
     const darkGroup = panel.get('[role="radiogroup"][aria-label="深色主题"]');
     expect(
       lightGroup.findAll('[role="radio"]').map((el) => el.attributes("data-theme-id")),
-    ).toEqual(["default-light", "vscode-light-plus"]);
+    ).toEqual([
+      "default-light",
+      "github-light",
+      "one-light",
+      "ayu-light",
+      "vitesse-paper",
+      "sakura-pink",
+    ]);
     expect(darkGroup.findAll('[role="radio"]').map((el) => el.attributes("data-theme-id"))).toEqual(
-      ["default-dark", "vscode-dark-plus"],
+      [
+        "default-dark",
+        "vscode-dark-2026",
+        "catppuccin-mocha",
+        "solarized-dark",
+        "everforest-dark",
+        "rose-pine-dark",
+      ],
     );
 
     const customPresets: readonly ThemePresetMeta[] = [
       ...THEME_PRESETS,
       {
-        id: "github-light" as ThemePresetMeta["id"],
-        family: "github",
-        label: "GitHub Light",
-        description: "GitHub 浅色主题",
+        id: "nord-light" as ThemePresetMeta["id"],
+        family: "one",
+        label: "Nord Light",
+        description: "自定义扩展浅色主题",
         scheme: "light",
-        shikiThemeId: "github-light",
+        shikiThemeId: "nord",
         usesProductBrand: false,
         preview: {
-          canvas: "#f6f8fa",
-          surface: "#ffffff",
-          accent: "#0969da",
-          selected: "#ddf4ff",
-          text: "#1f2328",
+          canvas: "#eceff4",
+          surface: "#f8f9fb",
+          accent: "#5e81ac",
+          selected: "#d8dee9",
+          text: "#2e3440",
         },
       },
     ];
     await panel.setProps({ presets: customPresets });
     expect(
       lightGroup.findAll('[role="radio"]').map((el) => el.attributes("data-theme-id")),
-    ).toEqual(["default-light", "vscode-light-plus", "github-light"]);
+    ).toEqual([
+      "default-light",
+      "github-light",
+      "one-light",
+      "ayu-light",
+      "vitesse-paper",
+      "sakura-pink",
+      "nord-light",
+    ]);
 
     await panel.setProps({
-      presets: THEME_PRESETS.filter((item) => item.id !== "vscode-light-plus"),
+      presets: THEME_PRESETS.filter((item) => item.id !== "github-light"),
     });
     expect(
       lightGroup.findAll('[role="radio"]').map((el) => el.attributes("data-theme-id")),
-    ).toEqual(["default-light"]);
+    ).toEqual(["default-light", "one-light", "ayu-light", "vitesse-paper", "sakura-pink"]);
     panel.unmount();
   });
 
@@ -139,12 +163,12 @@ describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
     const defaultLightChips = panel
       .get('[data-theme-id="default-light"]')
       .findAll(".theme-swatch-chip");
-    const vscodeLightChips = panel
-      .get('[data-theme-id="vscode-light-plus"]')
+    const githubLightChips = panel
+      .get('[data-theme-id="github-light"]')
       .findAll(".theme-swatch-chip");
 
     expect(defaultLightChips[1]?.attributes("style")).toContain("#6554c9");
-    expect(vscodeLightChips[1]?.attributes("style")).toContain("#007acc");
+    expect(githubLightChips[1]?.attributes("style")).toContain("#1a7f37");
     panel.unmount();
   });
 
@@ -165,14 +189,15 @@ describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
     const panel = mount(ThemeSettingsPanel);
 
     // In system mode (currently light), clicking a dark theme only updates darkTheme pairing and shows notice
-    await panel.get('[data-theme-id="vscode-dark-plus"]').trigger("click");
+    await panel.get('[data-theme-id="vscode-dark-2026"]').trigger("click");
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-color-scheme")).toBe("light");
     expect(document.documentElement.getAttribute("data-theme")).toBe("default-light");
     expect(panel.get('[role="status"]').text()).toBe("已保存为深色主题，系统切换后生效");
     expect(save).toHaveBeenLastCalledWith({
       mode: "system",
       lightTheme: "default-light",
-      darkTheme: "vscode-dark-plus",
+      darkTheme: "vscode-dark-2026",
     });
 
     // Switch to fixed light mode -> notice clears, clicking a dark theme switches immediately to dark
@@ -180,23 +205,26 @@ describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
     await modeRadios[1]!.trigger("click"); // "浅色"
     expect(panel.find('[role="status"]').exists()).toBe(false);
 
-    await panel.get('[data-theme-id="vscode-dark-plus"]').trigger("click");
+    await panel.get('[data-theme-id="vscode-dark-2026"]').trigger("click");
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-color-scheme")).toBe("dark");
-    expect(document.documentElement.getAttribute("data-theme")).toBe("vscode-dark-plus");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("vscode-dark-2026");
     expect(save).toHaveBeenLastCalledWith({
       mode: "dark",
       lightTheme: "default-light",
-      darkTheme: "vscode-dark-plus",
+      darkTheme: "vscode-dark-2026",
     });
 
     // Keyboard navigation in light radiogroup selects next theme
     const lightDefault = panel.get('[data-theme-id="default-light"]');
     await lightDefault.trigger("keydown", { key: "ArrowRight" });
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-color-scheme")).toBe("light");
-    expect(document.documentElement.getAttribute("data-theme")).toBe("vscode-light-plus");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("github-light");
 
     // Reset restores system + default-light / default-dark
     await panel.get(".theme-panel-footer button").trigger("click");
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-color-scheme")).toBe("light");
     expect(document.documentElement.getAttribute("data-theme")).toBe("default-light");
     expect(save).toHaveBeenLastCalledWith({
@@ -217,7 +245,7 @@ describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
       matchMedia: media.matchMedia,
       persistence: { load: async () => null, save },
     });
-    setLightTheme("vscode-light-plus");
+    setLightTheme("sakura-pink");
 
     const wrapper = mount(ThemeQuickSwitch, { attachTo: document.body });
     const trigger = wrapper.get(".theme-quick-trigger");
@@ -231,21 +259,29 @@ describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
     const popover = wrapper.get(".theme-quick-popover");
     const modeItems = popover.findAll('[role="menuitemradio"]');
     expect(modeItems.map((el) => el.attributes("data-mode"))).toEqual(["system", "light", "dark"]);
-    expect(popover.get(".theme-quick-current-name").text()).toBe("VS Code Light+");
+    expect(popover.get(".theme-quick-current-name").text()).toBe("Sakura Pink");
 
     // ArrowDown twice -> dark mode, Enter applies dark mode
     await popover.trigger("keydown", { key: "ArrowDown" });
     await popover.trigger("keydown", { key: "ArrowDown" });
     await modeItems[2]!.trigger("keydown", { key: "Enter" });
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-color-scheme")).toBe("dark");
     expect(document.documentElement.getAttribute("data-theme")).toBe("default-dark");
     expect(trigger.get(".theme-quick-label").text()).toBe("深色");
     expect(popover.get(".theme-quick-current-name").text()).toBe("Default Dark");
     expect(save).toHaveBeenLastCalledWith({
       mode: "dark",
-      lightTheme: "vscode-light-plus",
+      lightTheme: "sakura-pink",
       darkTheme: "default-dark",
     });
+
+    // Switching to an extended dark theme syncs current theme label automatically
+    setDarkTheme("vscode-dark-2026");
+    await wrapper.vm.$nextTick();
+    await whenThemeReady();
+    expect(document.documentElement.getAttribute("data-theme")).toBe("vscode-dark-2026");
+    expect(popover.get(".theme-quick-current-name").text()).toBe("VS Code Dark 2026");
 
     // Escape closes popover and restores focus to trigger
     await popover.trigger("keydown", { key: "Escape" });

@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "id": "one-dark-pro",
+  "family": "one",
+  "label": "One Dark Pro",
+  "description": "Atom 经典蓝灰深色主题（已隐藏入口）",
+  "scheme": "dark",
+  "order": 30,
+  "shikiThemeId": "one-dark-pro"
+}

@@ -8,6 +8,7 @@ import {
   getThemePreset,
   getThemesByScheme,
   isValidThemeId,
+  loadThemeStyle,
   type ColorMode,
   type DarkThemeId,
   type LightThemeId,
@@ -204,13 +205,25 @@ function writeMirroredPreference(
   }
 }
 
+let applicationEpoch = 0;
+let themeReady = Promise.resolve();
+export function whenThemeReady(): Promise<void> {
+  return themeReady;
+}
+
 function applyThemeToRoot(): ResolvedThemeState {
   const resolved = resolveTheme(preferenceRef.value, systemSchemeRef.value);
   const root = activeRoot ?? resolveDefaultRoot();
+  const epoch = ++applicationEpoch;
   if (root) {
-    root.setAttribute("data-product", productRef.value);
-    root.setAttribute("data-color-scheme", resolved.scheme);
-    root.setAttribute("data-theme", resolved.themeId);
+    themeReady = loadThemeStyle(resolved.themeId)
+      .then(() => {
+        if (epoch !== applicationEpoch) return;
+        root.setAttribute("data-product", productRef.value);
+        root.setAttribute("data-color-scheme", resolved.scheme);
+        root.setAttribute("data-theme", resolved.themeId);
+      })
+      .catch((error: unknown) => console.error("Unable to load theme", resolved.themeId, error));
   }
   return resolved;
 }
@@ -278,6 +291,7 @@ export function initTheme(options: InitThemeOptions): InitThemeHandle {
       return resolveTheme(preferenceRef.value, systemSchemeRef.value);
     },
     dispose() {
+      applicationEpoch++;
       cleanupMediaListener?.();
       cleanupMediaListener = null;
     },
@@ -367,6 +381,7 @@ export function resetTheme(): void {
 }
 
 export function disposeThemeRuntime(): void {
+  applicationEpoch++;
   cleanupMediaListener?.();
   cleanupMediaListener = null;
   activeStorage = null;

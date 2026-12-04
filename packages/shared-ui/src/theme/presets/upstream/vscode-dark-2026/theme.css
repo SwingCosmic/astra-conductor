@@ -1,0 +1,56 @@
+/* VS Code Dark 2026（官方深炭 + 钢青蓝 #297AA0 · shiki: dark-plus） */
+:root[data-theme="vscode-dark-2026"] {
+  --bg-canvas: #121314;
+  --bg-sidebar: #191a1b;
+  --surface: #191a1b;
+  --surface-subtle: #212325;
+  --surface-soft: #282a2d;
+  --surface-hover: #2d3034;
+  --surface-disabled: #161718;
+  --surface-overlay: rgba(25, 26, 27, 0.94);
+
+  --text-primary: #e4e6e8;
+  --text-secondary: #c5c9ce;
+  --text-muted: #9aa0a6;
+  --text-subtle: #7b8187;
+  --text-on-brand: #ffffff;
+
+  --border: #2f3235;
+  --border-subtle: #27292c;
+  --border-faint: #212326;
+  --border-control: #3f4348;
+  --border-control-hover: #595f66;
+
+  --brand-accent: #297aa0;
+  --brand-hover: #21688a;
+  --brand-text: #6ec6eb;
+  --brand-selected: #173442;
+  --brand-soft: #132934;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+
+  --status-success: #35a853;
+  --status-success-fg: #56d364;
+  --status-success-bg: #12261e;
+  --status-success-border: #224b37;
+  --status-warning: #d99b26;
+  --status-warning-fg: #f0b849;
+  --status-warning-bg: #2b2110;
+  --status-warning-border: #55401a;
+  --status-danger: #e5534b;
+  --status-danger-fg: #ff7b72;
+  --status-danger-bg: #301819;
+  --status-danger-border: #62292b;
+  --status-danger-emphasis: #ffa198;
+  --status-info: #3694bf;
+  --status-info-fg: #6ec6eb;
+  --status-info-bg: #132934;
+  --status-info-border: #234d61;
+  --status-neutral: #737a84;
+  --status-neutral-fg: #9ca3ab;
+  --status-neutral-bg: #222528;
+  --status-neutral-border: #373c42;
+
+  --track-bg: #2c3034;
+  --switch-track: #3f4348;
+}

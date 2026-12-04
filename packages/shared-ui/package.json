@@ -3,11 +3,15 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
+  "imports": {
+    "#theme-variables": "./src/theme/variables.ts"
+  },
   "exports": {
     ".": "./src/index.ts",
-    "./styles": "./src/styles/index.scss",
+    "./styles": "./src/styles/index.ts",
     "./styles/patterns/*": "./src/styles/patterns/*.scss",
-    "./services": "./src/services/index.ts"
+    "./services": "./src/services/index.ts",
+    "./vite": "./src/theme/vite-plugin.ts"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
@@ -21,15 +25,16 @@
     "vue": "^3.5.13"
   },
   "devDependencies": {
-    "vue": "catalog:",
+    "@types/node": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "@vue/test-utils": "catalog:",
     "happy-dom": "catalog:",
+    "postcss": "8.5.28",
     "sass": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
-    "vue-tsc": "catalog:",
-    "@types/node": "catalog:"
+    "vue": "catalog:",
+    "vue-tsc": "catalog:"
   }
 }

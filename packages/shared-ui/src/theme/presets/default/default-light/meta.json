@@ -1,0 +1,10 @@
+{
+  "id": "default-light",
+  "family": "default",
+  "label": "Default Light",
+  "description": "产品默认浅色主题",
+  "scheme": "light",
+  "order": 0,
+  "shikiThemeId": "light-plus",
+  "usesProductBrand": true
+}

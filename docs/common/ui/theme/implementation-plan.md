@@ -74,8 +74,8 @@ flowchart LR
 
 - `packages/shared-ui/src/theme/legacy.css`：将阶段 1 的旧版浅色 UI 基线（原 PolyQuota `#1475f7` / `#f4f6fa` 与 GraphAgent 紫基线）归档保存为独立文件以备查，不在运行时入口加载。
 - `packages/shared-ui/src/theme/tokens.css`：将双产品 `:root` 默认浅色基线切换为 `Default Light`（PolyQuota 默认蓝 `#0d6ce8` + GraphAgent 默认紫 `#6554c9`，且在写入显式 `data-theme` 时不干扰冻结主题），并补齐 `:root[data-color-scheme="light"]` 与 `:root[data-color-scheme="dark"]` 两套通用状态语义色、控件轨道、阴影、遮罩与 `color-scheme` 基线。
-- `packages/shared-ui/src/theme/presets/default.css`：声明产品默认主题 `default-light` 与 `default-dark`（复制自 VS Code Light+/Dark+ 中性色板，按 `[data-product="polyquota"]` / `[data-product="graph-agent"]` 替换蓝/紫品牌与交互 Token，后续产品配色微调均落于此文件）。
-- `packages/shared-ui/src/theme/presets/upstream.css`：声明首批原版冻结主题 `vscode-light-plus` 与 `vscode-dark-plus`（保持原版 VS Code 蓝，不编写 `[data-product]` 覆盖规则）。
+- `packages/shared-ui/src/theme/presets/default/<id>/theme.css`：声明产品默认主题 `default-light` 与 `default-dark`（复制自 VS Code Light+/Dark+ 中性色板，按 `[data-product="polyquota"]` / `[data-product="graph-agent"]` 替换蓝/紫品牌与交互 Token，后续产品配色微调均落于此文件）。
+- `packages/shared-ui/src/theme/presets/upstream/<id>/theme.css`：声明首批原版冻结主题 `vscode-light-plus` 与 `vscode-dark-plus`（保持原版 VS Code 蓝，不编写 `[data-product]` 覆盖规则）。
 - `packages/shared-ui/src/theme/registry.ts`：定义并导出主题配置注册表与动态查询方法（`THEME_PRESETS`、`getThemesByScheme()`、`getThemePreset()`、`isValidThemeId()` 等）及类型 `ThemeId`、`ColorMode`、`ThemePreference`、`ThemePresetMeta`。首批注册 `default-light`、`default-dark`、`vscode-light-plus`、`vscode-dark-plus` 4 套主题，为后续按配置扩展提供唯一数据源。
 - `packages/shared-ui/src/theme/runtime.ts`：实现 `initTheme()`、`hydrateTheme()`、`useTheme()`、`resolveTheme()`、`resetTheme()`、`prefers-color-scheme` 实时监听与清理、非法/未知/跨极性字段回退，以及后端配置读写适配器与 `localStorage` 首屏同步镜像。
 - 配置文件持久化契约与服务（落实[第 4.2 节](./design.md#42-配置文件持久化csp-合规防闪烁与-electron-宿主协调)）：
@@ -88,7 +88,7 @@ flowchart LR
 
 **步骤**：
 
-1. 在 `tokens.css` 补全明暗通用状态色与阴影基线，在 `presets/upstream.css` 与 `presets/default.css` 落地 `vscode-light-plus`、`vscode-dark-plus`、`default-light`、`default-dark` 4 套主题色板（色值见[第 5.2 节](./design.md#52-首批-6-组-12-套内置主题色表)）。
+1. 在 `tokens.css` 补全明暗通用状态色与阴影基线，在 `presets/upstream/<id>/theme.css` 与 `presets/default/<id>/theme.css` 落地 `vscode-light-plus`、`vscode-dark-plus`、`default-light`、`default-dark` 4 套主题色板（变量见[新增主题的变量清单](./design.md#53-新增主题的变量清单)）。
 2. 实现 `registry.ts` 与 `runtime.ts`：默认偏好为 `{ mode: "system", lightTheme: "default-light", darkTheme: "default-dark" }`，支持幂等初始化、跨组件响应式共享、系统极性切换监听、本地首屏镜像与后端配置文件回填/写透。
 3. 在 `contract/common`、`core/http`、`shared-ui/services` 及两端 Hono 应用中接入 `/api/v1/appearance` 配置文件持久化链路，确保不新增绕开 Hono 的业务 IPC 通道。
 4. 编写运行时、对比度与配置文件持久化单测。
@@ -187,24 +187,25 @@ flowchart LR
 
 **目标与交付物**：
 
-- `packages/shared-ui/src/theme/presets/upstream.css`：按[第 5.2 节](./design.md#52-首批-6-组-12-套内置主题色表)补齐其余 4 组 8 套原版冻结主题：
-  - `github-light` / `github-dark`
-  - `solarized-light` / `solarized-dark`
-  - `catppuccin-latte` / `catppuccin-mocha`
-  - `one-light` / `one-dark-pro`
-- `packages/shared-ui/src/theme/registry.ts`：在主题配置注册表中追加上述 8 套主题的元数据（含 `shikiThemeId`、`usesProductBrand: false` 与 `preview` 色块）。
+- 每个主题包提供 `meta.json` 与 `theme.css`，变量转换、启用状态与样式加载遵循[主题设计](./design.md)。
+  - 浅色（5 套独立主题 + `default-light`）：`github-light`（Primer 翡翠绿）、`one-light`（Atom 紫）、`ayu-light`（琥珀金橙）、`vitesse-paper`（棉纸深松墨）、`sakura-pink`（樱花亮玫粉）
+  - 深色（5 套独立主题 + `default-dark`）：`vscode-dark-2026`（官方钢青蓝 `#297AA0`）、`catppuccin-mocha`（Mauve 粉紫）、`solarized-dark`（孔雀青 Teal）、`everforest-dark`（森林苔绿）、`rose-pine-dark`（玫瑰莓红）
+  - 归档隐藏（保留 CSS 规则与禁用元数据，暂不展示 UI 入口）：`vscode-light-plus`、`solarized-light`、`catppuccin-latte`、`vscode-dark-plus`、`github-dark`、`one-dark-pro`
+- `packages/shared-ui/src/theme/registry.ts`：更新 `THEME_PRESETS` 注册上述 12 套活跃主题（6 浅 + 6 深，含 `shikiThemeId`、`usesProductBrand: false` 与 `preview` 色块），同时将 6 套退场主题设置为 `enabled: false` 以隐藏入口而不删除代码。
 
 **步骤**：
 
-1. 在 `presets/upstream.css` 写入 8 套冻结主题色板，不添加 `[data-product]` 覆盖。
-2. 在 `registry.ts` 注册 8 套主题元数据并更新导出的主题 ID 类型；不改动 `ThemeSettingsPanel.vue` 与 `ThemeQuickSwitch.vue` 选择器逻辑。
+1. 在 `presets/upstream/<id>/theme.css` 写入 10 套高辨识度独立主题色板（不添加 `[data-product]` 覆盖），并将 6 套旧版主题放在同级目录，通过各自的 `enabled: false` 禁用。
+2. 通过注册表组合元数据和无前缀变量字典，以 `enabled` 过滤主题，保留既有色卡接口。
 3. 运行 `theme-contrast.test.ts` 与 `theme-runtime.test.ts`，在两端目视回归全部 12 套主题。
 
 **验收**：
+- [x] PolyQuota 打开外观设置即可显示全部启用主题的色卡，选择新主题时加载相应 CSS。
+- [x] 通过无 DOM 接口读取产品覆盖及状态色，导出键名省略 CSS 的双连字符。
 
-- [ ] 未改动 `ThemeSettingsPanel.vue` 代码，两端设置页外观选择器自动呈现全部 6 套浅色与 6 套深色主题，侧栏 `ThemeQuickSwitch` 当前主题名随切换自动同步。
-- [ ] 两款产品逐一应用全部 10 套原版冻结编辑器主题，Token 值与设计色表一致且不受 `data-product` 影响。
-- [ ] `theme-contrast.test.ts` 对全部 14 组产品/主题组合（`default-light` 双产品 + `default-dark` 双产品 + 10 套原版主题）及明暗状态色执行 WCAG 2.1 AA（≥ 4.5:1）断言全部通过。
+- [x] 未改动 `ThemeSettingsPanel.vue` 代码，两端设置页外观选择器自动呈现全部 6 套浅色与 6 套深色活跃主题（6 套归档旧主题入口已隐藏且样式代码保留），侧栏 `ThemeQuickSwitch` 当前主题名随切换自动同步。
+- [x] 两款产品逐一应用全部 10 套独立主题，色卡与主题 CSS 一致且不受 `data-product` 影响。
+- [x] `theme-contrast.test.ts` 对全部 14 组产品/主题组合（`default-light` 双产品 + `default-dark` 双产品 + 10 套独立主题）及全部 12 套主题下的明暗状态色执行 WCAG 2.1 AA（≥ 4.5:1）断言全部通过。
 
 ---
 
@@ -228,6 +229,6 @@ flowchart LR
 - [ ] PolyQuota 与 GraphAgent 的 `pnpm package:polyquota`、`pnpm package:graph-agent` 均构建成功。
 - [ ] 两款产品在以下矩阵均无视觉截断、不可读文字、白底残留或图标消失问题：
   - 产品默认主题：`default-light`（PolyQuota 蓝 / GraphAgent 紫）与 `default-dark`（PolyQuota 深蓝 / GraphAgent 深紫）；
-  - 原版冻结主题：`vscode-light-plus` / `vscode-dark-plus`（两端均保持原版蓝，不随产品变色）、`github-light` / `github-dark`、`solarized-light` / `solarized-dark`、`catppuccin-latte` / `catppuccin-mocha`、`one-light` / `one-dark-pro`；
+  - 独立内置主题：浅色 `github-light`（翡翠绿）、`one-light`（Atom 紫）、`ayu-light`（琥珀橙）、`vitesse-paper`（棉纸深松墨）、`sakura-pink`（樱花亮玫粉）；深色 `vscode-dark-2026`（钢青蓝 `#297AA0`）、`catppuccin-mocha`（Mauve 紫）、`solarized-dark`（孔雀青）、`everforest-dark`（森林苔绿）、`rose-pine-dark`（玫瑰莓红），均不随产品变色；
   - 宽屏（≥ 1280px）、中等宽度（900px）与最小受支持窄屏（720px）；
   - 模态框（`AuthDialog`、`ConnectionDialog`、`FormDialog`、详情弹框）、下拉浮层（`RichSelect`、`DropdownMenu`、`ThemeQuickSwitch`）与折叠面板（`CollapsiblePanel`）。

@@ -1,0 +1,9 @@
+{
+  "id": "vscode-dark-2026",
+  "family": "vscode",
+  "label": "VS Code Dark 2026",
+  "description": "VS Code 2026 深炭基底 · 官方钢青蓝主题",
+  "scheme": "dark",
+  "order": 10,
+  "shikiThemeId": "dark-plus"
+}

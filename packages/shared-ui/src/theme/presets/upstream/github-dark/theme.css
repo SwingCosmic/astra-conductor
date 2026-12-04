@@ -1,0 +1,34 @@
+/* [隐藏] GitHub Dark（原版冻结 · shiki: github-dark） */
+:root[data-theme="github-dark"] {
+  --bg-canvas: #0d1117;
+  --bg-sidebar: #161b22;
+  --surface: #161b22;
+  --surface-subtle: #21262d;
+  --surface-soft: #262c36;
+  --surface-hover: #2b313b;
+  --surface-disabled: #13171e;
+  --surface-overlay: rgba(22, 27, 34, 0.94);
+
+  --text-primary: #e6edf3;
+  --text-secondary: #c9d1d9;
+  --text-muted: #8b949e;
+  --text-subtle: #7d8590;
+  --text-on-brand: #ffffff;
+
+  --border: #30363d;
+  --border-subtle: #262c34;
+  --border-faint: #1f242c;
+  --border-control: #484f58;
+  --border-control-hover: #6e7681;
+
+  --brand-accent: #1a60d1;
+  --brand-hover: #1f6feb;
+  --brand-text: #79c0ff;
+  --brand-selected: #1a2c44;
+  --brand-soft: #152236;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+
+  --track-bg: #2b313a;
+  --switch-track: #3d444d;
+}

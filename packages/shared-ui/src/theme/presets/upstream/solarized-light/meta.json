@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "id": "solarized-light",
+  "family": "solarized",
+  "label": "Solarized Light",
+  "description": "经典暖羊皮纸浅色主题（已隐藏入口）",
+  "scheme": "light",
+  "order": 20,
+  "shikiThemeId": "solarized-light"
+}

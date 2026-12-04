@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "id": "github-dark",
+  "family": "github",
+  "label": "GitHub Dark",
+  "description": "深石墨 GitHub 深色主题（已隐藏入口）",
+  "scheme": "dark",
+  "order": 20,
+  "shikiThemeId": "github-dark"
+}

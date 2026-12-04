@@ -1,0 +1,34 @@
+/* [隐藏] Catppuccin Latte（原版冻结 · shiki: catppuccin-latte） */
+:root[data-theme="catppuccin-latte"] {
+  --bg-canvas: #e6e9ef;
+  --bg-sidebar: #e6e9ef;
+  --surface: #eff1f5;
+  --surface-subtle: #e6e9ef;
+  --surface-soft: #dce0e8;
+  --surface-hover: #d5dae4;
+  --surface-disabled: #e9ecf2;
+  --surface-overlay: rgba(239, 241, 245, 0.95);
+
+  --text-primary: #4c4f69;
+  --text-secondary: #555873;
+  --text-muted: #5c5f77;
+  --text-subtle: #6c6f85;
+  --text-on-brand: #ffffff;
+
+  --border: #ccd0da;
+  --border-subtle: #d8dce6;
+  --border-faint: #e1e4ec;
+  --border-control: #bcc0cc;
+  --border-control-hover: #9ca0b0;
+
+  --brand-accent: #1e66f5;
+  --brand-hover: #1554d4;
+  --brand-text: #1554d4;
+  --brand-selected: #dce5fb;
+  --brand-soft: #e6ecfc;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+
+  --track-bg: #d4d8e2;
+  --switch-track: #bcc0cc;
+}

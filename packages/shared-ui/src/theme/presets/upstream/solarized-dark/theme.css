@@ -1,0 +1,56 @@
+/* Solarized Dark（孔雀青 Teal · shiki: solarized-dark） */
+:root[data-theme="solarized-dark"] {
+  --bg-canvas: #002b36;
+  --bg-sidebar: #073642;
+  --surface: #073642;
+  --surface-subtle: #0d404d;
+  --surface-soft: #124856;
+  --surface-hover: #17505f;
+  --surface-disabled: #052f3a;
+  --surface-overlay: rgba(7, 54, 66, 0.94);
+
+  --text-primary: #eee8d5;
+  --text-secondary: #a5b4b4;
+  --text-muted: #8fa1a3;
+  --text-subtle: #788e92;
+  --text-on-brand: #ffffff;
+
+  --border: #1b4d5a;
+  --border-subtle: #144552;
+  --border-faint: #0f3e4a;
+  --border-control: #2a6170;
+  --border-control-hover: #3c7888;
+
+  --brand-accent: #0d6b63;
+  --brand-hover: #117f76;
+  --brand-text: #4fd1c5;
+  --brand-selected: #0b474d;
+  --brand-soft: #083b41;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+
+  --status-success: #859900;
+  --status-success-fg: #a5bd1e;
+  --status-success-bg: #133b2d;
+  --status-success-border: #325c30;
+  --status-warning: #c69600;
+  --status-warning-fg: #e0b328;
+  --status-warning-bg: #293518;
+  --status-warning-border: #5b561c;
+  --status-danger: #e44b47;
+  --status-danger-fg: #fa8a85;
+  --status-danger-bg: #31212b;
+  --status-danger-border: #66343d;
+  --status-danger-emphasis: #ffb1ad;
+  --status-info: #268bd2;
+  --status-info-fg: #5cb8f5;
+  --status-info-bg: #0b394e;
+  --status-info-border: #1c5c7c;
+  --status-neutral: #6d848b;
+  --status-neutral-fg: #9ab0b3;
+  --status-neutral-bg: #103e4a;
+  --status-neutral-border: #265a68;
+
+  --track-bg: #154956;
+  --switch-track: #245d6c;
+}

@@ -31,7 +31,7 @@ flowchart TB
     Media["prefers-color-scheme 监听"]
     Resolver["主题解析器 resolveTheme()"]
     Registry["内置主题注册表<br/>6 组 × 浅/深 (12 套预设)"]
-    Tokens["tokens.css + presets/default.css + presets/upstream.css<br/>语义 Design Token 契约"]
+    Tokens["tokens.css + presets/{default,upstream}/&lt;id&gt;/{meta.json,theme.css}<br/>编译期变量字典与按需样式"]
     UI["共用外观控件<br/>ThemeSettingsPanel / ThemeQuickSwitch"]
   end
 
@@ -132,27 +132,27 @@ flowchart TB
 
 ### 3.5 状态语义、控件轨道与阴影令牌（Status / Controls / Elevation）
 
-五类状态各成一组（`solid` / `fg` / `bg` / `border`），由 `[data-color-scheme="light"]` 与 `[data-color-scheme="dark"]` 提供默认实现，允许特定主题微调。
+五类状态各成一组（`solid` / `fg` / `bg` / `border`，Danger 另含 `emphasis`）：`[data-color-scheme="light"]` 与 `[data-color-scheme="dark"]` 提供回退默认基线，同时**全部 12 套内置主题均在各自 `:root[data-theme="<id>"]` 块中显式声明与该主题色温及色板协调的 5 组状态色**（`success` / `warning` / `danger` / `info` / `neutral`），避免用量卡片与状态标签在切换主题后因固定通用色而显得突兀。
 
-| 令牌分组 | Token 列表 | 浅色默认值（Light） | 深色默认值（Dark） | 典型消费处 |
+| 令牌分组 | Token 列表 | 浅色回退基线（`default-light`） | 深色回退基线（`default-dark`） | 典型消费处 |
 | --- | --- | --- | --- | --- |
-| Success（成功 / 健康） | `--status-success` / `-fg` / `-bg` / `-border` | `#16a34a` / `#117a43` / `#e8f8ef` / `#86d9af` | `#22c55e` / `#4ade80` / `#132d21` / `#1f5138` | 已连接状态点、已启用胶囊、保存成功提示、健康配额 |
-| Warning（警告 / 注意） | `--status-warning` / `-fg` / `-bg` / `-border` | `#f59e0b` / `#a64d08` / `#fff4e0` / `#fcd34d` | `#f59e0b` / `#fbbf24` / `#332611` / `#664b19` | 过期/陈旧横幅、目录警告、未识别套餐、注意档配额、侧栏待续办角标 |
-| Danger（错误 / 危险） | `--status-danger` / `-fg` / `-bg` / `-border` / `-emphasis` | `#ef4444` / `#c4231c` / `#fef2f2` / `#fecaca` / `#991b1b` | `#ef4444` / `#f87171` / `#381a1c` / `#6e2c30` / `#fca5a5` | 错误提示、删除按钮悬停、令牌过期、危险/极危配额 |
-| Info（信息 / 供应商默认） | `--status-info` / `-fg` / `-bg` / `-border` | `#2563eb` / `#1858c8` / `#eff6ff` / `#bfdbfe` | `#3b82f6` / `#60a5fa` / `#17273d` / `#294770` | 全局信息条、供应商默认来源徽章、蓝色标签 |
-| Neutral（停用 / 未知） | `--status-neutral` / `-fg` / `-bg` / `-border` | `#94a3b8` / `#526071` / `#f1f5f9` / `#dde3ec` | `#71717a` / `#a1a1aa` / `#2c2c30` / `#3f3f46` | 未连接状态点、已停用胶囊、旧版套餐标签、未知配额 |
+| Success（成功 / 充足） | `--status-success` / `-fg` / `-bg` / `-border` | `#16a34a` / `#117a43` / `#e8f8ef` / `#86d9af` | `#22c55e` / `#4ade80` / `#132d21` / `#1f5138` | 已连接状态点、已启用胶囊、保存成功提示、充足档配额卡与进度条 |
+| Warning（警告 / 提醒） | `--status-warning` / `-fg` / `-bg` / `-border` | `#d97706` / `#a64d08` / `#fff4e0` / `#f5c26b` | `#f59e0b` / `#fbbf24` / `#332611` / `#664b19` | 过期/陈旧横幅、目录警告、未识别套餐、提醒档配额卡与进度条、侧栏待续办角标 |
+| Danger（错误 / 危险） | `--status-danger` / `-fg` / `-bg` / `-border` / `-emphasis` | `#dc2626` / `#c4231c` / `#fef2f2` / `#fecaca` / `#991b1b` | `#ef4444` / `#f87171` / `#381a1c` / `#6e2c30` / `#fca5a5` | 错误提示、删除按钮悬停、令牌过期、警告/极危档配额卡与进度条 |
+| Info（信息 / 主提示） | `--status-info` / `-fg` / `-bg` / `-border` | `#2563eb` / `#1858c8` / `#eff6ff` / `#bfdbfe` | `#3b82f6` / `#60a5fa` / `#17273d` / `#294770` | 全局信息条、供应商默认来源徽章、信息类标签 |
+| Neutral（停用 / 未知） | `--status-neutral` / `-fg` / `-bg` / `-border` | `#8592a3` / `#526071` / `#f1f5f9` / `#dde3ec` | `#7e808a` / `#a6a8b0` / `#2e2e33` / `#44454d` | 未连接状态点、已停用胶囊与用量卡顶条/停用提示、旧版套餐标签、未知配额 |
 | 控件轨道 | `--track-bg` / `--switch-track` / `--switch-thumb` / `--control-disabled-bg` | `#e5e9f0` / `#cbd5e1` / `#ffffff` / `#bac1cd` | `#3a3d42` / `#4b5058` / `#e5e7eb` / `#4b5058` | 进度条底槽、双环轨道、开关滑轨与圆钮、禁用发送按钮 |
 | 阴影海拔 | `--shadow-card` / `--shadow-card-hover` / `--shadow-popover` / `--shadow-modal` / `--shadow-toast` / `--shadow-knob` | 轻灰阴影（透明度 `0.04`–`0.14`） | 深黑阴影（透明度 `0.28`–`0.55`），卡片依靠边框而非重阴影区分层次 | 卡片、下拉浮层、模态框、全局消息、开关圆钮 |
 
 ### 3.6 产品与第三方组件桥接规则
 
-1. **PolyQuota 配额语义桥接**（[apps/polyquota/ui/src/styles.css](../../../../apps/polyquota/ui/src/styles.css)）：
-   - 配额档位颜色通过专用别名引用状态 Token，保留[产品族图标设计](../../icon-design/README.md)定义的三档语义（>50% 绿、20–50% 橙、≤20% 红）：
+1. **PolyQuota 配额语义桥接**（[apps/polyquota/ui/src/styles/index.scss](../../../../apps/polyquota/ui/src/styles/index.scss)）：
+   - 用量卡片与总览的 4 类档位（充足绿、提醒橙、警告红、禁用/未知灰）全部通过专用别名消费当前主题的 `--status-*` 令牌，随主题色板同步变化，同时保持[产品族图标设计](../../icon-design/README.md)定义的三档语义（>50% 绿、20–50% 橙、≤20% 红）：
      - `--quota-ok: var(--status-success)` / `--quota-ok-text: var(--status-success-fg)` / `--quota-ok-bg: var(--status-success-bg)`
      - `--quota-warning: var(--status-warning)` / `--quota-warning-text: var(--status-warning-fg)` / `--quota-warning-bg: var(--status-warning-bg)`
      - `--quota-danger: var(--status-danger)` / `--quota-danger-text: var(--status-danger-fg)` / `--quota-danger-bg: var(--status-danger-bg)`
      - `--quota-critical-ring: var(--status-danger-emphasis)`
-     - `--quota-unknown: var(--status-neutral)` / `--quota-unknown-text: var(--status-neutral-fg)`
+     - `--quota-unknown: var(--status-neutral)` / `--quota-unknown-text: var(--status-neutral-fg)` / `--quota-unknown-bg: var(--status-neutral-bg)`（覆盖 `.card-tone-unknown::before`、`.is-disabled::before`、`.disabled-note` 与总览默认 `.usage-score-band`）
 2. **GraphAgent SCSS 桥接**（[apps/graph-agent/ui/src/styles/_mixins.scss](../../../../apps/graph-agent/ui/src/styles/_mixins.scss)）：
    - 将 `_mixins.scss` 全部静态颜色变量改为指向 Design Token，删除内联十六进制兜底值：
      ```scss
@@ -205,23 +205,9 @@ flowchart TB
 export type ProductThemeScope = "polyquota" | "graph-agent";
 export type ColorMode = "system" | "light" | "dark";
 export type ResolvedColorScheme = "light" | "dark";
-
-export type LightThemeId =
-  | "default-light"
-  | "vscode-light-plus"
-  | "github-light"
-  | "solarized-light"
-  | "catppuccin-latte"
-  | "one-light";
-
-export type DarkThemeId =
-  | "default-dark"
-  | "vscode-dark-plus"
-  | "github-dark"
-  | "solarized-dark"
-  | "catppuccin-mocha"
-  | "one-dark-pro";
-
+export type ThemeFamily = string;
+export type LightThemeId = string;
+export type DarkThemeId = string;
 export type ThemeId = LightThemeId | DarkThemeId;
 
 export interface ThemePreference {
@@ -231,23 +217,27 @@ export interface ThemePreference {
 }
 
 export interface ThemePresetMeta {
-  id: ThemeId;
-  family: "default" | "vscode" | "github" | "solarized" | "catppuccin" | "one";
-  label: string;
-  description: string;
-  scheme: ResolvedColorScheme;
+  readonly id: ThemeId;
+  readonly family: ThemeFamily;
+  readonly label: string;
+  readonly description: string;
+  readonly scheme: ResolvedColorScheme;
   /** 对应 @shikijs/themes (tm-themes) 主题 ID，用于溯源与后续代码块高亮联动 */
-  shikiThemeId: string;
+  readonly shikiThemeId: string;
   /** 是否受 data-product 产品主色覆盖：仅 default-light 与 default-dark 为 true */
-  usesProductBrand: boolean;
-  /** 主题卡缩略色预览（L0 画布 / L1 表面 / 强调色 / 选中色；产品默认主题按 product 取对应主色） */
-  preview: {
+  readonly usesProductBrand: boolean;
+  /** 主题卡缩略色预览（由 Vite 插件在编译时直接从对应 theme.css 静态提取，不手工重复维护） */
+  readonly preview: {
     canvas: string;
     surface: string;
     accent: string;
     selected: string;
     text: string;
   };
+  /** 仅当 usesProductBrand 为 true 时，由 Vite 插件从 [data-product] 规则静态提取产品主色预览 */
+  readonly productPreviews?: Readonly<
+    Record<ProductThemeScope, Readonly<Partial<ThemePreviewColors>>>
+  >;
 }
 ```
 
@@ -301,7 +291,7 @@ stateDiagram-v2
 2. **`localStorage` 首屏同步镜像与 CSP 合规防闪烁（Anti-FOUC）**：
    - 使用各产品独立的 `localStorage` 键（`polyquota.appearance.v1` 与 `graphagent.appearance.v1`）作为首屏同步镜像；读写受限时静默降级为内存态。
    - 查证 [page-security.ts](../../../../apps/polyquota/src/platform/electron/page-security.ts) 在生产态施加 `script-src 'self'`，禁止在 `index.html` 编写内联 `<script>`。
-   - 启动时序：在 [apps/polyquota/ui/src/main.ts](../../../../apps/polyquota/ui/src/main.ts) 与 [apps/graph-agent/ui/src/main.ts](../../../../apps/graph-agent/ui/src/main.ts) 顶部导入样式后、调用 `createApp()` 之前，同步执行 `initTheme({ product })` 读取 `localStorage` 镜像并在首帧前写入 `<html>` 属性；服务客户端就绪后调用 `hydrateTheme()` 拉取 `/api/v1/appearance` 对齐权威配置并刷新镜像，后续切换写透至后端配置与镜像。
+   - 启动时序：在 [apps/polyquota/ui/src/main.ts](../../../../apps/polyquota/ui/src/main.ts) 与 [apps/graph-agent/ui/src/main.ts](../../../../apps/graph-agent/ui/src/main.ts) 顶部导入样式后、调用 `createApp()` 之前，同步执行 `initTheme({ product })` 读取 `localStorage` 镜像，等待当前主题样式就绪后写入 `<html>` 属性并挂载应用；服务客户端就绪后调用 `hydrateTheme()` 拉取 `/api/v1/appearance` 对齐权威配置并刷新镜像，后续切换写透至后端配置与镜像。
 3. **Electron 窗口初始底色与 `nativeTheme.themeSource` 协调**：
    - 两端主进程在创建 `BrowserWindow` 前从已初始化的 profile 设置读取 `"appearance"`，据此设置 `nativeTheme.themeSource`（`"system" | "light" | "dark"`），并在运行时 `/api/v1/appearance` 更新后同步刷新 `nativeTheme.themeSource`。
    - PolyQuota（[apps/polyquota/src/platform/electron/main.ts](../../../../apps/polyquota/src/platform/electron/main.ts)）已采用 `show: false` + `ready-to-show`；GraphAgent（[apps/graph-agent/src/platform/electron/main.ts](../../../../apps/graph-agent/src/platform/electron/main.ts)）同步补齐 `show: false` + `ready-to-show`。
@@ -313,13 +303,13 @@ stateDiagram-v2
 
 ### 5.1 产品默认主题与上游冻结主题的分离规则
 
-1. 在 `presets/default.css` 中，将应用映射后的 VS Code Light+ 和 VS Code Dark+ 色板各复制一份，注册为独立的 Default Light（`default-light`）和 Default Dark（`default-dark`）。初版保留复制所得的中性色，以[第 5.2 节](#52-首批-6-组-12-套内置主题色表)的对应色值替换品牌填充、悬停、文字、选中和强调底色。品牌边框和焦点环由替换后的品牌色派生。PolyQuota 使用浅／深蓝，GraphAgent 使用浅／深紫。
-2. 后续为贴合产品 UI 调整配色时，使用 `default.css` 内两个默认主题的专属选择器。两端共用的调整写入对应主题，单产品调整写入该主题与 `data-product` 的组合选择器。
-3. 在 `presets/upstream.css` 中保留独立可选的 VS Code Light+（`vscode-light-plus`）和 VS Code Dark+（`vscode-dark-plus`）。两款产品始终使用这两套预设各自的原版蓝色。GitHub、Solarized、Catppuccin 和 One 也沿用现有色板。5 组 10 套编辑器主题以第 5.2 节的应用映射值为冻结基线。
+1. 每个主题目录包含同名 ID 的 `meta.json` 与 `theme.css`。注册表递归发现主题，`enabled` 缺省为 true。设置为 false 后，选择器隐藏该主题，已保存的偏好按明暗回退到产品默认主题。目录层级只用于组织文件。
+2. 构建工具用 PostCSS 将每份主题 CSS 的顶层主题规则及产品覆盖转换成 `{ base, products }`。字典键去掉两个前导连字符，例如 CSS 的 `--status-success` 对应 `colors["status-success"]`。五个展示色与状态色使用六位十六进制颜色；阴影、焦点环等值保留 CSS 表达式。条件规则和重要声明会触发构建诊断。
+3. 注册表同步组合清单和字典。`getThemeColors(id, product)` 返回已合并的产品变量，可在无 DOM 环境读取。设置页使用同一字典生成色卡。基础样式随入口加载，激活主题时按需导入对应 CSS，最新请求加载成功后统一更新根节点属性。加载失败保留已应用的样式，首次启动使用基础样式。开发时编辑主题 CSS 会使对应字典失效并刷新页面，色卡与页面读取同一版本。
 
 **受控提取与零多余运行时依赖**：
 
-- **不引入 `shiki` 或 `@shikijs/themes` 作为运行时依赖**：前端仅打包轻量静态 CSS 预设（12 套主题压缩后总量 < 5 KB）。
+- **不引入 `shiki` 或 `@shikijs/themes` 作为运行时依赖**：客户端同步加载预设元数据与变量字典，激活时加载相应的 CSS。
 - **确定性 Workbench 键映射规则**：从上游 VS Code / Shiki 主题 JSON 的 `colors` 字段按以下规则提取并经 WCAG AA 对比度校核后固化：
 
 | 本系统 Token | 上游 VS Code / `tm-themes` 主映射键 | 缺失时的推导规则 |
@@ -335,36 +325,46 @@ stateDiagram-v2
 
 - **未来代码高亮联动预留**：每套主题在 `ThemePresetMeta.shikiThemeId` 记录精确对应的 `@shikijs/themes` 名称（`default-light` 映射 `light-plus`，`default-dark` 映射 `dark-plus`，其余映射对应上游 ID）。后续 GraphAgent 对话区接入 Shiki 语法高亮时，直接按当前生效主题的 `shikiThemeId` 切换代码块渲染色板。
 
-### 5.2 首批 6 组 12 套内置主题色表
+### 5.2 当前可选主题
 
-#### 浅色主题（6 套；仅 `default-light` 按产品应用主色）
+以下主题按设置页顺序排列，主色取自 `--brand-accent`。
 
-| 主题 ID | 类别 / 来源 `shikiThemeId` | `--bg-canvas` | `--surface` | `--surface-subtle` | `--border` / `--border-control` | `--text-primary` / `-secondary` / `-muted` | `--brand-accent` / `-hover` / `-text` | `--brand-selected` / `-soft` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `default-light`（PolyQuota 默认） | 产品默认（复制自 `light-plus`，可微调） | `#f3f3f3` | `#ffffff` | `#f8f8f8` | `#e0e0e0` / `#cccccc` | `#1f1f1f` / `#424242` / `#616161` | `#0d6ce8` / `#0958c4` / `#0958c4` | `#e6f0ff` / `#eef5ff` |
-| `default-light`（GraphAgent 默认） | 产品默认（复制自 `light-plus`，可微调） | `#f3f3f3` | `#ffffff` | `#f8f8f8` | `#e0e0e0` / `#cccccc` | `#1f1f1f` / `#424242` / `#616161` | `#6554c9` / `#5342b8` / `#5342b8` | `#efeafd` / `#f5f2ff` |
-| `vscode-light-plus` | 原版冻结 · `light-plus`（原版蓝，不随产品变色） | `#f3f3f3` | `#ffffff` | `#f8f8f8` | `#e0e0e0` / `#cccccc` | `#1f1f1f` / `#424242` / `#616161` | `#007acc` / `#0062a3` / `#005a9e` | `#e4f0fb` / `#eef6fd` |
-| `github-light` | 原版冻结 · `github-light` | `#f6f8fa` | `#ffffff` | `#f6f8fa` | `#d8dee4` / `#c8d1da` | `#1f2328` / `#424a53` / `#59636e` | `#0969da` / `#0550ae` / `#0550ae` | `#ddf4ff` / `#eef8ff` |
-| `solarized-light` | 原版冻结 · `solarized-light` | `#eee8d5` | `#fdf6e3` | `#f5efdc` | `#ddd6c1` / `#c9c0a6` | `#073642` / `#495e65` / `#52676e` | `#1d72b0` / `#165c8f` / `#145687` | `#dce8ed` / `#e6efe8` |
-| `catppuccin-latte` | 原版冻结 · `catppuccin-latte` | `#e6e9ef` | `#eff1f5` | `#e6e9ef` | `#ccd0da` / `#bcc0cc` | `#4c4f69` / `#555873` / `#5c5f77` | `#1e66f5` / `#1554d4` / `#1554d4` | `#dce5fb` / `#e6ecfc` |
-| `one-light` | 原版冻结 · `one-light` | `#f0f0f1` | `#fafafa` | `#f2f2f3` | `#dbdbdc` / `#c8c8cc` | `#383a42` / `#4f525e` / `#636773` | `#2e67e0` / `#2254c4` / `#2254c4` | `#e2eafc` / `#edf2fe` |
+| 模式 | 名称 | ID | 主色 |
+| --- | --- | --- | --- |
+| 浅色 | Default Light | `default-light` | PolyQuota `#0d6ce8`、GraphAgent `#6554c9` |
+| 浅色 | GitHub Light | `github-light` | `#1a7f37` |
+| 浅色 | One Light | `one-light` | `#a626a4` |
+| 浅色 | Ayu Light | `ayu-light` | `#b55600` |
+| 浅色 | Vitesse Paper | `vitesse-paper` | `#2d5a4c` |
+| 浅色 | Sakura Pink | `sakura-pink` | `#d62872` |
+| 深色 | Default Dark | `default-dark` | PolyQuota `#1362cf`、GraphAgent `#6350c4` |
+| 深色 | VS Code Dark 2026 | `vscode-dark-2026` | `#297aa0` |
+| 深色 | Catppuccin Mocha | `catppuccin-mocha` | `#7b47c9` |
+| 深色 | Solarized Dark | `solarized-dark` | `#0d6b63` |
+| 深色 | Everforest Dark | `everforest-dark` | `#466a22` |
+| 深色 | Rosé Pine Dark | `rose-pine-dark` | `#a13d5c` |
 
-> PolyQuota 蓝主色由原 `#1475f7`（对白字 4.27:1）微调为 `#0d6ce8`（对白字 4.85:1），色相一致且全场景通过 WCAG 2.1 AA（≥ 4.5:1）。GraphAgent 紫沿用既有 `#6554c9`（对白字 5.73:1）。
+### 5.3 新增主题的变量清单
 
-#### 深色主题（6 套；仅 `default-dark` 按产品应用主色）
+每套主题在自己的 `theme.css` 中通过 `:root[data-theme="<id>"]` 声明下列变量，配套的 `meta.json` 见第 5.1 节。
 
-| 主题 ID | 类别 / 来源 `shikiThemeId` | `--bg-canvas` | `--surface` | `--surface-subtle` | `--border` / `--border-control` | `--text-primary` / `-secondary` / `-muted` | `--brand-accent` / `-hover` / `-text` | `--brand-selected` / `-soft` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `default-dark`（PolyQuota 默认） | 产品默认（复制自 `dark-plus`，可微调） | `#1e1e1e` | `#252526` | `#2d2d30` | `#3c3c3c` / `#4a4a4a` | `#e0e0e0` / `#cccccc` / `#9d9d9d` | `#1362cf` / `#1a71e8` / `#75baff` | `#1c3554` / `#182a42` |
-| `default-dark`（GraphAgent 默认） | 产品默认（复制自 `dark-plus`，可微调） | `#1e1e1e` | `#252526` | `#2d2d30` | `#3c3c3c` / `#4a4a4a` | `#e0e0e0` / `#cccccc` / `#9d9d9d` | `#6350c4` / `#715dd4` / `#c2b5ff` | `#2f2752` / `#25203f` |
-| `vscode-dark-plus` | 原版冻结 · `dark-plus`（原版蓝，不随产品变色） | `#1e1e1e` | `#252526` | `#2d2d30` | `#3c3c3c` / `#4a4a4a` | `#e0e0e0` / `#cccccc` / `#9d9d9d` | `#0e639c` / `#1177bb` / `#75beff` | `#1f3a54` / `#1c2d3e` |
-| `github-dark` | 原版冻结 · `github-dark` | `#0d1117` | `#161b22` | `#21262d` | `#30363d` / `#484f58` | `#e6edf3` / `#c9d1d9` / `#8b949e` | `#1a60d1` / `#1f6feb` / `#79c0ff` | `#1a2c44` / `#152236` |
-| `solarized-dark` | 原版冻结 · `solarized-dark` | `#002b36` | `#073642` | `#0d404d` | `#1b4d5a` / `#2a6170` | `#eee8d5` / `#a5b4b4` / `#8fa1a3` | `#186399` / `#1f74b2` / `#6cc4f5` | `#0e4456` / `#0a3948` |
-| `catppuccin-mocha` | 原版冻结 · `catppuccin-mocha` | `#181825` | `#1e1e2e` | `#252538` | `#313244` / `#45475a` | `#cdd6f4` / `#bac2de` / `#a6adc8` | `#315cd4` / `#3b6ce7` / `#94bfff` | `#283354` / `#222b47` |
-| `one-dark-pro` | 原版冻结 · `one-dark-pro` | `#21252b` | `#282c34` | `#2f343f` | `#3a3f4b` / `#4b5263` | `#dcdfe4` / `#abb2bf` / `#8f98a8` | `#2761bc` / `#2f6fd0` / `#7cc0ff` | `#26374f` / `#233044` |
+| 用途 | CSS 变量 |
+| --- | --- |
+| 画布与表面 | `--bg-canvas`、`--bg-sidebar`、`--surface`、`--surface-subtle`、`--surface-soft`、`--surface-hover`、`--surface-disabled`、`--surface-overlay` |
+| 文字 | `--text-primary`、`--text-secondary`、`--text-muted`、`--text-subtle`、`--text-on-brand` |
+| 边框 | `--border`、`--border-subtle`、`--border-faint`、`--border-control`、`--border-control-hover` |
+| 品牌与焦点 | `--brand-accent`、`--brand-hover`、`--brand-text`、`--brand-selected`、`--brand-soft`、`--brand-border`、`--focus-ring` |
+| 成功 | `--status-success`、`--status-success-fg`、`--status-success-bg`、`--status-success-border` |
+| 警告 | `--status-warning`、`--status-warning-fg`、`--status-warning-bg`、`--status-warning-border` |
+| 危险 | `--status-danger`、`--status-danger-fg`、`--status-danger-bg`、`--status-danger-border`、`--status-danger-emphasis` |
+| 信息 | `--status-info`、`--status-info-fg`、`--status-info-bg`、`--status-info-border` |
+| 中性 | `--status-neutral`、`--status-neutral-fg`、`--status-neutral-bg`、`--status-neutral-border` |
 
-**对比度基线**：上述全部 14 组产品/主题组合（`default-light` 双产品 + `default-dark` 双产品 + 10 套原版主题）均满足正文/次文/弱文对表面 ≥ 4.5:1、主按钮与悬停态对 `--text-on-brand` ≥ 4.5:1、`--brand-text` 对 `--surface`/`--brand-selected`/`--brand-soft` ≥ 4.5:1；状态语义色浅色与深色基线均 ≥ 4.9:1。
+色卡读取 `--bg-canvas`、`--surface`、`--brand-accent`、`--brand-selected` 和 `--text-primary`。这五项及全部状态色使用六位十六进制颜色；品牌描边、焦点环可使用 CSS 表达式。代码读取变量字典时省略 `--`，例如 `getThemeColors(id, product)["status-success"]`。
 
+控件轨道、阴影和遮罩默认继承 `tokens.css` 的明暗基线。需要调整轨道时，可在主题中覆盖 `--track-bg` 和 `--switch-track`。
+
+**对比度基线**：当前全部 14 组产品/主题组合（`default-light` 双产品 + `default-dark` 双产品 + 10 套独立主题）均满足正文对表面 ≥ 7:1、次文 ≥ 5.5:1、弱文 ≥ 4.5:1、主按钮与悬停态对 `--text-on-brand` ≥ 4.5:1、`--brand-text` 对 `--surface`/`--brand-selected`/`--brand-soft` ≥ 4.5:1；全部 12 套主题的 5 组状态色均满足文字前景对背景/`--surface`/`--surface-subtle` ≥ 4.5:1 且实心状态色对 `--surface` ≥ 3.0:1。
 
 ---
 

@@ -1,10 +1,10 @@
+import { previewKeys, type ThemeVariables } from "#theme-variables";
 export type ProductThemeScope = "polyquota" | "graph-agent";
 export type ColorMode = "system" | "light" | "dark";
 export type ResolvedColorScheme = "light" | "dark";
-export type ThemeFamily = "default" | "vscode" | "github" | "solarized" | "catppuccin" | "one";
-
-export type LightThemeId = "default-light" | "vscode-light-plus";
-export type DarkThemeId = "default-dark" | "vscode-dark-plus";
+export type ThemeFamily = string;
+export type LightThemeId = string;
+export type DarkThemeId = string;
 export type ThemeId = LightThemeId | DarkThemeId;
 
 export interface ThemePreference {
@@ -29,13 +29,13 @@ export interface ThemePresetMeta {
   readonly scheme: ResolvedColorScheme;
   /** Corresponding @shikijs/themes (tm-themes) theme ID for traceability and future code highlighting. */
   readonly shikiThemeId: string;
-  /** Whether data-product brand overrides apply: true only for default-light and default-dark. */
+  /** Whether data-product brand overrides apply: true only for product default themes. */
   readonly usesProductBrand: boolean;
-  /** Thumbnail swatch colors (L0 canvas / L1 surface / accent / selected / text). */
+  /** Thumbnail swatch colors statically extracted at build time from theme.css (single source of truth). */
   readonly preview: Readonly<ThemePreviewColors>;
-  /** Product-specific swatch overrides used when usesProductBrand is true. */
+  /** Product-specific swatch overrides statically extracted from [data-product] rules in theme.css. */
   readonly productPreviews?: Readonly<
-    Record<ProductThemeScope, Readonly<Partial<ThemePreviewColors>>>
+    Partial<Record<ProductThemeScope, Readonly<Partial<ThemePreviewColors>>>>
   >;
 }
 
@@ -48,92 +48,92 @@ export const DEFAULT_THEME_PREFERENCE: Readonly<ThemePreference> = Object.freeze
   darkTheme: DEFAULT_DARK_THEME_ID,
 });
 
-export const THEME_PRESETS: readonly ThemePresetMeta[] = Object.freeze([
-  Object.freeze({
-    id: "default-light",
-    family: "default",
-    label: "Default Light",
-    description: "产品默认浅色主题",
-    scheme: "light",
-    shikiThemeId: "light-plus",
-    usesProductBrand: true,
-    preview: Object.freeze({
-      canvas: "#f3f3f3",
-      surface: "#ffffff",
-      accent: "#0d6ce8",
-      selected: "#e6f0ff",
-      text: "#1f1f1f",
-    }),
-    productPreviews: Object.freeze({
-      polyquota: Object.freeze({
-        accent: "#0d6ce8",
-        selected: "#e6f0ff",
-      }),
-      "graph-agent": Object.freeze({
-        accent: "#6554c9",
-        selected: "#efeafd",
-      }),
-    }),
-  }),
-  Object.freeze({
-    id: "vscode-light-plus",
-    family: "vscode",
-    label: "VS Code Light+",
-    description: "经典 VS Code 原版浅色主题",
-    scheme: "light",
-    shikiThemeId: "light-plus",
-    usesProductBrand: false,
-    preview: Object.freeze({
-      canvas: "#f3f3f3",
-      surface: "#ffffff",
-      accent: "#007acc",
-      selected: "#e4f0fb",
-      text: "#1f1f1f",
-    }),
-  }),
-  Object.freeze({
-    id: "default-dark",
-    family: "default",
-    label: "Default Dark",
-    description: "产品默认深色主题",
-    scheme: "dark",
-    shikiThemeId: "dark-plus",
-    usesProductBrand: true,
-    preview: Object.freeze({
-      canvas: "#1e1e1e",
-      surface: "#252526",
-      accent: "#1362cf",
-      selected: "#1c3554",
-      text: "#e0e0e0",
-    }),
-    productPreviews: Object.freeze({
-      polyquota: Object.freeze({
-        accent: "#1362cf",
-        selected: "#1c3554",
-      }),
-      "graph-agent": Object.freeze({
-        accent: "#6350c4",
-        selected: "#2f2752",
-      }),
-    }),
-  }),
-  Object.freeze({
-    id: "vscode-dark-plus",
-    family: "vscode",
-    label: "VS Code Dark+",
-    description: "经典 VS Code 原版深色主题",
-    scheme: "dark",
-    shikiThemeId: "dark-plus",
-    usesProductBrand: false,
-    preview: Object.freeze({
-      canvas: "#1e1e1e",
-      surface: "#252526",
-      accent: "#0e639c",
-      selected: "#1f3a54",
-      text: "#e0e0e0",
-    }),
-  }),
-]);
+type Manifest = Omit<ThemePresetMeta, "preview" | "productPreviews" | "usesProductBrand"> & {
+  order?: number;
+  enabled?: boolean;
+  usesProductBrand?: boolean;
+};
+
+const manifests = import.meta.glob<Manifest>("./presets/**/meta.json", {
+  eager: true,
+  import: "default",
+});
+const dictionaries = import.meta.glob<ThemeVariables>("./presets/**/theme.css", {
+  eager: true,
+  query: "?theme-vars",
+  import: "default",
+});
+const styles = import.meta.glob("./presets/**/theme.css");
+const entries = new Map<string, { variables: ThemeVariables; load: () => Promise<unknown> }>();
+
+function preview(colors: Record<string, string>): ThemePreviewColors {
+  return {
+    accent: colors[previewKeys.accent],
+    surface: colors[previewKeys.surface],
+    text: colors[previewKeys.text],
+    canvas: colors[previewKeys.canvas],
+    selected: colors[previewKeys.selected],
+  };
+}
+
+const presets = Object.entries(manifests).map(([file, meta]) => {
+  const css = file.replace(/meta\.json$/, "theme.css");
+  const variables = dictionaries[css];
+  if (!variables || !styles[css] || meta.id !== file.split("/").at(-2) || entries.has(meta.id))
+    throw new Error(`Invalid theme package: ${file}`);
+  if (
+    !["light", "dark"].includes(meta.scheme) ||
+    ![meta.label, meta.family, meta.description, meta.shikiThemeId].every(
+      (v) => typeof v === "string" && v.trim(),
+    ) ||
+    (meta.enabled !== undefined && typeof meta.enabled !== "boolean") ||
+    (meta.usesProductBrand !== undefined && typeof meta.usesProductBrand !== "boolean") ||
+    (meta.order !== undefined && !Number.isFinite(meta.order))
+  )
+    throw new Error(`Invalid theme metadata: ${file}`);
+  if (!meta.usesProductBrand && Object.keys(variables.products).length)
+    throw new Error(`Product overrides require usesProductBrand: ${file}`);
+  entries.set(meta.id, { variables, load: styles[css] });
+  return {
+    ...meta,
+    usesProductBrand: meta.usesProductBrand ?? false,
+    preview: preview(variables.base),
+    productPreviews: Object.fromEntries(
+      Object.entries(variables.products).map(([product, values]) => [
+        product,
+        preview({ ...variables.base, ...values }),
+      ]),
+    ),
+  };
+});
+
+if (entries.size !== Object.keys(styles).length)
+  throw new Error("Theme stylesheet missing meta.json");
+export const THEME_PRESETS: readonly ThemePresetMeta[] = presets
+  .filter((p) => p.enabled !== false)
+  .sort(
+    (a, b) =>
+      Number(a.scheme === "dark") - Number(b.scheme === "dark") ||
+      Number(b.usesProductBrand) - Number(a.usesProductBrand) ||
+      (a.order ?? 100) - (b.order ?? 100) ||
+      a.id.localeCompare(b.id),
+  );
+if (
+  !isValidThemeId(DEFAULT_LIGHT_THEME_ID, "light") ||
+  !isValidThemeId(DEFAULT_DARK_THEME_ID, "dark")
+)
+  throw new Error("Default themes must be enabled");
+
+export function getThemeColors(id: string, product: ProductThemeScope): Record<string, string> {
+  if (!isValidThemeId(id)) throw new Error(`Unknown theme: ${id}`);
+  const { variables } = entries.get(id)!;
+  return { ...variables.base, ...variables.products[product] };
+}
+
+export async function loadThemeStyle(id: string): Promise<void> {
+  if (!isValidThemeId(id)) throw new Error(`Unknown theme: ${id}`);
+  await entries.get(id)!.load();
+}
 
 export function getThemesByScheme(
   scheme: ResolvedColorScheme,

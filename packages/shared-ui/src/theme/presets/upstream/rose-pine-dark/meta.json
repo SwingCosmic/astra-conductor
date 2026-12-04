@@ -1,0 +1,9 @@
+{
+  "id": "rose-pine-dark",
+  "family": "rose-pine",
+  "label": "Rosé Pine Dark",
+  "description": "深邃浆果暗紫 · 玫瑰莓红深色主题",
+  "scheme": "dark",
+  "order": 50,
+  "shikiThemeId": "rose-pine"
+}

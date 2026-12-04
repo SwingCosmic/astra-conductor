@@ -306,6 +306,9 @@ importers:
       happy-dom:
         specifier: 'catalog:'
         version: 15.11.7
+      postcss:
+        specifier: 8.5.28
+        version: 8.5.28
       sass:
         specifier: 'catalog:'
         version: 1.108.2

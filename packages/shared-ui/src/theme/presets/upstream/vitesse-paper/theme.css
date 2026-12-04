@@ -1,0 +1,56 @@
+/* Vitesse Paper（柔和棉纸米 + 深松墨 · shiki: vitesse-light） */
+:root[data-theme="vitesse-paper"] {
+  --bg-canvas: #efece5;
+  --bg-sidebar: #efece5;
+  --surface: #faf8f3;
+  --surface-subtle: #f3f0e9;
+  --surface-soft: #eae6dd;
+  --surface-hover: #e4dfd5;
+  --surface-disabled: #f5f2eb;
+  --surface-overlay: rgba(250, 248, 243, 0.95);
+
+  --text-primary: #2f3330;
+  --text-secondary: #474c48;
+  --text-muted: #5d625e;
+  --text-subtle: #747974;
+  --text-on-brand: #ffffff;
+
+  --border: #dcd7cc;
+  --border-subtle: #e5e1d7;
+  --border-faint: #edeae2;
+  --border-control: #c9c3b6;
+  --border-control-hover: #a59e8f;
+
+  --brand-accent: #2d5a4c;
+  --brand-hover: #22463b;
+  --brand-text: #22463b;
+  --brand-selected: #dfe9e4;
+  --brand-soft: #eaf1ed;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+
+  --status-success: #2e7d57;
+  --status-success-fg: #1f5f40;
+  --status-success-bg: #e4f0e8;
+  --status-success-border: #9fc7b0;
+  --status-warning: #b56c24;
+  --status-warning-fg: #844b12;
+  --status-warning-bg: #f6ebdb;
+  --status-warning-border: #dec094;
+  --status-danger: #b54949;
+  --status-danger-fg: #8f3131;
+  --status-danger-bg: #f6e7e6;
+  --status-danger-border: #dfb4b2;
+  --status-danger-emphasis: #702222;
+  --status-info: #2b6c9c;
+  --status-info-fg: #1e5178;
+  --status-info-bg: #e4eef5;
+  --status-info-border: #a5c3d9;
+  --status-neutral: #878175;
+  --status-neutral-fg: #575248;
+  --status-neutral-bg: #edeae2;
+  --status-neutral-border: #d3cec2;
+
+  --track-bg: #e2ddd2;
+  --switch-track: #c9c3b6;
+}

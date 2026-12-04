@@ -1,0 +1,9 @@
+{
+  "id": "one-light",
+  "family": "one",
+  "label": "One Light",
+  "description": "Atom 清爽灰白 · 洋红紫浅色主题",
+  "scheme": "light",
+  "order": 20,
+  "shikiThemeId": "one-light"
+}

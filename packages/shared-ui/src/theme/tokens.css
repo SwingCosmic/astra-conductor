@@ -5,7 +5,7 @@
  * 1. :root（布局静态变量 + Default Light 安全浅色基线，等价 default-light + polyquota；
  *    旧版基线色值已归档保留于同目录 legacy.css 备查）
  * 2. :root[data-color-scheme="light" | "dark"]（明暗通用状态色、控件轨道、阴影、遮罩与 color-scheme）
- * 3. :root[data-theme="<themeId>"]（presets/upstream.css 与 presets/default.css）
+ * 3. :root[data-theme="<themeId>"]（presets/upstream/<id>/theme.css 与 presets/default/<id>/theme.css，在激活主题时按需加载）
  * 4. :root[data-theme="default-light" | "default-dark"][data-product="<product>"]（产品默认主色）
  */
 
@@ -56,18 +56,18 @@
   --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
 
-  /* 状态语义（浅色默认） */
+  /* 状态语义（浅色默认，与 default-light 对齐） */
   --status-success: #16a34a;
   --status-success-fg: #117a43;
   --status-success-bg: #e8f8ef;
   --status-success-border: #86d9af;
 
-  --status-warning: #f59e0b;
+  --status-warning: #d97706;
   --status-warning-fg: #a64d08;
   --status-warning-bg: #fff4e0;
-  --status-warning-border: #fcd34d;
+  --status-warning-border: #f5c26b;
 
-  --status-danger: #ef4444;
+  --status-danger: #dc2626;
   --status-danger-fg: #c4231c;
   --status-danger-bg: #fef2f2;
   --status-danger-border: #fecaca;
@@ -78,7 +78,7 @@
   --status-info-bg: #eff6ff;
   --status-info-border: #bfdbfe;
 
-  --status-neutral: #94a3b8;
+  --status-neutral: #8592a3;
   --status-neutral-fg: #526071;
   --status-neutral-bg: #f1f5f9;
   --status-neutral-border: #dde3ec;
@@ -126,12 +126,12 @@
   --status-success-bg: #e8f8ef;
   --status-success-border: #86d9af;
 
-  --status-warning: #f59e0b;
+  --status-warning: #d97706;
   --status-warning-fg: #a64d08;
   --status-warning-bg: #fff4e0;
-  --status-warning-border: #fcd34d;
+  --status-warning-border: #f5c26b;
 
-  --status-danger: #ef4444;
+  --status-danger: #dc2626;
   --status-danger-fg: #c4231c;
   --status-danger-bg: #fef2f2;
   --status-danger-border: #fecaca;
@@ -142,7 +142,7 @@
   --status-info-bg: #eff6ff;
   --status-info-border: #bfdbfe;
 
-  --status-neutral: #94a3b8;
+  --status-neutral: #8592a3;
   --status-neutral-fg: #526071;
   --status-neutral-bg: #f1f5f9;
   --status-neutral-border: #dde3ec;
@@ -192,10 +192,10 @@
   --status-info-bg: #17273d;
   --status-info-border: #294770;
 
-  --status-neutral: #71717a;
-  --status-neutral-fg: #a1a1aa;
-  --status-neutral-bg: #2c2c30;
-  --status-neutral-border: #3f3f46;
+  --status-neutral: #7e808a;
+  --status-neutral-fg: #a6a8b0;
+  --status-neutral-bg: #2e2e33;
+  --status-neutral-border: #44454d;
 
   --track-bg: #3a3d42;
   --switch-track: #4b5058;

@@ -1,0 +1,56 @@
+/* Ayu Light（琥珀金橙 · shiki: ayu-light） */
+:root[data-theme="ayu-light"] {
+  --bg-canvas: #f3f4f5;
+  --bg-sidebar: #f3f4f5;
+  --surface: #fafafa;
+  --surface-subtle: #f0f1f2;
+  --surface-soft: #e9ebed;
+  --surface-hover: #e3e6e9;
+  --surface-disabled: #f4f5f6;
+  --surface-overlay: rgba(250, 250, 250, 0.95);
+
+  --text-primary: #2c323b;
+  --text-secondary: #454e59;
+  --text-muted: #5c6773;
+  --text-subtle: #737d8a;
+  --text-on-brand: #ffffff;
+
+  --border: #dcdfe2;
+  --border-subtle: #e5e7ea;
+  --border-faint: #eef0f2;
+  --border-control: #c7ccd1;
+  --border-control-hover: #9ea6af;
+
+  --brand-accent: #b55600;
+  --brand-hover: #964600;
+  --brand-text: #964600;
+  --brand-selected: #fce8d2;
+  --brand-soft: #fdf2e6;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+
+  --status-success: #61931b;
+  --status-success-fg: #476e11;
+  --status-success-bg: #eef5e2;
+  --status-success-border: #b8d48c;
+  --status-warning: #c97b14;
+  --status-warning-fg: #8f5306;
+  --status-warning-bg: #fcf1de;
+  --status-warning-border: #edc98a;
+  --status-danger: #d94c4c;
+  --status-danger-fg: #b52d2d;
+  --status-danger-bg: #fdecec;
+  --status-danger-border: #f5b8b8;
+  --status-danger-emphasis: #8c1e1e;
+  --status-info: #2b86c7;
+  --status-info-fg: #1c679c;
+  --status-info-bg: #e8f4fc;
+  --status-info-border: #a9d3f0;
+  --status-neutral: #828991;
+  --status-neutral-fg: #535b64;
+  --status-neutral-bg: #edf0f2;
+  --status-neutral-border: #d2d7dc;
+
+  --track-bg: #e4e7eb;
+  --switch-track: #c7ccd1;
+}

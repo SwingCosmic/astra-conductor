@@ -1,0 +1,56 @@
+/* Rosé Pine Dark（玫瑰莓红 · shiki: rose-pine） */
+:root[data-theme="rose-pine-dark"] {
+  --bg-canvas: #191724;
+  --bg-sidebar: #1f1d2e;
+  --surface: #1f1d2e;
+  --surface-subtle: #26233a;
+  --surface-soft: #2e2a45;
+  --surface-hover: #35314f;
+  --surface-disabled: #1c1a29;
+  --surface-overlay: rgba(31, 29, 46, 0.94);
+
+  --text-primary: #e0def4;
+  --text-secondary: #bab6d4;
+  --text-muted: #908caa;
+  --text-subtle: #7b7796;
+  --text-on-brand: #ffffff;
+
+  --border: #403d52;
+  --border-subtle: #333045;
+  --border-faint: #2b283c;
+  --border-control: #524f67;
+  --border-control-hover: #6e6a86;
+
+  --brand-accent: #a13d5c;
+  --brand-hover: #b8476a;
+  --brand-text: #eb6f92;
+  --brand-selected: #3c2234;
+  --brand-soft: #311c2b;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+
+  --status-success: #5ba88f;
+  --status-success-fg: #8cd4ba;
+  --status-success-bg: #1b2e2f;
+  --status-success-border: #305452;
+  --status-warning: #dfa85b;
+  --status-warning-fg: #f6c177;
+  --status-warning-bg: #322923;
+  --status-warning-border: #5d4a39;
+  --status-danger: #dc5a6c;
+  --status-danger-fg: #f48896;
+  --status-danger-bg: #361d29;
+  --status-danger-border: #643144;
+  --status-danger-emphasis: #f9aeb8;
+  --status-info: #579cb3;
+  --status-info-fg: #9ccfd8;
+  --status-info-bg: #1b2b38;
+  --status-info-border: #304d61;
+  --status-neutral: #7b7794;
+  --status-neutral-fg: #a6a2bf;
+  --status-neutral-bg: #29263b;
+  --status-neutral-border: #45415c;
+
+  --track-bg: #2f2b44;
+  --switch-track: #48445e;
+}

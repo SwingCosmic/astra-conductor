@@ -1,0 +1,9 @@
+{
+  "id": "github-light",
+  "family": "github",
+  "label": "GitHub Light",
+  "description": "清爽灰白 · Primer 翡翠绿浅色主题",
+  "scheme": "light",
+  "order": 10,
+  "shikiThemeId": "github-light"
+}

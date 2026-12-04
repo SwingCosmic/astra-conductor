@@ -1,0 +1,73 @@
+/* Default Light：共用中性色板 + PolyQuota 蓝默认回退 */
+:root[data-theme="default-light"] {
+  --bg-canvas: #f3f3f3;
+  --bg-sidebar: #f8f8f8;
+  --surface: #ffffff;
+  --surface-subtle: #f8f8f8;
+  --surface-soft: #efefef;
+  --surface-hover: #eaeaea;
+  --surface-disabled: #f6f6f6;
+  --surface-overlay: rgba(255, 255, 255, 0.96);
+
+  --text-primary: #1f1f1f;
+  --text-secondary: #424242;
+  --text-muted: #616161;
+  --text-subtle: #767676;
+  --text-on-brand: #ffffff;
+
+  --border: #e0e0e0;
+  --border-subtle: #e8e8e8;
+  --border-faint: #efefef;
+  --border-control: #cccccc;
+  --border-control-hover: #a6a6a6;
+
+  --brand-accent: #0d6ce8;
+  --brand-hover: #0958c4;
+  --brand-text: #0958c4;
+  --brand-selected: #e6f0ff;
+  --brand-soft: #eef5ff;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+
+  --status-success: #16a34a;
+  --status-success-fg: #117a43;
+  --status-success-bg: #e8f8ef;
+  --status-success-border: #86d9af;
+  --status-warning: #d97706;
+  --status-warning-fg: #a64d08;
+  --status-warning-bg: #fff4e0;
+  --status-warning-border: #f5c26b;
+  --status-danger: #dc2626;
+  --status-danger-fg: #c4231c;
+  --status-danger-bg: #fef2f2;
+  --status-danger-border: #fecaca;
+  --status-danger-emphasis: #991b1b;
+  --status-info: #2563eb;
+  --status-info-fg: #1858c8;
+  --status-info-bg: #eff6ff;
+  --status-info-border: #bfdbfe;
+  --status-neutral: #8592a3;
+  --status-neutral-fg: #526071;
+  --status-neutral-bg: #f1f5f9;
+  --status-neutral-border: #dde3ec;
+}
+
+:root[data-theme="default-light"][data-product="polyquota"] {
+  --brand-accent: #0d6ce8;
+  --brand-hover: #0958c4;
+  --brand-text: #0958c4;
+  --brand-selected: #e6f0ff;
+  --brand-soft: #eef5ff;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+}
+
+:root[data-theme="default-light"][data-product="graph-agent"] {
+  --brand-accent: #6554c9;
+  --brand-hover: #5342b8;
+  --brand-text: #5342b8;
+  --brand-selected: #efeafd;
+  --brand-soft: #f5f2ff;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+}

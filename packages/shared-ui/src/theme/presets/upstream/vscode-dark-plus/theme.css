@@ -1,0 +1,31 @@
+/* [隐藏] VS Code Dark+（原版冻结 · shiki: dark-plus） */
+:root[data-theme="vscode-dark-plus"] {
+  --bg-canvas: #1e1e1e;
+  --bg-sidebar: #252526;
+  --surface: #252526;
+  --surface-subtle: #2d2d30;
+  --surface-soft: #333337;
+  --surface-hover: #37373d;
+  --surface-disabled: #232325;
+  --surface-overlay: rgba(37, 37, 38, 0.94);
+
+  --text-primary: #e0e0e0;
+  --text-secondary: #cccccc;
+  --text-muted: #9d9d9d;
+  --text-subtle: #7d7d7d;
+  --text-on-brand: #ffffff;
+
+  --border: #3c3c3c;
+  --border-subtle: #333336;
+  --border-faint: #2d2d30;
+  --border-control: #4a4a4a;
+  --border-control-hover: #646464;
+
+  --brand-accent: #0e639c;
+  --brand-hover: #1177bb;
+  --brand-text: #75beff;
+  --brand-selected: #1f3a54;
+  --brand-soft: #1c2d3e;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+}

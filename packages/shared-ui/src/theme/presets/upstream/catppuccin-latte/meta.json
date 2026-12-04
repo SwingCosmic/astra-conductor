@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "id": "catppuccin-latte",
+  "family": "catppuccin",
+  "label": "Catppuccin Latte",
+  "description": "柔和粉彩浅色主题（已隐藏入口）",
+  "scheme": "light",
+  "order": 30,
+  "shikiThemeId": "catppuccin-latte"
+}

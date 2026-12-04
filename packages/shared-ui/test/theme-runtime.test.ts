@@ -1,3 +1,4 @@
+import { whenThemeReady } from "../src/theme/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppearancePreference, IAppearanceService } from "@astra-conductor/contract/common";
 import {
@@ -7,6 +8,7 @@ import {
   getAppearanceStorageKey,
   getThemePreset,
   getThemePreview,
+  getThemeColors,
   getThemesByScheme,
   hydrateTheme,
   initTheme,
@@ -84,34 +86,70 @@ describe("theme registry & runtime", () => {
     disposeThemeRuntime();
   });
 
-  it("exposes dynamic registry queries and product-aware previews for default themes only", () => {
+  it("exposes dynamic registry queries and product-aware previews for default themes only", async () => {
     expect(THEME_PRESETS.map((preset) => preset.id)).toEqual([
       "default-light",
-      "vscode-light-plus",
+      "github-light",
+      "one-light",
+      "ayu-light",
+      "vitesse-paper",
+      "sakura-pink",
       "default-dark",
-      "vscode-dark-plus",
+      "vscode-dark-2026",
+      "catppuccin-mocha",
+      "solarized-dark",
+      "everforest-dark",
+      "rose-pine-dark",
     ]);
     expect(getThemesByScheme("light").map((preset) => preset.id)).toEqual([
       "default-light",
-      "vscode-light-plus",
+      "github-light",
+      "one-light",
+      "ayu-light",
+      "vitesse-paper",
+      "sakura-pink",
     ]);
     expect(getThemesByScheme("dark").map((preset) => preset.id)).toEqual([
       "default-dark",
-      "vscode-dark-plus",
+      "vscode-dark-2026",
+      "catppuccin-mocha",
+      "solarized-dark",
+      "everforest-dark",
+      "rose-pine-dark",
     ]);
     expect(isValidThemeId("default-light", "light")).toBe(true);
+    expect(isValidThemeId("vitesse-paper", "light")).toBe(true);
+    expect(isValidThemeId("sakura-pink", "light")).toBe(true);
+    expect(isValidThemeId("vscode-dark-2026", "dark")).toBe(true);
+    expect(isValidThemeId("everforest-dark", "dark")).toBe(true);
+    expect(isValidThemeId("rose-pine-dark", "dark")).toBe(true);
     expect(isValidThemeId("default-dark", "light")).toBe(false);
+    expect(isValidThemeId("solarized-dark", "light")).toBe(false);
+    expect(isValidThemeId("vscode-light-plus")).toBe(false);
     expect(isValidThemeId("unknown-theme")).toBe(false);
 
+    const colors = getThemeColors("default-light", "graph-agent");
+    expect(colors["brand-accent"]).toBe("#6554c9");
+    expect(colors["status-success"]).toMatch(/^#[a-f0-9]{6}$/i);
+    expect(colors).not.toHaveProperty("--brand-accent");
     const defaultLight = getThemePreset("default-light")!;
-    const vscodeLight = getThemePreset("vscode-light-plus")!;
+    const githubLight = getThemePreset("github-light")!;
+    const vscodeDark2026 = getThemePreset("vscode-dark-2026")!;
+    const sakuraPink = getThemePreset("sakura-pink")!;
     expect(getThemePreview(defaultLight, "polyquota").accent).toBe("#0d6ce8");
     expect(getThemePreview(defaultLight, "graph-agent").accent).toBe("#6554c9");
-    expect(getThemePreview(vscodeLight, "polyquota").accent).toBe("#007acc");
-    expect(getThemePreview(vscodeLight, "graph-agent").accent).toBe("#007acc");
+    expect(getThemePreview(githubLight, "polyquota").accent).toBe("#1a7f37");
+    expect(getThemePreview(githubLight, "graph-agent").accent).toBe("#1a7f37");
+    expect(getThemePreview(vscodeDark2026, "polyquota").accent).toBe("#297aa0");
+    expect(getThemePreview(vscodeDark2026, "graph-agent")).toEqual(
+      getThemePreview(vscodeDark2026, "polyquota"),
+    );
+    expect(getThemePreview(sakuraPink, "polyquota")).toEqual(
+      getThemePreview(sakuraPink, "graph-agent"),
+    );
   });
 
-  it("synchronously writes root attributes on initTheme and follows system polarity when empty", () => {
+  it("writes root attributes on initTheme and follows system polarity when empty", async () => {
     const media = createFakeMatchMedia(false);
     const storage = createMemoryStorage();
 
@@ -122,6 +160,7 @@ describe("theme registry & runtime", () => {
     });
 
     expect(handle.preference).toEqual(DEFAULT_THEME_PREFERENCE);
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-product")).toBe("polyquota");
     expect(document.documentElement.getAttribute("data-color-scheme")).toBe("light");
     expect(document.documentElement.getAttribute("data-theme")).toBe("default-light");
@@ -135,18 +174,19 @@ describe("theme registry & runtime", () => {
     });
     expect(media.listenerCount()).toBe(0);
     expect(darkMedia.listenerCount()).toBe(1);
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-product")).toBe("graph-agent");
     expect(document.documentElement.getAttribute("data-color-scheme")).toBe("dark");
     expect(document.documentElement.getAttribute("data-theme")).toBe("default-dark");
   });
 
-  it("switches between paired lightTheme and darkTheme on system polarity changes without losing inactive preference", () => {
+  it("switches between paired lightTheme and darkTheme on system polarity changes without losing inactive preference", async () => {
     const media = createFakeMatchMedia(false);
     const storage = createMemoryStorage({
       [getAppearanceStorageKey("polyquota")]: JSON.stringify({
         mode: "system",
-        lightTheme: "vscode-light-plus",
-        darkTheme: "vscode-dark-plus",
+        lightTheme: "vitesse-paper",
+        darkTheme: "vscode-dark-2026",
       }),
     });
 
@@ -154,44 +194,46 @@ describe("theme registry & runtime", () => {
     const theme = useTheme();
 
     expect(theme.resolvedScheme.value).toBe("light");
-    expect(theme.activeThemeId.value).toBe("vscode-light-plus");
-    expect(document.documentElement.getAttribute("data-theme")).toBe("vscode-light-plus");
+    expect(theme.activeThemeId.value).toBe("vitesse-paper");
+    await whenThemeReady();
+    expect(document.documentElement.getAttribute("data-theme")).toBe("vitesse-paper");
 
     media.setDark(true);
     expect(theme.resolvedScheme.value).toBe("dark");
-    expect(theme.activeThemeId.value).toBe("vscode-dark-plus");
-    expect(theme.preference.value.lightTheme).toBe("vscode-light-plus");
+    expect(theme.activeThemeId.value).toBe("vscode-dark-2026");
+    expect(theme.preference.value.lightTheme).toBe("vitesse-paper");
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-color-scheme")).toBe("dark");
-    expect(document.documentElement.getAttribute("data-theme")).toBe("vscode-dark-plus");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("vscode-dark-2026");
 
     media.setDark(false);
     expect(theme.resolvedScheme.value).toBe("light");
-    expect(theme.activeThemeId.value).toBe("vscode-light-plus");
-    expect(theme.preference.value.darkTheme).toBe("vscode-dark-plus");
+    expect(theme.activeThemeId.value).toBe("vitesse-paper");
+    expect(theme.preference.value.darkTheme).toBe("vscode-dark-2026");
   });
 
-  it("falls back per-field for corrupted JSON, unknown theme IDs, and cross-scheme IDs without throwing", () => {
+  it("falls back per-field for corrupted JSON, unknown theme IDs, and cross-scheme IDs without throwing", async () => {
     expect(sanitizeThemePreference(null)).toEqual(DEFAULT_THEME_PREFERENCE);
     expect(
       sanitizeThemePreference({
         mode: "dark",
         lightTheme: "default-dark", // cross-scheme -> fallback to default-light
-        darkTheme: "vscode-dark-plus", // valid -> preserved
+        darkTheme: "vscode-dark-2026", // valid -> preserved
       }),
     ).toEqual({
       mode: "dark",
       lightTheme: "default-light",
-      darkTheme: "vscode-dark-plus",
+      darkTheme: "vscode-dark-2026",
     });
     expect(
       sanitizeThemePreference({
         mode: "invalid-mode",
-        lightTheme: "vscode-light-plus",
+        lightTheme: "github-light",
         darkTheme: "non-existent-theme",
       }),
     ).toEqual({
       mode: "system",
-      lightTheme: "vscode-light-plus",
+      lightTheme: "github-light",
       darkTheme: "default-dark",
     });
 
@@ -202,10 +244,11 @@ describe("theme registry & runtime", () => {
     expect(() =>
       initTheme({ product: "polyquota", storage, matchMedia: media.matchMedia }),
     ).not.toThrow();
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-theme")).toBe("default-light");
   });
 
-  it("degrades silently to in-memory state when localStorage throws", () => {
+  it("degrades silently to in-memory state when localStorage throws", async () => {
     const restrictedStorage: StorageLike = {
       getItem: () => {
         throw new Error("SecurityError");
@@ -223,11 +266,12 @@ describe("theme registry & runtime", () => {
     ).not.toThrow();
 
     setThemeMode("dark");
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-color-scheme")).toBe("dark");
     expect(document.documentElement.getAttribute("data-theme")).toBe("default-dark");
   });
 
-  it("applies WYSIWYG selection rules and resetTheme across fixed and system modes", () => {
+  it("applies WYSIWYG selection rules and resetTheme across fixed and system modes", async () => {
     const media = createFakeMatchMedia(false);
     const storage = createMemoryStorage();
     const save = vi.fn(async (pref: AppearancePreference) => pref);
@@ -240,13 +284,14 @@ describe("theme registry & runtime", () => {
     const theme = useTheme();
 
     // In system (currently light) mode, selecting a dark theme saves darkTheme without leaving system mode
-    const systemSelect = selectTheme("vscode-dark-plus");
+    const systemSelect = selectTheme("vscode-dark-2026");
     expect(systemSelect).toEqual({ appliedImmediately: false, savedForScheme: "dark" });
     expect(theme.preference.value).toEqual({
       mode: "system",
       lightTheme: "default-light",
-      darkTheme: "vscode-dark-plus",
+      darkTheme: "vscode-dark-2026",
     });
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-theme")).toBe("default-light");
 
     // In fixed light mode, selecting a dark theme immediately switches mode to dark
@@ -254,6 +299,7 @@ describe("theme registry & runtime", () => {
     const fixedSelect = selectTheme("default-dark");
     expect(fixedSelect).toEqual({ appliedImmediately: true, savedForScheme: "dark" });
     expect(theme.preference.value.mode).toBe("dark");
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-color-scheme")).toBe("dark");
     expect(document.documentElement.getAttribute("data-theme")).toBe("default-dark");
 
@@ -276,8 +322,8 @@ describe("theme registry & runtime", () => {
         ok: true as const,
         value: {
           mode: "dark" as const,
-          lightTheme: "vscode-light-plus",
-          darkTheme: "vscode-dark-plus",
+          lightTheme: "sakura-pink",
+          darkTheme: "everforest-dark",
         },
       })),
       savePreference: vi.fn(async (pref) => ({ ok: true as const, value: pref })),
@@ -286,10 +332,11 @@ describe("theme registry & runtime", () => {
     const hydrated = await hydrateTheme(service);
     expect(hydrated).toEqual({
       mode: "dark",
-      lightTheme: "vscode-light-plus",
-      darkTheme: "vscode-dark-plus",
+      lightTheme: "sakura-pink",
+      darkTheme: "everforest-dark",
     });
-    expect(document.documentElement.getAttribute("data-theme")).toBe("vscode-dark-plus");
+    await whenThemeReady();
+    expect(document.documentElement.getAttribute("data-theme")).toBe("everforest-dark");
     expect(JSON.parse(storage.getItem(getAppearanceStorageKey("graph-agent"))!)).toEqual(hydrated);
 
     // Simulate slow hydration racing against a user mutation
@@ -310,21 +357,20 @@ describe("theme registry & runtime", () => {
     });
     const afterRace = await pendingHydrate;
     expect(afterRace.mode).toBe("light");
+    await whenThemeReady();
     expect(document.documentElement.getAttribute("data-color-scheme")).toBe("light");
   });
 
-  it("resolves theme state purely via resolveTheme", () => {
+  it("resolves theme state purely via resolveTheme", async () => {
     expect(
       resolveTheme(
-        { mode: "system", lightTheme: "default-light", darkTheme: "vscode-dark-plus" },
+        { mode: "system", lightTheme: "default-light", darkTheme: "rose-pine-dark" },
         "dark",
       ).themeId,
-    ).toBe("vscode-dark-plus");
+    ).toBe("rose-pine-dark");
     expect(
-      resolveTheme(
-        { mode: "light", lightTheme: "vscode-light-plus", darkTheme: "default-dark" },
-        "dark",
-      ).themeId,
-    ).toBe("vscode-light-plus");
+      resolveTheme({ mode: "light", lightTheme: "ayu-light", darkTheme: "default-dark" }, "dark")
+        .themeId,
+    ).toBe("ayu-light");
   });
 });

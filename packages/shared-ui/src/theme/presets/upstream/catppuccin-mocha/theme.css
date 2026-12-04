@@ -1,0 +1,56 @@
+/* Catppuccin Mocha（官方 Mauve 粉紫 · shiki: catppuccin-mocha） */
+:root[data-theme="catppuccin-mocha"] {
+  --bg-canvas: #181825;
+  --bg-sidebar: #1e1e2e;
+  --surface: #1e1e2e;
+  --surface-subtle: #252538;
+  --surface-soft: #2b2c40;
+  --surface-hover: #313247;
+  --surface-disabled: #1b1b29;
+  --surface-overlay: rgba(30, 30, 46, 0.94);
+
+  --text-primary: #cdd6f4;
+  --text-secondary: #bac2de;
+  --text-muted: #a6adc8;
+  --text-subtle: #888fa8;
+  --text-on-brand: #ffffff;
+
+  --border: #313244;
+  --border-subtle: #292a3c;
+  --border-faint: #242536;
+  --border-control: #45475a;
+  --border-control-hover: #585b70;
+
+  --brand-accent: #7b47c9;
+  --brand-hover: #8854d8;
+  --brand-text: #cba6f7;
+  --brand-selected: #32264b;
+  --brand-soft: #281f3d;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+
+  --status-success: #7ac779;
+  --status-success-fg: #a6e3a1;
+  --status-success-bg: #1e2e26;
+  --status-success-border: #345443;
+  --status-warning: #e89f6d;
+  --status-warning-fg: #fab387;
+  --status-warning-bg: #312625;
+  --status-warning-border: #594139;
+  --status-danger: #e66d8e;
+  --status-danger-fg: #f38ba8;
+  --status-danger-bg: #32202c;
+  --status-danger-border: #5d354c;
+  --status-danger-emphasis: #f8b4c8;
+  --status-info: #6e9be6;
+  --status-info-fg: #89b4fa;
+  --status-info-bg: #1e263d;
+  --status-info-border: #34446b;
+  --status-neutral: #777c94;
+  --status-neutral-fg: #a6adc8;
+  --status-neutral-bg: #28293d;
+  --status-neutral-border: #45475a;
+
+  --track-bg: #313244;
+  --switch-track: #45475a;
+}

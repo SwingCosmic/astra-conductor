@@ -1,0 +1,73 @@
+/* Default Dark：共用中性色板 + PolyQuota 深蓝默认回退 */
+:root[data-theme="default-dark"] {
+  --bg-canvas: #1e1e1e;
+  --bg-sidebar: #252526;
+  --surface: #252526;
+  --surface-subtle: #2d2d30;
+  --surface-soft: #333337;
+  --surface-hover: #37373d;
+  --surface-disabled: #232325;
+  --surface-overlay: rgba(37, 37, 38, 0.94);
+
+  --text-primary: #e0e0e0;
+  --text-secondary: #cccccc;
+  --text-muted: #9d9d9d;
+  --text-subtle: #7d7d7d;
+  --text-on-brand: #ffffff;
+
+  --border: #3c3c3c;
+  --border-subtle: #333336;
+  --border-faint: #2d2d30;
+  --border-control: #4a4a4a;
+  --border-control-hover: #646464;
+
+  --brand-accent: #1362cf;
+  --brand-hover: #1a71e8;
+  --brand-text: #75baff;
+  --brand-selected: #1c3554;
+  --brand-soft: #182a42;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+
+  --status-success: #22c55e;
+  --status-success-fg: #4ade80;
+  --status-success-bg: #132d21;
+  --status-success-border: #1f5138;
+  --status-warning: #f59e0b;
+  --status-warning-fg: #fbbf24;
+  --status-warning-bg: #332611;
+  --status-warning-border: #664b19;
+  --status-danger: #ef4444;
+  --status-danger-fg: #f87171;
+  --status-danger-bg: #381a1c;
+  --status-danger-border: #6e2c30;
+  --status-danger-emphasis: #fca5a5;
+  --status-info: #3b82f6;
+  --status-info-fg: #60a5fa;
+  --status-info-bg: #17273d;
+  --status-info-border: #294770;
+  --status-neutral: #7e808a;
+  --status-neutral-fg: #a6a8b0;
+  --status-neutral-bg: #2e2e33;
+  --status-neutral-border: #44454d;
+}
+
+:root[data-theme="default-dark"][data-product="polyquota"] {
+  --brand-accent: #1362cf;
+  --brand-hover: #1a71e8;
+  --brand-text: #75baff;
+  --brand-selected: #1c3554;
+  --brand-soft: #182a42;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+}
+
+:root[data-theme="default-dark"][data-product="graph-agent"] {
+  --brand-accent: #6350c4;
+  --brand-hover: #715dd4;
+  --brand-text: #c2b5ff;
+  --brand-selected: #2f2752;
+  --brand-soft: #25203f;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+}

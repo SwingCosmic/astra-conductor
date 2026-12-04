@@ -1,0 +1,10 @@
+{
+  "enabled": false,
+  "id": "vscode-light-plus",
+  "family": "vscode",
+  "label": "VS Code Light+",
+  "description": "经典 VS Code 原版浅色主题（已隐藏入口）",
+  "scheme": "light",
+  "order": 10,
+  "shikiThemeId": "light-plus"
+}

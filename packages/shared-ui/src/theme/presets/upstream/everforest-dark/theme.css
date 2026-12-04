@@ -1,0 +1,56 @@
+/* Everforest Dark（森林苔绿 · shiki: everforest-dark） */
+:root[data-theme="everforest-dark"] {
+  --bg-canvas: #232a2e;
+  --bg-sidebar: #2d353b;
+  --surface: #2d353b;
+  --surface-subtle: #343f44;
+  --surface-soft: #3b474d;
+  --surface-hover: #414e54;
+  --surface-disabled: #272f34;
+  --surface-overlay: rgba(45, 53, 59, 0.94);
+
+  --text-primary: #d3c6aa;
+  --text-secondary: #b6bfa9;
+  --text-muted: #9da9a0;
+  --text-subtle: #859289;
+  --text-on-brand: #ffffff;
+
+  --border: #475258;
+  --border-subtle: #3d474d;
+  --border-faint: #364045;
+  --border-control: #56635f;
+  --border-control-hover: #6c7b75;
+
+  --brand-accent: #466a22;
+  --brand-hover: #527a2a;
+  --brand-text: #a7c080;
+  --brand-selected: #324230;
+  --brand-soft: #2a3829;
+  --brand-border: color-mix(in srgb, var(--brand-text) 38%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+
+  --status-success: #83b06b;
+  --status-success-fg: #a7c080;
+  --status-success-bg: #2b3a2e;
+  --status-success-border: #486048;
+  --status-warning: #d6a063;
+  --status-warning-fg: #dbbc7f;
+  --status-warning-bg: #3b3428;
+  --status-warning-border: #63553d;
+  --status-danger: #d96b6e;
+  --status-danger-fg: #f09294;
+  --status-danger-bg: #3e2b2f;
+  --status-danger-border: #69444a;
+  --status-danger-emphasis: #f7b4b6;
+  --status-info: #6aa8a1;
+  --status-info-fg: #7fbbb3;
+  --status-info-bg: #263a3c;
+  --status-info-border: #3f5f62;
+  --status-neutral: #828f83;
+  --status-neutral-fg: #adb9af;
+  --status-neutral-bg: #333d42;
+  --status-neutral-border: #4d5955;
+
+  --track-bg: #3d484d;
+  --switch-track: #56635f;
+}

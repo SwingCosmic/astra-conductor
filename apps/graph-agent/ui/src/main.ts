@@ -3,6 +3,7 @@ import {
   credentialServiceKey,
   hydrateTheme,
   initTheme,
+  whenThemeReady,
   providerServiceKey,
   providerUiOptionsKey,
 } from "@astra-conductor/shared-ui";
@@ -18,7 +19,7 @@ app.provide(graphServiceKey, service);
 app.provide(providerServiceKey, service.providers);
 app.provide(credentialServiceKey, service.credentials);
 app.provide(providerUiOptionsKey, { sessionPrefix: "graphagent" });
-app.mount("#app");
+void whenThemeReady().then(() => app.mount("#app"));
 window.addEventListener(
   "beforeunload",
   () => {

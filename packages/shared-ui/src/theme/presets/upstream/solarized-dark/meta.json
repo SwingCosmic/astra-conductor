@@ -1,0 +1,9 @@
+{
+  "id": "solarized-dark",
+  "family": "solarized",
+  "label": "Solarized Dark",
+  "description": "经典深青蓝 · 孔雀青 Teal 深色主题",
+  "scheme": "dark",
+  "order": 30,
+  "shikiThemeId": "solarized-dark"
+}

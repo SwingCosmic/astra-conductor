@@ -48,11 +48,15 @@
     background: var(--quota-danger);
   }
 
+  &.card-tone-unknown::before {
+    background: var(--quota-unknown);
+  }
+
   &.is-disabled {
     background: var(--surface-disabled);
 
     &::before {
-      background: var(--border-control);
+      background: var(--quota-unknown);
     }
 
     .quota-card-body,
@@ -410,8 +414,8 @@
   margin: 10px 16px 0;
   padding: 7px 10px;
   border-radius: var(--radius-sm);
-  background: var(--surface-soft);
-  color: var(--text-muted);
+  background: var(--quota-unknown-bg);
+  color: var(--quota-unknown-text);
   font-size: 12px;
 }
 

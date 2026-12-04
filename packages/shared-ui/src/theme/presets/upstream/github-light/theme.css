@@ -1,0 +1,53 @@
+/* GitHub Light（Primer 翡翠绿 · shiki: github-light） */
+:root[data-theme="github-light"] {
+  --bg-canvas: #f6f8fa;
+  --bg-sidebar: #f6f8fa;
+  --surface: #ffffff;
+  --surface-subtle: #f6f8fa;
+  --surface-soft: #eff2f5;
+  --surface-hover: #eaeef2;
+  --surface-disabled: #f6f8fa;
+  --surface-overlay: rgba(255, 255, 255, 0.96);
+
+  --text-primary: #1f2328;
+  --text-secondary: #424a53;
+  --text-muted: #59636e;
+  --text-subtle: #6e7781;
+  --text-on-brand: #ffffff;
+
+  --border: #d8dee4;
+  --border-subtle: #e5eaf0;
+  --border-faint: #eef2f6;
+  --border-control: #c8d1da;
+  --border-control-hover: #9ea7b3;
+
+  --brand-accent: #1a7f37;
+  --brand-hover: #116329;
+  --brand-text: #116329;
+  --brand-selected: #dafbe1;
+  --brand-soft: #effdf2;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+
+  --status-success: #1f883d;
+  --status-success-fg: #116329;
+  --status-success-bg: #dafbe1;
+  --status-success-border: #82c99b;
+  --status-warning: #bf8700;
+  --status-warning-fg: #8a5a00;
+  --status-warning-bg: #fff8c5;
+  --status-warning-border: #e6c86e;
+  --status-danger: #cf222e;
+  --status-danger-fg: #a40e26;
+  --status-danger-bg: #ffebe9;
+  --status-danger-border: #ffcecb;
+  --status-danger-emphasis: #82071e;
+  --status-info: #0969da;
+  --status-info-fg: #0550ae;
+  --status-info-bg: #ddf4ff;
+  --status-info-border: #9cd3ff;
+  --status-neutral: #6e7781;
+  --status-neutral-fg: #57606a;
+  --status-neutral-bg: #eff2f5;
+  --status-neutral-border: #d0d7de;
+}

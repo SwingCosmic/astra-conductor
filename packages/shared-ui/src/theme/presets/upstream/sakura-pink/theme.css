@@ -1,0 +1,56 @@
+/* Sakura Pink（通透樱花白 + 亮玫粉 · shiki: rose-pine-dawn） */
+:root[data-theme="sakura-pink"] {
+  --bg-canvas: #fdf2f7;
+  --bg-sidebar: #fdf2f7;
+  --surface: #ffffff;
+  --surface-subtle: #fef6fa;
+  --surface-soft: #fae8f1;
+  --surface-hover: #f7dfeb;
+  --surface-disabled: #fdf7fa;
+  --surface-overlay: rgba(255, 255, 255, 0.96);
+
+  --text-primary: #33222d;
+  --text-secondary: #513c49;
+  --text-muted: #6c5261;
+  --text-subtle: #876b7b;
+  --text-on-brand: #ffffff;
+
+  --border: #f2d2e1;
+  --border-subtle: #f6dfea;
+  --border-faint: #faebf2;
+  --border-control: #e5bcd0;
+  --border-control-hover: #ce95b2;
+
+  --brand-accent: #d62872;
+  --brand-hover: #b51d5d;
+  --brand-text: #b51d5d;
+  --brand-selected: #fde1ee;
+  --brand-soft: #fef0f6;
+  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
+
+  --status-success: #2b9464;
+  --status-success-fg: #1d6f49;
+  --status-success-bg: #e7f6ee;
+  --status-success-border: #98d4b7;
+  --status-warning: #cc7722;
+  --status-warning-fg: #93500f;
+  --status-warning-bg: #fef1e3;
+  --status-warning-border: #f0c699;
+  --status-danger: #d63858;
+  --status-danger-fg: #ad223e;
+  --status-danger-bg: #fde9ee;
+  --status-danger-border: #f4b5c3;
+  --status-danger-emphasis: #87172e;
+  --status-info: #486fd4;
+  --status-info-fg: #3052ad;
+  --status-info-bg: #edf1fc;
+  --status-info-border: #b6c7f2;
+  --status-neutral: #8f7986;
+  --status-neutral-fg: #5e4b56;
+  --status-neutral-bg: #f5ebf0;
+  --status-neutral-border: #e3ceda;
+
+  --track-bg: #f4dbe7;
+  --switch-track: #e5bcd0;
+}

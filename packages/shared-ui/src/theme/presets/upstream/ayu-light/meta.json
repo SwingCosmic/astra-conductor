@@ -1,0 +1,9 @@
+{
+  "id": "ayu-light",
+  "family": "ayu",
+  "label": "Ayu Light",
+  "description": "纯净暖白 · 琥珀金橙浅色主题",
+  "scheme": "light",
+  "order": 30,
+  "shikiThemeId": "ayu-light"
+}

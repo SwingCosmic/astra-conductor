@@ -1,0 +1,9 @@
+{
+  "id": "vitesse-paper",
+  "family": "vitesse",
+  "label": "Vitesse Paper",
+  "description": "柔和棉纸米 · 深松墨浅色主题",
+  "scheme": "light",
+  "order": 40,
+  "shikiThemeId": "vitesse-light"
+}

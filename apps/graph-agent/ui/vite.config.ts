@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { themePresetsPlugin } from "@astra-conductor/shared-ui/vite";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 
@@ -11,7 +12,7 @@ const backend = process.env.GRAPH_AGENT_DEV_SERVER ?? "http://127.0.0.1:4878";
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
   base: "./",
-  plugins: [vue()],
+  plugins: [vue(), themePresetsPlugin()],
   css: {
     preprocessorOptions: {
       scss: {

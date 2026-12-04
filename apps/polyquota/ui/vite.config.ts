@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { themePresetsPlugin } from "@astra-conductor/shared-ui/vite";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
@@ -10,7 +11,7 @@ const product = JSON.parse(readFileSync(new URL("../package.json", import.meta.u
 export default defineConfig({
   define: { "import.meta.env.VITE_APP_VERSION": JSON.stringify(product.version) },
   root: fileURLToPath(new URL(".", import.meta.url)),
-  plugins: [vue()],
+  plugins: [vue(), themePresetsPlugin()],
   css: {
     preprocessorOptions: {
       scss: {
