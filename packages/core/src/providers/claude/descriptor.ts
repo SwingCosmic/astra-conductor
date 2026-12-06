@@ -13,6 +13,7 @@ export const claudeDescriptor: ProviderDescriptor = {
       description: "读取 Claude Code OAuth 凭据并查看订阅用量。",
       websiteUrl: "https://claude.ai/settings/usage",
       iconKey: "claude",
+      excludedUsageGroups: ["model-limits"],
       authMethods: [
         {
           method: "cli-import",

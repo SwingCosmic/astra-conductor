@@ -19,8 +19,9 @@ export interface ProviderFilterOption {
   count: number;
 }
 
-/** 与低额度通知的第一级阈值一致：剩余不高于 20% 视为需关注。 */
-export const ATTENTION_THRESHOLD = 20;
+/** 与单卡三档配色一致：剩余不高于 20% 视为告警（红色），20%–50% 视为需关注（黄色）。 */
+export const ALERT_THRESHOLD = 20;
+export const ATTENTION_THRESHOLD = 50;
 
 export function defaultUsageFilter(): UsageFilterState {
   return { status: "all", offerings: [], sort: "default" };
@@ -102,13 +103,29 @@ export function visibleAccounts(
   return list;
 }
 
-/** 需关注：已启用且总剩余不高于阈值的账号数。 */
+/** 需关注（黄色）：已启用且单卡加权剩余在 (20%, 50%] 区间内的账号数。 */
 export function attentionCount(
   accounts: readonly PublicAccount[],
   usage: Readonly<Record<string, PublicUsage | null>>,
 ): number {
   return accounts.filter((account) => {
     const remaining = usage[account.id]?.overallRemainingPercentage;
-    return account.enabled && remaining != null && remaining <= ATTENTION_THRESHOLD;
+    return (
+      account.enabled &&
+      remaining != null &&
+      remaining > ALERT_THRESHOLD &&
+      remaining <= ATTENTION_THRESHOLD
+    );
+  }).length;
+}
+
+/** 告警（红色）：已启用且单卡加权剩余不高于 20% 的账号数。 */
+export function alertCount(
+  accounts: readonly PublicAccount[],
+  usage: Readonly<Record<string, PublicUsage | null>>,
+): number {
+  return accounts.filter((account) => {
+    const remaining = usage[account.id]?.overallRemainingPercentage;
+    return account.enabled && remaining != null && remaining <= ALERT_THRESHOLD;
   }).length;
 }

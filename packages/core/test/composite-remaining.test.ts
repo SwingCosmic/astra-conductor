@@ -3,10 +3,12 @@ import {
   DEFAULT_SNAPSHOT_TTL_MS,
   SESSION_MAX_SECONDS,
   WEEKLY_MAX_SECONDS,
+  computeAccountOverallRemaining,
   computeCompositeRemaining,
   inferWindowFamily,
   remainingBand,
   snapshotFreshnessLimitMs,
+  toPublicUsage,
   type CompositeRemainingAccountInput,
   type CompositeRemainingQuota,
   type CompositeRemainingSnapshot,
@@ -370,6 +372,346 @@ describe("composite remaining", () => {
     expect(computeCompositeRemaining([enabled, disabled])).toEqual(
       computeCompositeRemaining([enabled]),
     );
+  });
+
+  it("scores Antigravity quota groups independently using per-group weights", () => {
+    const proDepletedThirdParty = computeCompositeRemaining([
+      account("agy-pro", "antigravity", "Google AI Pro", [], {
+        groups: [
+          {
+            key: "gemini_models",
+            quotas: [
+              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 100 }),
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 100 }),
+            ],
+          },
+          {
+            key: "claude_and_gpt_models",
+            quotas: [
+              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 0 }),
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 0 }),
+            ],
+          },
+          {
+            key: "other_models",
+            quotas: [quota({ key: "remaining", windowSeconds: null, remainingPercentage: 0 })],
+          },
+        ],
+      }),
+    ]);
+    expect(proDepletedThirdParty.status).toBe("complete");
+    expect(proDepletedThirdParty.enabledAccountCount).toBe(1);
+    expect(proDepletedThirdParty.scoredAccountCount).toBe(1);
+    expect(proDepletedThirdParty.sessionScore).toBeCloseTo(100 / 1.1, 4);
+    expect(proDepletedThirdParty.weeklyScore).toBeCloseTo(100 / 1.1, 4);
+    expect(proDepletedThirdParty.remaining).toBeCloseTo(100 / 1.1, 4);
+    expect(proDepletedThirdParty.band).toBe("healthy");
+
+    const ultraHealthy = computeCompositeRemaining([
+      account("agy-ultra", "antigravity", "Google AI Ultra", [], {
+        groups: [
+          {
+            key: "gemini_models",
+            quotas: [
+              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 100 }),
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 100 }),
+            ],
+          },
+          {
+            key: "claude_and_gpt_models",
+            quotas: [
+              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 0 }),
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 0 }),
+            ],
+          },
+        ],
+      }),
+    ]);
+    expect(ultraHealthy.remaining).toBeCloseTo(2000 / 21, 4);
+    expect(ultraHealthy.band).toBe("healthy");
+
+    const ultraLowMain = computeCompositeRemaining([
+      account("agy-ultra-low", "antigravity", "Google AI Ultra", [], {
+        groups: [
+          {
+            key: "gemini_models",
+            quotas: [
+              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 15 }),
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 15 }),
+            ],
+          },
+          {
+            key: "claude_and_gpt_models",
+            quotas: [
+              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 100 }),
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 100 }),
+            ],
+          },
+        ],
+      }),
+    ]);
+    expect(ultraLowMain.remaining).toBeCloseTo(400 / 21, 4);
+    expect(ultraLowMain.band).toBe("critical");
+  });
+
+  it("keeps account-level scoredAccountCount across mixed single- and multi-group accounts", () => {
+    const mixed = computeCompositeRemaining([
+      account("codex", "codex", "plus", [
+        quota({ key: "session", windowSeconds: 18_000, remainingPercentage: 80 }),
+        quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 40 }),
+      ]),
+      account("agy-pro", "antigravity", "Google AI Pro", [], {
+        groups: [
+          {
+            key: "gemini_models",
+            quotas: [
+              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 100 }),
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 100 }),
+            ],
+          },
+          {
+            key: "claude_and_gpt_models",
+            quotas: [
+              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 0 }),
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 0 }),
+            ],
+          },
+        ],
+      }),
+    ]);
+    expect(mixed.status).toBe("complete");
+    expect(mixed.enabledAccountCount).toBe(2);
+    expect(mixed.scoredAccountCount).toBe(2);
+    expect(mixed.sessionScore).toBeCloseTo(180 / 2.1, 4);
+    expect(mixed.weeklyScore).toBeCloseTo(140 / 2.1, 4);
+    expect(mixed.remaining).toBeCloseTo(140 / 2.1, 4);
+  });
+
+  it("converts weekly-only independent groups separately and skips null-only groups", () => {
+    const weeklyOnlyGroup = computeCompositeRemaining([
+      account("agy-pro", "antigravity", "Google AI Pro", [], {
+        groups: [
+          {
+            key: "gemini_models",
+            quotas: [
+              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 80 }),
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 90 }),
+            ],
+          },
+          {
+            key: "extra_pool",
+            quotas: [quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 60 })],
+          },
+          {
+            key: "claude_and_gpt_models",
+            quotas: [
+              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: null }),
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: null }),
+            ],
+          },
+        ],
+      }),
+    ]);
+    expect(weeklyOnlyGroup.status).toBe("complete");
+    expect(weeklyOnlyGroup.scoredAccountCount).toBe(1);
+    // gemini_models (w=1): 5h 80%, week 90%; extra_pool (fallback w=1): week 60% -> 5h 100%.
+    expect(weeklyOnlyGroup.sessionScore).toBeCloseTo(90, 4);
+    expect(weeklyOnlyGroup.weeklyScore).toBeCloseTo(75, 4);
+    expect(weeklyOnlyGroup.remaining).toBeCloseTo(75, 4);
+
+    const noValidGroups = computeCompositeRemaining([
+      account("agy-empty", "antigravity", "Google AI Pro", [], {
+        groups: [
+          {
+            key: "other_models",
+            quotas: [quota({ key: "remaining", windowSeconds: null, remainingPercentage: 0 })],
+          },
+          {
+            key: "gemini_models",
+            quotas: [quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: null })],
+          },
+        ],
+      }),
+    ]);
+    expect(noValidGroups.status).toBe("incomplete");
+    expect(noValidGroups.scoredAccountCount).toBe(0);
+    expect(noValidGroups.remaining).toBeNull();
+  });
+});
+
+describe("single-card group-weighted overall remaining", () => {
+  it("computes weighted average across non-excluded groups using catalog weights", () => {
+    const proOverall = computeAccountOverallRemaining(
+      {
+        plan: "Google AI Pro",
+        groups: [
+          {
+            key: "gemini_models",
+            quotas: [
+              { remainingPercentage: 100, unlimited: false },
+              { remainingPercentage: 100, unlimited: false },
+            ],
+          },
+          {
+            key: "claude_and_gpt_models",
+            quotas: [
+              { remainingPercentage: 0, unlimited: false },
+              { remainingPercentage: 0, unlimited: false },
+            ],
+          },
+          {
+            key: "other_models",
+            quotas: [{ remainingPercentage: 0, unlimited: false }],
+          },
+        ],
+      },
+      "antigravity",
+    );
+    expect(proOverall).toBeCloseTo(100 / 1.1, 4);
+
+    const ultraWarning = computeAccountOverallRemaining(
+      {
+        plan: "Google AI Ultra",
+        groups: [
+          {
+            key: "gemini_models",
+            quotas: [
+              { remainingPercentage: 40, unlimited: false },
+              { remainingPercentage: 80, unlimited: false },
+            ],
+          },
+          {
+            key: "claude_and_gpt_models",
+            quotas: [{ remainingPercentage: 100, unlimited: false }],
+          },
+        ],
+      },
+      "antigravity",
+    );
+    expect(ultraWarning).toBeCloseTo(900 / 21, 4);
+
+    const ultraCritical = computeAccountOverallRemaining(
+      {
+        plan: "Google AI Ultra",
+        groups: [
+          {
+            key: "gemini_models",
+            quotas: [{ remainingPercentage: 15, unlimited: false }],
+          },
+          {
+            key: "claude_and_gpt_models",
+            quotas: [{ remainingPercentage: 100, unlimited: false }],
+          },
+        ],
+      },
+      "antigravity",
+    );
+    expect(ultraCritical).toBeCloseTo(400 / 21, 4);
+  });
+
+  it("keeps single-group min behavior, excludes model-limits, and handles unlimited/null quotas", () => {
+    expect(
+      computeAccountOverallRemaining(
+        {
+          plan: "pro",
+          groups: [
+            {
+              key: "default",
+              quotas: [
+                { remainingPercentage: 80, unlimited: false },
+                { remainingPercentage: 15, unlimited: false },
+              ],
+            },
+            {
+              key: "model-limits",
+              quotas: [{ remainingPercentage: 0, unlimited: false }],
+            },
+          ],
+        },
+        "claude",
+      ),
+    ).toBe(15);
+
+    expect(
+      computeAccountOverallRemaining(
+        {
+          plan: "pro",
+          groups: [
+            {
+              key: "default",
+              quotas: [{ remainingPercentage: null, unlimited: true }],
+            },
+          ],
+        },
+        "github-copilot",
+      ),
+    ).toBe(100);
+
+    expect(
+      computeAccountOverallRemaining(
+        {
+          plan: "Google AI Pro",
+          groups: [
+            {
+              key: "other_models",
+              quotas: [{ remainingPercentage: 5, unlimited: false }],
+            },
+          ],
+        },
+        "antigravity",
+      ),
+    ).toBeNull();
+  });
+
+  it("re-derives overallRemainingPercentage dynamically inside toPublicUsage", () => {
+    const publicUsage = toPublicUsage(
+      {
+        accountId: "agy-1",
+        plan: "Google AI Pro",
+        overallRemainingPercentage: 0,
+        groups: [
+          {
+            key: "gemini_models",
+            displayName: "Gemini Models",
+            quotas: [
+              {
+                key: "five_hour",
+                displayName: "5 Hour Quota",
+                windowSeconds: 18_000,
+                used: 0,
+                total: 1000,
+                remaining: 1000,
+                remainingPercentage: 100,
+                resetAt: null,
+                unlimited: false,
+              },
+            ],
+          },
+          {
+            key: "claude_and_gpt_models",
+            displayName: "Claude and GPT models",
+            quotas: [
+              {
+                key: "five_hour",
+                displayName: "5 Hour Quota",
+                windowSeconds: 18_000,
+                used: 1000,
+                total: 1000,
+                remaining: 0,
+                remainingPercentage: 0,
+                resetAt: null,
+                unlimited: false,
+              },
+            ],
+          },
+        ],
+        extras: [],
+        resetCredits: null,
+        fetchedAt,
+      },
+      "antigravity",
+    );
+    expect(publicUsage.overallRemainingPercentage).toBeCloseTo(100 / 1.1, 4);
   });
 });
 

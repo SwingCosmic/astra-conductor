@@ -356,7 +356,8 @@ describe("Antigravity protocol", () => {
     expect(other?.quotas).toMatchObject([
       { windowSeconds: null, remainingPercentage: 100, unlimited: false },
     ]);
-    expect(snapshot.overallRemainingPercentage).toBe(40);
+    // Starter 档：gemini_models (w=0.25, min=40%) 与 claude_and_gpt_models (w=0.1, min=70%) 加权平均，other_models 排除。
+    expect(snapshot.overallRemainingPercentage).toBeCloseTo((40 * 0.25 + 70 * 0.1) / 0.35, 4);
     // retrieveUserQuotaSummary must use the OmniRoute 1.4.4 CLI fingerprint; IDE calls use >= 2.5.5.
     const summaryReq = requests.find((r) => r.url.includes("retrieveUserQuotaSummary"));
     expect(summaryReq?.userAgent).toMatch(

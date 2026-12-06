@@ -78,9 +78,10 @@ const hasQuotas = computed(() =>
 const fetchedAt = computed(() => (props.usage ? shortTimeLabel(props.usage.fetchedAt) : null));
 
 function groupRemainingPercentage(group: UsageQuotaGroup): number | null {
-  const percentages = group.quotas.flatMap((quota) =>
-    quota.remainingPercentage === null ? [] : [quota.remainingPercentage],
-  );
+  const percentages = group.quotas.flatMap((quota) => {
+    if (quota.unlimited) return [100];
+    return quota.remainingPercentage === null ? [] : [quota.remainingPercentage];
+  });
   return percentages.length ? Math.min(...percentages) : null;
 }
 

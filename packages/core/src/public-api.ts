@@ -1,4 +1,5 @@
 import type { PublicAccount, PublicUsage } from "@astra-conductor/contract/common";
+import { computeAccountOverallRemaining } from "./composite-remaining.js";
 import type { Account, UsageSnapshot } from "./models.js";
 import { matchOfferingPlan, resolveAuthMethodLabel } from "./providers/catalog.js";
 import { isCustomProviderId } from "./providers/model-policy.js";
@@ -100,9 +101,9 @@ export function toPublicUsage(snapshot: UsageSnapshot, offeringId: string): Publ
         }
       : {}),
   }));
-  if (value.overallRemainingPercentage === undefined) {
-    value.overallRemainingPercentage = value.groups[0]?.quotas[0]?.remainingPercentage ?? null;
-  }
+  const overallRemainingPercentage = value.groups.length
+    ? computeAccountOverallRemaining({ plan, groups: value.groups }, offeringId)
+    : (value.overallRemainingPercentage ?? null);
   delete value.quotas;
   return {
     accountId: value.accountId,
@@ -110,7 +111,7 @@ export function toPublicUsage(snapshot: UsageSnapshot, offeringId: string): Publ
     planKey: matched?.key ?? null,
     planLabel: matched?.displayName ?? rawPlanLabel ?? (plan.trim() || null),
     planLegacy: matched?.legacy === true,
-    overallRemainingPercentage: value.overallRemainingPercentage,
+    overallRemainingPercentage,
     groups: value.groups,
     extras: value.extras,
     resetCredits,

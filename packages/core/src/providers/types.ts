@@ -50,6 +50,8 @@ export interface ProviderOfferingDescriptor {
   routeConfig?: OfferingRouteConfig;
   /** core 声明键、UI 持有资产映射；缺失映射时 UI 使用自己的视觉回退。 */
   iconKey?: string;
+  /** 不参与综合剩余与单卡加权的规范化分组键列表（如 `model-limits`、`other_models`）。 */
+  excludedUsageGroups?: readonly string[];
   authMethods: ProviderAuthMethodDescriptor[];
   /** 接入点级套餐目录：同一服务商的不同接入点计费模式可以完全不同。 */
   plans: readonly ProviderPlanDescriptor[];
@@ -76,6 +78,11 @@ export interface ProviderPlanDescriptor {
   match: readonly (string | RegExp)[];
   /** Weight `w` relative to the provider baseline. Must be finite and greater than 0. */
   multiplier: number;
+  /**
+   * 可选的多分组独立权重映射，键为规范化后的 `group.key`（如 `gemini_models`、
+   * `claude_and_gpt_models`），值使用与 `multiplier` 相同的服务商基线刻度（有限正数）。
+   */
+  groupMultipliers?: Readonly<Record<string, number>>;
   source: ProviderPlanSource;
   /**
    * 仍可继续使用的旧订阅条目（新旧并存，见数据侧 §7 规则 1）。到期前仍按

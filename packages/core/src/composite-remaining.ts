@@ -1,5 +1,5 @@
 import type { ProviderId } from "./models.js";
-import { planMultiplier } from "./providers/catalog.js";
+import { groupMultiplier, isUsageGroupExcluded } from "./providers/catalog.js";
 export const SESSION_MAX_SECONDS = 24 * 3600;
 export const WEEKLY_MAX_SECONDS = 14 * 24 * 3600;
 export const WEEK_TO_SESSION_RATIO = 5;
@@ -25,6 +25,14 @@ export interface CompositeRemainingSnapshot {
   groups: readonly {
     key: string;
     quotas: readonly CompositeRemainingQuota[];
+  }[];
+}
+
+export interface OverallRemainingSnapshot {
+  plan: string;
+  groups: readonly {
+    key: string;
+    quotas: readonly Pick<CompositeRemainingQuota, "remainingPercentage" | "unlimited">[];
   }[];
 }
 
@@ -101,26 +109,33 @@ export function computeCompositeRemaining(
     return { ...emptyRemaining, enabledAccountCount: 0, scoredAccountCount: 0 };
   }
 
-  const scored: { weight: number; session: number | null; weekly: number | null }[] = [];
+  const scoredUnits: { weight: number; session: number | null; weekly: number | null }[] = [];
+  let scoredAccountCount = 0;
   for (const account of enabled) {
     if (!account.snapshot) continue;
-    const rates = accountWindowRates(account.snapshot);
-    if (rates.session === null && rates.weekly === null) continue;
-    scored.push({
-      weight: planMultiplier(account.offeringId, account.snapshot.plan),
-      session: rates.session,
-      weekly: rates.weekly,
-    });
+    let accountScored = false;
+    for (const group of account.snapshot.groups) {
+      if (isUsageGroupExcluded(account.offeringId, group.key)) continue;
+      const rates = groupWindowRates(group.quotas);
+      if (rates.session === null && rates.weekly === null) continue;
+      scoredUnits.push({
+        weight: groupMultiplier(account.offeringId, account.snapshot.plan, group.key),
+        session: rates.session,
+        weekly: rates.weekly,
+      });
+      accountScored = true;
+    }
+    if (accountScored) scoredAccountCount += 1;
   }
 
-  const sessionScore = clampScore(weightedScore(scored, "session"));
-  const weeklyScore = clampScore(weightedScore(scored, "weekly"));
+  const sessionScore = clampScore(weightedScore(scoredUnits, "session"));
+  const weeklyScore = clampScore(weightedScore(scoredUnits, "weekly"));
   const remaining =
     sessionScore !== null && weeklyScore !== null
       ? clampScore(Math.min(sessionScore, weeklyScore))
       : (sessionScore ?? weeklyScore);
   const complete =
-    scored.length === enabled.length && sessionScore !== null && weeklyScore !== null;
+    scoredAccountCount === enabled.length && sessionScore !== null && weeklyScore !== null;
   return {
     status: complete ? "complete" : "incomplete",
     sessionScore,
@@ -130,8 +145,36 @@ export function computeCompositeRemaining(
     sessionBand: remainingBand(sessionScore),
     weeklyBand: remainingBand(weeklyScore),
     enabledAccountCount: enabled.length,
-    scoredAccountCount: scored.length,
+    scoredAccountCount,
   };
+}
+
+/**
+ * Pure derivation of single-card overall remaining percentage from non-excluded quota groups:
+ * each group takes the minimum valid remaining percentage across its quotas, then groups are
+ * combined via weighted average using the same catalog `groupMultiplier` table.
+ */
+export function computeAccountOverallRemaining(
+  snapshot: OverallRemainingSnapshot,
+  offeringId: string,
+): number | null {
+  const parts: { weight: number; percentage: number }[] = [];
+  for (const group of snapshot.groups) {
+    if (isUsageGroupExcluded(offeringId, group.key)) continue;
+    const percentages = group.quotas.flatMap((quota) => {
+      const ratio = quotaRatio(quota);
+      return ratio === null ? [] : [ratio * 100];
+    });
+    if (!percentages.length) continue;
+    const weight = groupMultiplier(offeringId, snapshot.plan, group.key);
+    if (weight <= 0) continue;
+    parts.push({ weight, percentage: Math.min(...percentages) });
+  }
+  const totalWeight = parts.reduce((sum, item) => sum + item.weight, 0);
+  if (!parts.length || totalWeight <= 0) return null;
+  return clampScore(
+    parts.reduce((sum, item) => sum + item.percentage * (item.weight / totalWeight), 0),
+  );
 }
 
 function weightedScore(
@@ -148,13 +191,10 @@ function weightedScore(
   return parts.reduce((sum, item) => sum + item.ratio * 100 * (item.weight / totalWeight), 0);
 }
 
-function accountWindowRates(snapshot: CompositeRemainingSnapshot): {
+function groupWindowRates(quotas: readonly CompositeRemainingQuota[]): {
   session: number | null;
   weekly: number | null;
 } {
-  const quotas = snapshot.groups
-    .filter((group) => group.key !== MODEL_LIMITS_GROUP_KEY)
-    .flatMap((group) => group.quotas);
   const session = familyState(quotas, "session");
   const week = familyState(quotas, "week");
   const month = familyState(quotas, "month");
@@ -192,7 +232,9 @@ function familyState(
   return { present: true, r: ratios.length ? Math.min(...ratios) : null };
 }
 
-function quotaRatio(quota: CompositeRemainingQuota): number | null {
+function quotaRatio(
+  quota: Pick<CompositeRemainingQuota, "remainingPercentage" | "unlimited">,
+): number | null {
   if (quota.unlimited) return 1;
   const percentage = quota.remainingPercentage;
   if (typeof percentage !== "number" || !Number.isFinite(percentage)) return null;

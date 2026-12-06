@@ -20,6 +20,7 @@ import type {
 } from "../models";
 import {
   activeOfferings,
+  alertCount,
   attentionCount,
   defaultUsageFilter,
   isFilterActive,
@@ -51,8 +52,7 @@ const ALL_PROVIDERS = "__all__";
 
 const counts = computed(() => statusCounts(props.accounts));
 const attention = computed(() => attentionCount(props.accounts, props.usage));
-const scoredCount = computed(() => props.remaining?.scoredAccountCount ?? 0);
-const scoreIncomplete = computed(() => props.remaining?.status === "incomplete");
+const alert = computed(() => alertCount(props.accounts, props.usage));
 
 const statusOptions = computed<SegmentOption[]>(() => [
   { value: "all", label: `全部 ${counts.value.all}` },
@@ -132,18 +132,13 @@ function clearFilters(): void {
           <dt>已启用</dt>
           <dd>{{ counts.enabled }}</dd>
         </div>
-        <div
-          class="usage-stat"
-          :title="scoreIncomplete ? '部分已启用账号暂无用量读数，未计入综合剩余' : undefined"
-        >
-          <dt>计入评分</dt>
-          <dd>
-            {{ scoredCount }}<small> / {{ counts.enabled }}</small>
-          </dd>
-        </div>
-        <div class="usage-stat" :class="{ 'is-attention': attention > 0 }">
+        <div class="usage-stat" :class="{ 'is-warning': attention > 0 }">
           <dt>需关注</dt>
           <dd>{{ attention }}</dd>
+        </div>
+        <div class="usage-stat" :class="{ 'is-alert': alert > 0 }">
+          <dt>告警</dt>
+          <dd>{{ alert }}</dd>
         </div>
       </dl>
     </section>

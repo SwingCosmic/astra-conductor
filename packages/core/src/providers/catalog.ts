@@ -32,6 +32,12 @@ export const providerCapabilities: readonly ProviderCapability[] = [
 ];
 
 const identifierPattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const usageGroupKeyPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const GLOBAL_EXCLUDED_USAGE_GROUP_KEY = "model-limits";
+
+export function normalizeUsageGroupKey(value: string): string {
+  return value.trim().toLowerCase();
+}
 
 export function normalizePlanMatch(value: string): string {
   return value
@@ -109,9 +115,29 @@ function isMatchAllRegex(pattern: RegExp): boolean {
   return regexProbeStrings.every((probe) => pattern.test(probe));
 }
 
+function validateExcludedUsageGroups(offering: ProviderOfferingDescriptor): Set<string> {
+  const excluded = new Set<string>();
+  for (const rawKey of offering.excludedUsageGroups ?? []) {
+    const key = normalizeUsageGroupKey(rawKey);
+    if (!usageGroupKeyPattern.test(key) || rawKey !== key) {
+      throw new Error(
+        `Provider catalog declares invalid excluded usage group: ${offering.id}/${rawKey}`,
+      );
+    }
+    if (excluded.has(key)) {
+      throw new Error(
+        `Provider catalog declares duplicate excluded usage group: ${offering.id}/${key}`,
+      );
+    }
+    excluded.add(key);
+  }
+  return excluded;
+}
+
 function validatePlans(
   offering: ProviderOfferingDescriptor,
   plans: readonly ProviderPlanDescriptor[],
+  excludedUsageGroups: ReadonlySet<string>,
 ): void {
   const seenPlanKeys = new Set<string>();
   const seenPlanMatches = new Set<string>();
@@ -128,6 +154,26 @@ function validatePlans(
     }
     if (!Number.isFinite(plan.multiplier) || plan.multiplier <= 0) {
       throw new Error(`Provider catalog has invalid plan multiplier: ${offering.id}/${plan.key}`);
+    }
+    if (plan.groupMultipliers !== undefined) {
+      for (const [rawGroupKey, weight] of Object.entries(plan.groupMultipliers)) {
+        const groupKey = normalizeUsageGroupKey(rawGroupKey);
+        if (!usageGroupKeyPattern.test(groupKey) || rawGroupKey !== groupKey) {
+          throw new Error(
+            `Provider catalog plan has invalid group multiplier key: ${offering.id}/${plan.key}/${rawGroupKey}`,
+          );
+        }
+        if (excludedUsageGroups.has(groupKey) || groupKey === GLOBAL_EXCLUDED_USAGE_GROUP_KEY) {
+          throw new Error(
+            `Provider catalog plan declares multiplier for excluded usage group: ${offering.id}/${plan.key}/${groupKey}`,
+          );
+        }
+        if (!Number.isFinite(weight) || weight <= 0) {
+          throw new Error(
+            `Provider catalog plan has invalid group multiplier: ${offering.id}/${plan.key}/${groupKey}`,
+          );
+        }
+      }
     }
     if (plan.source !== "published" && plan.source !== "inferred") {
       throw new Error(`Provider catalog has invalid plan source: ${offering.id}/${plan.key}`);
@@ -235,7 +281,8 @@ export function validateProviderCatalog(descriptors: readonly ProviderDescriptor
         }
         validateAuthOptions(offering.id, method.method, method.options ?? []);
       }
-      validatePlans(offering, offering.plans);
+      const excludedUsageGroups = validateExcludedUsageGroups(offering);
+      validatePlans(offering, offering.plans, excludedUsageGroups);
     }
   }
 }
@@ -430,4 +477,24 @@ export function matchOfferingPlan(
 
 export function planMultiplier(offeringId: string, plan: string | null | undefined): number {
   return matchOfferingPlan(offeringId, plan)?.multiplier ?? DEFAULT_PLAN_MULTIPLIER;
+}
+
+export function isUsageGroupExcluded(offeringId: string, groupKey: string): boolean {
+  const normalized = normalizeUsageGroupKey(groupKey);
+  if (!normalized) return false;
+  if (normalized === GLOBAL_EXCLUDED_USAGE_GROUP_KEY) return true;
+  const excluded = findOffering(offeringId)?.offering.excludedUsageGroups;
+  return Boolean(excluded?.some((item) => normalizeUsageGroupKey(item) === normalized));
+}
+
+export function groupMultiplier(
+  offeringId: string,
+  plan: string | null | undefined,
+  groupKey: string,
+): number {
+  const matched = matchOfferingPlan(offeringId, plan);
+  if (!matched) return DEFAULT_PLAN_MULTIPLIER;
+  const normalized = normalizeUsageGroupKey(groupKey);
+  const override = normalized ? matched.groupMultipliers?.[normalized] : undefined;
+  return override !== undefined ? override : matched.multiplier;
 }

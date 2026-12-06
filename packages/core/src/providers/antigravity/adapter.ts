@@ -3,6 +3,7 @@ import { CoreServices } from "../../services/contracts.js";
 import type { ServiceResolver } from "../../services/registry.js";
 import { randomUUID } from "node:crypto";
 import { AppError } from "../../errors.js";
+import { computeAccountOverallRemaining } from "../../composite-remaining.js";
 import type { Account, CredentialEnvelope, PublicMetadata, UsageSnapshot } from "../../models.js";
 import type {
   ClockPort,
@@ -189,14 +190,11 @@ export class AntigravityAdapter implements UsageProviderAdapter {
       ...group,
       quotas: includedQuotas(group.quotas),
     }));
-    const percentages = groups
-      .flatMap((group) => group.quotas)
-      .map((quota) => quota.remainingPercentage)
-      .filter((value): value is number => value !== null);
+    const plan = planIdentifier(result.plan, result.paidTierId);
     return {
       accountId: account.id,
-      plan: planIdentifier(result.plan, result.paidTierId),
-      overallRemainingPercentage: percentages.length ? Math.min(...percentages) : null,
+      plan,
+      overallRemainingPercentage: computeAccountOverallRemaining({ plan, groups }, "antigravity"),
       groups,
       extras: [],
       resetCredits: null,

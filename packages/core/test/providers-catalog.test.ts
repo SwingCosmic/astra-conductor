@@ -3,6 +3,8 @@ import {
   DEFAULT_PLAN_MULTIPLIER,
   findOffering,
   getProviderDescriptor,
+  groupMultiplier,
+  isUsageGroupExcluded,
   matchOfferingPlan,
   planMultiplier,
   providerCatalog,
@@ -530,5 +532,121 @@ describe("provider plan catalog", () => {
         );
       }
     }
+  });
+
+  it("resolves per-group weights and exclusions without leaking them into public descriptors", () => {
+    expect(isUsageGroupExcluded("claude", "model-limits")).toBe(true);
+    expect(isUsageGroupExcluded("claude", "default")).toBe(false);
+    expect(isUsageGroupExcluded("antigravity", "other_models")).toBe(true);
+    expect(isUsageGroupExcluded("antigravity", "gemini_models")).toBe(false);
+    expect(isUsageGroupExcluded("antigravity", "claude_and_gpt_models")).toBe(false);
+
+    // Pro 及以下：主 Gemini 按官方比例，第三方统一 0.1；Ultra：第三方按 Pro 主分组 1x。
+    expect(groupMultiplier("antigravity", "Google AI Pro", "gemini_models")).toBe(1);
+    expect(groupMultiplier("antigravity", "Google AI Pro", "claude_and_gpt_models")).toBe(0.1);
+    for (const plan of ["Google AI Plus", "free", "starter", "lite"]) {
+      expect(groupMultiplier("antigravity", plan, "claude_and_gpt_models"), plan).toBe(0.1);
+    }
+    expect(groupMultiplier("antigravity", "Google AI Ultra 5x", "gemini_models")).toBe(5);
+    expect(groupMultiplier("antigravity", "Google AI Ultra 5x", "claude_and_gpt_models")).toBe(1);
+    expect(groupMultiplier("antigravity", "Google AI Ultra", "gemini_models")).toBe(20);
+    expect(groupMultiplier("antigravity", "Google AI Ultra", "claude_and_gpt_models")).toBe(1);
+
+    // 未单独声明分组时回退至套餐 multiplier；未识别档位回退至 DEFAULT_PLAN_MULTIPLIER。
+    expect(groupMultiplier("antigravity", "Google AI Pro", "future_pool")).toBe(1);
+    expect(groupMultiplier("codex", "plus", "default")).toBe(1);
+    expect(groupMultiplier("antigravity", "mystery-tier", "gemini_models")).toBe(
+      DEFAULT_PLAN_MULTIPLIER,
+    );
+
+    const publicAntigravity = toPublicProviderDescriptor(getProviderDescriptor("antigravity"));
+    expect(publicAntigravity.offerings[0]).not.toHaveProperty("excludedUsageGroups");
+    for (const plan of publicAntigravity.offerings[0]!.plans) {
+      expect(plan).not.toHaveProperty("groupMultipliers");
+    }
+  });
+
+  it("rejects invalid excludedUsageGroups and groupMultipliers in catalog validation", () => {
+    const withOffering = (
+      offeringPatch: Partial<ProviderDescriptor["offerings"][number]>,
+    ): ProviderDescriptor[] => [
+      {
+        ...catalogFixture,
+        offerings: [{ ...catalogFixture.offerings[0]!, ...offeringPatch }],
+      },
+    ];
+    expect(() =>
+      validateProviderCatalog(withOffering({ excludedUsageGroups: ["Bad Key"] })),
+    ).toThrow(/invalid excluded usage group/);
+    expect(() =>
+      validateProviderCatalog(
+        withOffering({ excludedUsageGroups: ["other_models", "other_models"] }),
+      ),
+    ).toThrow(/duplicate excluded usage group/);
+    expect(() =>
+      validateProviderCatalog(
+        withOffering({
+          plans: [
+            {
+              key: "pro",
+              displayName: "Pro",
+              match: ["pro"],
+              multiplier: 1,
+              groupMultipliers: { "": 1 },
+              source: "published",
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/invalid group multiplier key/);
+    expect(() =>
+      validateProviderCatalog(
+        withOffering({
+          excludedUsageGroups: ["other_models"],
+          plans: [
+            {
+              key: "pro",
+              displayName: "Pro",
+              match: ["pro"],
+              multiplier: 1,
+              groupMultipliers: { other_models: 0.5 },
+              source: "published",
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/excluded usage group/);
+    expect(() =>
+      validateProviderCatalog(
+        withOffering({
+          plans: [
+            {
+              key: "pro",
+              displayName: "Pro",
+              match: ["pro"],
+              multiplier: 1,
+              groupMultipliers: { gemini_models: 0 },
+              source: "published",
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/invalid group multiplier/);
+    expect(() =>
+      validateProviderCatalog(
+        withOffering({
+          plans: [
+            {
+              key: "pro",
+              displayName: "Pro",
+              match: ["pro"],
+              multiplier: 1,
+              groupMultipliers: { gemini_models: Number.POSITIVE_INFINITY },
+              source: "published",
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/invalid group multiplier/);
   });
 });

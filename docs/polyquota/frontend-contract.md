@@ -50,6 +50,7 @@ interface PolyQuotaSnapshot {
 账号、配额和重置额度直接复用[公共用量事实](../common/contract/common-api.md#6-用量事实与重置额度)。本产品负责以下呈现与行为：
 
 - 消费已解析的 `planLabel`，对 `planId: null` 给出未知档位提示。配额/附加项标签按原生名称 → 窗口时长等展示计算 → 原 key 回退。
+- `PublicUsage.overallRemainingPercentage` 由主进程在投影快照（`toPublicUsage`）时按非排除分组的加权平均统一推导，与 `compositeRemaining` 共用 Core 的分组排除与权重目录（见[整体用量的语义](./product-identity-and-runtime-icon-plan.md#5-整体用量的语义)）；前端卡片顶条、`需关注`（黄色）与 `告警`（红色）统计及剩余排序直接消费该字段，公开快照 DTO 不增删字段。
 - 聚合重置额度按类型显示计数与使用入口，单桶可不标类型；逐项额度展示类型、有效期与兑换入口。兑换成功后重取产品快照，逐项移除或聚合计数均以服务端对账为准，不做本地扣减。
 - 普通推理 Key 在公共管理页可见，用量快照、评分、轮询、托盘与告警按订阅资格筛选；资格判断归 [Core](../common/core/provider/core-design.md#6-如何判定订阅用量)。
 

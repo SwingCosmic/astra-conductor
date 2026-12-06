@@ -11,6 +11,7 @@ export const antigravityDescriptor: ProviderDescriptor = {
       displayName: "Antigravity",
       description: "查看 Antigravity 订阅用量。",
       iconKey: "antigravity",
+      excludedUsageGroups: ["other_models"],
       authMethods: [{ method: "browser-oauth", interaction: "browser-callback" }],
       // 2026-05-19 改版后官方口径以 Pro 为 1x 基线；Ultra 拆为 5x / 20x 两档
       // （叶子透传原始 tier 名，由精确键与正则区分，ultra-5x 声明在 ultra
@@ -31,6 +32,11 @@ export const antigravityDescriptor: ProviderDescriptor = {
             /google\s*(one\s*)?ai\s*pro/,
           ],
           multiplier: 1,
+          // 官方 1 Pro = 2 Plus = 4 Free 仅对应主 Gemini 用量；Pro 及以下第三方组统一取 0.1。
+          groupMultipliers: {
+            gemini_models: 1,
+            claude_and_gpt_models: 0.1,
+          },
           source: "published",
           sourceUrl: "https://antigravity.google/blog/changes-to-antigravity-plans",
           verifiedAt: "2026-11-23",
@@ -46,6 +52,11 @@ export const antigravityDescriptor: ProviderDescriptor = {
             /ultra\s*5x/,
           ],
           multiplier: 5,
+          // Ultra 下 Claude / GPT 分组用量相当于 Pro 主分组（1x）。
+          groupMultipliers: {
+            gemini_models: 5,
+            claude_and_gpt_models: 1,
+          },
           source: "published",
           sourceUrl: "https://antigravity.google/blog/changes-to-antigravity-plans",
           verifiedAt: "2026-11-23",
@@ -64,6 +75,10 @@ export const antigravityDescriptor: ProviderDescriptor = {
             /\bultra\b/,
           ],
           multiplier: 20,
+          groupMultipliers: {
+            gemini_models: 20,
+            claude_and_gpt_models: 1,
+          },
           source: "published",
           sourceUrl: "https://antigravity.google/blog/changes-to-antigravity-plans",
           verifiedAt: "2026-11-23",
@@ -73,14 +88,22 @@ export const antigravityDescriptor: ProviderDescriptor = {
           displayName: "Starter",
           match: ["starter", /starter/],
           multiplier: 0.25,
+          groupMultipliers: {
+            gemini_models: 0.25,
+            claude_and_gpt_models: 0.1,
+          },
           source: "inferred",
         },
         {
           key: "free",
           displayName: "Free",
-          // 官方口径 1 Pro = 2 Plus = 4 Free（Pro 1x 基线下 Free 为 0.25x）。
+          // 官方口径 1 Pro = 2 Plus = 4 Free（Pro 1x 基线下主 Gemini Free 为 0.25x）。
           match: ["free"],
           multiplier: 0.25,
+          groupMultipliers: {
+            gemini_models: 0.25,
+            claude_and_gpt_models: 0.1,
+          },
           source: "published",
           sourceUrl: "https://antigravity.google/blog/changes-to-antigravity-plans",
           verifiedAt: "2026-11-23",
@@ -90,15 +113,23 @@ export const antigravityDescriptor: ProviderDescriptor = {
           displayName: "Lite",
           match: ["lite"],
           multiplier: 0.25,
+          groupMultipliers: {
+            gemini_models: 0.25,
+            claude_and_gpt_models: 0.1,
+          },
           source: "inferred",
         },
         {
           key: "plus",
           displayName: "Plus",
-          // 官方口径 1 Pro = 2 Plus = 4 Free（Pro 1x 基线下 Plus 为 0.5x）；
+          // 官方口径 1 Pro = 2 Plus = 4 Free（Pro 1x 基线下主 Gemini Plus 为 0.5x）；
           // Google One 统一订阅的 Plus 经 `Google AI Plus` 完整名识别。
           match: ["plus", "google ai plus", /google\s*(one\s*)?ai\s*plus/],
           multiplier: 0.5,
+          groupMultipliers: {
+            gemini_models: 0.5,
+            claude_and_gpt_models: 0.1,
+          },
           source: "published",
           sourceUrl: "https://antigravity.google/blog/changes-to-antigravity-plans",
           verifiedAt: "2026-11-23",

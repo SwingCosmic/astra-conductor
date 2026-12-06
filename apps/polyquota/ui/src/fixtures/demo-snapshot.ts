@@ -471,12 +471,12 @@ function demoUsage(): Record<string, PublicUsage | null> {
       extras: [],
       resetCredits: null,
     }),
-    // 未识别套餐仍保留原名，已知模型族按官方窗口展示。
+    // 未识别套餐仍保留原名，已知模型族按官方窗口展示（other_models 排除，双组等权平均 35%）。
     "demo-antigravity-edge": usage({
       plan: "Antigravity Edge Quota",
       planKey: null,
       planLabel: "Antigravity Edge Quota",
-      overallRemainingPercentage: 30,
+      overallRemainingPercentage: 35,
       groups: [
         ...[
           { key: "gemini_models", name: "Gemini Models", weekly: 45, fiveHour: 70 },

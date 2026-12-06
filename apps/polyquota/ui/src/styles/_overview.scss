@@ -172,7 +172,16 @@
     }
   }
 
-  &.is-attention {
+  &.is-warning {
+    border-color: var(--status-warning-border);
+    background: var(--status-warning-bg);
+
+    dd {
+      color: var(--status-warning-fg);
+    }
+  }
+
+  &.is-alert {
     border-color: var(--status-danger-border);
     background: var(--status-danger-bg);
 

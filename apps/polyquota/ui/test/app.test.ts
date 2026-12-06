@@ -25,7 +25,12 @@ import {
   quotaLabel,
   resetCreditTypeLabel,
 } from "../src/presentation";
-import { attentionCount, defaultUsageFilter, visibleAccounts } from "../src/usage-filters";
+import {
+  alertCount,
+  attentionCount,
+  defaultUsageFilter,
+  visibleAccounts,
+} from "../src/usage-filters";
 import {
   POLYQUOTA_SCHEMA_VERSION,
   emptyCompositeRemaining,
@@ -1161,9 +1166,14 @@ describe("desktop account UI", () => {
 
     it("summarizes accounts and filters by enabled state", async () => {
       const wrapper = mountView();
+      const labels = wrapper.findAll(".usage-stat dt").map((item) => item.text());
       const stats = wrapper.findAll(".usage-stat dd").map((item) => item.text());
-      // 已接入 4、已启用 3、计入评分 0/3（空评分）、需关注 1（停用账号不计入）。
-      expect(stats).toEqual(["4", "3", "0 / 3", "1"]);
+      // 已接入 4、已启用 3、需关注（黄色 20<p≤50）0、告警（红色 p≤20）1（停用账号不计入）。
+      expect(labels).toEqual(["已接入账号", "已启用", "需关注", "告警"]);
+      expect(stats).toEqual(["4", "3", "0", "1"]);
+      const cards = wrapper.findAll(".usage-stat");
+      expect(cards[2]!.classes()).not.toContain("is-warning");
+      expect(cards[3]!.classes()).toContain("is-alert");
       const segments = wrapper.findAll(".usage-status-filter [role='radio']");
       expect(segments.map((item) => item.text())).toEqual(["全部 4", "已启用 3", "已停用 1"]);
 
@@ -1173,6 +1183,92 @@ describe("desktop account UI", () => {
 
       await segments[1]!.trigger("click");
       expect(wrapper.findAll(".quota-card")).toHaveLength(3);
+    });
+
+    it("highlights yellow attention and red alert stat cards separately and keeps collapsed group tones", () => {
+      const warningAccount: PublicAccount = {
+        ...account,
+        id: "account-warn",
+        provider: "grok-build",
+        offeringId: "grok-build",
+      };
+      const antigravityPro: PublicAccount = {
+        ...account,
+        id: "account-agy",
+        provider: "antigravity",
+        offeringId: "antigravity",
+      };
+      const alertAccount: PublicAccount = { ...account, id: "account-red" };
+      const multiUsage: Record<string, PublicUsage | null> = {
+        "account-warn": usageFor("account-warn", 42),
+        "account-red": usageFor("account-red", 20),
+        "account-agy": {
+          accountId: "account-agy",
+          plan: "Google AI Pro",
+          planKey: "pro",
+          planLabel: "Pro",
+          // 1:0.1 加权结果 90.9%：卡片顶条绿色，既不计入需关注也不计入告警。
+          overallRemainingPercentage: 100 / 1.1,
+          groups: [
+            {
+              key: "gemini_models",
+              displayName: "Gemini Models",
+              quotas: [
+                {
+                  key: "five_hour",
+                  displayName: "Five Hour Limit Remaining",
+                  windowSeconds: 18_000,
+                  used: 0,
+                  total: 1000,
+                  remaining: 1000,
+                  remainingPercentage: 100,
+                  resetAt: null,
+                  unlimited: false,
+                },
+              ],
+            },
+            {
+              key: "claude_and_gpt_models",
+              displayName: "Claude and GPT models",
+              quotas: [
+                {
+                  key: "five_hour",
+                  displayName: "Five Hour Limit Remaining",
+                  windowSeconds: 18_000,
+                  used: 1000,
+                  total: 1000,
+                  remaining: 0,
+                  remainingPercentage: 0,
+                  resetAt: null,
+                  unlimited: false,
+                },
+              ],
+            },
+          ],
+          extras: [],
+          resetCredits: null,
+          fetchedAt: "2026-11-28T00:00:00Z",
+        },
+      };
+      const wrapper = mount(UsageView, {
+        props: {
+          accounts: [warningAccount, antigravityPro, alertAccount],
+          usage: multiUsage,
+          busy: false,
+          providers: providerCatalogFixture,
+        },
+      });
+      const statCards = wrapper.findAll(".usage-stat");
+      expect(statCards.map((item) => item.get("dd").text())).toEqual(["3", "3", "1", "1"]);
+      expect(statCards[2]!.classes()).toContain("is-warning");
+      expect(statCards[3]!.classes()).toContain("is-alert");
+
+      const agyCard = wrapper.findAll(".quota-card")[1]!;
+      expect(agyCard.classes()).toContain("card-tone-ok");
+      // 第二组默认折叠，折叠摘要仍如实展示红色 0%。
+      const collapsedSummary = agyCard.get(".group-summary");
+      expect(collapsedSummary.text()).toBe("0%");
+      expect(collapsedSummary.classes()).toContain("text-critical");
     });
 
     it("filters by connected provider tags and clears back to all", async () => {
@@ -1238,12 +1334,22 @@ describe("desktop account UI", () => {
       { ...account, id: "b", enabled: false },
       { ...account, id: "c" },
       { ...account, id: "d" },
+      { ...account, id: "e" },
+      { ...account, id: "f", enabled: false },
     ];
-    const usage = { a: usageFor("a", 80), b: usageFor("b", 1), c: null, d: usageFor("d", 12) };
+    const usage = {
+      a: usageFor("a", 80),
+      b: usageFor("b", 1),
+      c: null,
+      d: usageFor("d", 12),
+      e: usageFor("e", 50),
+      f: usageFor("f", 35),
+    };
     const sorted = visibleAccounts(accounts, usage, { ...defaultUsageFilter(), sort: "remaining" });
-    expect(sorted.map((item) => item.id)).toEqual(["d", "a", "c", "b"]);
-    expect(accounts.map((item) => item.id)).toEqual(["a", "b", "c", "d"]);
+    expect(sorted.map((item) => item.id)).toEqual(["d", "e", "a", "c", "b", "f"]);
+    expect(accounts.map((item) => item.id)).toEqual(["a", "b", "c", "d", "e", "f"]);
     expect(attentionCount(accounts, usage)).toBe(1);
+    expect(alertCount(accounts, usage)).toBe(1);
   });
 
   it("loads accounts without exposing credentials to the renderer", async () => {
