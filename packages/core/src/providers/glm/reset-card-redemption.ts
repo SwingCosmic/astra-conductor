@@ -76,6 +76,7 @@ export async function redeemGlmResetCard(
         resetType: card.resetType,
         recordId: Number.isFinite(numericId) ? numericId : card.id,
         requestId: randomUUID(),
+        grantType: card.grantType,
       }),
       signal: AbortSignal.timeout(GLM_RESET_CARD_TIMEOUT_MS),
     });

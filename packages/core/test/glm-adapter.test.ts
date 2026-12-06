@@ -62,7 +62,14 @@ function resetResponse(): Response {
         { recordId: 2, expireTime: "2099-09-25 15:00:00", resetType: "FIVE_HOUR" },
         { recordId: 1, expireTime: "2099-09-25 13:00:00", resetType: "FIVE_HOUR" },
       ],
-      weekResets: [{ recordId: 3, expireTime: "2099-09-26 13:00:00", resetType: "WEEK" }],
+      weekResets: [
+        {
+          recordId: 3,
+          expireTime: "2099-09-26 13:00:00",
+          resetType: "WEEK",
+          grantType: "GLOBAL",
+        },
+      ],
     },
   });
 }
@@ -139,7 +146,7 @@ describe("GLM Coding Plan adapter", () => {
       ],
     });
 
-    await adapter.redeemResetCard(account, envelope, { kind: "item", itemId: "1" });
+    await adapter.redeemResetCard(account, envelope, { kind: "item", itemId: "3" });
     const redemption = requests.find((request) => request.url.endsWith("/use"));
     expect(redemption).toMatchObject({
       url: "https://open.bigmodel.cn/api/biz/customer-package-reset/use",
@@ -147,6 +154,14 @@ describe("GLM Coding Plan adapter", () => {
       method: "POST",
     });
     expect(JSON.parse(redemption?.body ?? "{}")).toMatchObject({
+      targetType: "PERSONAL",
+      resetType: "WEEK",
+      recordId: 3,
+      requestId: expect.any(String),
+      grantType: "GLOBAL",
+    });
+    await adapter.redeemResetCard(account, envelope, { kind: "item", itemId: "1" });
+    expect(JSON.parse(requests.at(-1)?.body ?? "{}")).toEqual({
       targetType: "PERSONAL",
       resetType: "FIVE_HOUR",
       recordId: 1,

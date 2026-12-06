@@ -18,6 +18,7 @@ export interface GlmResetCard {
   id: string;
   resetType: GlmResetWindow;
   expiresAt: string | null;
+  grantType?: string;
 }
 
 export interface GlmResetCardList {
@@ -87,10 +88,13 @@ function parseCard(value: unknown, fallbackType: GlmResetWindow): GlmResetCard |
   const rawType = typeof (record.resetType ?? record.type) === "string"
     ? String(record.resetType ?? record.type).trim().toUpperCase()
     : "";
+  // BigModel expects the selected record's grant type on redemption (OmniRoute #18840).
+  const { grantType } = record;
   return {
     id,
     resetType: rawType === "WEEK" || rawType === "FIVE_HOUR" ? rawType : fallbackType,
     expiresAt,
+    grantType: typeof grantType === "string" && grantType.trim() ? grantType : undefined,
   };
 }
 
