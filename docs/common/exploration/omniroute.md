@@ -13,7 +13,7 @@
 
 阅读范围限于首批四个服务的认证、刷新、用量归一化和只读额外额度。对已经指定的厂商，认证范围取固定上游中全部稳定机制的并集；默认入口只影响产品交互，不缩小源码抽取范围。推理执行、路由、兑换、MITM、Next.js 页面、完整代理栈，以及依赖 Cookie 或 Web 登录状态的方式只用于划定拒绝边界。
 
-这里的范围和拒绝边界只约束当时面向 PolyQuota 的首批手工抽取，不代表共享 Core 永久排除模型协议与推理能力。OmniRoute 的 provider/model registry、translator、format、Executor 和 `chatCore` 原始结构，以及 GraphAgent 所需的后续选择性抽取位置，统一见[跨服务商服务协议设计](../core/provider/design.md)。
+这里的范围和拒绝边界只约束当时面向 PolyQuota 的首批手工抽取，不代表共享 Core 永久排除模型协议与推理能力。OmniRoute 的 provider/model registry、translator、format、Executor 和 `chatCore` 原始结构，以及 GraphAgent 所需的后续选择性抽取位置，统一见[跨供应商服务协议设计](../core/provider/design.md)。
 
 ## 1. 结论
 
@@ -527,7 +527,7 @@ User-Agent 里的系统标记固定写成 `darwin/arm64`，即使跑在 Windows 
 
 ## 10. 适配器对核心层的形状
 
-核心层不出现服务商分支。每个适配器提供：
+核心层不出现供应商分支。每个适配器提供：
 
 - `id`、显示名、认证方式列表。
 - `startAuth(kind)`：Codex 和 Grok 都按 `oauth_pkce` 或 `device_code` 返回相应状态，CLI 导入走独立的 `import_cli`；GLM 直接收 API Key 和区域。

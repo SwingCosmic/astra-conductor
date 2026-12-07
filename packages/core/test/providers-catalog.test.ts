@@ -49,7 +49,7 @@ describe("provider catalog", () => {
       "bigmodel-coding-plan",
       "zai-coding-plan",
     ]);
-    // Kimi Code 国内版 / 国际版是同一服务商的两个订阅接入点，按量 API 是第三个接入点。
+    // Kimi Code 国内版 / 国际版是同一供应商的两个订阅接入点，按量 API 是第三个接入点。
     expect(getProviderDescriptor("kimi").offerings.map((offering) => offering.id)).toEqual([
       "kimi-code-cn",
       "kimi-code-global",

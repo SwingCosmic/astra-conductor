@@ -793,4 +793,131 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
 
     wrapper.unmount();
   });
+
+  it("displays name + masked identifier in account dropdown and falls back without duplicating masked email when unnamed", async () => {
+    const unnamedSub: PublicAccount = {
+      id: "acc-sub-unnamed",
+      provider: "codex",
+      offeringId: "codex",
+      authMethod: "cli-import",
+      authMethodLabel: "Codex CLI",
+      displayName: "swingcosmic@gmail.com",
+      maskedIdentifier: "sw***@gmail.com",
+      enabled: true,
+      credentialState: "available",
+      tokenExpiresAt: null,
+      publicMetadata: {},
+      createdAt: "2026-12-07T00:00:00Z",
+      updatedAt: "2026-12-07T00:00:00Z",
+    };
+    const namedSub: PublicAccount = {
+      ...unnamedSub,
+      id: "acc-sub-named",
+      displayName: "主力 Codex",
+      maskedIdentifier: "ma***@gmail.com",
+      publicMetadata: { customDisplayName: true },
+    };
+    const providerSnap: ProviderManagementSnapshot = {
+      schemaVersion: 1,
+      instanceId: "inst-ga",
+      revision: 1,
+      generatedAt: "2026-12-07T00:00:00Z",
+      stamp: { instanceId: "inst-ga", scope: "providers", revision: 1 },
+      backend: { contextId: "ctx-ga", selected: "private", active: "private" },
+      providers: [
+        {
+          provider: "codex",
+          displayName: "OpenAI",
+          capabilities: ["account", "usage", "model-catalog", "inference"],
+          offerings: [
+            {
+              id: "codex",
+              provider: "codex",
+              displayName: "OpenAI Codex",
+              authMethods: [{ method: "cli-import", interaction: "local-import" }],
+              plans: [],
+            },
+          ],
+        },
+      ],
+      accounts: [unnamedSub, namedSub],
+      connections: [],
+      actions: {},
+    };
+    const snap: GraphModelSnapshot = createModelSnapshot(
+      [],
+      [
+        {
+          accountDisplayName: "sw***@gmail.com",
+          providerId: "codex",
+          offeringId: "codex",
+          accountId: unnamedSub.id,
+          protocolFamily: "openai",
+          familyBindingRevision: "frev-1",
+          catalog: {
+            state: "ready",
+            catalogRevision: "crev-1",
+            fetchedAt: "2026-12-07T00:00:00Z",
+            stale: false,
+          },
+          refreshing: false,
+          lastRefreshError: null,
+          refresh: { state: "enabled" },
+          endpoints: [],
+          models: [],
+          publicModels: [],
+        },
+        {
+          accountDisplayName: "主力 Codex",
+          providerId: "codex",
+          offeringId: "codex",
+          accountId: namedSub.id,
+          protocolFamily: "openai",
+          familyBindingRevision: "frev-2",
+          catalog: {
+            state: "ready",
+            catalogRevision: "crev-2",
+            fetchedAt: "2026-12-07T00:00:00Z",
+            stale: false,
+          },
+          refreshing: false,
+          lastRefreshError: null,
+          refresh: { state: "enabled" },
+          endpoints: [],
+          models: [],
+          publicModels: [],
+        },
+      ],
+      1,
+    );
+    const service = {
+      getSnapshot: vi.fn(async () => ({ ok: true as const, value: snap })),
+      subscribe: () => () => {},
+      customProviders: { list: vi.fn(async () => ({ ok: true as const, value: [] })) },
+      providers: {
+        getSnapshot: vi.fn(async () => ({ ok: true as const, value: providerSnap })),
+        subscribe: () => () => {},
+      },
+    } as unknown as IGraphAgentService;
+
+    const wrapper = mount(ModelsPage, {
+      props: { initialAccount: unnamedSub },
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+    await flushPromises();
+
+    const accountSelect = wrapper
+      .findAll(".scope-picker .rich-select")
+      .find((s) => s.text().includes("账号"))!;
+    await accountSelect.get(".rich-select-trigger").trigger("click");
+    const unnamedOpt = wrapper.get(`[role="option"][data-value="${unnamedSub.id}"]`);
+    expect(unnamedOpt.get(".rich-select-option-label").text()).toBe("sw***@gmail.com");
+    expect(unnamedOpt.find(".rich-select-option-sub").exists()).toBe(false);
+    expect(unnamedOpt.text()).not.toContain("swingcosmic@gmail.com");
+
+    const namedOpt = wrapper.get(`[role="option"][data-value="${namedSub.id}"]`);
+    expect(namedOpt.get(".rich-select-option-label").text()).toBe("主力 Codex");
+    expect(namedOpt.get(".rich-select-option-sub").text()).toBe("ma***@gmail.com");
+    wrapper.unmount();
+  });
 });

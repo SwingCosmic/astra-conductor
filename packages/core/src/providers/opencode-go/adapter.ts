@@ -2,6 +2,7 @@ import { CoreServices } from "../../services/contracts.js";
 import type { ServiceResolver } from "../../services/registry.js";
 import { createHash, randomUUID } from "node:crypto";
 import { AppError } from "../../errors.js";
+import { maskApiKey, preserveCustomDisplayName } from "../../masking.js";
 import type {
   Account,
   CredentialEnvelope,
@@ -32,11 +33,6 @@ function normalizeApiKey(value: string): string {
     .trim()
     .replace(/^Bearer\s+/i, "")
     .trim();
-}
-
-function maskApiKey(apiKey: string): string {
-  if (apiKey.length <= 8) return `${apiKey.slice(0, 2)}***`;
-  return `${apiKey.slice(0, 4)}***${apiKey.slice(-4)}`;
 }
 
 function quota(
@@ -142,17 +138,18 @@ export class OpencodeGoAccountProvisioner {
       "opencode-go",
       input.stableIdentity,
     );
+    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "opencode-go",
       offeringId: input.offeringId,
       authMethod: input.authMethod,
       stableIdentity: input.stableIdentity,
-      displayName: input.displayName,
+      displayName: preserved.displayName,
       maskedIdentifier: input.maskedIdentifier,
       enabled: existing?.enabled ?? true,
       credentialState: "available",
-      publicMetadata: input.publicMetadata,
+      publicMetadata: preserved.publicMetadata,
       createdAt: existing?.createdAt ?? timestamp,
       updatedAt: timestamp,
     };

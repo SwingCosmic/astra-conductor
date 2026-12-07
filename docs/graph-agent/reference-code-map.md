@@ -41,7 +41,7 @@ OpenClaw 用于核对记忆系统，New API 用于核对中转站模型目录和
 | [ZCode hooks.ts](../../references/zcode/packages/services/src/hooks/hooks.ts)                                                                                                                                                                                   | workspace hook 快照、digest 关联信任，权威侧重新发现                                    | 借鉴内容版本与授权绑定，UI 不能自行写信任记录                                                          |
 | [ZCode session event coalescer](../../references/zcode/packages/services/src/zcode-agent/zcodeSessionEventCoalescer.ts)                                                                                                                                         | 后台文本/进度可合并，权限、终态与工具结果先 flush 后立即投递                            | 借鉴后台降频边界，不丢关键生命周期事件                                                                 |
 | [ZCode SessionDataLayer](../../references/zcode/packages/ui/src/v4/sessionDataLayer.ts)                                                                                                                                                                         | 面板共享会话投影，引用计数、延迟退订和连接级监听                                        | 借鉴订阅生命周期，不复制具体前端或宿主结构                                                             |
-| [OmniRoute providerRegistry](../../references/omniroute/open-sse/config/providerRegistry.ts)、[executor registry](../../references/omniroute/open-sse/executors/registry.ts)、[translator registry](../../references/omniroute/open-sse/translator/registry.ts) | 模型/服务商事实、执行器与协议翻译分层；Executor alias 重复拒绝，translator 按方向键注册 | 延续共享平台，GraphAgent 只拥有策略与 lease；后续抽取须按基线留来源、闭包和测试                        |
+| [OmniRoute providerRegistry](../../references/omniroute/open-sse/config/providerRegistry.ts)、[executor registry](../../references/omniroute/open-sse/executors/registry.ts)、[translator registry](../../references/omniroute/open-sse/translator/registry.ts) | 模型/供应商事实、执行器与协议翻译分层；Executor alias 重复拒绝，translator 按方向键注册 | 延续共享平台，GraphAgent 只拥有策略与 lease；后续抽取须按基线留来源、闭包和测试                        |
 
 ## 3. 设计新增部分
 
@@ -59,7 +59,7 @@ Hermes 的 `hermes_cli/session_recap.py` 是会话展示摘要生成入口，不
 
 2026-10-03 核对了 [A2A 官方规范](https://a2a-protocol.org/latest/specification/)。AgentCard 服务发现、Task/Message/Artifact 的互操作仍按既有模板稿处理；内部暂停、排队、轮次与预算保留为本地语义。正式接入须固定规范版本与 SDK fixture，不以浮动 latest 作为运行 schema 来源。
 
-共享平台目标见[跨服务商设计](../common/core/provider/design.md)，实际目录见 [Core providerCatalog](../../packages/core/src/providers/catalog.ts)。本轮只核对设计与当前源码边界；新增 OpenClaw 研究 checkout，不搬运 vendor 或修改服务商适配器。
+共享平台目标见[跨供应商设计](../common/core/provider/design.md)，实际目录见 [Core providerCatalog](../../packages/core/src/providers/catalog.ts)。本轮只核对设计与当前源码边界；新增 OpenClaw 研究 checkout，不搬运 vendor 或修改供应商适配器。
 
 后续每批源码提取记录固定 commit、源路径、目标路径、许可证、依赖闭包、调整理由和离线 fixture；OmniRoute 继续按[手工抽取基线](../common/core/omniroute-manual-extraction-baseline.md)维护，同步工具实现落地后（形态见[同步工具形态设计](../common/core/omniroute-sync-tool-design.md)）转为清单化管理。其他项目也须单独记录，不能把研究路径直接写入运行 imports。
 

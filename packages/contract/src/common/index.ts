@@ -17,6 +17,7 @@ export {
   parseCommandContext,
   parseStartAuthRequest,
   parseSetAccountEnabledRequest,
+  parseAccountDisplayName,
   parseResetCreditRedemption,
   parseCredentialExportRequest,
   parseAdoptVaultRequest,

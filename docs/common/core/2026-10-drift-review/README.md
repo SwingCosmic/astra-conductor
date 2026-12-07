@@ -33,4 +33,4 @@
 
 - [供应商订阅/额度变动与展示名称漂移](./provider-subscription-drift.md)：逐家漂移明细与影响面、名称链路与叶子归一化审计、已确认的数据侧处理策略与实施清单。
 - [core 与 contract 包的代码组织结构问题](./core-contract-structure.md)：契约包边界与工程健康度审计、校验归属与词表供源的定稿模型、结构侧实施清单。
-- [目标订阅套餐目录](./plan-catalog-target.md)：实施完成后各服务商的订阅信息总表（id、数据标识符、展示文字、倍率，含未退役的 legacy 旧套餐）。
+- [目标订阅套餐目录](./plan-catalog-target.md)：实施完成后各供应商的订阅信息总表（id、数据标识符、展示文字、倍率，含未退役的 legacy 旧套餐）。

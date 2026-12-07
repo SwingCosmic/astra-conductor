@@ -77,7 +77,7 @@ git -c core.safecrlf=false diff --no-index --ignore-space-at-eol --no-ext-diff -
 | `open-sse/services/tokenRefresh.ts`                 | 声明裁剪     | 提前量、全部厂商 lead 成员、废弃 provider 表和 `getRefreshLeadMs` |
 | `open-sse/services/tokenRefresh/providers/codex.ts` | 宿主依赖替换 | Codex 刷新请求、旋转 refresh token 和不可恢复错误分类 |
 
-这一范围只包含稳定授权与用量协议，不包含页面、数据库、桌面宿主或同步工具自身。当前 60 个产物是手工维护的事实基线（含第 3.7 节闭包扩展模块、第 3.8 节的 GitHub Copilot 用量叶子与第 3.9 节的 Kimi 协议叶子），不是共享 Core 的永久能力上限；阶段 6 的目标是把它们全部纳入同步清单，GraphAgent 所需的 provider/model registry、协议 codec 和 Executor 必须按[跨服务商服务协议设计](./provider/design.md)另立清单分节、固定来源并选择性抽取，不能无记录地扩进本基线。
+这一范围只包含稳定授权与用量协议，不包含页面、数据库、桌面宿主或同步工具自身。当前 60 个产物是手工维护的事实基线（含第 3.7 节闭包扩展模块、第 3.8 节的 GitHub Copilot 用量叶子与第 3.9 节的 Kimi 协议叶子），不是共享 Core 的永久能力上限；阶段 6 的目标是把它们全部纳入同步清单，GraphAgent 所需的 provider/model registry、协议 codec 和 Executor 必须按[跨供应商服务协议设计](./provider/design.md)另立清单分节、固定来源并选择性抽取，不能无记录地扩进本基线。
 
 ### 3.3 GLM Coding Plan
 
@@ -248,7 +248,7 @@ Kimi 的 vendor 产物只保留订阅用量读取与设备码授权两条协议�
 
 #### GLM 用量与重置卡
 
-`getGlmUsage` 与 `fetchGlmResetCardList` 增加可选 `fetchImpl`，由桌面宿主统一注入 Electron 网络传输。配额解析保留上游区域、窗口和额度语义；重置卡请求失败按不可用处理，不伪造空卡。默认展示不暴露上游记录 ID；可使用条目只把记录 ID 作为不透明 `actionToken` 交给渲染层，主进程在使用前重新读取列表并匹配该标识，API Key 与请求体不进入渲染层。使用成功后应用先移除本地对应条目；后续刷新持续过滤上游仍返回的已用标识，直到服务商首次确认该条目消失，避免缓存旧列表恢复已用次数。
+`getGlmUsage` 与 `fetchGlmResetCardList` 增加可选 `fetchImpl`，由桌面宿主统一注入 Electron 网络传输。配额解析保留上游区域、窗口和额度语义；重置卡请求失败按不可用处理，不伪造空卡。默认展示不暴露上游记录 ID；可使用条目只把记录 ID 作为不透明 `actionToken` 交给渲染层，主进程在使用前重新读取列表并匹配该标识，API Key 与请求体不进入渲染层。使用成功后应用先移除本地对应条目；后续刷新持续过滤上游仍返回的已用标识，直到供应商首次确认该条目消失，避免缓存旧列表恢复已用次数。
 
 #### Grok Build 与 Antigravity
 

@@ -15,6 +15,12 @@ export interface AccountRepository {
   findByStableIdentity(provider: Account["provider"], stableIdentity: string): Account | null;
   save(account: Account): void;
   setEnabled(id: string, enabled: boolean, updatedAt: string): void;
+  setDisplayName?(
+    id: string,
+    displayName: string,
+    customDisplayName: boolean,
+    updatedAt: string,
+  ): void;
   setCredentialState(id: string, state: Account["credentialState"], updatedAt: string): void;
   delete(id: string): void;
 }

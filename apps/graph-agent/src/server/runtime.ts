@@ -9,6 +9,7 @@ import {
   ServiceRegistry,
   SharedCredentialService,
   createProviderContributions,
+  preserveCustomDisplayName,
   sharedCredentialContentType,
   subscriptionCredentialContentType,
   SwitchingCredentialService,
@@ -224,10 +225,23 @@ export class GraphCredentialRuntime {
       this.options.storage.transaction(() => {
         for (const old of this.options!.storage.accounts.list())
           if (!this.visibleIds.has(old.id)) this.options!.storage.accounts.delete(old.id);
+        const descriptionsById = new Map(descriptions.map((item) => [item.credentialId, item]));
         for (const account of accounts) {
           const local = this.options!.storage.accounts.get(account.id);
+          const description = descriptionsById.get(account.id);
+          const hasSharedName = Boolean(
+            description && Object.hasOwn(description.metadata, "displayName"),
+          );
+          const { credentialProjection: _minimal, ...nonMinimal } = account;
+          const base = hasSharedName
+            ? { ...nonMinimal, offeringId: account.offeringId || local?.offeringId || "" }
+            : account;
+          const preserved = hasSharedName
+            ? { displayName: account.displayName, publicMetadata: account.publicMetadata }
+            : preserveCustomDisplayName(local, account.displayName, account.publicMetadata);
           this.options!.storage.accounts.save({
-            ...account,
+            ...base,
+            ...preserved,
             enabled: local?.enabled ?? account.enabled,
           });
         }

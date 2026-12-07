@@ -107,7 +107,6 @@ const service = useProviderService();
 const context = { ...props.context };
 const name = ref("");
 const apiKey = ref("");
-const accountIdentifier = ref("");
 const urls = ref<Partial<Record<EndpointProtocol, string>>>({});
 const familyUrls = ref<Partial<Record<ProtocolFamily, string>>>({});
 const enabledProtocols = ref<Partial<Record<EndpointProtocol, boolean>>>({});
@@ -308,9 +307,6 @@ async function save() {
           {
             ...providerIdentity(),
             displayName,
-            ...(accountIdentifier.value.trim()
-              ? { accountIdentifier: accountIdentifier.value.trim() }
-              : {}),
             routes,
             apiKey: key,
             operationId,
@@ -346,9 +342,6 @@ onBeforeUnmount(() => {
       <fieldset class="dialog-form-panel" :disabled="busy">
         <ConfigField label="账号名称"
           ><input id="connection-name" v-model="name" required autocomplete="off"
-        /></ConfigField>
-        <ConfigField v-if="configuredOffering && !accountId" label="账号标识（可选）"
-          ><input v-model="accountIdentifier" placeholder="登录名或邮箱" autocomplete="off"
         /></ConfigField>
         <label for="connection-key">{{ accountId ? "更换 API Key" : "API Key" }}</label>
         <input

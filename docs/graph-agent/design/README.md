@@ -109,7 +109,7 @@ flowchart TD
 
 ## 6. 架构与存储边界
 
-- **共享 Provider 边界**：服务商认证、模型目录、协议编码、推理执行与基础用量事实由共享 Core 提供；GraphAgent 拥有模型策略（`ModelPolicy`）、租约（`ModelLease`）、预算、回退、亲和与工具循环。详见[供应商平台总体设计](../../common/core/provider/design.md)。
+- **共享 Provider 边界**：供应商认证、模型目录、协议编码、推理执行与基础用量事实由共享 Core 提供；GraphAgent 拥有模型策略（`ModelPolicy`）、租约（`ModelLease`）、预算、回退、亲和与工具循环。详见[供应商平台总体设计](../../common/core/provider/design.md)。
 - **凭据与业务库分离**：Electron 支持私有加密后端或接入独立 Broker，独立 Web 仅经已授权 Broker 访问凭据；产品自身的账号配置、自定义供应商、模型目录及后续按 Workspace 隔离的运行记录统一保存于本 profile 的 SQLite 业务库，不与 PolyQuota 共用数据库。详见[凭据共享设计](../../common/core/credential-sharing/design.md)。
 - **运行内核与知识后端**：采用单宿主、单写入者与 Virtual Actor 语义的本机运行内核（支持向多设备自主 Worker 扩展）；记忆默认采用可读 Markdown 目录树后端并搭配可重建索引，原始消息档案与任务账本持久化于业务库。
 - **工具与扩展边界**：默认采用原生结构化工具调用；网页研究、按需挂载的浏览器 MCP 及桌面控制扩展的详细参数与契约见[工具设计目录](./tools/README.md)。
@@ -117,5 +117,5 @@ flowchart TD
 ## 阅读约定
 
 - 编号核心文档与跨设备文档均为目标功能设计，接口字段在实施时转为共享契约并验证。
-- 模型、账号、服务商与协议路由归属共享 Core，本目录只阐述 GraphAgent 的策略层与编排语义。
+- 模型、账号、供应商与协议路由归属共享 Core，本目录只阐述 GraphAgent 的策略层与编排语义。
 - 每篇文档仅在本层展开职责，跨层约束通过链接指向对应归属。

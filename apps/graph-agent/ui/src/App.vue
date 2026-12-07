@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import type { PublicAccount } from "@astra-conductor/contract/common";
-import { AppIcon, AppShell, CredentialsPage, ProvidersPage } from "@astra-conductor/shared-ui";
+import {
+  AppIcon,
+  AppShell,
+  CredentialsPage,
+  ProvidersPage,
+  resolveAccountDisplay,
+} from "@astra-conductor/shared-ui";
 import icon from "../../assets/icons/graphagent.svg";
 import TestChatPage from "./pages/TestChatPage.vue";
 import ModelsPage from "./pages/ModelsPage.vue";
@@ -48,13 +54,22 @@ async function navigate(id: string, fromAccount?: PublicAccount) {
           @reload="reload"
           @models="navigate('models', $event)"
       /></template>
-      <template #account-actions="{ account: a, connection, deleting }"
+      <template #account-actions="{ account: a, provider, connection, deleting }"
         ><button
           v-if="connection?.routes?.length"
           :id="'model-for-' + a.id"
           class="accent-action model-entry-action"
           :disabled="deleting"
-          :aria-label="'配置 ' + a.displayName + ' 的模型'"
+          :aria-label="
+            '配置 ' +
+            resolveAccountDisplay(
+              a,
+              Boolean(
+                a.isCustom || provider?.connectionKind || provider?.id === 'compatible-api-key',
+              ),
+            ).primary +
+            ' 的模型'
+          "
           @click="navigate('models', a)"
         >
           模型配置 <AppIcon name="arrow-right" :size="14" /></button></template

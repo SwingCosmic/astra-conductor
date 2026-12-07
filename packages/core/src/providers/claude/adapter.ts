@@ -3,6 +3,7 @@ import { CoreServices } from "../../services/contracts.js";
 import type { ServiceResolver } from "../../services/registry.js";
 import { createHash, randomUUID } from "node:crypto";
 import { AppError } from "../../errors.js";
+import { preserveCustomDisplayName } from "../../masking.js";
 import type {
   Account,
   CredentialEnvelope,
@@ -254,17 +255,18 @@ export class ClaudeAccountProvisioner {
   async save(input: ClaudeProvisioningResult): Promise<Account> {
     const timestamp = this.now().toISOString();
     const existing = this.storage.accounts.findByStableIdentity("claude", input.stableIdentity);
+    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "claude",
       offeringId: input.offeringId,
       authMethod: input.authMethod,
       stableIdentity: input.stableIdentity,
-      displayName: input.displayName,
+      displayName: preserved.displayName,
       maskedIdentifier: input.maskedIdentifier,
       enabled: existing?.enabled ?? true,
       credentialState: "available",
-      publicMetadata: input.publicMetadata,
+      publicMetadata: preserved.publicMetadata,
       createdAt: existing?.createdAt ?? timestamp,
       updatedAt: timestamp,
     };

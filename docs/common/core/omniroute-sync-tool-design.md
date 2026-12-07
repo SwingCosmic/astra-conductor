@@ -4,7 +4,7 @@
 | -------- | -------------------------------------------------------------------------- |
 | 状态     | 已定稿，待实施（阶段 6）                                                   |
 | 更新日期 | 2026-09-30                                                                 |
-| 设计依据 | [手工抽取基线](./omniroute-manual-extraction-baseline.md)、[跨服务商服务协议设计](./provider/design.md)、[实施计划阶段 6](../../polyquota/plan.md) |
+| 设计依据 | [手工抽取基线](./omniroute-manual-extraction-baseline.md)、[跨供应商服务协议设计](./provider/design.md)、[实施计划阶段 6](../../polyquota/plan.md) |
 | 实施位置 | `tools/omniroute-sync`                                                     |
 | 上游基线 | `references/omniroute` 固定提交 `3ee283bb944d6d62cc219f74317d5186942e1780` |
 
@@ -87,7 +87,7 @@
 - 未来接入新厂商或阶段 F 抽取推理协议时，部分配置和数据可能已经在 vendor 中，只需补充实现声明；
 - 补丁数量下降，每个补丁的存在都对应一个真实约束，审查信号更强。
 
-vendor 包含未支持厂商的纯声明不构成能力声明。共享 Core 的公开边界仍然是 `ProviderDescriptor` 与能力 facet（见[跨服务商服务协议设计](./provider/design.md)），`packages/core/src/index.ts` 继续不导出 vendor 模块。
+vendor 包含未支持厂商的纯声明不构成能力声明。共享 Core 的公开边界仍然是 `ProviderDescriptor` 与能力 facet（见[跨供应商服务协议设计](./provider/design.md)），`packages/core/src/index.ts` 继续不导出 vendor 模块。
 
 ## 4. 工具形态
 
@@ -256,13 +256,13 @@ flowchart LR
 
 ### 6.3 阶段 F 的未来抽取
 
-跨服务商设计阶段 F 的 translator、Executor 与模型目录抽取复用同一工具：在清单中新增独立分节，遵守相同的固定提交、闭包、拒绝路径与门禁规则，不另建生成链路。最小修改原则同样适用——纯转换器与类型优先整文件搬运，编排逻辑留在产品层。
+跨供应商设计阶段 F 的 translator、Executor 与模型目录抽取复用同一工具：在清单中新增独立分节，遵守相同的固定提交、闭包、拒绝路径与门禁规则，不另建生成链路。最小修改原则同样适用——纯转换器与类型优先整文件搬运，编排逻辑留在产品层。
 
 ## 7. 与共享 Core 的关系
 
 - vendor 的未支持厂商声明是惰性数据与函数，不进入 `packages/core/src/index.ts` 的公开导出，不影响 `ProviderDescriptor`、能力 facet 与注册表的构造规则；
 - Core 适配层（account/usage facet）继续只调用当前需要的协议函数；vendor 中多出的声明不产生适配成本；
-- 未来新厂商接入时，按跨服务商设计的贡献与能力注册流程实施；若其配置已在 vendor 中，抽取步骤可跳过，直接从适配层与特征测试开始；
+- 未来新厂商接入时，按跨供应商设计的贡献与能力注册流程实施；若其配置已在 vendor 中，抽取步骤可跳过，直接从适配层与特征测试开始；
 - 外部依赖白名单的变化（例如未来推理协议需要新的 npm 依赖）必须先修订本文与 Core 的依赖清单，再进入搬运。
 
 ## 8. 工具自身的测试与验收

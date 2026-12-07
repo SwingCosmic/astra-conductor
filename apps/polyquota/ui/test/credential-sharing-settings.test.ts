@@ -4,7 +4,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CredentialsPage as CredentialStorageManager,
   credentialServiceKey,
+  providerServiceKey,
 } from "@astra-conductor/shared-ui";
+import App from "../src/App.vue";
 import SettingsView from "../src/pages/SettingsView.vue";
 import { HttpPolyQuotaService } from "../src/services/http-polyquota-service";
 import { EmptyPolyQuotaService } from "../src/services/polyquota-service";
@@ -64,11 +66,12 @@ describe("credential sharing settings", () => {
     expect(button("准备返回内置存储").attributes("disabled")).toBeUndefined();
     wrapper.unmount();
   });
-  it("opens credential management from a compact settings entry and can return", async () => {
+  it("exposes credential management as a top-level navigation entry without duplicating it in settings", async () => {
     const service = new EmptyPolyQuotaService();
     const snapshot = await service.getSnapshot();
     if (!snapshot.ok) throw new Error("missing fixture");
-    const wrapper = mount(SettingsView, {
+
+    const settingsWrapper = mount(SettingsView, {
       props: { settings: snapshot.value.settings, scheduler: snapshot.value.scheduler },
       global: {
         provide: {
@@ -79,21 +82,32 @@ describe("credential sharing settings", () => {
       },
     });
     await flushPromises();
-    expect(wrapper.find('[aria-label="凭据存储管理"]').exists()).toBe(false);
-    expect(wrapper.text()).not.toContain("首次导出凭据");
-    await wrapper
-      .findAll("button")
-      .find((button) => button.text() === "管理凭据存储")!
-      .trigger("click");
-    expect(wrapper.find('[aria-label="凭据存储管理"]').exists()).toBe(true);
-    expect(wrapper.find(".settings-page").exists()).toBe(false);
+    expect(settingsWrapper.text()).not.toContain("管理凭据存储");
+    settingsWrapper.unmount();
+
+    const appWrapper = mount(App, {
+      global: {
+        provide: {
+          [polyQuotaServiceKey as symbol]: service,
+          [providerServiceKey as symbol]: service.providers,
+          [credentialServiceKey as symbol]: service.credentials,
+        },
+      },
+    });
     await flushPromises();
-    await wrapper
-      .findAll("button")
-      .find((button) => button.text() === "返回设置")!
+    const navLabels = appWrapper.findAll("nav button").map((button) => button.text().trim());
+    expect(navLabels).toEqual(["用量", "供应商", "凭据管理", "设置"]);
+
+    await appWrapper
+      .findAll("nav button")
+      .find((button) => button.text().includes("凭据管理"))!
       .trigger("click");
-    expect(wrapper.find(".settings-page").exists()).toBe(true);
-    wrapper.unmount();
+    await flushPromises();
+    expect(appWrapper.find('[aria-label="凭据存储管理"]').exists()).toBe(true);
+    expect(
+      appWrapper.findAll("button").find((button) => button.text().trim() === "返回设置"),
+    ).toBeUndefined();
+    appWrapper.unmount();
   });
   it("keeps cancellation from the native directory picker as a nullable result", async () => {
     const fetcher = vi.fn(

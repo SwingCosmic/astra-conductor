@@ -4,11 +4,11 @@
 
 ## 1. OmniRoute 原始架构与当前搬运基线
 
-### 1.1 OmniRoute 原始服务商结构
+### 1.1 OmniRoute 原始供应商结构
 
 OmniRoute 并不存在一个包办所有职责的 `ProviderAdapter`。它的完整请求路径由多层共同组成：
 
-1. `open-sse/config/providers/**` 的 `RegistryEntry` 是内置服务商和模型事实的主要来源，记录 `format`、`executor`、认证、端点、模型能力、模型级 `targetFormat`、备用协议与超时等信息；
+1. `open-sse/config/providers/**` 的 `RegistryEntry` 是内置供应商和模型事实的主要来源，记录 `format`、`executor`、认证、端点、模型能力、模型级 `targetFormat`、备用协议与超时等信息；
 2. `open-sse/executors/registry.ts` 把 provider/executor alias 绑定到 `BaseExecutor` 实现，重复 alias 直接失败，并支持延迟构造；
 3. `BaseExecutor` 及专用 Executor 负责 URL、认证头、请求改写、HTTP 执行、凭据刷新回写和供应商特殊行为；
 4. `open-sse/translator` 维护独立的请求/响应翻译器注册表，识别 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini GenerateContent 以及 Codex、Antigravity、Kiro、Cursor 等格式；
@@ -47,7 +47,7 @@ OmniRoute 并不存在一个包办所有职责的 `ProviderAdapter`。它的完�
 | 当前产物                                                                                                        | 新架构归属                                | 后续处理                                     |
 | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------- |
 | OAuth、设备码、CLI 解析                                                                                         | `ProviderAccountCapability` 内部协议叶子  | 保留原始请求语义，由 Codex contribution 组合 |
-| token refresh 与串行器                                                                                          | 凭据生命周期与共享凭据服务                | 保留服务商专属旋转规则，不进入 UI 协议       |
+| token refresh 与串行器                                                                                          | 凭据生命周期与共享凭据服务                | 保留供应商专属旋转规则，不进入 UI 协议       |
 | Codex/GLM usage 叶子                                                                                            | `ProviderUsageCapability`                 | 继续输出 `groups + extras`，不与推理执行耦合 |
 | `CodexAdapter` / `GlmAdapter` / `KimiAdapter` 等八家 adapter（含 Grok Build、Antigravity、Claude、OpenCode Go、GitHub Copilot、Kimi） | 现有过渡 facade                           | 分阶段拆成 account、usage 等能力实现         |
 | `RefreshCoordinator`                                                                                            | PolyQuota 应用协调层                      | 通过 ProviderRegistry 取 usage/account 能力  |
@@ -69,11 +69,11 @@ OmniRoute 并不存在一个包办所有职责的 `ProviderAdapter`。它的完�
 | 产品投影 | 面向代理 API 与管理页面                                             | 设置视图与选择视图分离       | 远程服务和可配置目录       | 主要面向 CLI                    | 共享 Provider Platform，产品应用服务分别投影        |
 | 用户插件 | manifest/sidecar 仍在渐进演进                                       | 不作为主要运行模型           | 完整支持                   | 同名覆盖内置 Profile            | 当前禁止加载第三方可执行代码                        |
 
-采用 OmniRoute 的“服务商、模型、协议格式、翻译器和 Executor 分层”以及经过筛选的协议叶子，采用 ZCode 的“来源、完整目录、可执行注册表、公开视图”分层，采用 DSH 的“唯一所有权、严格注册、同代实现完成一次操作”，采用 Hermes 的“集中声明、多个展示入口可共享一个实现”。不复制 OmniRoute 的大型宿主编排器，也不引入通用插件宿主。
+采用 OmniRoute 的“供应商、模型、协议格式、翻译器和 Executor 分层”以及经过筛选的协议叶子，采用 ZCode 的“来源、完整目录、可执行注册表、公开视图”分层，采用 DSH 的“唯一所有权、严格注册、同代实现完成一次操作”，采用 Hermes 的“集中声明、多个展示入口可共享一个实现”。不复制 OmniRoute 的大型宿主编排器，也不引入通用插件宿主。
 
 ## 3. 当前问题
 
-现有实现已经有良好分层，但服务商边界仍分散（下列问题已在阶段 A–D 与 IPC 契约改造中全部解决，仅保留两处注明"部分"的遗留）：
+现有实现已经有良好分层，但供应商边界仍分散（下列问题已在阶段 A–D 与 IPC 契约改造中全部解决，仅保留两处注明"部分"的遗留）：
 
 - `ProviderId`、`AuthMethod` 在 Core 与 `polyquota-contract` 各维护一份封闭联合（已解决，2026-10 结构侧批次修订：动态集合去契约化——契约 DTO 放宽为 slug 格式 `string`、不封闭 TS 类型，core 改为从注册 descriptors 收集导出 `providerIds` / `authMethods`，运行期检测一律查 `providerCatalog` 目录内容；GraphAgent 契约出现时应上移到共享协议层）；
 - UI 的 `presentation.ts` 同时承担目录、可用性、地区默认值和文案（已解决：收缩为图标资产与 iconKey 字符回退、内置枚举文本映射（含重置额度类型词汇）与窗口时长等纯展示计算；CLI 导入路径提示、配额/附加项标签回退、名称/描述/网站全部目录驱动；2026-10 结构侧批次修订：套餐匹配上移主进程——match 键不再随目录下发，快照携带主进程解析固化的 `planId` / `planLabel`，QuotaCard 只消费解析结果，未识别档位（`planId: null`）带可见提示，空 plan 的展示方式归 UI）；
@@ -87,7 +87,7 @@ OmniRoute 并不存在一个包办所有职责的 `ProviderAdapter`。它的完�
 - 账号与用量逐项读取（已解决：`getSnapshot()` 提供带 `revision` 的单一快照与失效事件）；
 - BigModel 与 Z.ai 共享 `glm` 实现，却靠 `publicMetadata.presentationId` 和页面判断恢复展示入口（已解决：账号按 `offeringId` 分组与展示）。
 - 共享 Core 当前只有认证、凭据刷新、用量和套餐目录评分能力，没有模型目录、API 协议类型、推理请求与流式结果契约；
-- 先前草案中的 `ProviderRuntime` 强制所有实现提供用量方法，错误地以 PolyQuota 能力定义共享服务商边界；
+- 先前草案中的 `ProviderRuntime` 强制所有实现提供用量方法，错误地以 PolyQuota 能力定义共享供应商边界；
 - GraphAgent 的 `ModelPolicy`、`ModelLease`、额度感知调度和模型执行尚无可绑定的共享协议；
 - 当前 OmniRoute vendor 基线与未来推理协议抽取之间没有演进位置，容易在 GraphAgent 启动时另起一套不兼容抽象（该位置已由[同步工具形态设计](../omniroute-sync-tool-design.md)确定：现有产物与未来抽取共用同一清单、闭包规则和门禁）。
 
@@ -135,9 +135,9 @@ GraphAgent 最小宿主已经运行。普通 API Key、多协议地址、模型�
 4. 不让 `references/omniroute` 成为运行时依赖，也不机械复制 `chatCore`、数据库和代理宿主；
 5. 若 OmniRoute 的 OpenAI 中转语义与本项目规范 IR 冲突，以无损能力和 GraphAgent 工具循环需求为准，而不是维持源码形状。
 
-### 阶段 G：以新服务商验证扩展性
+### 阶段 G：以新供应商验证扩展性
 
-选择一个同时具有账号/用量和至少一种推理 route 的服务商，用固定夹具完成其声明能力的协议与绑定测试，再进行最小真实烟测。通过既有通用协调器、Hono API、GraphAgent provider 基础类型和页面组件即可接入时，完成本阶段。
+选择一个同时具有账号/用量和至少一种推理 route 的供应商，用固定夹具完成其声明能力的协议与绑定测试，再进行最小真实烟测。通过既有通用协调器、Hono API、GraphAgent provider 基础类型和页面组件即可接入时，完成本阶段。
 
 进展（2026-10-14）：以 GitHub Copilot 验证账号/用量侧接入无需修改协调器、Hono API 或页面组件；同期完成用量包含性闸门 `includedQuotas` 与原始量展示标记 `rawAmounts`，避免未包含配额被渲染为耗尽并区分真实用量与百分比合成值。
 

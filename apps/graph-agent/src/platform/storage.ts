@@ -99,6 +99,15 @@ export class GraphStorage implements StoragePort {
     save: (account: Account) => this.mutate(() => this.memory.accounts.save(account)),
     setEnabled: (id: string, enabled: boolean, updatedAt: string) =>
       this.mutate(() => this.memory.accounts.setEnabled(id, enabled, updatedAt)),
+    setDisplayName: (
+      id: string,
+      displayName: string,
+      customDisplayName: boolean,
+      updatedAt: string,
+    ) =>
+      this.mutate(() =>
+        this.memory.accounts.setDisplayName(id, displayName, customDisplayName, updatedAt),
+      ),
     setCredentialState: (id: string, state: Account["credentialState"], updatedAt: string) =>
       this.mutate(() => this.memory.accounts.setCredentialState(id, state, updatedAt)),
     delete: (id: string) =>

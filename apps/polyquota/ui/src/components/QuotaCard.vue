@@ -6,6 +6,7 @@ import {
   ChevronIcon,
   CollapsiblePanel,
   ProviderMark,
+  resolveAccountDisplay,
 } from "@astra-conductor/shared-ui";
 import type {
   PublicAccount,
@@ -58,6 +59,10 @@ watch(
   { immediate: true },
 );
 const presentation = computed(() => accountPresentation(props.account, props.providers));
+const accountSubtitle = computed(() => {
+  const display = resolveAccountDisplay(props.account, false);
+  return display.secondary ? `${display.primary} · ${display.secondary}` : display.primary;
+});
 const cardTone = computed(() => remainingTone(props.usage?.overallRemainingPercentage ?? null));
 const planName = computed(() => planTagLabel(props.usage));
 const planUnrecognized = computed(() => isUnrecognizedPlan(props.usage));
@@ -142,7 +147,7 @@ function useAggregateResetCredit(type: string | null): void {
             旧版
           </span>
         </div>
-        <p :title="account.maskedIdentifier">{{ account.maskedIdentifier }}</p>
+        <p :title="accountSubtitle">{{ accountSubtitle }}</p>
       </div>
       <label class="switch-field" :title="account.enabled ? '停用此账号' : '启用此账号'">
         <input
@@ -350,7 +355,7 @@ function useAggregateResetCredit(type: string | null): void {
           </li>
         </ul>
         <p v-else class="detail-note">当前没有可用的重置额度。</p>
-        <p class="detail-note">使用后会重新读取服务商用量，剩余次数以上游为准。</p>
+        <p class="detail-note">使用后会重新读取供应商用量，剩余次数以上游为准。</p>
         <footer>
           <ActionButton variant="outline" @click="showResetCredits = false">关闭</ActionButton>
           <a

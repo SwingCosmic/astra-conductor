@@ -8,6 +8,7 @@ import type {
 import type { CustomProvider, IGraphAgentService } from "@astra-conductor/contract/graph-agent";
 import CustomProviderEditor from "../src/pages/CustomProviderEditor.vue";
 import CustomProvidersPanel from "../src/pages/CustomProvidersPanel.vue";
+import NewApiAccountDialog from "../src/pages/NewApiAccountDialog.vue";
 import { graphServiceKey } from "../src/services/graph-agent-service";
 
 const fail = <T>(): Promise<ServiceResult<T>> =>
@@ -101,6 +102,7 @@ function createMockService(
       cancelAuth: vi.fn(fail),
       setAccountEnabled:
         overrides.setAccountEnabled ?? vi.fn(async () => ({ ok: true as const, value: undefined })),
+      renameAccount: vi.fn(async () => ({ ok: true as const, value: undefined })),
       deleteAccount: vi.fn(fail),
       refreshCredentials: vi.fn(fail),
     },
@@ -285,6 +287,72 @@ describe("GraphAgent custom providers panel & protocol-family editor", () => {
         protocolVersion: "2023-06-01",
       },
     ]);
+    wrapper.unmount();
+  });
+
+  it("auto-fills the NewAPI key name on PAT import and allows optional custom override", async () => {
+    const listOfferingKeys = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        page: 1,
+        pageSize: 20,
+        total: 2,
+        items: [
+          { id: 11, name: "开发用 Key", group: "default", status: 1, expiresAt: -1 },
+          { id: 12, name: "", group: "default", status: 1, expiresAt: -1 },
+        ],
+      },
+    }));
+    const createAccountWithKey = vi.fn(async () => ({ ok: true as const, value: {} }));
+    const service = {
+      newApi: {
+        listOfferingKeys,
+        createAccountWithKey,
+      },
+    } as unknown as IGraphAgentService;
+
+    const wrapper = mount(NewApiAccountDialog, {
+      props: {
+        target: {
+          instanceId: "inst-1",
+          contextId: "ctx-1",
+          providerId: "custom-newapi",
+          offeringId: "off-main",
+          expectedProviderRevision: 1,
+        },
+        label: "中转站 / 主线路",
+        site: "https://relay.example",
+        editable: true,
+      },
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+
+    await wrapper.get('input[type="password"]').setValue("nap_pat_secret");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+
+    // 不填写自定义名称时按钮直接可用，点击后自动带入查询到的 Key 名称
+    const addButtons = wrapper.findAll(".site-keys button");
+    expect(addButtons).toHaveLength(2);
+    expect(addButtons[0]!.attributes("disabled")).toBeUndefined();
+    await addButtons[0]!.trigger("click");
+    await flushPromises();
+    expect(createAccountWithKey).toHaveBeenCalledWith(
+      expect.objectContaining({ tokenId: 11, displayName: "开发用 Key" }),
+      expect.any(AbortSignal),
+    );
+
+    // 填写自定义名称时优先使用自定义名称
+    await wrapper.get('input[type="password"]').setValue("nap_pat_secret");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    await wrapper.get('input[maxlength="128"]').setValue("手动覆盖名");
+    await wrapper.findAll(".site-keys button")[1]!.trigger("click");
+    await flushPromises();
+    expect(createAccountWithKey).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tokenId: 12, displayName: "手动覆盖名" }),
+      expect.any(AbortSignal),
+    );
     wrapper.unmount();
   });
 });

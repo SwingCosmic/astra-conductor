@@ -48,6 +48,23 @@ export class MemoryStorage implements StoragePort {
       const account = this.requireAccount(id);
       this.state.accounts.set(id, { ...account, enabled, updatedAt });
     },
+    setDisplayName: (
+      id: string,
+      displayName: string,
+      customDisplayName: boolean,
+      updatedAt: string,
+    ): void => {
+      const account = this.requireAccount(id);
+      const nextMetadata = { ...account.publicMetadata };
+      if (customDisplayName) nextMetadata.customDisplayName = true;
+      else delete nextMetadata.customDisplayName;
+      this.state.accounts.set(id, {
+        ...account,
+        displayName,
+        publicMetadata: nextMetadata,
+        updatedAt,
+      });
+    },
     setCredentialState: (
       id: string,
       credentialState: Account["credentialState"],

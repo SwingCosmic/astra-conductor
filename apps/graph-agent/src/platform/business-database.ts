@@ -367,6 +367,28 @@ export class GraphBusinessDatabase {
         save: (a) => db.transaction(() => save(a))(),
         setEnabled: (id, enabled, updatedAt) =>
           db.transaction(() => update(id, { enabled, updatedAt }))(),
+        setDisplayName: (id, displayName, customDisplayName, updatedAt) =>
+          db.transaction(() => {
+            const account = loadPrivateAccount(id);
+            if (!account) throw new AppError("not-found", "账号不存在");
+            const nextMetadata = { ...account.publicMetadata };
+            if (customDisplayName) nextMetadata.customDisplayName = true;
+            else delete nextMetadata.customDisplayName;
+            db.prepare(
+              "UPDATE accounts SET display_name=?,revision=revision+1 WHERE account_id=?",
+            ).run(displayName, id);
+            const observed = {
+              maskedIdentifier: account.maskedIdentifier,
+              publicMetadata: nextMetadata,
+              createdAt: account.createdAt,
+              updatedAt,
+              credentialState: account.credentialState,
+            };
+            db.prepare(
+              `INSERT INTO account_sources VALUES(?,?,?) ON CONFLICT(source,account_id) DO UPDATE SET
+              observed_json=excluded.observed_json WHERE observed_json<>excluded.observed_json`,
+            ).run(source, id, JSON.stringify(observed));
+          })(),
         setCredentialState: (id, credentialState, updatedAt) =>
           db.transaction(() => update(id, { credentialState, updatedAt }))(),
         delete: (id) => {

@@ -6,6 +6,7 @@ import {
   authMethodLabel,
   catalogPresentations,
   CollapsiblePanel,
+  resolveAccountDisplay,
   RichSelect,
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
@@ -160,6 +161,19 @@ function resolveAccountMethodLabel(info?: PublicAccount) {
   return info.authMethodLabel || authMethodLabel(info.authMethod);
 }
 
+function isConnectionRow(row: FamilyCatalogView, info?: PublicAccount): boolean {
+  if (info?.isCustom || isCustomProvider.value || row.offeringId === "compatible-api-key") {
+    return true;
+  }
+  const offeringMeta = builtinRows.value.find((r) => r.id === row.offeringId);
+  return Boolean(offeringMeta?.connectionKind);
+}
+
+function resolveRowDisplay(row: FamilyCatalogView, info?: PublicAccount) {
+  if (info) return resolveAccountDisplay(info, isConnectionRow(row, info));
+  return { primary: row.accountDisplayName, secondary: undefined, hasCustomName: false };
+}
+
 const accountSelectOptions = computed<RichSelectOption[]>(() => {
   const list: RichSelectOption[] = [];
   if (picked.value && offering.value && !isCustomProvider.value) {
@@ -173,13 +187,11 @@ const accountSelectOptions = computed<RichSelectOption[]>(() => {
   }
   for (const row of accountOptions.value) {
     const info = management.value?.accounts.find((v) => v.id === row.accountId);
+    const display = resolveRowDisplay(row, info);
     list.push({
       value: row.accountId,
-      label: row.accountDisplayName,
-      subtitle:
-        info?.maskedIdentifier && info.maskedIdentifier !== row.accountDisplayName
-          ? info.maskedIdentifier
-          : undefined,
+      label: display.primary,
+      subtitle: display.secondary,
       iconName: "user",
       tag: resolveAccountMethodLabel(info),
       tagTone: authTagTone(info?.authMethod),
@@ -210,10 +222,18 @@ const familySamples = computed(() =>
 const sampleSelectOptions = computed<RichSelectOption[]>(() =>
   familySamples.value
     .filter((r) => r.accountId && r.refresh.state === "enabled")
-    .map((r) => ({
-      value: r.accountId,
-      label: acctLabel(r),
-    })),
+    .map((r) => {
+      const info = management.value?.accounts.find((v) => v.id === r.accountId);
+      const display = resolveRowDisplay(r, info);
+      return {
+        value: r.accountId,
+        label: display.primary,
+        subtitle: display.secondary,
+        iconName: "user",
+        tag: resolveAccountMethodLabel(info),
+        tagTone: authTagTone(info?.authMethod),
+      };
+    }),
 );
 
 const familyCatalog = computed<FamilyCatalogView | undefined>(
@@ -348,17 +368,6 @@ async function openSaved() {
   family.value = fc.protocolFamily;
   initialModel.value = sel.modelId;
   initialProtocol.value = sel.protocol;
-}
-
-function acctLabel(row: FamilyCatalogView) {
-  const a = management.value?.accounts.find((v) => v.id === row.accountId);
-  return [
-    row.accountDisplayName,
-    resolveAccountMethodLabel(a),
-    a?.maskedIdentifier !== row.accountDisplayName ? a?.maskedIdentifier : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 const panelKey = computed(() =>

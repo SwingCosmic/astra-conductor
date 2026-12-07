@@ -17,6 +17,7 @@ import {
   decodeSharedCredential,
   encodeSharedCredential as encodeCredential,
   providerCatalog,
+  recordFormat,
   sharedCredentialMetadata as describeCredential,
   sharedCredentialContentType,
   type Account,
@@ -681,5 +682,168 @@ describe("shared credential backend", () => {
       switching.refresh(account, async () => ({ envelope: credential("unused"), changed: true })),
     ).rejects.toThrow("共享凭据暂不可用");
     expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("syncs custom display names across clients and preserves them across startup cache hits", async () => {
+    const v3Account: Account = {
+      ...account,
+      displayName: account.maskedIdentifier,
+      publicMetadata: { workspaceId: "ws-1" },
+    };
+    const broker = new FakeBroker();
+    broker.value = {
+      description: {
+        credentialId: v3Account.id,
+        revision: "1",
+        createdByClientId: "graph-agent-1",
+        lastUpdatedByClientId: "graph-agent-1",
+        metadata: { provider: "codex", supportsUsage: "true" },
+        ...recordFormat(v3Account),
+      },
+      payload: encodeCredential(v3Account, credential("C1")),
+    };
+
+    const clientAStorage = new MemoryStorage();
+    const clientA = new SharedCredentialService(broker, {
+      storage: clientAStorage,
+      persistProjectionRevisions: true,
+    });
+    const [initialA] = await clientA.listAccounts();
+    clientAStorage.accounts.save(initialA!);
+    await clientA.setSharedDisplayName(v3Account.id, "工作主力");
+    expect(broker.value.description.metadata.displayName).toBe("工作主力");
+
+    // Second product (e.g. PolyQuota) starts up fresh and discovers the renamed displayName.
+    const clientBStorage = new MemoryStorage();
+    const clientB = new SharedCredentialService(broker, {
+      storage: clientBStorage,
+      persistProjectionRevisions: true,
+    });
+    const [firstB] = await clientB.listAccounts();
+    expect(firstB?.displayName).toBe("工作主力");
+    expect(firstB?.publicMetadata.customDisplayName).toBe(true);
+    clientBStorage.accounts.save(firstB!);
+    clientB.dispose();
+
+    // Restarting client B hits the persisted projection cache without decrypting and keeps customDisplayName.
+    const readsBeforeRestart = broker.reads;
+    const restartedB = new SharedCredentialService(broker, {
+      storage: clientBStorage,
+      persistProjectionRevisions: true,
+    });
+    const [cachedB] = await restartedB.listAccounts();
+    expect(broker.reads).toBe(readsBeforeRestart);
+    expect(cachedB?.displayName).toBe("工作主力");
+    expect(cachedB?.publicMetadata.customDisplayName).toBe(true);
+
+    // Clearing the custom name in client A propagates to client B.
+    await clientA.setSharedDisplayName(v3Account.id, null);
+    expect(broker.value.description.metadata.displayName).toBe("");
+    const [clearedB] = await restartedB.listAccounts();
+    expect(clearedB?.displayName).toBe(v3Account.maskedIdentifier);
+    expect(clearedB?.publicMetadata.customDisplayName).toBeUndefined();
+    clientA.dispose();
+    restartedB.dispose();
+  });
+
+  it("persists local API key display names in shared broker metadata across clients", async () => {
+    const geminiAccount: Account = {
+      id: "gemini-shared-1",
+      provider: "gemini",
+      offeringId: "gemini-api-key",
+      authMethod: "api-key",
+      stableIdentity: "gemini-shared-1",
+      displayName: "我的 Gemini",
+      maskedIdentifier: "AI***76",
+      enabled: true,
+      credentialState: "available",
+      publicMetadata: {
+        credentialBindingRevision: "default-rev-1",
+        customDisplayName: true,
+      },
+      createdAt: now,
+      updatedAt: now,
+    };
+    const geminiEnvelope: CredentialEnvelope = {
+      version: 1,
+      accountId: geminiAccount.id,
+      provider: "gemini",
+      authMethod: "api-key",
+      expiresAt: null,
+      secrets: { apiKey: "AIzaSyExampleSecretKeyValue9876" },
+      credentialBindingRevision: "default-rev-1",
+    };
+    const broker = new FakeBroker();
+    broker.value = {
+      description: {
+        credentialId: geminiAccount.id,
+        revision: "1",
+        createdByClientId: "graph-agent-1",
+        lastUpdatedByClientId: "graph-agent-1",
+        metadata: { provider: "gemini" },
+        ...recordFormat(geminiAccount),
+      },
+      payload: encodeCredential(geminiAccount, geminiEnvelope),
+    };
+    const writer = new SharedCredentialService(broker, { includeCustomProviders: true });
+    await writer.save(geminiAccount, geminiEnvelope, "1");
+    expect(broker.value.description.metadata.displayName).toBe("我的 Gemini");
+
+    const reader = new SharedCredentialService(broker, { includeCustomProviders: true });
+    const [loaded] = await reader.listAccounts();
+    expect(loaded?.displayName).toBe("我的 Gemini");
+    expect(loaded?.maskedIdentifier).toBe("AI***76");
+    expect(loaded?.publicMetadata.customDisplayName).toBe(true);
+    writer.dispose();
+    reader.dispose();
+  });
+
+  it("recomputes legacy API-key maskedIdentifier inside broker payload on shared rename", async () => {
+    const legacyOpencode: Account = {
+      id: "opencode-shared-1",
+      provider: "opencode-go",
+      offeringId: "opencode-go",
+      authMethod: "api-key",
+      stableIdentity: "opencode-go:fp1",
+      displayName: "OpenCode Go",
+      maskedIdentifier: "oc**************yz",
+      enabled: true,
+      credentialState: "available",
+      publicMetadata: {},
+      createdAt: now,
+      updatedAt: now,
+    };
+    const envelope: CredentialEnvelope = {
+      version: 1,
+      accountId: legacyOpencode.id,
+      provider: "opencode-go",
+      authMethod: "api-key",
+      expiresAt: null,
+      secrets: { apiKey: "oc_sk_abcdef123456yz" },
+    };
+    const broker = new FakeBroker();
+    broker.value = {
+      description: {
+        credentialId: legacyOpencode.id,
+        revision: "1",
+        createdByClientId: "polyquota-1",
+        lastUpdatedByClientId: "polyquota-1",
+        metadata: { provider: "opencode-go", supportsUsage: "true" },
+        ...recordFormat(legacyOpencode),
+      },
+      payload: encodeCredential(legacyOpencode, envelope),
+    };
+    const client = new SharedCredentialService(broker);
+    const updated = await client.setSharedDisplayName(legacyOpencode.id, "工作 Go");
+    expect(updated?.displayName).toBe("工作 Go");
+    expect(updated?.maskedIdentifier).toBe("oc_sk_ab***yz");
+
+    const peer = new SharedCredentialService(broker);
+    const [synced] = await peer.listAccounts();
+    expect(synced?.displayName).toBe("工作 Go");
+    expect(synced?.maskedIdentifier).toBe("oc_sk_ab***yz");
+    expect(synced?.publicMetadata.customDisplayName).toBe(true);
+    client.dispose();
+    peer.dispose();
   });
 });

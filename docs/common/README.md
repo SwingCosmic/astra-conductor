@@ -5,9 +5,9 @@
 ## 第三方项目探索
 
 - [OmniRoute 探索报告](./exploration/omniroute.md)
-- [ZCode 服务商架构探索报告](./exploration/zcode.md)
-- [DeepSeek Harness 服务商架构探索报告](./exploration/deepseek-harness.md)
-- [Hermes Agent 服务商架构探索报告](./exploration/hermes-agent.md)
+- [ZCode 供应商架构探索报告](./exploration/zcode.md)
+- [DeepSeek Harness 供应商架构探索报告](./exploration/deepseek-harness.md)
+- [Hermes Agent 供应商架构探索报告](./exploration/hermes-agent.md)
 - [dots 设备连接实测报告](./exploration/dots.md)
 - [OmniRoute 用量页面参考图](./exploration/omniroute.png)
 

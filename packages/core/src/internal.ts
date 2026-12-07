@@ -42,6 +42,7 @@ export * from "./memory-storage.js";
 export * from "./selected-business-storage.js";
 export * from "./refresh-coordinator.js";
 export * from "./models.js";
+export * from "./masking.js";
 export * from "./ports.js";
 export * from "./directory-picker.js";
 export * from "./public-api.js";

@@ -1,6 +1,6 @@
 # GraphAgent 与共用 UI 交互优化实施与验收计划
 
-本计划对应 [交互优化与数据结构调整设计](./design.md)，按依赖顺序拆分为四个批次执行：**批次 1 视觉规范、折叠过渡与细粒度 Loading → 批次 2 数据结构与契约解耦 → 批次 3 服务商接入页与模型配置页交互重构 → 批次 4 凭据独占向导与双端回归**。
+本计划对应 [交互优化与数据结构调整设计](./design.md)，按依赖顺序拆分为四个批次执行：**批次 1 视觉规范、折叠过渡与细粒度 Loading → 批次 2 数据结构与契约解耦 → 批次 3 供应商接入页与模型配置页交互重构 → 批次 4 凭据独占向导与双端回归**。
 
 除标注依赖关系的步骤外，批次 1 的 Token 规范与 `CollapsiblePanel` 组件可并行推进；批次 2 的「协议族目录」「凭据向导投影」与「PolyQuota 用量过滤」三条线可并行推进。
 
@@ -8,7 +8,7 @@
 flowchart LR
     B1["批次 1<br/>视觉 Token / 折叠过渡 / 细粒度 Loading"]
     B2["批次 2<br/>契约与核心数据结构调整"]
-    B3["批次 3<br/>服务商页与模型配置页交互重构"]
+    B3["批次 3<br/>供应商页与模型配置页交互重构"]
     B4["批次 4<br/>凭据独占向导与双端全量验收"]
 
     B1 --> B3
@@ -40,8 +40,8 @@ flowchart LR
 ### 批次 1 验收
 
 - [x] **控件等高与圆角一致**：常规表单行内 `input`、`select`、`RichSelect` 与标准按钮实测高度均为 `32px`、圆角 `6px`；账号行内文字按钮与图标按钮实测高度均为 `28px`，无高低错落。
-- [x] **按钮层级与单焦点**：服务商行内「添加账号」改为 `.accent-action`，页面顶部仅主操作使用实心 `.primary-action`。
-- [x] **折叠过渡与无障碍**：点击任意折叠面板（服务商展开、模型目录筛选、编辑器高级项、思考过程），高度与透明度平滑过渡，箭头旋转同步；开启系统「减弱动态效果」后过渡时长为 `0ms`；键盘 `Enter` / `Space` 可正常切换且 `aria-expanded` 同步更新。
+- [x] **按钮层级与单焦点**：供应商行内「添加账号」改为 `.accent-action`，页面顶部仅主操作使用实心 `.primary-action`。
+- [x] **折叠过渡与无障碍**：点击任意折叠面板（供应商展开、模型目录筛选、编辑器高级项、思考过程），高度与透明度平滑过渡，箭头旋转同步；开启系统「减弱动态效果」后过渡时长为 `0ms`；键盘 `Enter` / `Space` 可正常切换且 `aria-expanded` 同步更新。
 - [x] **组件测试**：为 `CollapsiblePanel`、`ActionButton` 与 `DropdownMenu` 补充 Vitest 组件测试到 `packages/shared-ui/test/`，回归 PolyQuota UI 与 GraphAgent 测试全部通过。
 
 ---
@@ -82,16 +82,16 @@ flowchart LR
 
 ---
 
-## 批次 3：服务商接入页与模型配置页交互重构
+## 批次 3：供应商接入页与模型配置页交互重构
 
 前置条件：批次 1 与批次 2A 完成。
 
-### 阶段 3A：服务商接入页三段布局与局部 Loading
+### 阶段 3A：供应商接入页三段布局与局部 Loading
 
 1. 重构 [ProvidersPage.vue](../../../../packages/shared-ui/src/providers/ProvidersPage.vue) 与 [CustomProvidersPanel.vue](../../../../apps/graph-agent/ui/src/pages/CustomProvidersPanel.vue)：
    - 统一供应商头部 `.provider-summary` 右侧操作组与固定贴右展开箭头，行内「添加账号」改用 `.accent-action`。
    - 删除 7 列固定 Grid，内置与自定义账号行统一采用三段 Flex 布局（左身份、中元数据、右 `.account-row-actions`），所有条件按钮与 `#account-actions` 插槽均放入 `.account-row-actions`。
-   - 操作项超过 4 个时引入紧凑「⋯」更多菜单收纳低频运维动作（见 [设计第 2.3 节](./design.md#23-服务商接入页-flexgrid-布局重构与账号行对齐)）。
+   - 操作项超过 4 个时引入紧凑「⋯」更多菜单收纳低频运维动作（见 [设计第 2.3 节](./design.md#23-供应商接入页-flexgrid-布局重构与账号行对齐)）。
 2. 将两页单一全局 `busy` 替换为按实体隔离的 `pendingAccountActions` / `pendingProviders` 映射表，在触发按钮上展示 Spinner 与进行中文案，非冲突行保持可点击（见 [设计第 2.2 节](./design.md#22-分层细粒度-loading-与非阻塞状态反馈)）。
 3. 调整 [CustomProviderEditor.vue](../../../../apps/graph-agent/ui/src/pages/CustomProviderEditor.vue)，按协议族聚合展示单个 API 根地址与族公共参数，族内勾选启用具体明细端点（见 [设计第 4.3 节](./design.md#43-消除前端硬编码与自定义供应商协议族建模一致化)）。
 
@@ -108,7 +108,7 @@ flowchart LR
 ### 批次 3 验收
 
 - [x] **账号行对齐与操作不换行**：在 `1280px`、`960px`、`720px` 三种宽度下查看内置账号（含 2–5 个条件按钮 +「模型配置 →」）与 New API 自定义账号（6 个操作项），宽屏下单行严格水平居中对齐且不折到头像下方，窄屏下整体对齐身份文字起点换行；超过 4 个动作的账号行通过「⋯」菜单可键盘操作全部动作。
-- [x] **服务商页局部 Loading**：对某账号点击「刷新令牌」或「停用」时，仅该按钮出现旋转 Spinner 且仅锁该账号行状态按钮；同一时刻可正常展开/收起其他供应商或点击另一账号的「模型配置」。
+- [x] **供应商页局部 Loading**：对某账号点击「刷新令牌」或「停用」时，仅该按钮出现旋转 Spinner 且仅锁该账号行状态按钮；同一时刻可正常展开/收起其他供应商或点击另一账号的「模型配置」。
 - [x] **按协议族直接加载模型列表**：在拥有 OpenAI Chat + OpenAI Responses + OpenAI 图片生成三个端点的账号下进入模型配置，选完供应商与账号后立即自动加载并展示 OpenAI 族全部模型；点击模型后可在右侧编辑器顶部切换 `OpenAI Chat Completions` / `OpenAI Responses` / `OpenAI 图片生成` 分别编辑参数与价卡。
 - [x] **多协议族切换**：同时启用 OpenAI 与 Anthropic 两个协议族的账号，顶部显示协议族切换器；切到 Anthropic 族时独立加载 Anthropic 目录，切回 OpenAI 族复用缓存快照。
 - [x] **自定义供应商协议族表单**：在同一 offering 下启用 OpenAI Chat 与 OpenAI Responses 时，表单中仅出现 1 个 OpenAI 族 API 根地址输入框，修改后保存正确落库到同族路由。

@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 const props = defineProps<{ name: string; icon?: string | null }>();
 const failed = ref(false);
+const hasIcon = computed(() => Boolean(props.icon && !failed.value));
+const fallbackChar = computed(() => props.name.trim().charAt(0).toUpperCase() || "?");
 watch(
   () => props.icon,
   () => {
@@ -10,9 +12,9 @@ watch(
 );
 </script>
 <template>
-  <span class="provider-mark" aria-hidden="true"
-    ><img v-if="icon && !failed" :src="icon" alt="" @error="failed = true" /><template v-else>{{
-      name.charAt(0).toUpperCase()
+  <span class="provider-mark" :class="{ 'is-fallback': !hasIcon }" aria-hidden="true"
+    ><img v-if="hasIcon" :src="icon!" alt="" @error="failed = true" /><template v-else>{{
+      fallbackChar
     }}</template></span
   >
 </template>
@@ -29,6 +31,12 @@ watch(
   background: var(--surface-icon-plate);
   font-size: 18px;
   font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.provider-mark.is-fallback {
+  color: var(--text-primary);
+  background: var(--surface-soft);
   box-shadow: inset 0 0 0 1px var(--border);
 }
 

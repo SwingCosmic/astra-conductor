@@ -8,6 +8,7 @@ import {
   CollapsiblePanel,
   ConfigField,
   DropdownMenu,
+  ProviderMark,
   RichSelect,
   SegmentedControl,
   TagToggleGroup,
@@ -333,5 +334,21 @@ describe("shared UI icons and form controls", () => {
     await wrapper.get('[role="menu"]').trigger("keydown", { key: "Escape" });
     expect(wrapper.find('[role="menu"]').exists()).toBe(false);
     wrapper.unmount();
+  });
+
+  it("applies is-fallback to ProviderMark when icon is missing or fails to load", async () => {
+    const fallback = mount(ProviderMark, { props: { name: "deepseek", icon: null } });
+    expect(fallback.classes()).toContain("is-fallback");
+    expect(fallback.text()).toBe("D");
+    fallback.unmount();
+
+    const withIcon = mount(ProviderMark, {
+      props: { name: "OpenAI", icon: "https://example.test/icon.svg" },
+    });
+    expect(withIcon.classes()).not.toContain("is-fallback");
+    await withIcon.get("img").trigger("error");
+    expect(withIcon.classes()).toContain("is-fallback");
+    expect(withIcon.text()).toBe("O");
+    withIcon.unmount();
   });
 });

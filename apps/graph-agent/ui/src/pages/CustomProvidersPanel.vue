@@ -10,6 +10,7 @@ import {
   DropdownMenu,
   FormDialog,
   ProviderMark,
+  resolveAccountDisplay,
   RichSelect,
   type DropdownMenuItem,
   type RichSelectOption,
@@ -575,7 +576,12 @@ function openGroup(id: string) {
                     <AppIcon name="user" :size="15" />
                   </span>
                   <div class="account-identity">
-                    <strong>{{ a.displayName }}</strong>
+                    <strong>{{ resolveAccountDisplay(a, true).primary }}</strong>
+                    <div v-if="resolveAccountDisplay(a, true).secondary" class="account-sub-meta">
+                      <span class="account-masked-id">{{
+                        resolveAccountDisplay(a, true).secondary
+                      }}</span>
+                    </div>
                   </div>
                 </div>
                 <div class="account-row-meta">

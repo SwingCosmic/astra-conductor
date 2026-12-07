@@ -2,7 +2,7 @@
 
 > 原认证抽取已于 2026-09-30 完成，本文保留当时的设计依据。当前服务模式使用职责服务、Hono 与共用认证 UI，支持会话详情、终态保留和并发 finish 合并；现有数据真实验证已通过。实际运行与边界见[运行说明](./runtime-and-communication-review.md)，本文中的旧路径和 IPC 约束不作为当前实现说明。
 
-本设计描述如何把 `apps/polyquota/src/auth-service.ts`（428 行）这个按服务商分支的巨型文件，连同它内嵌编写的 OAuth 回调 HTTP 服务器，拆进 `packages/core`：每个供应商目录装齐自己的协议、声明与认证编排；回调服务器的处理逻辑、启动参数与回调后续都在 core，**监听的启动执行归桌面**；CLI 导入的文件读取与解析全部在 core，桌面只接收最终结果并落库。core 侧由一个不含任何分支的 `AuthCoordinator` 对外提供 `start / finish / cancel`。
+本设计描述如何把 `apps/polyquota/src/auth-service.ts`（428 行）这个按供应商分支的巨型文件，连同它内嵌编写的 OAuth 回调 HTTP 服务器，拆进 `packages/core`：每个供应商目录装齐自己的协议、声明与认证编排；回调服务器的处理逻辑、启动参数与回调后续都在 core，**监听的启动执行归桌面**；CLI 导入的文件读取与解析全部在 core，桌面只接收最终结果并落库。core 侧由一个不含任何分支的 `AuthCoordinator` 对外提供 `start / finish / cancel`。
 
 范围与前提：
 
@@ -205,7 +205,7 @@ export class AuthCoordinator {
 2. flow 的 provider 不在 `providerCatalog` 中 → `unknown provider`；
 3. **方法对账**：flow 声明的 `supportedMethods` 与目录中该 provider 全部 offering 的 `authMethods` 并集不一致 → 启动失败，报出缺失与多余项。
 
-第 3 条消灭"两份支持矩阵漂移"：core descriptors 成为唯一事实来源，"Antigravity 仅支持 Google 浏览器授权""Codex 不支持接入方式：X"这类按服务商手写的运行期校验文案退化为构造期一次性检查。flow 的 `supportedMethods` 用显式常量声明，配合 `start` 内 switch 的穷尽性（default 分支抛 `AppError("validation", ...)`）保证声明与实现同源。对账逻辑在 core 包内直接 import `providerCatalog`，桌面无法绕过。
+第 3 条消灭"两份支持矩阵漂移"：core descriptors 成为唯一事实来源，"Antigravity 仅支持 Google 浏览器授权""Codex 不支持接入方式：X"这类按供应商手写的运行期校验文案退化为构造期一次性检查。flow 的 `supportedMethods` 用显式常量声明，配合 `start` 内 switch 的穷尽性（default 分支抛 `AppError("validation", ...)`）保证声明与实现同源。对账逻辑在 core 包内直接 import `providerCatalog`，桌面无法绕过。
 
 ## 6. 回调服务器：处理在 core，启动在桌面
 
@@ -396,7 +396,7 @@ core 侧测试全部无 Electron、无 socket、不读用户目录：flow 依赖
 
 预计规模：`auth-service.ts`（428 行）+ `zcode-credentials.ts`（171 行）拆为 coordinator ≈ 100 行、callback-handler ≈ 100 行、桌面 callback-server ≈ 45 行、codex flow ≈ 110 行、glm flow ≈ 70 行、grok flow ≈ 110 行、antigravity flow ≈ 60 行、types ≈ 60 行；桌面 `src/` 净减约 550 行。
 
-## 11. 与跨服务商设计阶段 B/C 的关系
+## 11. 与跨供应商设计阶段 B/C 的关系
 
 本设计实现原阶段 C 的认证分派收敛，端口归属与 [Core 组合与绑定](../common/core/provider/core-design.md#41-唯一组合根与供应商组合工厂)一致：`callbackServer` / `browser` / `http` 都是宿主注入端口，处理逻辑在 core。与阶段 B/C 完整版仍有的差异：
 

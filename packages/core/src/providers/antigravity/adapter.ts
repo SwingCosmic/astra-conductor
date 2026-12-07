@@ -3,6 +3,7 @@ import { CoreServices } from "../../services/contracts.js";
 import type { ServiceResolver } from "../../services/registry.js";
 import { randomUUID } from "node:crypto";
 import { AppError } from "../../errors.js";
+import { preserveCustomDisplayName } from "../../masking.js";
 import { computeAccountOverallRemaining } from "../../composite-remaining.js";
 import type { Account, CredentialEnvelope, PublicMetadata, UsageSnapshot } from "../../models.js";
 import type {
@@ -217,17 +218,18 @@ export class AntigravityAccountProvisioner {
       "antigravity",
       input.stableIdentity,
     );
+    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "antigravity",
       offeringId: input.offeringId,
       authMethod: input.authMethod,
       stableIdentity: input.stableIdentity,
-      displayName: input.displayName,
+      displayName: preserved.displayName,
       maskedIdentifier: input.maskedIdentifier,
       enabled: existing?.enabled ?? true,
       credentialState: "available",
-      publicMetadata: input.publicMetadata,
+      publicMetadata: preserved.publicMetadata,
       createdAt: existing?.createdAt ?? timestamp,
       updatedAt: timestamp,
     };

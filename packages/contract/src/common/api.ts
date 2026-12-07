@@ -98,6 +98,14 @@ export const providerOperations = {
     (input) => `/api/v1/accounts/${accountPath(input)}/set-enabled`,
     { body: (input) => ({ ...contextBody(input), enabled: input.enabled }), voidResult: true },
   ),
+  renameAccount: apiOperation<WithContext<{ accountId: string; displayName: string }>, void>(
+    "POST",
+    (input) => `/api/v1/accounts/${accountPath(input)}/rename`,
+    {
+      body: (input) => ({ ...contextBody(input), displayName: input.displayName }),
+      voidResult: true,
+    },
+  ),
   deleteAccount: apiOperation<AccountCommand & { expectedRecordRevision: string }, void>(
     "POST",
     (input) => `/api/v1/accounts/${accountPath(input)}/delete`,

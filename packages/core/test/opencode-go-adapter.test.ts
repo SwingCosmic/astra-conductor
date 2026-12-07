@@ -28,7 +28,7 @@ describe("OpencodeGoAdapter", () => {
     expect(result).toMatchObject({
       authMethod: "api-key",
       displayName: "OpenCode Go",
-      maskedIdentifier: "oc-s***-key",
+      maskedIdentifier: "oc-se***ey",
       publicMetadata: { product: "opencode-go" },
       credentials: { provider: "opencode-go", secrets: { apiKey: "oc-secret-key" } },
     });

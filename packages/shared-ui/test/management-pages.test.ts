@@ -64,6 +64,7 @@ function providers(): IProviderService {
     finishAuth: unavailable,
     cancelAuth: unavailable,
     setAccountEnabled: unavailable,
+    renameAccount: unavailable,
     deleteAccount: unavailable,
     refreshCredentials: unavailable,
   };
@@ -394,7 +395,7 @@ describe("shared management pages", () => {
         activeId: "home",
         navigation: [
           { id: "home", label: "主页" },
-          { id: "providers", label: "服务商" },
+          { id: "providers", label: "供应商" },
         ],
       },
       slots: { default: "Product page" },
@@ -1072,6 +1073,145 @@ describe("shared management pages", () => {
       instanceId: "inst-overflow",
       contextId: "ctx-ov",
     });
+    wrapper.unmount();
+  });
+
+  it("displays name + masked key for built-in API keys, omits accountIdentifier in ConnectionDialog, and renames subscription accounts", async () => {
+    const renameSpy = vi.fn().mockResolvedValue({ ok: true as const, value: undefined });
+    const fullSnapshot: ProviderManagementSnapshot = {
+      schemaVersion: 1,
+      instanceId: "inst-display",
+      revision: 1,
+      generatedAt: "2026-12-07T00:00:00Z",
+      stamp: { instanceId: "inst-display", scope: "providers", revision: 1 },
+      backend: { contextId: "ctx-disp", selected: "private", active: "private" },
+      providers: [
+        {
+          provider: "codex",
+          displayName: "OpenAI",
+          capabilities: ["account", "usage", "model-catalog", "inference"],
+          offerings: [
+            {
+              id: "codex",
+              provider: "codex",
+              displayName: "OpenAI Codex",
+              authMethods: [{ method: "cli-import", interaction: "local-import" }],
+              plans: [],
+            },
+            {
+              id: "openai-api-key",
+              provider: "codex",
+              displayName: "OpenAI API",
+              supportsSubscriptionUsage: false,
+              connectionKind: "fixed-routes",
+              authMethods: [{ method: "api-key", interaction: "secret-form" }],
+              plans: [],
+            },
+          ],
+        },
+      ],
+      accounts: [
+        {
+          id: "acc-sub",
+          provider: "codex",
+          offeringId: "codex",
+          authMethod: "cli-import",
+          displayName: "raw@example.com",
+          maskedIdentifier: "ra***@example.com",
+          enabled: true,
+          credentialState: "available",
+          tokenExpiresAt: null,
+          publicMetadata: {},
+          createdAt: "2026-12-07T00:00:00Z",
+          updatedAt: "2026-12-07T00:00:00Z",
+        },
+        {
+          id: "acc-key",
+          provider: "codex",
+          offeringId: "openai-api-key",
+          authMethod: "api-key",
+          displayName: "生产 OpenAI",
+          maskedIdentifier: "sk-proj-ab***yz",
+          enabled: true,
+          credentialState: "available",
+          tokenExpiresAt: null,
+          publicMetadata: {},
+          createdAt: "2026-12-07T00:00:00Z",
+          updatedAt: "2026-12-07T00:00:00Z",
+        },
+      ],
+      connections: [
+        {
+          accountId: "acc-sub",
+          providerId: "codex",
+          offeringId: "codex",
+          displayName: "raw@example.com",
+          recordRevision: "rev-sub",
+          routes: [],
+          actions: {
+            renameAccount: { state: "enabled" },
+            setAccountEnabled: { state: "enabled" },
+            deleteAccount: { state: "enabled" },
+          },
+        },
+        {
+          accountId: "acc-key",
+          providerId: "codex",
+          offeringId: "openai-api-key",
+          displayName: "生产 OpenAI",
+          recordRevision: "rev-key",
+          routes: [],
+          actions: {
+            editConnection: { state: "enabled" },
+            setAccountEnabled: { state: "enabled" },
+            deleteAccount: { state: "enabled" },
+          },
+        },
+      ],
+      actions: {
+        createConnection: { state: "enabled" },
+        startAuth: { state: "enabled" },
+        renameAccount: { state: "enabled" },
+        setAccountEnabled: { state: "enabled" },
+        deleteAccount: { state: "enabled" },
+      },
+    };
+    const service = providers();
+    service.getSnapshot = async () => ({ ok: true, value: fullSnapshot });
+    service.renameAccount = renameSpy;
+    const wrapper = mount(ProvidersPage, {
+      global: { provide: { [providerServiceKey as symbol]: service } },
+    });
+    await flushPromises();
+
+    // 未命名订阅账号仅展示脱敏标识，不外露未脱敏邮箱
+    const codexRow = wrapper.findAll(".provider-row")[0]!;
+    expect(codexRow.text()).toContain("ra***@example.com");
+    expect(codexRow.text()).not.toContain("raw@example.com");
+
+    // 点击重命名订阅账号
+    await codexRow.get('button[aria-label="重命名账号"]').trigger("click");
+    await wrapper.get("#rename-account-name").setValue("主力 Codex");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(renameSpy).toHaveBeenCalledWith("acc-sub", "主力 Codex", {
+      instanceId: "inst-display",
+      contextId: "ctx-disp",
+    });
+
+    // 内置 API Key 展开后同时展示自定义名称与脱敏 Key
+    const apiRow = wrapper.findAll(".provider-row")[1]!;
+    await apiRow.get('button[aria-label="展开账号"]').trigger("click");
+    expect(apiRow.text()).toContain("生产 OpenAI");
+    expect(apiRow.text()).toContain("sk-proj-ab***yz");
+
+    // 添加内置 API Key 时不再展示多余的「账号标识（可选）」字段
+    await apiRow
+      .findAll("button")
+      .find((b) => b.text().includes("添加账号"))!
+      .trigger("click");
+    expect(wrapper.text()).toContain("账号名称");
+    expect(wrapper.text()).not.toContain("账号标识");
     wrapper.unmount();
   });
 });

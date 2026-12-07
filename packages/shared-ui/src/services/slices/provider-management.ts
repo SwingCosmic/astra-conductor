@@ -97,6 +97,16 @@ export const withProviderManagement = defineServiceSlice(
               })
             : Promise.resolve(missingContext());
         },
+        renameAccount: (accountId, displayName, context) => {
+          const baseline = context ?? this.providerContext;
+          return baseline
+            ? this.transport.request(providerOperations.renameAccount, {
+                accountId,
+                displayName,
+                ...baseline,
+              })
+            : Promise.resolve(missingContext());
+        },
         deleteAccount: (accountId, context) => {
           const baseline = context ?? this.providerContext;
           const expectedRecordRevision =

@@ -3,13 +3,15 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, useSlots } from "v
 import AuthDialog from "./AuthDialog.vue";
 import ConnectionDialog from "./ConnectionDialog.vue";
 import ActionButton from "../components/ActionButton.vue";
+import ConfigField from "../components/ConfigField.vue";
+import FormDialog from "../components/FormDialog.vue";
 import ProviderMark from "../components/ProviderMark.vue";
 import ChevronIcon from "../components/ChevronIcon.vue";
 import AppIcon from "../components/AppIcon.vue";
 import CollapsiblePanel from "../components/CollapsiblePanel.vue";
 import DropdownMenu, { type DropdownMenuItem } from "../components/DropdownMenu.vue";
 import type { PublicAccount } from "@astra-conductor/contract/common";
-import { authMethodLabel, type ProviderPresentation } from "../presentation";
+import { authMethodLabel, resolveAccountDisplay, type ProviderPresentation } from "../presentation";
 
 import type {
   ActionAvailability,
@@ -89,6 +91,7 @@ function reload(): Promise<void> {
         if (snapshot.value && snapshot.value.backend.contextId !== next.backend.contextId) {
           modalProvider.value = null;
           connectionDialog.value = null;
+          renameDialog.value = null;
         }
         snapshot.value = next;
         if (props.focusAccount && !focusRestored) {
@@ -143,11 +146,12 @@ function toggle(account: PublicAccount): void {
     unwrap(await service.setAccountEnabled(account.id, !account.enabled, context()));
   });
 }
-function remove(account: PublicAccount): void {
+function remove(provider: ProviderPresentation, account: PublicAccount): void {
   const baseline = context();
   const expectedRecordRevision = connectionOf(account)?.recordRevision;
   if (!baseline || !expectedRecordRevision) return;
-  if (!window.confirm(`删除 ${account.displayName}？本端账号与关联凭据将一并删除。`)) return;
+  const label = accountDisplay(provider, account).primary;
+  if (!window.confirm(`删除 ${label}？本端账号与关联凭据将一并删除。`)) return;
   void runAccountAction(account.id, "delete", async () => {
     unwrap(await service.deleteAccount(account.id, { ...baseline, expectedRecordRevision }));
   });
@@ -173,6 +177,7 @@ onMounted(() => {
       snapshot.value = null;
       modalProvider.value = null;
       connectionDialog.value = null;
+      renameDialog.value = null;
     }
     if (!event.resync && event.revision <= (snapshot.value?.revision ?? -1)) return;
     desiredRevision = Math.max(desiredRevision, event.revision);
@@ -196,6 +201,14 @@ const connectionDialog = ref<{
   offeringLabel?: string;
   routeConfig?: OfferingRouteConfig;
 } | null>(null);
+const renameDialog = ref<{
+  context: CommandContext;
+  provider: ProviderPresentation;
+  account: PublicAccount;
+} | null>(null);
+const renameDraft = ref("");
+const renameBusy = ref(false);
+const renameError = ref("");
 const expanded = ref(new Set<string>(["codex"]));
 
 function addAction(provider: ProviderPresentation) {
@@ -238,6 +251,18 @@ function accountMethodLabel(provider: ProviderPresentation, account: PublicAccou
   );
 }
 
+function isConnectionAccount(provider: ProviderPresentation, account: PublicAccount): boolean {
+  return (
+    Boolean(account.isCustom) ||
+    Boolean(provider.connectionKind) ||
+    provider.id === "compatible-api-key"
+  );
+}
+
+function accountDisplay(provider: ProviderPresentation, account: PublicAccount) {
+  return resolveAccountDisplay(account, isConnectionAccount(provider, account));
+}
+
 function canEditConnection(provider: ProviderPresentation, account: PublicAccount): boolean {
   return (
     Boolean(provider.connectionKind || provider.id === "compatible-api-key") &&
@@ -245,10 +270,45 @@ function canEditConnection(provider: ProviderPresentation, account: PublicAccoun
   );
 }
 
+function canRenameAccount(provider: ProviderPresentation, account: PublicAccount): boolean {
+  if (canEditConnection(provider, account)) return false;
+  const availability =
+    connectionOf(account)?.actions.renameAccount ?? snapshot.value?.actions.renameAccount;
+  return Boolean(availability && availability.state !== "hidden");
+}
+
+function openRename(provider: ProviderPresentation, account: PublicAccount): void {
+  const baseline = context();
+  if (!baseline) return;
+  const display = accountDisplay(provider, account);
+  renameDraft.value = display.hasCustomName ? display.primary : "";
+  renameError.value = "";
+  renameDialog.value = { context: baseline, provider, account };
+}
+
+async function submitRename(): Promise<void> {
+  const target = renameDialog.value;
+  if (!target || renameBusy.value) return;
+  renameBusy.value = true;
+  renameError.value = "";
+  try {
+    unwrap(
+      await service.renameAccount(target.account.id, renameDraft.value.trim(), target.context),
+    );
+    if (disposed) return;
+    renameDialog.value = null;
+    await reload();
+  } catch (error) {
+    if (!disposed) renameError.value = error instanceof Error ? error.message : "重命名失败";
+  } finally {
+    if (!disposed) renameBusy.value = false;
+  }
+}
+
 function usesOverflowMenu(provider: ProviderPresentation, account: PublicAccount): boolean {
   let count = 0;
   if (slots["account-actions"] && connectionOf(account)?.routes?.length) count += 1;
-  if (canEditConnection(provider, account)) count += 1;
+  if (canEditConnection(provider, account) || canRenameAccount(provider, account)) count += 1;
   if (hasRefreshableToken(account)) count += 1;
   if (action("setAccountEnabled", account).state !== "hidden") count += 1;
   if (action("deleteAccount", account).state !== "hidden") count += 1;
@@ -279,9 +339,13 @@ function overflowMenuItems(account: PublicAccount): DropdownMenuItem[] {
   return items;
 }
 
-function handleOverflowAction(account: PublicAccount, id: string): void {
+function handleOverflowAction(
+  provider: ProviderPresentation,
+  account: PublicAccount,
+  id: string,
+): void {
   if (id === "toggle") toggle(account);
-  else if (id === "delete") remove(account);
+  else if (id === "delete") remove(provider, account);
 }
 
 function toggleExpanded(provider: ProviderPresentation): void {
@@ -322,8 +386,8 @@ const connectedCount = computed(
   <section class="content-page providers-page">
     <header class="content-header">
       <div>
-        <h1>服务商接入</h1>
-        <p>管理服务商与账号接入方式 · 已接入 {{ connectedCount }} 个服务</p>
+        <h1>供应商接入</h1>
+        <p>管理供应商与账号接入方式 · 已接入 {{ connectedCount }} 个服务</p>
       </div>
     </header>
     <p v-if="message" class="form-message" role="status">{{ message }}</p>
@@ -413,19 +477,26 @@ const connectedCount = computed(
                   <AppIcon name="user" :size="15" />
                 </span>
                 <div class="account-identity">
-                  <strong>{{
-                    account.isCustom || provider.id === "compatible-api-key"
-                      ? account.displayName
-                      : account.maskedIdentifier
-                  }}</strong>
-                  <span
-                    v-if="account.tokenExpiresAt"
-                    class="token-expiry"
-                    :class="{ expired: isTokenExpired(account.tokenExpiresAt) }"
+                  <strong>{{ accountDisplay(provider, account).primary }}</strong>
+                  <div
+                    v-if="accountDisplay(provider, account).secondary || account.tokenExpiresAt"
+                    class="account-sub-meta"
                   >
-                    令牌到期：{{ tokenExpiryLabel(account.tokenExpiresAt)
-                    }}{{ isTokenExpired(account.tokenExpiresAt) ? "（已过期）" : "" }}
-                  </span>
+                    <span
+                      v-if="accountDisplay(provider, account).secondary"
+                      class="account-masked-id"
+                    >
+                      {{ accountDisplay(provider, account).secondary }}
+                    </span>
+                    <span
+                      v-if="account.tokenExpiresAt"
+                      class="token-expiry"
+                      :class="{ expired: isTokenExpired(account.tokenExpiresAt) }"
+                    >
+                      令牌到期：{{ tokenExpiryLabel(account.tokenExpiresAt)
+                      }}{{ isTokenExpired(account.tokenExpiresAt) ? "（已过期）" : "" }}
+                    </span>
+                  </div>
                 </div>
               </div>
               <div class="account-row-meta">
@@ -467,6 +538,18 @@ const connectedCount = computed(
                   :title="actionReason('editConnection', account) ?? '编辑连接'"
                   @click="openConnection(provider, account.id)"
                 />
+                <ActionButton
+                  v-else-if="canRenameAccount(provider, account)"
+                  variant="icon"
+                  icon="edit"
+                  aria-label="重命名账号"
+                  :disabled="
+                    isAccountBusy(account.id) ||
+                    action('renameAccount', account).state !== 'enabled'
+                  "
+                  :title="actionReason('renameAccount', account) ?? '重命名账号'"
+                  @click="openRename(provider, account)"
+                />
                 <DropdownMenu
                   v-if="usesOverflowMenu(provider, account)"
                   aria-label="更多账号操作"
@@ -476,7 +559,7 @@ const connectedCount = computed(
                     accountPending(account.id) === 'toggle' ||
                     accountPending(account.id) === 'delete'
                   "
-                  @select="handleOverflowAction(account, $event)"
+                  @select="handleOverflowAction(provider, account, $event)"
                 />
                 <template v-else>
                   <ActionButton
@@ -506,7 +589,7 @@ const connectedCount = computed(
                       action('deleteAccount', account).state !== 'enabled'
                     "
                     :title="actionReason('deleteAccount', account) ?? '删除'"
-                    @click="remove(account)"
+                    @click="remove(provider, account)"
                   />
                 </template>
               </div>
@@ -528,5 +611,47 @@ const connectedCount = computed(
       @close="connectionDialog = null"
       @saved="connectionSaved"
     />
+    <FormDialog
+      v-if="renameDialog"
+      title="重命名账号"
+      @close="!renameBusy && (renameDialog = null)"
+    >
+      <p class="setting-hint">
+        {{ renameDialog.provider.name }} · {{ renameDialog.account.maskedIdentifier }}
+      </p>
+      <form @submit.prevent="submitRename">
+        <fieldset class="dialog-form-panel rename-fieldset" :disabled="renameBusy">
+          <ConfigField label="账号名称（留空则仅显示脱敏标识）">
+            <input
+              id="rename-account-name"
+              v-model="renameDraft"
+              maxlength="128"
+              autocomplete="off"
+              placeholder="例如：主力账号"
+            />
+          </ConfigField>
+        </fieldset>
+        <p v-if="renameError" class="form-message" role="alert">{{ renameError }}</p>
+        <footer>
+          <button type="button" :disabled="renameBusy" @click="renameDialog = null">取消</button>
+          <ActionButton
+            variant="primary"
+            type="submit"
+            :loading="renameBusy"
+            loading-label="保存中…"
+          >
+            保存名称
+          </ActionButton>
+        </footer>
+      </form>
+    </FormDialog>
   </section>
 </template>
+
+<style scoped>
+.rename-fieldset {
+  border: 0;
+  margin: 12px 0 0;
+  min-width: 0;
+}
+</style>

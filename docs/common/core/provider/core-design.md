@@ -24,7 +24,7 @@ Core 消费 `contract/common` 的公开事实与格式校验，保留自身 face
 
 共用 HTTP 方法、DTO、错误与 SSE 规则见[公共契约](../../contract/common-api.md)，GraphAgent 专属视图与模型命令见[产品契约](../../../graph-agent/design/frontend-contract.md)，PolyQuota 的产品快照和用量操作见[产品契约](../../../polyquota/frontend-contract.md)。Core 能力和执行端口只在服务端使用；预览调用纯编译器，实际推理仅供受信任的产品服务使用，不对页面提供通用代发入口。
 
-## 2. 服务商声明与认证边界
+## 2. 供应商声明与认证边界
 
 本节由原总体设计第 6.1–6.3、6.8–6.9 节迁入。协议、模型和推理 facet 的目标类型另见[协议详细设计](./protocol-design.md)。新增 API 形状仍需实现为共享 schema，不能把下列草案视为当前完整实现。
 
@@ -32,7 +32,7 @@ Core 消费 `contract/common` 的公开事实与格式校验，保留自身 face
 
 `JsonValue`、`PublicExtension` 和公开扩展的命名空间、版本、未知值保留及秘密限制统一见[公共契约](../../contract/common-api.md#5-json-与版本化扩展)。Core 的 descriptor 与公开投影直接复用该定义，不再维护另一份公共结构。
 
-### 2.2 服务商声明
+### 2.2 供应商声明
 
 ```ts
 interface ProviderDescriptor {
@@ -78,9 +78,9 @@ BigModel 与 Z.ai 已由两个 offering 承载。`region` 不再出现在公开 
 
 core 不持有用量标签映射：配额与附加项的展示直接使用上游原生 `displayName`，缺失时经窗口时长等纯展示计算回退到 key 原样；本地化现阶段整体不做，未来若做也归 UI 层（§2.5）。
 
-`iconKey` 由 core 声明键、UI 持有资产映射；二进制图标资产不进入 core。缺失映射时 UI 使用自己的视觉回退，不虚构服务商。
+`iconKey` 由 core 声明键、UI 持有资产映射；二进制图标资产不进入 core。缺失映射时 UI 使用自己的视觉回退，不虚构供应商。
 
-`capabilities` 表示服务商贡献提供的共享能力面，不把每种认证方式或 API 端点混入同一枚举。具体认证方式由 offering 声明，模型与协议支持由后续的 route 和 model descriptor 声明。
+`capabilities` 表示供应商贡献提供的共享能力面，不把每种认证方式或 API 端点混入同一枚举。具体认证方式由 offering 声明，模型与协议支持由后续的 route 和 model descriptor 声明。
 
 ### 2.3 认证方法
 
@@ -110,7 +110,7 @@ interface ProviderAuthOptionDescriptor {
 
 `sourcePathHint` 是展示事实（如 `~/.codex/auth.json`、`~/.zcode/v2/credentials.json`）：真实路径解析（`CODEX_HOME`、平台差异、ZCode 凭据库定位）在 core 各 auth-flow 内部，descriptor 的提示与它同源维护，UI 不得自行拼路径。
 
-`options` 是声明式授权选项（2026-12-02 随 Kimi 接入落地，取代此前“待实施”的 `fields` 通用表单设想）：目录只声明键、控件类型与说明，共享 UI 的 `AuthDialog` 按 `type` 渲染控件并把绑定值放进 `StartAuthRequest.options`，**不解释任何选项的含义**；协调器只交叉校验“键已由当前认证方式声明”，取值原样进入 `AuthStartOptions.options`，语义完全由供应商实现在 `startAuth` 内解释。契约解析只约束结构（slug 键、布尔取值、至多 8 项）。首个用例是 Kimi Code 设备码授权的 `cli-identity` 兼容开关。服务商实现仍必须再次执行运行时校验，不能信任 renderer 根据 descriptor 生成的表单。
+`options` 是声明式授权选项（2026-12-02 随 Kimi 接入落地，取代此前“待实施”的 `fields` 通用表单设想）：目录只声明键、控件类型与说明，共享 UI 的 `AuthDialog` 按 `type` 渲染控件并把绑定值放进 `StartAuthRequest.options`，**不解释任何选项的含义**；协调器只交叉校验“键已由当前认证方式声明”，取值原样进入 `AuthStartOptions.options`，语义完全由供应商实现在 `startAuth` 内解释。契约解析只约束结构（slug 键、布尔取值、至多 8 项）。首个用例是 Kimi Code 设备码授权的 `cli-identity` 兼容开关。供应商实现仍必须再次执行运行时校验，不能信任 renderer 根据 descriptor 生成的表单。
 
 ### 2.4 内部认证开始结果
 
@@ -187,7 +187,7 @@ interface ProviderAuthFlow {
 
 ### 3.2 当前运行形态
 
-首阶段注册表在应用启动后不可变。新增服务商通过源码、构建和发布进入应用，不从用户目录执行代码。
+首阶段注册表在应用启动后不可变。新增供应商通过源码、构建和发布进入应用，不从用户目录执行代码。
 
 测试可以为每个测试实例构造独立注册表。未来若确需动态实现，再增加带 disposer 的原子替换 API；在明确签名、权限、进程隔离和升级回滚方案前，不开放第三方插件加载。
 
@@ -216,7 +216,7 @@ const refreshCoordinator = new RefreshCoordinator(storage, credentialService, pr
 
 `providers/<id>/bundle.ts` 接受 `ServiceResolver` 并返回 contribution，`createProviderContributions(services)` 在 Core 内集中收集。模型路径完成策略拆分后，新增供应商仅需提交其 Core 实现与一条组合清单项。[当前工厂收集点](../../../../packages/core/src/providers/contributions.ts) · [注册表](../../../../packages/core/src/providers/registry.ts)
 
-同一个 `providerRegistry` 同时交给认证、刷新、模型目录、推理准备、公共快照和诊断服务。不得为每个子系统重新构造服务商表。
+同一个 `providerRegistry` 同时交给认证、刷新、模型目录、推理准备、公共快照和诊断服务。不得为每个子系统重新构造供应商表。
 
 当前落地形态（阶段 B 完成）：八家供应商（Codex、GLM、Grok Build、Antigravity、Claude Code、OpenCode Go、GitHub Copilot、Kimi）的 adapter、provisioner、auth-flow 与重置卡兑换协议全部位于 core `providers/<id>/`，各供应商的组合细节收在 `providers/<id>/bundle.ts` 组合工厂并由 `createProviderContributions(services)` 聚合；产品服务端组合根只创建宿主端口（http/browser/callbackServer/storage/vault）并构造唯一 `ProviderRegistry`，无任何按供应商命名的构造与映射。`RefreshCoordinator` 与 `AuthCoordinator` 均从注册表取得对应 facet，重复 provider 或 facet 与能力声明不符在注册表构造期即失败。
 
@@ -252,9 +252,9 @@ ModelPolicy
 
 GraphAgent 通过 Core 在本产品上下文取得的用量与额度事实可以作为调度输入，但不能直接替 GraphAgent 选择模型、协议或回退路线。GraphAgent 的策略层负责质量、隐私、成本、上下文、工具能力、并发和失败回退；共享平台负责说明候选是否真实存在、协议是否可执行以及调用如何被固定到同一代实现。
 
-### 4.5 预告但未实现的服务商
+### 4.5 预告但未实现的供应商
 
-Grok Build 与 Antigravity 曾按此原则停留在“预告”状态，如今连同 Claude、OpenCode Go 都已注册完整可执行实现；本节原则继续面向未来服务商。若产品需要提前展示尚未接入的服务商，应作为“产品候选目录”由 UI 自己维护，不伪装成已注册 ProviderDescriptor。正式进入主进程公开目录的条目必须具备可执行实现。
+Grok Build 与 Antigravity 曾按此原则停留在“预告”状态，如今连同 Claude、OpenCode Go 都已注册完整可执行实现；本节原则继续面向未来供应商。若产品需要提前展示尚未接入的供应商，应作为“产品候选目录”由 UI 自己维护，不伪装成已注册 ProviderDescriptor。正式进入主进程公开目录的条目必须具备可执行实现。
 
 如果产品确实需要主进程返回“已知但未安装”的目录，应建立独立 `ProviderCatalogEntry` 并把 `availability: "unavailable"` 作为明确状态；它不能出现在可执行注册表，也不能接受认证请求。
 
@@ -274,7 +274,7 @@ DeepSeek 按内置普通 API Key 接入，注册 ID 为 `deepseek`，offering �
 
 ### 4.7 Kimi 绑定
 
-Kimi 贡献（2026-12-02 接入）包含一个 `providerId: "kimi"` 和三个接入点，形态是 GLM（同一服务商的国内 / 国际两个订阅接入点）与 Codex（订阅 + 按量 API）两种先例的组合：
+Kimi 贡献（2026-12-02 接入）包含一个 `providerId: "kimi"` 和三个接入点，形态是 GLM（同一供应商的国内 / 国际两个订阅接入点）与 Codex（订阅 + 按量 API）两种先例的组合：
 
 | 接入点                  | 能力                     | 认证方式                                                                                     |  说明                                                                                                                                                  |
 | ----------------------- | ------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -282,7 +282,7 @@ Kimi 贡献（2026-12-02 接入）包含一个 `providerId: "kimi"` 和三个接
 | `kimi-code-global`      | 账号 + 订阅用量          | 同上                                                                                         |  Kimi Code 国际版：`api.kimi.ai/coding/v1`、`auth.kimi.ai`（API 主机见官方模型配置文档；鉴权主机来自第三方观测，待验收确认）                           |
 | `kimi-api-key`          | 模型目录 + 推理          | `api-key`（`connectionKind: "editable-routes"`，经 Key 连接创建账号）                        |  Moonshot 开放平台：`openai-chat` / `openai-responses` 根 `https://api.moonshot.cn/v1`，`anthropic-messages` 根 `https://api.moonshot.cn/anthropic/v1` |
 
-地区与 GLM 相同，是 Kimi 实现内部按 `offeringId` 解析端点的私有绑定（`providers/kimi/regions.ts`），不出现在 descriptor、认证输入或账号元数据中。两个订阅接入点本轮只提供账号与用量：服务商虽声明 `model-catalog` / `inference`（由 `kimi-api-key` 承载），但这两个接入点的模型策略不带路由，`resolveModelRoutes` 返回空，不参与目录与推理；Kimi Code 端点上的推理与预置列为后续接入内容。
+地区与 GLM 相同，是 Kimi 实现内部按 `offeringId` 解析端点的私有绑定（`providers/kimi/regions.ts`），不出现在 descriptor、认证输入或账号元数据中。两个订阅接入点本轮只提供账号与用量：供应商虽声明 `model-catalog` / `inference`（由 `kimi-api-key` 承载），但这两个接入点的模型策略不带路由，`resolveModelRoutes` 返回空，不参与目录与推理；Kimi Code 端点上的推理与预置列为后续接入内容。
 
 **客户端身份**是本接入的核心边界。Kimi Code 订阅按官方社区规范“仅限交互式使用、兼容主流编程工具”，同时明确禁止伪造或篡改客户端身份（海外指引注明篡改 User-Agent 可能导致会员权益暂停）。上游 OmniRoute 对授权、刷新与用量请求无条件携带官方 CLI 指纹（`X-Msh-Platform: kimi_code_cli` 与 `kimi-code-cli/<version>`），本项目不沿用：默认以真实身份 `astra-conductor` 发起设备码授权、令牌刷新与 `/usages` 查询（只携带事实性的设备字段）；CLI 指纹改为设备码认证方式上的声明式选项 `cli-identity`，仅当用户显式开启时记录 `publicMetadata.clientIdentity = "kimi-code-cli"`，此后的刷新与用量读取沿用授权时的选择。
 
@@ -294,7 +294,7 @@ Kimi 贡献（2026-12-02 接入）包含一个 `providerId: "kimi"` 和三个接
 - 设备标识：Kimi 按设备签发并在每次刷新旋转令牌，授权与刷新必须复用同一 `deviceId`。稳定标识保存在产品设置库（`provider.kimi.deviceId`），设备名称 / 型号 / 系统版本随授权结果写入 `publicMetadata`；这些键与 `clientIdentity` 一并列入共享凭据的订阅声明（`subscriptionClaims.kimi`），共享模式下刷新同样可用。
 - 账号稳定身份：API Key 账号为 `kimi-code:<region>:<sha256 指纹>`；设备码账号优先取访问令牌 JWT 的 `sub`，缺失时退回 refresh token 指纹（跨重新授权不稳定，属降级形态）。刷新提前量走 `provider-expiry-window`；API Key 账号没有过期与刷新协议，`canUseCurrentCredentials` 恒为真。
 - 开放平台策略 `kimiApiKeyModelPolicy`：K3 系列思考始终开启（拒绝关闭与 `low / high / max` 之外的强度）、推理输出为完整思考内容；采样参数由服务端固定（`temperature` 1.0、`top_p` 0.95、`n` 1、两项 penalty 0），编译请求丢弃所设温度与 top P 并告警，原生代理请求体中的这些字段由 `forbiddenFields` 显式拒绝；Chat Completions 额外禁止 `thinking` 开关字段。Moonshot 的 Messages 端点同样是 Bearer 鉴权，`transformAuthHeaders` 把 `x-api-key` 换成 `Authorization: Bearer`（自定义供应商显式选择鉴权头时尊重其选择）。
-- 模型预置按 vendor `moonshot` 绑定到 `kimi-api-key`：服务商 `displayName` 为 “Moonshot Kimi”，使 `moonshot` 家族的预置（`kimi-k3` / `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed`）经 `matchesVendor` 命中该接入点。
+- 模型预置按 vendor `moonshot` 绑定到 `kimi-api-key`：供应商 `displayName` 为 “Moonshot Kimi”，使 `moonshot` 家族的预置（`kimi-k3` / `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed`）经 `matchesVendor` 命中该接入点。
 
 [Kimi 组合工厂](../../../../packages/core/src/providers/kimi/bundle.ts) · [Kimi 适配器](../../../../packages/core/src/providers/kimi/adapter.ts) · [Kimi 策略](../../../../packages/core/src/providers/kimi/model-policy.ts) · [特征测试](../../../../packages/core/test/kimi-adapter.test.ts)
 
@@ -473,24 +473,24 @@ flowchart TD
 - `fields` 只允许 descriptor 声明的键，并限制字符串长度；
 - 重置额度分体 `itemId` 只回传给所属 provider 的兑换协议并限制长度，不做跨 provider 解释；
 - secret 字段只在当前调用中存在，不写日志和公开操作状态；
-- 外部 URL 来自服务商声明或实现返回的已校验交互，renderer 不能让主进程打开任意协议；
+- 外部 URL 来自供应商声明或实现返回的已校验交互，renderer 不能让主进程打开任意协议；
 - 扩展 namespace 和 schemaVersion 必须由注册贡献声明，不能由页面任意注入；
 - 模型请求只交给 selection 绑定的 route，不能由请求体中的 `baseUrl`、模型名前缀或兼容格式覆盖账号归属。
 
 ### 9.3 未知与缺失实现
 
-未知服务商、未注册实现、版本不支持或能力缺失都必须安全失败。禁止：
+未知供应商、未注册实现、版本不支持或能力缺失都必须安全失败。禁止：
 
-- 退回第一个服务商；
+- 退回第一个供应商；
 - 因 API 形状相似而改用通用实现；
 - 根据基础地址选择其他账号的凭据；
 - 因 codec 转换失败而静默改用另一个 API 协议；
 - 在 UI 隐藏错误后继续调用；
 - 让后注册实现静默覆盖现有实现。
 
-## 10. 新服务商接入流程
+## 10. 新供应商接入流程
 
-一个只接入 PolyQuota 账号与用量的服务商按以下顺序接入：
+一个只接入 PolyQuota 账号与用量的供应商按以下顺序接入：
 
 1. 建立固定协议夹具：认证成功/失败、凭据刷新、用量成功、缺字段、认证失败、限流和服务端错误；
 2. 在 Core 实现纯解析器和错误归一化；
@@ -504,7 +504,7 @@ flowchart TD
 
 前七步不需要真实网络请求。真实网络只验证上游仍接受请求和实际凭据闭环，不承担基础数据结构测试。
 
-若该服务商还要供 GraphAgent 调用，则继续：
+若该供应商还要供 GraphAgent 调用，则继续：
 
 10. 声明 protocol route、operation 和模型目录夹具；
 11. 为每个原生协议建立请求、响应、流事件、工具调用、推理状态和错误的黄金夹具；
@@ -513,7 +513,7 @@ flowchart TD
 14. 运行模型目录、codec、流事件顺序、取消、凭据隔离和 GraphAgent lease contract suite；
 15. 最后才以最小真实调用验证 endpoint、认证和流式传输。
 
-因此新服务商的离线测试保持不依赖真实网络：账号/用量和模型/协议/推理各有独立 contract suite，只有服务商真正声明的能力面才需要执行。
+因此新供应商的离线测试保持不依赖真实网络：账号/用量和模型/协议/推理各有独立 contract suite，只有供应商真正声明的能力面才需要执行。
 
 ## 11. 交付和验证
 
@@ -583,7 +583,7 @@ UI 测试直接注入 `FakePolyQuotaService`：
 
 - 不修改 `window`；
 - 不构造不完整的类型断言；
-- 可以独立模拟空状态、多个服务商、认证等待、刷新失败和差异扩展；
+- 可以独立模拟空状态、多个供应商、认证等待、刷新失败和差异扩展；
 - 可以断言组件只发送 `offeringId`、`authMethodId`、`accountId` 和声明字段。
 
 #### 产品宿主边界测试

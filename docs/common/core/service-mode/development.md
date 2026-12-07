@@ -35,7 +35,7 @@ Invoke-RestMethod http://127.0.0.1:4877/api/v1/polyquota/snapshot
 curl.exe -N http://127.0.0.1:4877/api/v1/events
 ```
 
-后端测试使用临时数据目录、真实 SQLite、真实回环 HTTP、OAuth 回调监听和受控代理。验证设置保存后的事件和持久化、同目录互斥、停止时拒绝新工作及排空、原 CLI 文件只读解析、错误与参数校验。认证回调闭环只替换上游响应和测试 cipher，监听和存储流程仍实际执行，不表示完成真实服务商账号验收。
+后端测试使用临时数据目录、真实 SQLite、真实回环 HTTP、OAuth 回调监听和受控代理。验证设置保存后的事件和持久化、同目录互斥、停止时拒绝新工作及排空、原 CLI 文件只读解析、错误与参数校验。认证回调闭环只替换上游响应和测试 cipher，监听和存储流程仍实际执行，不表示完成真实供应商账号验收。
 
 逻辑路由由 [设计路由表](./design.md#82-业务路由与方法映射) 定义。阶段一将 Hono 和客户端路径统一为 `/api/v1/...`，Node 与 Electron 直接转交该路径；公共管理接口定义见[公共 API](../../contract/common-api.md)。业务响应统一为 `ServiceResult`；void 成功实际 JSON 为 `{"ok":true,"value":null}`。
 

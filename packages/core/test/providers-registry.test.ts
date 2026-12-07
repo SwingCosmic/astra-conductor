@@ -166,8 +166,8 @@ describe("provider registry", () => {
     expect(registry.getDescriptor("glm")).toBeNull();
     expect(registry.getAccount("glm")).toBeNull();
     expect(registry.getUsage("glm")).toBeNull();
-    expect(() => registry.requireDescriptor("glm")).toThrow(/服务商未注册：glm/);
-    expect(() => registry.requireUsage("glm")).toThrow(/服务商用量能力不可用：glm/);
+    expect(() => registry.requireDescriptor("glm")).toThrow(/供应商未注册：glm/);
+    expect(() => registry.requireUsage("glm")).toThrow(/供应商用量能力不可用：glm/);
   });
 
   it("resolves both GLM offerings to the same facets and never cross providers", () => {

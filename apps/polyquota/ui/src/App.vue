@@ -3,16 +3,18 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   ActionButton,
   AppShell,
+  CredentialsPage,
   ProvidersPage,
   provideProviderService,
   provideCredentialService,
 } from "@astra-conductor/shared-ui";
 import polyquotaIcon from "./assets/icon/polyquota.svg";
 const appVersion = import.meta.env.VITE_APP_VERSION;
-type PageId = "usage" | "providers" | "settings";
+type PageId = "usage" | "providers" | "credentials" | "settings";
 const navigation = [
   { id: "usage", label: "用量", icon: "usage" },
-  { id: "providers", label: "服务商", icon: "providers" },
+  { id: "providers", label: "供应商", icon: "providers" },
+  { id: "credentials", label: "凭据管理", icon: "credentials" },
   { id: "settings", label: "设置", icon: "settings" },
 ];
 function navigate(id: string): void {
@@ -154,7 +156,7 @@ function useResetCredit(account: PublicAccount, redemption: ResetCreditRedemptio
     message.value =
       outcome.refreshStatus === "updated"
         ? `重置额度使用成功${remaining}`
-        : `重置额度使用成功${remaining}；服务商最新用量暂未刷新`;
+        : `重置额度使用成功${remaining}；供应商最新用量暂未刷新`;
   });
 }
 
@@ -247,6 +249,7 @@ onBeforeUnmount(() => {
       @toggle="toggle"
     />
     <ProvidersPage v-else-if="page === 'providers'" @connected="connected" />
+    <CredentialsPage v-else-if="page === 'credentials'" :show-back="false" />
     <SettingsView
       v-else-if="snapshot"
       :settings="snapshot.settings"

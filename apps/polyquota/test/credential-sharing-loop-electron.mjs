@@ -297,11 +297,7 @@ async function start() {
   await evaluate(() => {
     window.confirm = () => true;
   });
-  if (graph) await click("凭据管理");
-  else if (seed !== "performance") {
-    await click("设置");
-    await click("管理凭据存储");
-  }
+  if (graph || seed !== "performance") await click("凭据管理");
   const credentials = "/api/v1/credential-sharing/status";
   const providers = "/api/v1/providers";
   async function api(pathname, body) {

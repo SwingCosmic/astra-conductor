@@ -18,6 +18,7 @@ import type {
   CredentialService,
 } from "./credential-service.js";
 import { AppError } from "./errors.js";
+import { maskApiKey, preserveCustomDisplayName } from "./masking.js";
 import {
   credentialSecretKeys,
   type Account,
@@ -73,6 +74,7 @@ export function isKnownCredentialFormat(
 
 const publicFields = new Set([
   "credentialBindingRevision",
+  "customDisplayName",
   "supportsUsage",
   "supportsInference",
   ...endpointProtocols.map(routeRevisionKey),
@@ -142,6 +144,42 @@ function timestamp(value: unknown): string {
   return result;
 }
 
+const LEGACY_API_KEY_PLACEHOLDER = "API Key ••••";
+
+function applySharedDisplayName(account: Account, metadata: Record<string, string>): Account {
+  if (!Object.hasOwn(metadata, "displayName")) return account;
+  const raw = metadata.displayName;
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  const nextMetadata = { ...account.publicMetadata };
+  if (
+    trimmed &&
+    trimmed.length <= 128 &&
+    trimmed !== account.maskedIdentifier &&
+    trimmed !== LEGACY_API_KEY_PLACEHOLDER
+  ) {
+    nextMetadata.customDisplayName = true;
+    return { ...account, displayName: trimmed, publicMetadata: nextMetadata };
+  }
+  delete nextMetadata.customDisplayName;
+  return { ...account, displayName: account.maskedIdentifier, publicMetadata: nextMetadata };
+}
+
+function sharedDisplayNameMetadata(account: Account): Record<string, string> {
+  const display = account.displayName.trim();
+  if (
+    !display ||
+    display.length > 128 ||
+    display === account.maskedIdentifier ||
+    display === LEGACY_API_KEY_PLACEHOLDER
+  ) {
+    return {};
+  }
+  if (account.publicMetadata.customDisplayName === true || isLocalKeyAccount(account)) {
+    return { displayName: display };
+  }
+  return {};
+}
+
 /** Only validated product fields leave the decoded broker payload. */
 export function decodeSharedCredential(record: {
   description: Pick<
@@ -175,7 +213,12 @@ export function decodeSharedCredential(record: {
       const apiKey = boundedText(material.apiKey, 4096),
         revision = id(material.bindingRevision);
       requireValue(
-        /^[!-~]+$/.test(apiKey) && !accountIdentifier.includes(apiKey),
+        /^[!-~]+$/.test(apiKey) &&
+          !accountIdentifier.includes(apiKey) &&
+          !(
+            typeof description.metadata.displayName === "string" &&
+            description.metadata.displayName.includes(apiKey)
+          ),
         "invalid-account-payload",
       );
       // The shared key contains no local offering selection. Restore it only if unambiguous.
@@ -187,21 +230,24 @@ export function decodeSharedCredential(record: {
             offering.routeConfig &&
             offering.authMethods.some(({ method }) => method === "api-key"),
         );
-      const account: Account = {
-        credentialProjection: "minimal",
-        id: accountId,
-        provider,
-        offeringId: offerings?.length === 1 ? offerings[0].id : "",
-        authMethod: "api-key",
-        stableIdentity: accountId,
-        displayName: accountIdentifier,
-        maskedIdentifier: accountIdentifier,
-        enabled: true,
-        credentialState: "available",
-        publicMetadata: { credentialBindingRevision: revision },
-        createdAt: "1970-01-01T00:00:00.000Z",
-        updatedAt: "1970-01-01T00:00:00.000Z",
-      };
+      const account: Account = applySharedDisplayName(
+        {
+          credentialProjection: "minimal",
+          id: accountId,
+          provider,
+          offeringId: offerings?.length === 1 ? offerings[0].id : "",
+          authMethod: "api-key",
+          stableIdentity: accountId,
+          displayName: accountIdentifier,
+          maskedIdentifier: accountIdentifier,
+          enabled: true,
+          credentialState: "available",
+          publicMetadata: { credentialBindingRevision: revision },
+          createdAt: "1970-01-01T00:00:00.000Z",
+          updatedAt: "1970-01-01T00:00:00.000Z",
+        },
+        description.metadata,
+      );
       return {
         account,
         credentials: {
@@ -275,27 +321,33 @@ export function decodeSharedCredential(record: {
       for (const secret of Object.values(secrets))
         requireValue(
           typeof secret === "string" &&
-            ![stableIdentity, accountIdentifier, ...Object.values(publicMetadata)].some(
-              (v) => typeof v === "string" && v.includes(secret),
-            ),
+            ![
+              stableIdentity,
+              accountIdentifier,
+              description.metadata.displayName,
+              ...Object.values(publicMetadata),
+            ].some((v) => typeof v === "string" && v.includes(secret)),
           "secret-in-account-metadata",
         );
       return {
-        account: {
-          credentialProjection: "minimal",
-          id: accountId,
-          provider,
-          offeringId,
-          authMethod,
-          stableIdentity,
-          displayName: accountIdentifier,
-          maskedIdentifier: accountIdentifier,
-          enabled: true,
-          credentialState: "available",
-          publicMetadata,
-          createdAt: "1970-01-01T00:00:00.000Z",
-          updatedAt: "1970-01-01T00:00:00.000Z",
-        },
+        account: applySharedDisplayName(
+          {
+            credentialProjection: "minimal",
+            id: accountId,
+            provider,
+            offeringId,
+            authMethod,
+            stableIdentity,
+            displayName: accountIdentifier,
+            maskedIdentifier: accountIdentifier,
+            enabled: true,
+            credentialState: "available",
+            publicMetadata,
+            createdAt: "1970-01-01T00:00:00.000Z",
+            updatedAt: "1970-01-01T00:00:00.000Z",
+          },
+          description.metadata,
+        ),
         credentials: {
           version: 1,
           accountId,
@@ -395,21 +447,31 @@ export function decodeSharedCredential(record: {
         requireValue(!containsSecret(value), "secret-in-account-metadata");
       publicMetadata[key] = value;
     }
-    const account: Account = {
-      id: accountId,
-      provider,
-      offeringId,
-      authMethod,
-      stableIdentity: boundedText(source.stableIdentity),
-      displayName: boundedText(source.displayName),
-      maskedIdentifier: boundedText(source.maskedIdentifier),
-      enabled: source.enabled,
-      credentialState: source.credentialState as Account["credentialState"],
-      publicMetadata,
-      createdAt: timestamp(source.createdAt),
-      updatedAt: timestamp(source.updatedAt),
-    };
-    for (const value of [account.stableIdentity, account.displayName, account.maskedIdentifier]) {
+    const account: Account = applySharedDisplayName(
+      {
+        id: accountId,
+        provider,
+        offeringId,
+        authMethod,
+        stableIdentity: boundedText(source.stableIdentity),
+        displayName: boundedText(source.displayName),
+        maskedIdentifier: boundedText(source.maskedIdentifier),
+        enabled: source.enabled,
+        credentialState: source.credentialState as Account["credentialState"],
+        publicMetadata,
+        createdAt: timestamp(source.createdAt),
+        updatedAt: timestamp(source.updatedAt),
+      },
+      description.metadata,
+    );
+    for (const value of [
+      account.stableIdentity,
+      account.displayName,
+      account.maskedIdentifier,
+      ...(typeof description.metadata.displayName === "string"
+        ? [description.metadata.displayName]
+        : []),
+    ]) {
       requireValue(!containsSecret(value), "secret-in-account-metadata");
     }
     const credentials: CredentialEnvelope = {
@@ -486,8 +548,13 @@ export function sharedCredentialMetadata(
   legacySubscription = false,
 ): Record<string, string> {
   if (recordFormat(account, legacySubscription).contentType === subscriptionCredentialContentType)
-    return { provider: account.provider, ...supportsUsageMetadata(account, providers) };
-  if (isLocalKeyAccount(account)) return { provider: account.provider };
+    return {
+      provider: account.provider,
+      ...supportsUsageMetadata(account, providers),
+      ...sharedDisplayNameMetadata(account),
+    };
+  if (isLocalKeyAccount(account))
+    return { provider: account.provider, ...sharedDisplayNameMetadata(account) };
   return {
     provider: account.provider,
     offeringId: account.offeringId,
@@ -806,10 +873,13 @@ export class SharedCredentialService implements CredentialService {
         local.provider === value.account.provider &&
         local.stableIdentity === value.account.stableIdentity
       ) {
-        value.account = {
+        const merged: Account = {
           ...local,
+          offeringId: value.account.offeringId || local.offeringId,
+          maskedIdentifier: value.account.maskedIdentifier,
           publicMetadata: { ...local.publicMetadata, ...value.account.publicMetadata },
         };
+        value.account = applySharedDisplayName(merged, record.description.metadata);
       }
     }
     if (record.description.revision !== entry.description.revision) entry.credentials = undefined;
@@ -892,6 +962,7 @@ export class SharedCredentialService implements CredentialService {
         account = (await this.fetch(entry)).account;
       } else {
         if (!projection) account = publicProjection(account);
+        account = applySharedDisplayName(account, metadata);
         this.projections.set(credentialId, { account, revision });
       }
       if (settings)
@@ -957,7 +1028,7 @@ export class SharedCredentialService implements CredentialService {
     const metadata: Record<string, string> = this.options.providers
       ? sharedCredentialMetadata(account, this.options.providers, revision, legacySubscription)
       : format.payloadFormatVersion === 3
-        ? { provider: account.provider }
+        ? { provider: account.provider, ...sharedDisplayNameMetadata(account) }
         : {
             provider: account.provider,
             offeringId: account.offeringId,
@@ -965,6 +1036,13 @@ export class SharedCredentialService implements CredentialService {
             maskedIdentifier: account.maskedIdentifier,
             accountProjectionHash: projectionStamp(revision, account),
           };
+    if (
+      existing &&
+      Object.hasOwn(existing.metadata, "displayName") &&
+      !Object.hasOwn(metadata, "displayName")
+    ) {
+      metadata.displayName = "";
+    }
     if (existing && !canAddProjectionStamp({ ...existing.metadata, ...metadata }))
       delete metadata.accountProjectionHash;
     let description: CredentialDescription;
@@ -1011,12 +1089,26 @@ export class SharedCredentialService implements CredentialService {
     requireValue(this.generation === generation, "client-closed");
     const entry = this.observe(description);
     if (entry.description.revision !== description.revision) return;
+    const projected = publicProjection(account);
     this.projections.set(account.id, {
-      account: publicProjection(account),
+      account: projected,
       revision: description.revision,
     });
     entry.expiresAt = envelope.expiresAt;
     this.options.storage?.accounts.save(account);
+    this.persistProjectionStamp(account.id, description.revision, projected);
+  }
+
+  private persistProjectionStamp(accountId: string, revision: string, account: Account): void {
+    if (!this.options.persistProjectionRevisions || !this.options.storage?.settings) return;
+    const projectionKey = "credentialSharing.accountProjections.v1";
+    const stored = this.options.storage.settings.get(projectionKey);
+    const saved = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+    this.options.storage.settings.save(
+      projectionKey,
+      { ...saved, [accountId]: projectionStamp(revision, account) },
+      (this.options.now?.() ?? new Date()).toISOString(),
+    );
   }
 
   saveAccount(
@@ -1025,6 +1117,102 @@ export class SharedCredentialService implements CredentialService {
     expectedRevision?: string,
   ): Promise<void> {
     return this.save(account, envelope, expectedRevision);
+  }
+
+  async setSharedDisplayName(
+    accountId: string,
+    displayName: string | null,
+  ): Promise<Account | undefined> {
+    const generation = this.generation;
+    const observed = (await this.descriptions()).find((item) => item.credentialId === accountId);
+    requireValue(observed && this.accepts(observed), "credential-not-available");
+    const nextValue = displayName === null ? "" : displayName.trim();
+    requireValue(nextValue.length <= 128, "invalid-account-payload");
+    const result = await this.broker.update(accountId, observed.revision, async (record) => {
+      requireValue(this.generation === generation, "client-closed");
+      requireValue(
+        record.description.credentialId === accountId && this.accepts(record.description),
+        "credential-not-available",
+      );
+      const current = decodeSharedCredential(record);
+      if (nextValue) {
+        const secrets = Object.values(current.credentials.secrets).filter(
+          (value): value is string => typeof value === "string" && value.length > 0,
+        );
+        requireValue(
+          !secrets.some((secret) => nextValue.includes(secret)),
+          "secret-in-account-metadata",
+        );
+      }
+      const recomputedMask =
+        current.account.authMethod === "api-key" && current.credentials.secrets.apiKey
+          ? maskApiKey(current.credentials.secrets.apiKey)
+          : current.account.maskedIdentifier;
+      const maskChanged = recomputedMask !== current.account.maskedIdentifier;
+      const nameUnchanged =
+        Object.hasOwn(record.description.metadata, "displayName") &&
+        record.description.metadata.displayName === nextValue;
+      const baseAccount = maskChanged
+        ? { ...current.account, maskedIdentifier: recomputedMask }
+        : current.account;
+      const nextMetadata = { ...record.description.metadata, displayName: nextValue };
+      const updatedAccount = applySharedDisplayName(baseAccount, nextMetadata);
+      if (!maskChanged && nameUnchanged) {
+        return { value: updatedAccount };
+      }
+      const nextRevision = String(BigInt(record.description.revision) + 1n);
+      const setMetadata: Record<string, string> = { displayName: nextValue };
+      const payload = maskChanged
+        ? encodeSharedCredential(
+            updatedAccount,
+            current.credentials,
+            record.description.contentType === sharedCredentialContentType,
+          )
+        : undefined;
+      if (record.description.payloadFormatVersion !== 3) {
+        if (maskChanged) setMetadata.maskedIdentifier = recomputedMask;
+        if (
+          canAddProjectionStamp({
+            ...nextMetadata,
+            ...setMetadata,
+            accountProjectionHash: projectionStamp(nextRevision, updatedAccount),
+          })
+        ) {
+          setMetadata.accountProjectionHash = projectionStamp(nextRevision, updatedAccount);
+        }
+      }
+      return {
+        value: updatedAccount,
+        commit: { ...(payload ? { payload } : {}), setMetadata },
+      };
+    });
+    requireValue(this.generation === generation, "client-closed");
+    const projected = publicProjection(result.value);
+    if (!result.operation.resultRevision) return projected;
+    const nextRevision = result.operation.resultRevision;
+    const nextDescription: CredentialDescription = {
+      ...observed,
+      revision: nextRevision,
+      metadata: {
+        ...observed.metadata,
+        displayName: nextValue,
+        ...(observed.payloadFormatVersion !== 3 &&
+        projected.maskedIdentifier !== observed.metadata.maskedIdentifier
+          ? { maskedIdentifier: projected.maskedIdentifier }
+          : {}),
+      },
+    };
+    const entry = this.observe(nextDescription);
+    if (entry.description.revision !== nextRevision) return projected;
+    this.projections.set(accountId, { account: projected, revision: nextRevision });
+    if (entry.credentials) {
+      entry.credentials = structuredClone({
+        ...entry.credentials,
+        account: projected,
+      });
+    }
+    this.persistProjectionStamp(accountId, nextRevision, projected);
+    return projected;
   }
 
   async removeShared(accountId: string, expectedRevision?: string): Promise<void> {
@@ -1133,8 +1321,20 @@ export class SharedCredentialService implements CredentialService {
       const storage = this.options.storage;
       if (storage) {
         const local = storage.accounts.get(accountId);
+        const hasSharedName = Object.hasOwn(current.description.metadata, "displayName");
+        const preserved = hasSharedName
+          ? {
+              displayName: result.value.account.displayName,
+              publicMetadata: result.value.account.publicMetadata,
+            }
+          : preserveCustomDisplayName(
+              local,
+              result.value.account.displayName,
+              result.value.account.publicMetadata,
+            );
         storage.accounts.save({
           ...result.value.account,
+          ...preserved,
           enabled: local?.enabled ?? result.value.account.enabled,
         });
       }

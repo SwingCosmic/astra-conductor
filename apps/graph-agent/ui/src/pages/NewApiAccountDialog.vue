@@ -79,16 +79,16 @@ function listKeys(page: number) {
     keys.value = result.value;
   });
 }
-function selectKey(tokenId: number) {
+function selectKey(key: NewApiKeyPage["items"][number]) {
   const accessToken = access.value?.value.trim();
   if (!accessToken) return;
   void perform(async () => {
-    const args = { accessToken, tokenId };
-    const name = displayName.value.trim();
+    const args = { accessToken, tokenId: key.id };
+    const name = displayName.value.trim() || key.name.trim() || "Key #" + key.id;
     const result = account.value
       ? await service.selectKey({ ...account.value, ...args }, lifetime.signal)
       : await service.createAccountWithKey(
-          { ...props.target, ...args, displayName: name, operationId: creationId(tokenId, name) },
+          { ...props.target, ...args, displayName: name, operationId: creationId(key.id, name) },
           lifetime.signal,
         );
     if (lifetime.signal.aborted) return;
@@ -164,12 +164,12 @@ onBeforeUnmount(() => {
       </form>
       <template v-if="keys">
         <label v-if="!account && keys.items.length" class="graph-field"
-          >新账号名称
+          >自定义账号名称（可选）
           <input
             v-model="displayName"
             maxlength="128"
             :disabled="busy"
-            placeholder="例如：开发用 Key"
+            placeholder="留空则自动使用所选 Key 的名称"
           />
         </label>
         <ul v-if="keys.items.length" class="site-keys">
@@ -182,12 +182,8 @@ onBeforeUnmount(() => {
             >
             <button
               class="outline-action"
-              :disabled="
-                busy ||
-                (!account && !displayName.trim()) ||
-                (key.status !== null && key.status !== 1)
-              "
-              @click="selectKey(key.id)"
+              :disabled="busy || (key.status !== null && key.status !== 1)"
+              @click="selectKey(key)"
             >
               <AppIcon v-if="!account" name="plus" :size="14" />
               {{ account ? "使用此 Key" : "用此 Key 添加账号" }}

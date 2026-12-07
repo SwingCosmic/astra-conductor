@@ -134,8 +134,8 @@ void app.whenReady().then(async () => {
     await window.loadFile(renderer);
     await evaluate(`
       if (typeof window.require !== 'undefined' || 'polyQuotaElectronService' in window) throw new Error('business-preload-visible');
-      await wait(()=>button(document.querySelector('nav'),'服务商'));
-      button(document.querySelector('nav'),'服务商').click();
+      await wait(()=>button(document.querySelector('nav'),'供应商'));
+      button(document.querySelector('nav'),'供应商').click();
       await wait(()=>document.querySelectorAll('.provider-row').length===8);
       const row=[...document.querySelectorAll('.provider-row')].find(row=>row.textContent.includes('BigModel Coding Plan'));
       if (!row.textContent.includes('尚未接入')) throw new Error('private-profile-not-empty');
@@ -183,7 +183,7 @@ void app.whenReady().then(async () => {
     assert.equal(restored.accounts[0]!.enabled, false);
     await window.loadFile(renderer);
     await evaluate(`
-      await wait(()=>button(document.querySelector('nav'),'服务商')); button(document.querySelector('nav'),'服务商').click();
+      await wait(()=>button(document.querySelector('nav'),'供应商')); button(document.querySelector('nav'),'供应商').click();
       await wait(()=>document.querySelectorAll('.provider-row').length===8);
       const row=[...document.querySelectorAll('.provider-row')].find(row=>row.textContent.includes('BigModel Coding Plan'));
       row.querySelector('[aria-label="展开账号"]').click(); await wait(()=>button(row,'启用'));

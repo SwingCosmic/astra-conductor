@@ -215,7 +215,7 @@ export class ProviderRegistry {
 
   requireDescriptor(providerId: ProviderId): ProviderDescriptor {
     const descriptor = this.getDescriptor(providerId);
-    if (!descriptor) throw new AppError("validation", `服务商未注册：${providerId}`);
+    if (!descriptor) throw new AppError("validation", `供应商未注册：${providerId}`);
     return descriptor;
   }
 
@@ -297,7 +297,7 @@ export class ProviderRegistry {
   requireAccount(providerId: ProviderId): ProviderAccountCapability {
     const account = this.getAccount(providerId);
     if (!account) {
-      throw new AppError("validation", `服务商账号能力不可用：${providerId}`);
+      throw new AppError("validation", `供应商账号能力不可用：${providerId}`);
     }
     return account;
   }
@@ -310,7 +310,7 @@ export class ProviderRegistry {
   requireUsage(providerId: ProviderId): ProviderUsageCapability {
     const usage = this.getUsage(providerId);
     if (!usage) {
-      throw new AppError("validation", `服务商用量能力不可用：${providerId}`);
+      throw new AppError("validation", `供应商用量能力不可用：${providerId}`);
     }
     return usage;
   }

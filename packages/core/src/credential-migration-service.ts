@@ -31,6 +31,7 @@ import type {
 } from "@astra-conductor/contract/common";
 import { credentialDirectoryRequest, type DirectoryPicker } from "./directory-picker.js";
 import { AppError } from "./errors.js";
+import { preserveCustomDisplayName } from "./masking.js";
 import type { CredentialMutationGate } from "./credential-mutation-gate.js";
 import type { SwitchingCredentialService } from "./credential-service.js";
 import { CredentialVault } from "./credential-vault.js";
@@ -872,11 +873,25 @@ export class CredentialMigrationService {
     projection.transaction(() => {
       for (const previous of projection.accounts.list())
         if (!ids.has(previous.id)) projection.accounts.delete(previous.id);
-      for (const account of accounts)
+      for (const account of accounts) {
+        const local = projection.accounts.get(account.id);
+        const description = descriptions.get(account.id);
+        const hasSharedName = Boolean(
+          description && Object.hasOwn(description.metadata, "displayName"),
+        );
+        const { credentialProjection: _minimal, ...nonMinimal } = account;
+        const base = hasSharedName
+          ? { ...nonMinimal, offeringId: account.offeringId || local?.offeringId || "" }
+          : account;
+        const preserved = hasSharedName
+          ? { displayName: account.displayName, publicMetadata: account.publicMetadata }
+          : preserveCustomDisplayName(local, account.displayName, account.publicMetadata);
         projection.accounts.save({
-          ...account,
-          enabled: projection.accounts.get(account.id)?.enabled ?? account.enabled,
+          ...base,
+          ...preserved,
+          enabled: local?.enabled ?? account.enabled,
         });
+      }
     });
     this.visible = ids;
     this.recordCount = descriptions.size;

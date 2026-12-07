@@ -318,7 +318,7 @@ SQLite 中按职责保存以下逻辑记录；具体列名和索引在迁移实�
 
 **设计结论：**
 
-- 采用全覆盖机器清单：全部产物进入 `tools/omniroute-sync` 的清单（设计定稿时 38 个，Claude Code、OpenCode Go 与 GitHub Copilot 接入后为 49 个，覆盖基础叶子与七家服务商），取消"清单文件 + 清单外手工扩展"的双轨状态；
+- 采用全覆盖机器清单：全部产物进入 `tools/omniroute-sync` 的清单（设计定稿时 38 个，Claude Code、OpenCode Go 与 GitHub Copilot 接入后为 49 个，覆盖基础叶子与七家供应商），取消"清单文件 + 清单外手工扩展"的双轨状态；
 - 采用最小修改原则：抽取优先整文件复制，其次把纯上游模块扩入清单，只有依赖闭包命中拒绝路径或宿主耦合时才做声明选择；未支持厂商的纯声明默认保留，只要不引入清单外外部依赖（白名单仅 Node 内置模块与 `zod`）；
 - 规则体系收敛为全局 import 规范化加 `select`、`injectFetch`、`patch` 三种条目规则；两段式生成（临时目录生成、门禁校验、原子替换 vendor）；
 - 现有基线分两步收敛：先如实清单化（现状含裁剪与改名），再按最小修改逐条转换（合并 `stage7.ts`、取消成员裁剪、反内联 `grokResetCreditsFrame`、重做 `antigravityHeaders` 补丁为签名保形形式）；
@@ -419,7 +419,7 @@ flowchart LR
 
 - [x] Codex 套餐名取自套餐配置 `displayName`（如 `prolite` → Pro 5x），未知原样；短窗口标题为 `5-hour`，长窗口标题为 `Weekly`，并展示只读 `Reset credits`；
 - [x] GLM 正确区分国内与国际区域；套餐名取自套餐配置；配额标题为 `5 Hours Quota` 与 `Weekly Quota`；
-- [x] GLM 重置卡只允许用户逐张确认后使用；主进程使用前重新读取列表，成功后先扣除本地对应条目并刷新服务商用量。真实账号已确认 ZCode 曾延迟约 20 分钟更新展示，但卡片实际可用且使用成功；
+- [x] GLM 重置卡只允许用户逐张确认后使用；主进程使用前重新读取列表，成功后先扣除本地对应条目并刷新供应商用量。真实账号已确认 ZCode 曾延迟约 20 分钟更新展示，但卡片实际可用且使用成功；
 - [x] Grok Build 套餐名取自套餐配置，未命中则保持 `subscriptionTier` 原文；产品配额使用上游产品名，账户级配额标题为 `Weekly`；额外额度先接入查询，使用能力后续开放；刷新后保留账号主体信息；
 - [x] Antigravity 套餐名取自套餐配置，未命中则原样；按 `Gemini Models` 这类分组标题展示该组的 `5 Hour Quota` 与 `Weekly Quota`；
 - [ ] 同一服务可添加多个账号；

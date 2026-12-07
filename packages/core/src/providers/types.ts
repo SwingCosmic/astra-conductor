@@ -14,7 +14,7 @@ export type AuthMethodInteraction =
 export type ProviderAuthOptionDescriptor = PublicAuthOptionDescriptor;
 
 /**
- * 服务商贡献提供的共享能力面。`account`、`usage`、`model-catalog` 与
+ * 供应商贡献提供的共享能力面。`account`、`usage`、`model-catalog` 与
  * `inference` 必须有对应 facet（ProviderRegistry 构造期校验）；其余是行为
  * 声明。
  */
@@ -53,7 +53,7 @@ export interface ProviderOfferingDescriptor {
   /** 不参与综合剩余与单卡加权的规范化分组键列表（如 `model-limits`、`other_models`）。 */
   excludedUsageGroups?: readonly string[];
   authMethods: ProviderAuthMethodDescriptor[];
-  /** 接入点级套餐目录：同一服务商的不同接入点计费模式可以完全不同。 */
+  /** 接入点级套餐目录：同一供应商的不同接入点计费模式可以完全不同。 */
   plans: readonly ProviderPlanDescriptor[];
 }
 
@@ -80,7 +80,7 @@ export interface ProviderPlanDescriptor {
   multiplier: number;
   /**
    * 可选的多分组独立权重映射，键为规范化后的 `group.key`（如 `gemini_models`、
-   * `claude_and_gpt_models`），值使用与 `multiplier` 相同的服务商基线刻度（有限正数）。
+   * `claude_and_gpt_models`），值使用与 `multiplier` 相同的供应商基线刻度（有限正数）。
    */
   groupMultipliers?: Readonly<Record<string, number>>;
   source: ProviderPlanSource;

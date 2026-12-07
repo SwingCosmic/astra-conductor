@@ -1,4 +1,4 @@
-/* 按需引入的页面级样式模式：服务商列表与账号行 */
+/* 按需引入的页面级样式模式：供应商列表与账号行 */
 
 .provider-list {
   display: grid;
@@ -173,6 +173,23 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+
+.account-sub-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.account-masked-id {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .token-expiry {

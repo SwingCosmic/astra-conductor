@@ -109,7 +109,7 @@ function toPresentation(
 
 /**
  * 把主进程提供的 provider 目录投影为接入页的展示行。目录决定结构与全部
- * 供应商事实；目录为空（例如浏览器预览）时不虚构任何服务商。
+ * 供应商事实；目录为空（例如浏览器预览）时不虚构任何供应商。
  */
 export function catalogPresentations(
   catalog: readonly PublicProviderDescriptor[] | null | undefined,
@@ -122,6 +122,43 @@ export function catalogPresentations(
     }
   }
   return rows;
+}
+
+const LEGACY_API_KEY_PLACEHOLDER = "API Key ••••";
+
+export interface AccountDisplayParts {
+  /** 主展示文本：有有效名称时为名称，名称缺失时回退为脱敏标识。 */
+  primary: string;
+  /** 副展示文本：仅当存在名称且与脱敏标识不同时展示脱敏标识。 */
+  secondary?: string;
+  /** 是否已有用户显式名称（用于重命名弹窗预填）。 */
+  hasCustomName: boolean;
+}
+
+/**
+ * 统一的账号展示投影：无论订阅还是 API Key，始终采用「名称 + 脱敏标识」两项信息，
+ * 名称缺失时回退仅展示脱敏标识，不重复展示脱敏信息也不外露未脱敏原始邮箱。
+ */
+export function resolveAccountDisplay(
+  account: Pick<PublicAccount, "displayName" | "maskedIdentifier" | "publicMetadata">,
+  isConnection: boolean,
+): AccountDisplayParts {
+  const masked = account.maskedIdentifier.trim();
+  const display = account.displayName.trim();
+  const hasName = isConnection
+    ? Boolean(display) && display !== masked && display !== LEGACY_API_KEY_PLACEHOLDER
+    : account.publicMetadata?.customDisplayName === true && Boolean(display) && display !== masked;
+  if (hasName) {
+    return {
+      primary: display,
+      ...(masked ? { secondary: masked } : {}),
+      hasCustomName: true,
+    };
+  }
+  return {
+    primary: masked || display,
+    hasCustomName: false,
+  };
 }
 
 /** 未知 offering 在展示层显式显示占位，不回退到第一个展示条目（§12.3）。 */

@@ -124,6 +124,14 @@ export function parseSetAccountEnabledRequest(value: unknown): {
   };
 }
 
+/** Account display name validation: empty string clears custom name and falls back to masked identifier. */
+export function parseAccountDisplayName(value: unknown): string {
+  const text = string(value, "displayName");
+  const trimmed = text.trim();
+  if (trimmed.length > 128 || /[\x00-\x1f\x7f]/.test(trimmed)) return fail("displayName");
+  return trimmed;
+}
+
 export function parseResetCreditRedemption(value: unknown): ResetCreditRedemption {
   const record = object(value, "redemption");
   if (record.kind === "aggregate") {

@@ -1,20 +1,20 @@
-# Hermes Agent 服务商架构探索报告
+# Hermes Agent 供应商架构探索报告
 
 | 项目 | 内容 |
 | --- | --- |
-| 状态 | 探索结论，作为跨服务商协议设计输入 |
+| 状态 | 探索结论，作为跨供应商协议设计输入 |
 | 更新日期 | 2026-09-27 |
 | 上游基线 | `references/hermes-agent` @ `6a6766fb896043ab3757a30713f1248b6054e0a6` |
 | 上游来源 | `https://github.com/NousResearch/hermes-agent.git` |
 | 研究范围 | ProviderProfile、插件发现、运行时解析、认证与传输分派 |
 
-Hermes Agent 同时具有预置服务商目录和用户插件覆盖能力。它比 ZCode 更动态，又没有 DSH 那样统一的服务生命周期容器，因此很适合观察“声明式 Profile 能解决什么，以及不能解决什么”。
+Hermes Agent 同时具有预置供应商目录和用户插件覆盖能力。它比 ZCode 更动态，又没有 DSH 那样统一的服务生命周期容器，因此很适合观察“声明式 Profile 能解决什么，以及不能解决什么”。
 
 ## 1. 结论
 
-Hermes 将多数服务商差异集中到 `ProviderProfile`：身份、别名、API 模式、认证类型、端点、模型目录和请求改写钩子由一处声明。内置 Profile 以插件目录交付，用户目录中的同名插件可覆盖内置实现。运行时解析器读取 Profile 生成实际的 `provider`、`api_mode`、`base_url`、`api_key` 和来源信息。
+Hermes 将多数供应商差异集中到 `ProviderProfile`：身份、别名、API 模式、认证类型、端点、模型目录和请求改写钩子由一处声明。内置 Profile 以插件目录交付，用户目录中的同名插件可覆盖内置实现。运行时解析器读取 Profile 生成实际的 `provider`、`api_mode`、`base_url`、`api_key` 和来源信息。
 
-这使新增 OpenAI 兼容服务商通常只需增加一个 Profile，而无需改所有消费者。然而 Profile 并未成为完整运行实现：客户端构造、凭据轮换、流式调用和大量特殊认证仍留在共享运行时中，旧分支和通用路径长期并存。
+这使新增 OpenAI 兼容供应商通常只需增加一个 Profile，而无需改所有消费者。然而 Profile 并未成为完整运行实现：客户端构造、凭据轮换、流式调用和大量特殊认证仍留在共享运行时中，旧分支和通用路径长期并存。
 
 对 PolyQuota 的关键启示是：
 
@@ -22,7 +22,7 @@ Hermes 将多数服务商差异集中到 `ProviderProfile`：身份、别名、A
 2. Profile 必须与唯一运行实现共同注册，否则只是另一张可能失配的配置表；
 3. `last-writer-wins` 适合主动允许用户覆写的插件产品，不适合作为桌面应用内部绑定的默认冲突策略；
 4. 别名、展示入口、协议实现和账号实例必须分别建模；
-5. 一个“通用兼容端点”不能成为未知服务商的静默兜底，尤其不能借此误发凭据。
+5. 一个“通用兼容端点”不能成为未知供应商的静默兜底，尤其不能借此误发凭据。
 
 ## 2. ProviderProfile
 
@@ -43,7 +43,7 @@ Hermes 将多数服务商差异集中到 `ProviderProfile`：身份、别名、A
 
 例如 DeepSeek Profile 只覆盖请求参数构造，把 thinking 开关和 reasoning effort 映射为该端点需要的字段；OpenAI Codex Profile 则声明 `codex_responses` 与外部 OAuth，不提供 API Key 环境变量。
 
-这一方式优于在每个调用点反复判断服务商，但钩子返回宽泛字典，完整性依赖实现自律和测试。TypeScript 设计应使用明确接口与判别联合，避免把差异全部降级为 `Record<string, unknown>`。
+这一方式优于在每个调用点反复判断供应商，但钩子返回宽泛字典，完整性依赖实现自律和测试。TypeScript 设计应使用明确接口与判别联合，避免把差异全部降级为 `Record<string, unknown>`。
 
 ## 3. 懒加载插件注册
 
@@ -71,9 +71,9 @@ PolyQuota 当前不应开放这种可执行插件目录。
 `website/docs/developer-guide/provider-runtime.md` 和 `hermes_cli/runtime_provider.py` 描述了统一运行时解析入口。常规优先级为：
 
 1. 显式 CLI 或运行请求；
-2. `config.yaml` 中保存的模型与服务商；
+2. `config.yaml` 中保存的模型与供应商；
 3. 环境变量；
-4. 服务商默认值或自动探测。
+4. 供应商默认值或自动探测。
 
 解析结果至少包含：
 
@@ -82,11 +82,11 @@ PolyQuota 当前不应开放这种可执行插件目录。
 - `base_url`；
 - `api_key`；
 - `source`；
-- 过期和刷新等服务商特有元数据。
+- 过期和刷新等供应商特有元数据。
 
 同一个解析器被 CLI、Gateway、Cron、ACP 和辅助模型调用复用，避免每个入口独立决定凭据和协议模式。
 
-Hermes 还特别防止不同基础地址之间误用 API Key。OpenRouter、AI Gateway、OpenAI 与自定义端点分别限定凭据来源，说明“协议兼容”不等于“凭据可以共享”。这条约束对 PolyQuota 同样成立：实现解析必须以注册的服务商和账号为边界，不能只按 URL 或请求形状选择秘密。
+Hermes 还特别防止不同基础地址之间误用 API Key。OpenRouter、AI Gateway、OpenAI 与自定义端点分别限定凭据来源，说明“协议兼容”不等于“凭据可以共享”。这条约束对 PolyQuota 同样成立：实现解析必须以注册的供应商和账号为边界，不能只按 URL 或请求形状选择秘密。
 
 ## 5. 声明式路径与特殊分支并存
 
@@ -95,11 +95,11 @@ Hermes 还特别防止不同基础地址之间误用 API Key。OpenRouter、AI G
 但 `hermes_cli/runtime_provider.py` 与 `agent/auxiliary_client.py` 仍包含针对 Codex、Anthropic、Copilot、Azure、OpenCode、Bedrock、OAuth 和自定义端点的分支。原因包括：
 
 - 不同认证方式需要完全不同的凭据刷新和客户端；
-- 同一服务商可能按模型或 URL 选择不同 API 模式；
+- 同一供应商可能按模型或 URL 选择不同 API 模式；
 - 历史配置与新插件体系需要兼容；
 - Profile 只描述差异，没有拥有完整执行生命周期。
 
-这说明仅增加一张元数据表不能完成服务商抽象。若运行时仍按 `provider === ...` 大量分派，声明与实现可能逐渐漂移。
+这说明仅增加一张元数据表不能完成供应商抽象。若运行时仍按 `provider === ...` 大量分派，声明与实现可能逐渐漂移。
 
 PolyQuota 应让注册项同时携带公开声明和执行实现，并由实现拥有认证、刷新、用量解析等完整能力；共享调度器只处理真正共同的生命周期。
 
@@ -117,7 +117,7 @@ PolyQuota 不需要这些模型协议字段，但应保留同样的正交关系�
 - `accountId`：绑定具体账号和凭据；
 - `capabilities`：声明可执行操作。
 
-不能把地区、入口品牌、认证方式或账号都塞进一个不断膨胀的服务商枚举。
+不能把地区、入口品牌、认证方式或账号都塞进一个不断膨胀的供应商枚举。
 
 ## 7. 别名与展示入口
 
@@ -137,7 +137,7 @@ Hermes 主要面向 CLI 和 Gateway。Profile 包含展示字段，但没有形�
 
 ### 9.1 优点
 
-- 新增兼容服务商通常只需一个集中 Profile；
+- 新增兼容供应商通常只需一个集中 Profile；
 - 别名、认证、端点、目录和请求差异有单一声明位置；
 - 运行时解析被多个入口复用；
 - 用户可以用同名 Profile 覆盖内置定义；
@@ -167,8 +167,8 @@ Hermes 主要面向 CLI 和 Gateway。Profile 包含展示字段，但没有形�
 
 - 内部注册表的最后写入者覆盖；
 - 未经信任隔离的用户代码插件；
-- 根据 URL 猜测并跨服务商复用凭据；
-- 未注册服务商退回通用兼容实现；
+- 根据 URL 猜测并跨供应商复用凭据；
+- 未注册供应商退回通用兼容实现；
 - 把内部 Profile 直接当成前端 API。
 
-最终方案见[跨服务商服务协议设计](../core/provider/design.md)。
+最终方案见[跨供应商服务协议设计](../core/provider/design.md)。

@@ -203,7 +203,7 @@ function clearFilters(): void {
     </template>
     <div v-else class="empty-state">
       <h2>还没有接入账号</h2>
-      <p>请前往“服务商”页面添加账号。</p>
+      <p>请前往“供应商”页面添加账号。</p>
     </div>
   </section>
 </template>

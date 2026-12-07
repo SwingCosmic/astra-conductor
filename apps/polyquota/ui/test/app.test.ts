@@ -1494,7 +1494,7 @@ describe("desktop account UI", () => {
     await flushPromises();
     const providersButton = wrapper
       .findAll("button")
-      .find((button) => button.text().includes("服务商"));
+      .find((button) => button.text().includes("供应商"));
     expect(providersButton).toBeDefined();
     await providersButton!.trigger("click");
 
@@ -1528,7 +1528,7 @@ describe("desktop account UI", () => {
     await vi.waitFor(() => expect(getSnapshot).toHaveBeenCalledOnce());
     const providersButton = wrapper
       .findAll("button")
-      .find((button) => button.text().includes("服务商"));
+      .find((button) => button.text().includes("供应商"));
     await providersButton!.trigger("click");
     await flushPromises();
     const refreshButton = wrapper

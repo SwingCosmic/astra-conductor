@@ -1,4 +1,4 @@
-import { AppError } from "@astra-conductor/core/internal";
+import { AppError, resolveAccountDisplay } from "@astra-conductor/core/internal";
 import type {
   CredentialRefreshOutcome,
   NotificationCandidate,
@@ -98,10 +98,13 @@ export class PollingService {
       ].join("\0");
       if (this.pendingNotifications.has(pendingKey)) continue;
       this.pendingNotifications.add(pendingKey);
+      const display = resolveAccountDisplay(account, false);
       deliveries.push(
         this.systemNotifications
           .deliver({
-            title: account.displayName,
+            title: display.secondary
+              ? `${display.primary} (${display.secondary})`
+              : display.primary,
             body: `剩余额度 ${candidate.remainingPercentage.toFixed(0)}%`,
           })
           .then((delivered) => {

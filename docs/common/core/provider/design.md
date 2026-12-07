@@ -23,11 +23,11 @@
 
 两款产品共同复用 Provider Platform：PolyQuota 使用账号管理与订阅用量能力，GraphAgent 使用账号管理、模型目录、原生协议代理与后续 Agent 推理能力。
 
-平台统一的是**注册机制、能力发现、调用生命周期、错误模型、安全边界与可序列化事实**；各服务商在认证方式、协议格式、计费与原生状态上的差异，保留在接入点（offering）、路由、能力 facet 与版本化扩展中。
+平台统一的是**注册机制、能力发现、调用生命周期、错误模型、安全边界与可序列化事实**；各供应商在认证方式、协议格式、计费与原生状态上的差异，保留在接入点（offering）、路由、能力 facet 与版本化扩展中。
 
 支持三类主要接入形态：
-- **内置订阅服务商**：Codex、GLM（BigModel / Z.ai）、Grok Build、Antigravity、Claude Code、OpenCode Go、GitHub Copilot等，支持各自原生认证与用量/推理能力。
-- **内置官方 API 服务商**：OpenAI API、DeepSeek、Google Gemini 等，支持 API Key 接入、自定义协议根地址与模型目录发现。
+- **内置订阅供应商**：Codex、GLM（BigModel / Z.ai）、Grok Build、Antigravity、Claude Code、OpenCode Go、GitHub Copilot等，支持各自原生认证与用量/推理能力。
+- **内置官方 API 供应商**：OpenAI API、DeepSeek、Google Gemini 等，支持 API Key 接入、自定义协议根地址与模型目录发现。
 - **自定义供应商与模板**：通用兼容接口与 New API 中转站模板，按自定义 `providerId` 独立保存地址、协议族配置与模型目录。
 
 ## 2. 标识、枚举与领域关系
@@ -36,15 +36,15 @@
 
 | 字段 / 枚举 | 类别与语义 |
 | --- | --- |
-| `providerId` | 内置或自定义服务商标识，界定实现与凭据所有权域 |
-| `offeringId` | 服务商声明或用户创建的接入点，绑定协议族、明细协议与套餐体系 |
+| `providerId` | 内置或自定义供应商标识，界定实现与凭据所有权域 |
+| `offeringId` | 供应商声明或用户创建的接入点，绑定协议族、明细协议与套餐体系 |
 | `accountId` | 一次实际接入的稳定账号主键 |
 | `modelId` | 上游目录返回的精确模型 ID 或手工登记目标 |
 | `authMethod` | 认证方式枚举：`oauth-browser` / `device-code` / `cli-import` / `api-key` |
 | `protocolFamily` | 原生 API 协议族，声明共同认证机制、附加参数与目录协议 |
 | `protocol` | 归属协议族的明细端点协议，决定实际请求路径与数据格式 |
 
-- 一个服务商实现可提供多个接入点与协议族（如 GLM 同时提供 BigModel 与 Z.ai；Kimi 同时提供 Kimi Code 国内版、国际版两个订阅接入点与一个按量 API 接入点；同一网关可同时绑定 OpenAI 与 Anthropic 协议族）。
+- 一个供应商实现可提供多个接入点与协议族（如 GLM 同时提供 BigModel 与 Z.ai；Kimi 同时提供 Kimi Code 国内版、国际版两个订阅接入点与一个按量 API 接入点；同一网关可同时绑定 OpenAI 与 Anthropic 协议族）。
 - 账号保存 `providerId`、`offeringId` 与认证方式；长期模型选择由 `providerId + accountId + protocol + modelId` 四元组锚定。
 - `familyBindingRevision` 固定账号在该接入点下的族连接与授权，用于目录读取与缓存失效；执行期结合明细端点配置构成完整 `bindingRevision`。
 
@@ -69,7 +69,7 @@ flowchart LR
 | 所有者 | 职责 |
 | --- | --- |
 | `contract/common` | 两产品共用的标识、公开事实、管理 API、错误、事件与纯格式校验 |
-| `core` | 服务商声明与注册、认证/刷新、账号用途、用量、模型发现、参数合并、请求映射与协议端口 |
+| `core` | 供应商声明与注册、认证/刷新、账号用途、用量、模型发现、参数合并、请求映射与协议端口 |
 | PolyQuota | 订阅用量快照、综合评分、轮询、托盘与通知 |
 | GraphAgent | 模型配置与选择、`ModelPolicy`、`ModelLease`、预算归因、回退策略与 Agent 执行循环 |
 | `shared-ui` | 共用外壳、供应商接入页与凭据管理页 |
@@ -89,7 +89,7 @@ GraphAgent 不调用 PolyQuota 服务，也不访问 PolyQuota 数据库；两�
 - 应用组合根创建唯一 `ProviderRegistry`；声明与全部能力 facet 按 `providerId` 匹配注册，冲突或归属不匹配时立即失败。
 - 能力按需声明：只声明实际可执行的能力，API Key 无需伪造刷新，具备用量能力不暗示具备推理能力。
 - 未知 provider、offering、路由或 codec 显式报错，不静默回退到其他供应商或账号，不执行用户提交的任意代码。
-- 族目录按后端可见范围、服务商、接入点、账号、协议族与绑定修订隔离；失败保留带时点的旧快照，换绑或切后端后丢弃迟到结果。
+- 族目录按后端可见范围、供应商、接入点、账号、协议族与绑定修订隔离；失败保留带时点的旧快照，换绑或切后端后丢弃迟到结果。
 - 模型字段合并优先级固定为：`用户覆盖 → 账号路由事实 → 精确预置 → 未知`，保留字段来源，`false` 与零价视为明确事实。
 - 普通按量 API Key 不参与 PolyQuota 订阅用量轮询与预警；订阅资格由接入点与账号事实统一判定。
 - 凭据秘密、内部授权状态与原始上游错误体不进入公开 DTO、前端状态、事件或日志。

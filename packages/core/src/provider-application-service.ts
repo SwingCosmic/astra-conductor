@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   modelEndpointDescriptor,
   modelEndpointDescriptors,
+  parseAccountDisplayName,
   parseConnectionRequest,
   protocolFamilies,
   type BackendContext,
@@ -20,7 +21,9 @@ import {
 import type { AuthCoordinator } from "./auth/coordinator.js";
 import type { CredentialMutationGate } from "./credential-mutation-gate.js";
 import type { CredentialService } from "./credential-service.js";
+import { BrokerError } from "@astra-conductor/credentials";
 import { AppError } from "./errors.js";
+import { maskApiKey } from "./masking.js";
 import type { Account, CredentialEnvelope } from "./models.js";
 import type { StoragePort } from "./ports.js";
 import {
@@ -308,6 +311,7 @@ export class CommonProviderApplicationService {
                   ? enabled
                   : disabled
                 : { state: "hidden" },
+            renameAccount: mutable ? enabled : disabled,
             delete: writable ? enabled : disabled,
             refreshCredentials: this.options.registry.getRefreshAccount(account)?.refreshCredentials
               ? mutable
@@ -322,6 +326,7 @@ export class CommonProviderApplicationService {
         startAuth: writable ? enabled : disabled,
         deleteAccount: writable ? enabled : disabled,
         setAccountEnabled: mutable ? enabled : disabled,
+        renameAccount: mutable ? enabled : disabled,
         refreshCredentials: mutable ? enabled : disabled,
       },
     };
@@ -438,7 +443,7 @@ export class CommonProviderApplicationService {
         authMethod: "api-key",
         displayName: request.displayName,
         stableIdentity: id,
-        maskedIdentifier: request.accountIdentifier ?? "API Key ••••",
+        maskedIdentifier: request.accountIdentifier ?? maskApiKey(request.apiKey),
         publicMetadata: {},
         enabled: true,
         credentialState: "available",
@@ -490,10 +495,11 @@ export class CommonProviderApplicationService {
     expectedCredentialRevision = "new",
   ) {
     const apiKey = request.apiKey ?? previous?.secrets.apiKey;
+    const nextMaskedIdentifier = apiKey && previous ? maskApiKey(apiKey) : account.maskedIdentifier;
     if (
       !apiKey ||
       request.displayName.includes(apiKey) ||
-      account.maskedIdentifier.includes(apiKey) ||
+      nextMaskedIdentifier.includes(apiKey) ||
       (previous?.secrets.apiKey && request.displayName.includes(previous.secrets.apiKey))
     ) {
       throw new AppError("validation", "请检查名称及 API Key，名称不能包含密钥");
@@ -557,7 +563,16 @@ export class CommonProviderApplicationService {
       ...(local ? { credentialBindingRevision: keyRevision } : { modelRoutes }),
     };
 
-    const metadata = { ...account.publicMetadata, supportsUsage: false, supportsInference: true };
+    const metadata: Account["publicMetadata"] = {
+      ...account.publicMetadata,
+      supportsUsage: false,
+      supportsInference: true,
+    };
+    if (request.displayName !== nextMaskedIdentifier) {
+      metadata.customDisplayName = true;
+    } else {
+      delete metadata.customDisplayName;
+    }
     if (!local) {
       const prior =
         previous && resolveModelRoutes(account, previous, this.options.connectionProviders, policy);
@@ -595,6 +610,7 @@ export class CommonProviderApplicationService {
     const updated = {
       ...localAccount,
       displayName: request.displayName,
+      maskedIdentifier: nextMaskedIdentifier,
       updatedAt,
       publicMetadata: {
         ...metadata,
@@ -626,7 +642,15 @@ export class CommonProviderApplicationService {
       }
     }
 
-    if (local && previous && previous.credentialBindingRevision === keyRevision) {
+    if (
+      local &&
+      previous &&
+      previous.credentialBindingRevision === keyRevision &&
+      nextMaskedIdentifier === account.maskedIdentifier
+    ) {
+      if (this.getBackend().active === "shared" && this.options.credentials.setSharedDisplayName) {
+        await this.trySyncSharedDisplayName(updated.id, updated.displayName);
+      }
       this.options.storage.accounts.save(updated);
       this.changed();
       return this.connection(updated, envelope);
@@ -634,6 +658,32 @@ export class CommonProviderApplicationService {
     await this.options.credentials.saveAccount(updated, envelope, expectedCredentialRevision);
     this.changed();
     return this.connection(updated, envelope);
+  }
+
+  private async trySyncSharedDisplayName(
+    accountId: string,
+    displayName: string | null,
+  ): Promise<Account | undefined> {
+    if (!this.options.credentials.setSharedDisplayName) return undefined;
+    try {
+      const synced = await this.options.credentials.setSharedDisplayName(accountId, displayName);
+      return synced ?? undefined;
+    } catch (error) {
+      if (error instanceof BrokerError && error.code === "secret-in-account-metadata") {
+        throw new AppError("validation", "账号名称不能包含密钥");
+      }
+      if (
+        (error instanceof BrokerError &&
+          (error.code === "access-denied" ||
+            error.code === "forbidden" ||
+            error.code === "permission-denied" ||
+            error.code === "credential-not-available")) ||
+        (error instanceof AppError && error.code === "capability-unavailable")
+      ) {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   private writable(): void {
@@ -654,7 +704,7 @@ export class CommonProviderApplicationService {
     if (this.options.offeringFilter) {
       const found = this.options.registry.findOffering(request.offeringId);
       if (!found || !this.isOfferingAllowed(found.provider, found.offering.id)) {
-        throw new AppError("capability-unavailable", "当前产品不支持此服务商接入点");
+        throw new AppError("capability-unavailable", "当前产品不支持此供应商接入点");
       }
     }
     this.writable();
@@ -705,6 +755,85 @@ export class CommonProviderApplicationService {
         enabled,
         (this.options.now?.() ?? new Date()).toISOString(),
       );
+      this.changed();
+    });
+  }
+
+  renameAccount(accountId: string, displayName: string): Promise<void> {
+    const trimmed = parseAccountDisplayName(displayName);
+    const baseline = { instanceId: this.instanceId, contextId: this.getBackend().contextId };
+    return this.refresh.runAccountOperation(accountId, async () => {
+      this.assertContext(baseline);
+      this.assertActiveBackend();
+      this.options.mutations?.assertAvailable();
+      const account = this.account(accountId);
+      const customDisplayName = trimmed.length > 0;
+      const isShared = this.getBackend().active === "shared";
+      let nextMaskedIdentifier = account.maskedIdentifier;
+      let privateEnvelope: CredentialEnvelope | undefined;
+
+      if (isShared && this.options.credentials.setSharedDisplayName) {
+        const synced = await this.trySyncSharedDisplayName(
+          account.id,
+          customDisplayName ? trimmed : null,
+        );
+        this.assertContext(baseline);
+        if (synced?.maskedIdentifier) {
+          nextMaskedIdentifier = synced.maskedIdentifier;
+        }
+      } else if (account.authMethod === "api-key") {
+        try {
+          const loaded = await this.options.credentials.load(account.id);
+          this.assertContext(baseline);
+          if (loaded.secrets.apiKey) {
+            if (trimmed && trimmed.includes(loaded.secrets.apiKey)) {
+              throw new AppError("validation", "账号名称不能包含密钥");
+            }
+            nextMaskedIdentifier = maskApiKey(loaded.secrets.apiKey);
+            privateEnvelope = loaded;
+          }
+        } catch (error) {
+          if (error instanceof AppError && error.code === "validation") throw error;
+        }
+      }
+
+      const nextDisplayName = customDisplayName ? trimmed : nextMaskedIdentifier;
+      const wasCustom = account.publicMetadata.customDisplayName === true;
+      const maskChanged = nextMaskedIdentifier !== account.maskedIdentifier;
+      const localUnchanged =
+        account.displayName === nextDisplayName && wasCustom === customDisplayName && !maskChanged;
+
+      if (!localUnchanged) {
+        const updatedAt = (this.options.now?.() ?? new Date()).toISOString();
+        const nextMetadata = { ...account.publicMetadata };
+        if (customDisplayName) nextMetadata.customDisplayName = true;
+        else delete nextMetadata.customDisplayName;
+        const updatedAccount: Account = {
+          ...account,
+          displayName: nextDisplayName,
+          maskedIdentifier: nextMaskedIdentifier,
+          publicMetadata: nextMetadata,
+          updatedAt,
+        };
+        if (maskChanged) {
+          if (!isShared && privateEnvelope) {
+            await this.options.credentials.saveAccount(updatedAccount, privateEnvelope);
+          } else {
+            this.options.storage.accounts.save(updatedAccount);
+          }
+        } else if (this.options.storage.accounts.setDisplayName) {
+          this.options.storage.accounts.setDisplayName(
+            account.id,
+            nextDisplayName,
+            customDisplayName,
+            updatedAt,
+          );
+        } else {
+          this.options.storage.accounts.save(updatedAccount);
+        }
+      } else if (!isShared) {
+        return;
+      }
       this.changed();
     });
   }

@@ -124,6 +124,11 @@ export interface IProviderService {
     enabled: boolean,
     context?: CommandContext,
   ): Promise<ServiceResult<void>>;
+  renameAccount(
+    accountId: string,
+    displayName: string,
+    context?: CommandContext,
+  ): Promise<ServiceResult<void>>;
   deleteAccount(accountId: string, context?: DeleteAccountContext): Promise<ServiceResult<void>>;
   refreshCredentials(
     accountId: string,

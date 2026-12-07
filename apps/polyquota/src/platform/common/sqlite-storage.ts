@@ -156,6 +156,28 @@ export class SqliteStorage implements StoragePort {
         .run(enabled ? 1 : 0, updatedAt, id);
       if (result.changes !== 1) throw new AppError("validation", "Account does not exist");
     },
+    setDisplayName: (
+      id: string,
+      displayName: string,
+      customDisplayName: boolean,
+      updatedAt: string,
+    ): void => {
+      const row = this.database.prepare("SELECT * FROM accounts WHERE id = ?").get(id) as
+        | AccountRow
+        | undefined;
+      if (!row) throw new AppError("validation", "Account does not exist");
+      const nextMetadata = {
+        ...parseJson<Account["publicMetadata"]>(row.public_metadata, "Account metadata"),
+      };
+      if (customDisplayName) nextMetadata.customDisplayName = true;
+      else delete nextMetadata.customDisplayName;
+      const result = this.database
+        .prepare(
+          "UPDATE accounts SET display_name = ?, public_metadata = ?, updated_at = ? WHERE id = ?",
+        )
+        .run(displayName, JSON.stringify(nextMetadata), updatedAt, id);
+      if (result.changes !== 1) throw new AppError("validation", "Account does not exist");
+    },
     setCredentialState: (
       id: string,
       state: Account["credentialState"],

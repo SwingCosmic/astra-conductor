@@ -166,7 +166,7 @@ void app
         }
         if (mode === "file") {
           await window.webContents.executeJavaScript(`(async () => {
-            [...document.querySelectorAll("nav button")].find(button => button.textContent.includes("服务商")).click();
+            [...document.querySelectorAll("nav button")].find(button => button.textContent.includes("供应商")).click();
             const limit = Date.now() + 5000;
             while (document.querySelectorAll(".provider-row").length !== 8) { if (Date.now() > limit) throw new Error("Shared provider page did not load"); await new Promise(r => setTimeout(r, 20)); }
           })()`);

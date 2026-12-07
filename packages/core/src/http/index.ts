@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { BrokerError } from "@astra-conductor/credentials";
 import {
   ContractValidationError,
+  parseAccountDisplayName,
   parseAccountId,
   parseAppearancePreference,
   parseCommandContext,
@@ -32,6 +33,7 @@ export interface ProviderHttpService {
   finishAuth(sessionId: string): Awaitable<unknown>;
   cancelAuth(sessionId: string): Awaitable<unknown>;
   setAccountEnabled(accountId: string, enabled: boolean): Awaitable<unknown>;
+  renameAccount?(accountId: string, displayName: string): Awaitable<unknown>;
   deleteAccount(accountId: string, expectedRecordRevision?: string): Awaitable<unknown>;
   refreshCredentials(accountId: string): Awaitable<unknown>;
 }
@@ -190,6 +192,14 @@ export function createProviderRoutes(
     const request = await command(c, options, ["enabled"]);
     if (typeof request.enabled !== "boolean") invalid();
     return service.setAccountEnabled(id, request.enabled);
+  });
+  route("POST", "/api/v1/accounts/:accountId/rename", async (c) => {
+    const id = parseAccountId(c.req.param("accountId"));
+    const request = await command(c, options, ["displayName"]);
+    const displayName = parseAccountDisplayName(request.displayName);
+    if (!service.renameAccount)
+      throw new AppError("capability-unavailable", "当前服务不支持重命名账号");
+    return service.renameAccount(id, displayName);
   });
   route("POST", "/api/v1/accounts/:accountId/delete", async (c) => {
     const id = parseAccountId(c.req.param("accountId"));

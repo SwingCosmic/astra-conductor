@@ -335,4 +335,215 @@ describe("common provider application and HTTP composition", () => {
     const response = await product.app.request("/api/v1/providers");
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
+
+  it("renames subscription accounts and resets back to masked fallback when cleared", async () => {
+    const product = fixture();
+    product.storage.accounts.save(product.account);
+    const snapshot = await product.service.getSnapshot();
+    expect(snapshot.actions.renameAccount?.state).toBe("enabled");
+    const context = { instanceId: snapshot.instanceId, contextId: snapshot.backend.contextId };
+
+    const renamed = await product.post("/api/v1/accounts/account-1/rename", {
+      ...context,
+      displayName: "主力账号",
+    });
+    expect(renamed.status).toBe(200);
+    expect(product.storage.accounts.get("account-1")).toMatchObject({
+      displayName: "主力账号",
+      publicMetadata: expect.objectContaining({ customDisplayName: true }),
+    });
+
+    const cleared = await product.post("/api/v1/accounts/account-1/rename", {
+      ...context,
+      displayName: "   ",
+    });
+    expect(cleared.status).toBe(200);
+    const afterClear = product.storage.accounts.get("account-1");
+    expect(afterClear?.displayName).toBe(product.account.maskedIdentifier);
+    expect(afterClear?.publicMetadata.customDisplayName).toBeUndefined();
+  });
+
+  it("recomputes masked API key and persists to credentials when editing a legacy Gemini connection", async () => {
+    const storage = new MemoryStorage();
+    const geminiDescriptor = providerCatalog.find((item) => item.provider === "gemini")!;
+    const registry = new ProviderRegistry([
+      { descriptor: { ...geminiDescriptor, capabilities: ["multiple-accounts"] } },
+    ]);
+    const auth = new AuthCoordinator(registry);
+    sessions.push(auth);
+    const saved = new Map<string, { account: Account; envelope: unknown }>();
+    const vault: CredentialService = {
+      load: vi.fn(async (id: string) => {
+        const found = saved.get(id);
+        if (!found) throw new Error("missing");
+        return found.envelope as Awaited<ReturnType<CredentialService["load"]>>;
+      }),
+      save: vi.fn(async () => undefined),
+      saveAccount: vi.fn(async (acc, env) => {
+        storage.accounts.save(acc);
+        saved.set(acc.id, { account: acc, envelope: env });
+      }),
+      removeShared: vi.fn(async () => undefined),
+      setSharedDisplayName: vi.fn(async () => undefined),
+      recordRevision: () => "1",
+    };
+    const service = new CommonProviderApplicationService({
+      storage,
+      credentials: vault,
+      registry,
+      auth,
+      backend: () => ({ contextId: "shared-1", selected: "shared", active: "shared" }),
+    });
+
+    // Legacy Gemini API record where maskedIdentifier mistakenly equaled displayName.
+    const legacyAccount: Account = {
+      id: "gemini-legacy-1",
+      provider: "gemini",
+      offeringId: "gemini-api-key",
+      authMethod: "api-key",
+      stableIdentity: "gemini-legacy-1",
+      displayName: "My Gemini",
+      maskedIdentifier: "My Gemini",
+      enabled: true,
+      credentialState: "available",
+      publicMetadata: { credentialBindingRevision: "default-rev-1" },
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    storage.accounts.save(legacyAccount);
+    saved.set(legacyAccount.id, {
+      account: legacyAccount,
+      envelope: {
+        version: 1,
+        accountId: legacyAccount.id,
+        provider: "gemini",
+        authMethod: "api-key",
+        expiresAt: null,
+        secrets: { apiKey: "AIzaSyExampleSecretKeyValue9876" },
+        credentialBindingRevision: "default-rev-1",
+      },
+    });
+
+    const current = await service.getConnection(legacyAccount.id);
+    await service.editConnection(legacyAccount.id, {
+      providerId: "gemini",
+      offeringId: "gemini-api-key",
+      displayName: "My Gemini",
+      expectedRecordRevision: current.recordRevision,
+      routes: current.routes.map(({ protocol, baseUrl, protocolVersion }) => ({
+        protocol,
+        baseUrl,
+        protocolVersion,
+      })),
+    });
+
+    expect(vault.saveAccount).toHaveBeenCalledTimes(1);
+    const updated = storage.accounts.get(legacyAccount.id);
+    expect(updated?.displayName).toBe("My Gemini");
+    expect(updated?.maskedIdentifier).toBe("AI***76");
+    expect(updated?.publicMetadata.customDisplayName).toBe(true);
+  });
+
+  it("syncs subscription account renames and clears through shared credentials", async () => {
+    const storage = new MemoryStorage();
+    const descriptor = providerCatalog.find((item) => item.provider === "codex")!;
+    const registry = new ProviderRegistry([{ descriptor: { ...descriptor, capabilities: [] } }]);
+    const auth = new AuthCoordinator(registry);
+    sessions.push(auth);
+    const setSharedDisplayName = vi.fn(async () => undefined);
+    const vault: CredentialService = {
+      load: vi.fn(async () => {
+        throw new Error("should not load");
+      }),
+      save: vi.fn(async () => undefined),
+      saveAccount: vi.fn(async () => undefined),
+      setSharedDisplayName,
+    };
+    const service = new CommonProviderApplicationService({
+      storage,
+      credentials: vault,
+      registry,
+      auth,
+      backend: () => ({ contextId: "shared-1", selected: "shared", active: "shared" }),
+    });
+    const subAccount: Account = {
+      id: "codex-shared-1",
+      provider: "codex",
+      offeringId: "codex",
+      authMethod: "cli-import",
+      stableIdentity: "personal:user-1",
+      displayName: "sw***@gmail.com",
+      maskedIdentifier: "sw***@gmail.com",
+      enabled: true,
+      credentialState: "available",
+      publicMetadata: {},
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    };
+    storage.accounts.save(subAccount);
+
+    await service.renameAccount(subAccount.id, "主力 Codex");
+    expect(setSharedDisplayName).toHaveBeenNthCalledWith(1, subAccount.id, "主力 Codex");
+    expect(storage.accounts.get(subAccount.id)).toMatchObject({
+      displayName: "主力 Codex",
+      publicMetadata: expect.objectContaining({ customDisplayName: true }),
+    });
+
+    await service.renameAccount(subAccount.id, "");
+    expect(setSharedDisplayName).toHaveBeenNthCalledWith(2, subAccount.id, null);
+    expect(storage.accounts.get(subAccount.id)?.displayName).toBe("sw***@gmail.com");
+    expect(storage.accounts.get(subAccount.id)?.publicMetadata.customDisplayName).toBeUndefined();
+  });
+
+  it("recomputes maskedIdentifier unconditionally when renaming an API-key subscription account", async () => {
+    const storage = new MemoryStorage();
+    const descriptor = providerCatalog.find((item) => item.provider === "opencode-go")!;
+    const registry = new ProviderRegistry([{ descriptor: { ...descriptor, capabilities: [] } }]);
+    const auth = new AuthCoordinator(registry);
+    sessions.push(auth);
+    const envelope = {
+      version: 1 as const,
+      accountId: "opencode-1",
+      provider: "opencode-go",
+      authMethod: "api-key" as const,
+      expiresAt: null,
+      secrets: { apiKey: "oc_sk_abcdef123456yz" },
+    };
+    const vault: CredentialService = {
+      load: vi.fn(async () => envelope),
+      save: vi.fn(async () => undefined),
+      saveAccount: vi.fn(async (acc) => {
+        storage.accounts.save(acc);
+      }),
+    };
+    const service = new CommonProviderApplicationService({
+      storage,
+      credentials: vault,
+      registry,
+      auth,
+      backend: () => ({ contextId: "private-1", selected: "private", active: "private" }),
+    });
+    storage.accounts.save({
+      id: "opencode-1",
+      provider: "opencode-go",
+      offeringId: "opencode-go",
+      authMethod: "api-key",
+      stableIdentity: "opencode-go:fp1",
+      displayName: "OpenCode Go",
+      maskedIdentifier: "oc**************yz",
+      enabled: true,
+      credentialState: "available",
+      publicMetadata: { product: "opencode-go" },
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    await service.renameAccount("opencode-1", "我的 Go");
+    expect(vault.saveAccount).toHaveBeenCalledTimes(1);
+    expect(storage.accounts.get("opencode-1")).toMatchObject({
+      displayName: "我的 Go",
+      maskedIdentifier: "oc_sk_ab***yz",
+      publicMetadata: expect.objectContaining({ customDisplayName: true }),
+    });
+  });
 });

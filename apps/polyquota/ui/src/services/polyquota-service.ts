@@ -88,6 +88,7 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
         actions: {
           startAuth: { state: "enabled" },
           setAccountEnabled: { state: "enabled" },
+          renameAccount: { state: "enabled" },
           deleteAccount: { state: "enabled" },
           refreshCredentials: { state: "enabled" },
         },
@@ -96,6 +97,7 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
     },
     subscribe: (listener) => this.subscribe(listener),
     setAccountEnabled: (id, enabled) => this.setAccountEnabled(id, enabled),
+    renameAccount: (id, displayName) => this.renameAccount(id, displayName),
     deleteAccount: (id) => this.deleteAccount(id),
     refreshCredentials: (id) => this.refreshCredentials(id),
     startAuth: (request) => this.startAuth(request),
@@ -181,6 +183,31 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
       account.updatedAt = new Date().toISOString();
       this.commit(["accounts"]);
     }
+    return Promise.resolve({ ok: true, value: undefined });
+  }
+
+  renameAccount(accountId: string, displayName: string): Promise<ServiceResult<void>> {
+    const account = this.snapshot.accounts.find((item) => item.id === accountId);
+    if (!account) {
+      return Promise.resolve({
+        ok: false,
+        error: {
+          code: "validation",
+          message: "演示数据中不存在该账号",
+          retryable: false,
+        },
+      });
+    }
+    const trimmed = displayName.trim();
+    const custom = trimmed.length > 0;
+    const nextName = custom ? trimmed : account.maskedIdentifier;
+    const nextMetadata = { ...account.publicMetadata };
+    if (custom) nextMetadata.customDisplayName = true;
+    else delete nextMetadata.customDisplayName;
+    account.displayName = nextName;
+    account.publicMetadata = nextMetadata;
+    account.updatedAt = new Date().toISOString();
+    this.commit(["accounts"]);
     return Promise.resolve({ ok: true, value: undefined });
   }
 

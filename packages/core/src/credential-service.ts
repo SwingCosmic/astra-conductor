@@ -27,6 +27,8 @@ export interface CredentialService {
   /** Expiry from an already observed credential for display; never initiates a read. */
   knownExpiry?(accountId: string): string | null | undefined;
   removeShared?(accountId: string, expectedRevision?: string): Promise<void>;
+  /** Synchronizes a non-secret account display name into shared broker metadata. */
+  setSharedDisplayName?(accountId: string, displayName: string | null): Promise<Account | void>;
   /** Shared rotations use the current credential returned with the broker's record lease. */
   refresh?(
     account: Account,
@@ -95,6 +97,13 @@ export class SwitchingCredentialService implements CredentialService {
   async removeShared(accountId: string, expectedRevision?: string): Promise<void> {
     if (!this.shared?.removeShared) throw new AppError("service-unavailable", "共享凭据后端不可用");
     await this.shared.removeShared(accountId, expectedRevision);
+  }
+  async setSharedDisplayName(
+    accountId: string,
+    displayName: string | null,
+  ): Promise<Account | void> {
+    if (!this.shared?.setSharedDisplayName) return;
+    return this.shared.setSharedDisplayName(accountId, displayName);
   }
   async refresh(
     account: Account,

@@ -309,7 +309,7 @@ export class PolyQuotaApplicationService {
         const envelope = await this.vault.load(accountId);
         const usage = this.options.registry.requireUsage(account.provider);
         if (!usage.redeemResetCard) {
-          throw new AppError("validation", "该服务商的重置额度使用协议尚未接入");
+          throw new AppError("validation", "该供应商的重置额度使用协议尚未接入");
         }
         // 消耗请求与快照形态的一致性、聚合 type 与分体 itemId 的有效性由实现校验。
         await usage.redeemResetCard(account, envelope, redemption);
@@ -360,7 +360,7 @@ export class PolyQuotaApplicationService {
       !descriptor.capabilities.includes("usage") ||
       found.offering.supportsSubscriptionUsage === false
     ) {
-      throw new AppError("capability-unavailable", "当前产品不支持此服务商接入点");
+      throw new AppError("capability-unavailable", "当前产品不支持此供应商接入点");
     }
     const operationId = this.startOperation("auth", null, null);
     try {

@@ -1,6 +1,6 @@
 # GraphAgent 与共用 UI 交互优化及数据结构调整设计
 
-本文承接 [模型配置 UI 实施方案](../model-configuration/ui-implementation-plan.md) 首轮界面重构后的遗留问题，针对布局与视觉密度、凭据页与服务商页交互缺陷、凭据迁移独占向导，以及影响交互的数据结构问题给出可直接指导实施的设计规则。涉及 `packages/shared-ui` 的改动同时作用于 GraphAgent 与 PolyQuota，涉及 `packages/contract`、`packages/core` 与 `apps/graph-agent` 的数据结构调整遵循 [项目架构](../../../architecture.md) 与 [前端服务契约](../../design/frontend-contract.md)。
+本文承接 [模型配置 UI 实施方案](../model-configuration/ui-implementation-plan.md) 首轮界面重构后的遗留问题，针对布局与视觉密度、凭据页与供应商页交互缺陷、凭据迁移独占向导，以及影响交互的数据结构问题给出可直接指导实施的设计规则。涉及 `packages/shared-ui` 的改动同时作用于 GraphAgent 与 PolyQuota，涉及 `packages/contract`、`packages/core` 与 `apps/graph-agent` 的数据结构调整遵循 [项目架构](../../../architecture.md) 与 [前端服务契约](../../design/frontend-contract.md)。
 
 分批交付顺序与验收条件见 [实施与验收计划](./implementation-plan.md)。
 
@@ -13,7 +13,7 @@
 当前实现中，共用样式与 GraphAgent 页面样式分别演化，造成控件尺寸偏大、圆角混杂、同屏主操作过多以及折叠区生硬跳变：
 
 - **控件尺寸与圆角膨胀**：`packages/shared-ui/src/styles.css` 中 `.outline-action` / `.primary-action` 为 `padding: 8px 13px; border-radius: 8px`（高度 36–38px），`RichSelect.vue` 触发器与 `_base.scss` 的 `.graph-field select` 均设为 `min-height: 40px`，`CredentialsPage.vue` 的输入框 `padding: 10px 12px`（高度 42px+），而 `.icon-action-btn` 为 `30px`，同行控件高低不齐。卡片、图标与输入框混用 `5px / 6px / 7px / 8px / 10px / 11px / 12px / 16px / 99px` 九种圆角。
-- **页面单调且主次不分明**：`.provider-row` 内每个服务商都放置高饱和实心主按钮「添加账号」（`.primary-action`），一屏同时出现多个同权重主按钮；白底卡片之间缺少层级差与次级表面区分，页面标题 `28px` 与正文间留白偏松（`.content-page` 内边距 `34px 30px 44px`）。
+- **页面单调且主次不分明**：`.provider-row` 内每个供应商都放置高饱和实心主按钮「添加账号」（`.primary-action`），一屏同时出现多个同权重主按钮；白底卡片之间缺少层级差与次级表面区分，页面标题 `28px` 与正文间留白偏松（`.content-page` 内边距 `34px 30px 44px`）。
 - **折叠面板无展开收起过渡**：`ProvidersPage.vue`、`CustomProvidersPanel.vue`、`ActivityPanel.vue` 直接使用 `v-if` 切换显隐；`ModelsPage.vue`、`CatalogPanel.vue`、`ModelFactsPanel.vue`、`RateCardEditor.vue`、`CustomProviderEditor.vue` 直接使用原生 `<details>`，展开与收起均无过渡且不同浏览器箭头样式不统一。
 
 ### 1.2 紧凑桌面工具 Token 规范
@@ -50,7 +50,7 @@
 | 次级操作（Outline） | `.outline-action` | 白底 + `#cbd5e1` 描边 + 深灰字 | 辅助工具动作（如「重新检查」「选择目录」「导出」「更新快照」）。 |
 | 低频/图标操作 | `.icon-action-btn` / `.ghost-action` | `28×28` 图标按钮或无边框文字按钮 | 编辑、刷新、删除、收起/展开、恢复继承；危险操作悬停才显示淡红底色。 |
 
-在 [服务商接入页](../../../../packages/shared-ui/src/providers/ProvidersPage.vue) 中，各服务商卡片头部的「添加账号」由 `.primary-action` 改为 `.accent-action`（高度 `28px`），页面顶部仅「创建自定义供应商」保留 `.primary-action`。
+在 [供应商接入页](../../../../packages/shared-ui/src/providers/ProvidersPage.vue) 中，各供应商卡片头部的「添加账号」由 `.primary-action` 改为 `.accent-action`（高度 `28px`），页面顶部仅「创建自定义供应商」保留 `.primary-action`。
 
 ### 1.4 统一折叠面板组件与过渡规范
 
@@ -87,7 +87,7 @@
 
 ---
 
-## 2. 凭据页与服务商页布局修正及细粒度 Loading 机制
+## 2. 凭据页与供应商页布局修正及细粒度 Loading 机制
 
 ### 2.1 凭据管理页同行输入组合（消除文本框挤压按钮换行）
 
@@ -134,15 +134,15 @@
 
 | 页面 | 冲突域 Key | 触发动作示例 | 锁定范围 | 保持可用的交互 |
 | --- | --- | --- | --- | --- |
-| 服务商接入页 | `account:<accountId>` | 刷新令牌、启用/停用、删除账号、变更绑定 | 仅锁定该账号行内的状态变更按钮，仅触发按钮展示 Spinner | 其他账号行操作、所有供应商展开/收起、「模型配置 →」跳转（非删除中）、其他供应商「添加账号」 |
-| 服务商接入页 | `provider:<providerId>` | 查询删除引用、删除自定义供应商 | 仅锁定该供应商卡片的编辑/删除按钮 | 其他供应商卡片、内置供应商列表、展开/收起 |
+| 供应商接入页 | `account:<accountId>` | 刷新令牌、启用/停用、删除账号、变更绑定 | 仅锁定该账号行内的状态变更按钮，仅触发按钮展示 Spinner | 其他账号行操作、所有供应商展开/收起、「模型配置 →」跳转（非删除中）、其他供应商「添加账号」 |
+| 供应商接入页 | `provider:<providerId>` | 查询删除引用、删除自定义供应商 | 仅锁定该供应商卡片的编辑/删除按钮 | 其他供应商卡片、内置供应商列表、展开/收起 |
 | 凭据管理页 | `scope:component` | 检查最新版本、下载并安装、安装本地包、卸载组件 | 仅锁定「凭据服务组件」卡片内的组件操作按钮 | 顶部「重新检查」「返回设置」、上方存储状态与向导入口（卸载中除外） |
 | 凭据管理页 | `scope:refresh` | 顶部「重新检查」 | 仅在「重新检查」按钮展示 Spinner 并防重入 | 已有只读信息、返回设置、展开/收起 |
 | 凭据管理页 | `scope:migration` | 导出发布、验证密钥、确认导入、迁移到共享、准备快照、切换到内置、重试清理 | 仅锁定当前向导主操作及与后端写屏障冲突的写操作（当 `status.frozen === true` 时由后端能力位同步禁用） | 「暂离返回概览」（非临界提交瞬态）、查看脱敏账号、复制密钥、切换非冲突页面 |
 
 - **SSE 刷新与局部 Loading 协作**：局部请求进行中收到 SSE 推送时，不清空其他域的表单草稿；仅按最新快照更新对应实体状态，请求完成后按 `pendingKeys.delete(key)` 精确释放该域锁。
 
-### 2.3 服务商接入页 Flex/Grid 布局重构与账号行对齐
+### 2.3 供应商接入页 Flex/Grid 布局重构与账号行对齐
 
 **现状根因**：
 1. [ProvidersPage.vue](../../../../packages/shared-ui/src/providers/ProvidersPage.vue) 的 `.provider-account-row` 在 `styles.css` 中定义了 7 列固定 Grid（`auto minmax(190px, 1fr) minmax(110px, auto) minmax(100px, auto) auto auto auto`），但模板把多达 5 个带 `v-if` 的条件按钮（含 `#account-actions` 插槽里的「模型配置」）直接作为平级子元素放入 Grid，实际子元素数在 5–9 个之间变化。多于 7 个时末尾按钮直接换行掉到头像下方；少于 7 个时按钮左偏错位。

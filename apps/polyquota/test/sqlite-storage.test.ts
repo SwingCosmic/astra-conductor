@@ -246,4 +246,32 @@ describe("SqliteStorage", () => {
     expect(file).toContain("ciphertext-without-secret");
     expect(file).not.toContain("plain-test-access-token");
   });
+
+  it("persists renamed display names and customDisplayName metadata across reopen", () => {
+    const filename = tempDatabase();
+    const first = new SqliteStorage(filename);
+    const saved = account();
+    first.accounts.save(saved);
+    first.accounts.setDisplayName(saved.id, "个人主力", true, "2026-04-12T01:00:00.000Z");
+    first.close();
+
+    const reopened = new SqliteStorage(filename);
+    expect(reopened.accounts.get(saved.id)).toMatchObject({
+      displayName: "个人主力",
+      maskedIdentifier: saved.maskedIdentifier,
+      publicMetadata: expect.objectContaining({ customDisplayName: true }),
+    });
+    reopened.accounts.setDisplayName(
+      saved.id,
+      saved.maskedIdentifier,
+      false,
+      "2026-04-12T02:00:00.000Z",
+    );
+    reopened.close();
+
+    const afterClear = new SqliteStorage(filename);
+    expect(afterClear.accounts.get(saved.id)?.displayName).toBe(saved.maskedIdentifier);
+    expect(afterClear.accounts.get(saved.id)?.publicMetadata.customDisplayName).toBeUndefined();
+    afterClear.close();
+  });
 });

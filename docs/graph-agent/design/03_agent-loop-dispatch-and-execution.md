@@ -542,7 +542,7 @@ PromptSnapshot 与 callId 存入原始档案，保留实际输入、已选记忆
 
 ### 6.1 共享边界
 
-provider、账号、模型目录、协议 route、codec、推理执行和用量基础类型属于共享 Core，见[跨服务商服务协议设计](../../common/core/provider/design.md)与[凭据共享](../../common/core/credential-sharing/design.md)。GraphAgent 只拥有 `ModelPolicy`、候选选择、`ModelLease`、预算、回退和亲和策略；不调用 PolyQuota 服务，不打开其数据库，也不重新定义 provider/协议基础类型。
+provider、账号、模型目录、协议 route、codec、推理执行和用量基础类型属于共享 Core，见[跨供应商服务协议设计](../../common/core/provider/design.md)与[凭据共享](../../common/core/credential-sharing/design.md)。GraphAgent 只拥有 `ModelPolicy`、候选选择、`ModelLease`、预算、回退和亲和策略；不调用 PolyQuota 服务，不打开其数据库，也不重新定义 provider/协议基础类型。
 
 账号授权状态与可执行 inference route 相互独立，UI 分别展示二者。
 
@@ -579,7 +579,7 @@ TaskRevision + TemplateRevision + Workspace 授权
 | 平台 credits          | 保留计量单位和转换依据，不能与金额直接相加                  |
 | 时间与轮次            | 截止时间、活动时间、最大模型轮次、返工轮次                  |
 | 并发与工具次数        | 执行槽、账号限额、工具/外包配额                             |
-| Provider quota window | 服务商窗口、剩余事实、resetAt、获取时间和可信度             |
+| Provider quota window | 供应商窗口、剩余事实、resetAt、获取时间和可信度             |
 
 Goal 可以只设置其中几项上限，但派生工作的每项有效限制不得超过父级剩余授权。账号配额窗口属于外部共享资源观测值，与 Goal 预算分开计量；其他客户端可能并发消耗同一账号额度，本地预留仅约束本宿主派发。
 

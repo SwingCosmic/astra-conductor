@@ -697,7 +697,7 @@ describe("Kimi adapter", () => {
       authMethod: "api-key",
       offeringId: "kimi-code-cn",
       displayName: "Kimi Code 国内版",
-      maskedIdentifier: "sk-c***-key",
+      maskedIdentifier: "sk-cn-***",
       publicMetadata: {},
     });
     const fingerprint = createHash("sha256").update("sk-cn-key").digest("hex").slice(0, 32);

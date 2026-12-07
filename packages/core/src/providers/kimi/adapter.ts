@@ -3,6 +3,7 @@ import { createCredentialReuseCheck } from "../credential-reuse-policy.js";
 import { CoreServices } from "../../services/contracts.js";
 import type { ServiceResolver } from "../../services/registry.js";
 import { AppError } from "../../errors.js";
+import { maskApiKey, preserveCustomDisplayName } from "../../masking.js";
 import type {
   Account,
   CredentialEnvelope,
@@ -99,11 +100,6 @@ interface VendorQuota {
 
 function fingerprint(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 32);
-}
-
-function maskApiKey(apiKey: string): string {
-  if (apiKey.length <= 8) return `${apiKey.slice(0, 2)}***`;
-  return `${apiKey.slice(0, 4)}***${apiKey.slice(-4)}`;
 }
 
 function textMetadata(value: PublicMetadata[string]): string | undefined {
@@ -525,17 +521,18 @@ export class KimiAccountProvisioner {
   async save(input: KimiProvisioningResult): Promise<Account> {
     const timestamp = this.now().toISOString();
     const existing = this.storage.accounts.findByStableIdentity("kimi", input.stableIdentity);
+    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "kimi",
       offeringId: input.offeringId,
       authMethod: input.authMethod,
       stableIdentity: input.stableIdentity,
-      displayName: input.displayName,
+      displayName: preserved.displayName,
       maskedIdentifier: input.maskedIdentifier,
       enabled: existing?.enabled ?? true,
       credentialState: "available",
-      publicMetadata: input.publicMetadata,
+      publicMetadata: preserved.publicMetadata,
       createdAt: existing?.createdAt ?? timestamp,
       updatedAt: timestamp,
     };

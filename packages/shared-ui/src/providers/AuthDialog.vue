@@ -276,7 +276,7 @@ onBeforeUnmount(() => {
           <span>2</span>
           <div>
             <strong>在浏览器完成授权</strong>
-            <p>{{ pending ? "正在等待浏览器回调…" : "启动后使用授权链接前往服务商页面。" }}</p>
+            <p>{{ pending ? "正在等待浏览器回调…" : "启动后使用授权链接前往供应商页面。" }}</p>
             <a
               v-if="pending?.interaction === 'browser-callback' && pending.authorizationUrl"
               :href="pending.authorizationUrl"
@@ -341,7 +341,7 @@ onBeforeUnmount(() => {
         />
         <p>应用会先验证配额接口，再通过系统安全存储保存加密副本。</p>
         <a v-if="provider.websiteUrl" :href="provider.websiteUrl" target="_blank" rel="noreferrer"
-          >前往服务商管理页面</a
+          >前往供应商管理页面</a
         >
       </div>
 

@@ -195,7 +195,7 @@ describe("auth coordinator", () => {
     );
 
     await expect(coordinator.start("zai-coding-plan", "api-key")).rejects.toThrow(
-      "尚未实现服务商接入：glm",
+      "尚未实现供应商接入：glm",
     );
   });
 

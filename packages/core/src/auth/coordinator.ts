@@ -86,7 +86,7 @@ export class AuthCoordinator {
     if (!found) throw new AppError("validation", `未知接入点：${offeringId}`);
     const account = this.registry.getAccount(found.provider);
     if (!account) {
-      throw new AppError("validation", `尚未实现服务商接入：${found.provider}`);
+      throw new AppError("validation", `尚未实现供应商接入：${found.provider}`);
     }
     if (!found.offering.authMethods.some((item) => item.method === method)) {
       throw new AppError("validation", `接入点 ${offeringId} 不支持认证方式：${method}`);

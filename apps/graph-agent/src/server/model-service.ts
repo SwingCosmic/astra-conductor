@@ -46,6 +46,7 @@ import {
   previewModelChat,
   projectDiscoveredModels,
   projectNewApiFamilyModels,
+  resolveAccountDisplay,
   resolveModelRoutes,
   toPublicError,
   estimateCharge,
@@ -519,7 +520,10 @@ export class GraphModelService {
         ),
       );
     return {
-      accountDisplayName: account.displayName,
+      accountDisplayName: resolveAccountDisplay(
+        account,
+        isLocalKeyAccount(account, (id) => this.options.registry.findOffering(id)),
+      ).primary,
       providerId: account.provider,
       offeringId: account.offeringId,
       accountId: account.id,

@@ -60,7 +60,7 @@ PolyQuota 基础资产为 `polyquota.svg` 与 `polyquota-white.svg`，状态资�
 
 - **按独立用量分组计分**：有多个独立配额池的订阅（如 Antigravity 的 `Gemini Models`、`Claude and GPT models`），每个非排除分组作为独立计分单元分别推导窗口族剩余并按自身权重参与顶层加权；单分组订阅只有 1 个计分单元，与原账号级计分等价。
 - **单卡状态等于内部非排除分组的加权平均**：每个分组先在组内取有效配额的最低剩余百分比，再按各分组权重求加权平均得到卡片总剩余。单个低权重分组耗尽（如 Google AI Pro 下 `Claude and GPT models` 归零）会如实反映在该分组的进度条与折叠摘要上，而不会把整张卡片压成红色。
-- **禁止用 `quota.total` 跨账号或跨组赋权**：多数服务商把百分比归一成 100 或 1000，权重与展示名统一由 Core `descriptor.ts` 声明并在运行时查表。
+- **禁止用 `quota.total` 跨账号或跨组赋权**：多数供应商把百分比归一成 100 或 1000，权重与展示名统一由 Core `descriptor.ts` 声明并在运行时查表。
 
 ```mermaid
 flowchart TB
@@ -121,7 +121,7 @@ export interface ProviderPlanDescriptor {
   match: readonly (string | RegExp)[];
   /** 默认分组权重：单分组订阅直接作为账号权重；多分组订阅作为未单独声明分组的回退权重。 */
   multiplier: number;
-  /** 可选分组权重映射：键为规范化后的 group.key，值采用与 multiplier 相同的服务商基线刻度（有限正数）。 */
+  /** 可选分组权重映射：键为规范化后的 group.key，值采用与 multiplier 相同的供应商基线刻度（有限正数）。 */
   groupMultipliers?: Readonly<Record<string, number>>;
   source: ProviderPlanSource;
   legacy?: boolean;
@@ -161,27 +161,27 @@ R 驱动托盘色与任务栏进度；两个环形进度分别展示 `S_5h` 与 
 
 #### 各家档位来源与权重推定规则
 
-**各服务商可获取字段：**
+**各供应商可获取字段：**
 
-| 来源 | `usage.plan` 档位名 | 服务商内有序倍数与分组结构 | `quota.total` 是否真实容量 |
+| 来源 | `usage.plan` 档位名 | 供应商内有序倍数与分组结构 | `quota.total` 是否真实容量 |
 | --- | --- | --- | --- |
 | GLM | 有（Lite / Pro / Max） | 单分组；周积分 10000 / 60000 / 140000，即 **1 : 6 : 14** | 有时有积分绝对值；周窗口偶发只有百分比，此时 total 写成 100 |
 | Codex | 有（free / go / plus / prolite / pro / team / …） | 单分组；按套餐档位阶梯加权 | 否，只有 `used_percent`，total 固定 100 |
 | Claude | 有（tier / plan / Max 5x 等） | 主分组 `default`（Pro=1、Max 5x=5、Max 20x=20）；`model-limits` 为附属限额，排除计分 | 否，utilization 0–100，total 固定 100 |
 | OpenCode Go | 固定产品名 | 单分组，无分档 | 有，美元帽 $12 / $30 / $60，但只有一档产品 |
 | Grok Build | 有 `subscriptionTier` | 单分组，按档位阶梯加权 | 否，只有 `creditUsagePercent` |
-| GitHub Copilot | 有（free / pro / pro+ / max / …） | 单分组，按 AI Credits 月额度阶梯加权 | 有原始计数，跨服务商不可比 |
+| GitHub Copilot | 有（free / pro / pro+ / max / …） | 单分组，按 AI Credits 月额度阶梯加权 | 有原始计数，跨供应商不可比 |
 | Kimi Code | 有（free / go / 付费档） | 单分组；Free / Go 无额度窗口，不进入计分 | 部分窗口为比例池 |
 | Antigravity | 有（Free / Plus / Pro / Ultra 5x / Ultra 20x 等） | **多独立分组**（`gemini_models` 与 `claude_and_gpt_models`；`other_models` 排除计分）；主分组以 Pro=1 为基线，各分组实际容量差异显著 | 否，`remainingFraction` 合成 total=1000 |
 
 写入或调整 `descriptor.ts` 权重表的推定规则（具体数值只维护在各家 `descriptor.ts`，可随观测更新）：
 
-1. 服务商已公布相对倍数 → 用公布值。
+1. 供应商已公布相对倍数 → 用公布值。
 2. 名称里带明确倍率（`5x`、`20x`）→ 用该数字。
 3. 免费、超轻量（`free` / `go` / `starter` / `lite`）→ 无官方比例时取 **0.1**；有官方比例时按官方比例（如 Antigravity 主分组官方 `1 Pro = 2 Plus = 4 Free`，Free 主分组为 **0.25**）。
 4. 只有档位标识、无倍数：从低到高 **0.1 / 1 / 5 / 20**，对应 starter·lite / plus / pro / max·ultra。
 5. 套餐未知或无公开信息 → **5**（中档）。
-6. **多分组独立权重推定（以 Antigravity 为例）**：各分组权重使用与套餐 `multiplier` 相同的服务商基线刻度：
+6. **多分组独立权重推定（以 Antigravity 为例）**：各分组权重使用与套餐 `multiplier` 相同的供应商基线刻度：
    - 主分组 `gemini_models`：使用该档位的基线 `multiplier`（官方 `1 Pro = 2 Plus = 4 Free` 仅适用于主 Gemini 用量，即 Free / Starter / Lite = 0.25、Plus = 0.5、Pro = 1、Ultra 5x = 5、Ultra 20x = 20）。
    - 独立第三方分组 `claude_and_gpt_models`：Pro 及以下档位（`pro`、`plus`、`free`、`starter`、`lite`）统一取 **0.1**；Ultra 档（`ultra-5x`、`ultra`）相当于 Pro 主分组，取 **1**。
    - 未来上游新增且未在 `groupMultipliers` 单独声明的独立分组：默认回退至当前档位 `multiplier`，确认真实额度比例后再单独配置。

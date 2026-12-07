@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ActionButton, CredentialsPage, ThemeSettingsPanel } from "@astra-conductor/shared-ui";
+import { ActionButton, ThemeSettingsPanel } from "@astra-conductor/shared-ui";
 import "@astra-conductor/shared-ui/styles/patterns/settings-card";
 import HostStatus from "../components/HostStatus.vue";
 import { onMounted, ref, watch } from "vue";
@@ -13,7 +13,6 @@ const proxy = ref("正在读取…");
 const busy = ref(false);
 const message = ref("");
 const service = usePolyQuotaService();
-const managingCredentials = ref(false);
 
 function unwrap<T>(result: IpcResult<T>): T {
   if (!result.ok) throw new Error(result.error.message);
@@ -44,8 +43,7 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <CredentialsPage v-if="managingCredentials" @close="managingCredentials = false" />
-  <section v-else class="content-page settings-page">
+  <section class="content-page settings-page">
     <header class="content-header">
       <div>
         <h1>应用设置</h1>
@@ -85,13 +83,6 @@ onMounted(() => void load());
           scheduler.nextRunAt ? ` · 下次 ${new Date(scheduler.nextRunAt).toLocaleString()}` : ""
         }}
       </p>
-    </section>
-    <section class="settings-card">
-      <h2>凭据存储</h2>
-      <p class="setting-hint">管理凭据服务组件、导出凭据与存储切换。</p>
-      <ActionButton variant="outline" @click="managingCredentials = true">
-        管理凭据存储
-      </ActionButton>
     </section>
     <HostStatus />
     <section class="settings-card">
