@@ -233,6 +233,11 @@ export function validateProviderCatalog(descriptors: readonly ProviderDescriptor
       throw new Error(`Provider catalog declares duplicate provider: ${descriptor.provider}`);
     }
     seenProviders.add(descriptor.provider);
+    if (descriptor.iconKey !== undefined && !identifierPattern.test(descriptor.iconKey)) {
+      throw new Error(
+        `Provider catalog has invalid icon key: ${descriptor.provider}/${descriptor.iconKey}`,
+      );
+    }
     if (!descriptor.offerings.length) {
       throw new Error(`Provider catalog has no offerings: ${descriptor.provider}`);
     }
@@ -368,6 +373,7 @@ export function toPublicProviderDescriptor(
   return {
     provider: descriptor.provider,
     displayName: descriptor.displayName,
+    ...(descriptor.iconKey ? { iconKey: descriptor.iconKey } : {}),
     isCustom: isCustomProviderId(descriptor.provider),
     capabilities: [...descriptor.capabilities],
     offerings: descriptor.offerings.map((offering) => {

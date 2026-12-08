@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   readZCodeCodingPlanApiKey,
   resolveZCodeCredentialsPath,
-} from "../src/providers/glm/zcode-credentials.js";
+} from "../src/providers/zai/zcode-credentials.js";
 
 const directories: string[] = [];
 async function temporaryDirectory(): Promise<string> {

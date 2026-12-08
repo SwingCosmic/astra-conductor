@@ -1,7 +1,7 @@
 import { httpServices } from "./service-helpers.js";
 import { describe, expect, it } from "vitest";
 import { CodexAdapter, type Account, type CredentialEnvelope } from "../src/internal.js";
-import { redeemCodexResetCredit } from "../src/providers/codex/reset-card-redemption.js";
+import { redeemCodexResetCredit } from "../src/providers/openai/reset-card-redemption.js";
 
 const now = new Date("2026-09-30T08:00:00.000Z");
 
@@ -12,7 +12,7 @@ function inDays(days: number): string {
 
 const account: Account = {
   id: "codex-1",
-  provider: "codex",
+  provider: "openai",
   offeringId: "codex",
   authMethod: "browser-oauth",
   stableIdentity: "personal:user-1",
@@ -28,7 +28,7 @@ const account: Account = {
 const envelope: CredentialEnvelope = {
   version: 1,
   accountId: account.id,
-  provider: "codex",
+  provider: "openai",
   authMethod: "browser-oauth",
   expiresAt: null,
   secrets: { accessToken: "access-1", refreshToken: "refresh-1" },

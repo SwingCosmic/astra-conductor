@@ -6,35 +6,35 @@ import {
   type ProviderOfferingModelPolicy,
 } from "./model-policy.js";
 import type { ProviderDescriptor } from "./types.js";
-import { codexDescriptor } from "./codex/descriptor.js";
-import { codexModelPolicy, openAiApiKeyModelPolicy } from "./codex/model-policy.js";
-import { createCodexProvider } from "./codex/bundle.js";
-import { glmDescriptor } from "./glm/descriptor.js";
-import { bigmodelCodingPlanModelPolicy, zaiCodingPlanModelPolicy } from "./glm/model-policy.js";
-import { createGlmProvider } from "./glm/bundle.js";
-import { grokBuildDescriptor } from "./grok-build/descriptor.js";
-import { grokBuildModelPolicy } from "./grok-build/model-policy.js";
-import { createGrokBuildProvider } from "./grok-build/bundle.js";
-import { antigravityDescriptor } from "./antigravity/descriptor.js";
-import { createAntigravityProvider } from "./antigravity/bundle.js";
-import { claudeDescriptor } from "./claude/descriptor.js";
-import { claudeModelPolicy } from "./claude/model-policy.js";
-import { createClaudeProvider } from "./claude/bundle.js";
-import { opencodeGoDescriptor } from "./opencode-go/descriptor.js";
-import { openCodeGoModelPolicy } from "./opencode-go/model-policy.js";
-import { createOpencodeGoProvider } from "./opencode-go/bundle.js";
-import { githubCopilotDescriptor } from "./github-copilot/descriptor.js";
-import { createGithubCopilotProvider } from "./github-copilot/bundle.js";
-import { kimiDescriptor } from "./kimi/descriptor.js";
+import { openAiDescriptor } from "./openai/descriptor.js";
+import { codexModelPolicy, openAiApiKeyModelPolicy } from "./openai/model-policy.js";
+import { createOpenAiProvider } from "./openai/bundle.js";
+import { zaiDescriptor } from "./zai/descriptor.js";
+import { bigmodelCodingPlanModelPolicy, zaiCodingPlanModelPolicy } from "./zai/model-policy.js";
+import { createZaiProvider } from "./zai/bundle.js";
+import { xAiDescriptor } from "./xai/descriptor.js";
+import { grokBuildModelPolicy } from "./xai/model-policy.js";
+import { createXAiProvider } from "./xai/bundle.js";
+import { googleDescriptor } from "./google/descriptor.js";
+import { antigravityModelPolicy, geminiModelPolicy } from "./google/model-policy.js";
+import { createGoogleProvider } from "./google/bundle.js";
+import { anthropicDescriptor } from "./anthropic/descriptor.js";
+import { claudeModelPolicy } from "./anthropic/model-policy.js";
+import { createAnthropicProvider } from "./anthropic/bundle.js";
+import { opencodeDescriptor } from "./opencode/descriptor.js";
+import { openCodeGoModelPolicy } from "./opencode/model-policy.js";
+import { createOpencodeProvider } from "./opencode/bundle.js";
+import { githubDescriptor } from "./github/descriptor.js";
+import { createGithubProvider } from "./github/bundle.js";
+import { moonshotDescriptor } from "./moonshot/descriptor.js";
 import {
   kimiApiKeyModelPolicy,
   kimiCodeCnModelPolicy,
   kimiCodeGlobalModelPolicy,
-} from "./kimi/model-policy.js";
-import { createKimiProvider } from "./kimi/bundle.js";
+} from "./moonshot/model-policy.js";
+import { createMoonshotProvider } from "./moonshot/bundle.js";
 import { compatibleKeyDescriptor, compatibleKeyId } from "./compatible-api-key/descriptor.js";
 import { deepSeekDescriptor, deepSeekModelPolicy } from "./deepseek/index.js";
-import { geminiDescriptor, geminiModelPolicy } from "./gemini/index.js";
 import { genericModelPolicy } from "./custom-templates/generic.js";
 import { newApiModelPolicy } from "./new-api/model-policy.js";
 import { openRouterReceiptPolicy } from "./openrouter-receipt.js";
@@ -57,44 +57,44 @@ interface BuiltInProviderSpec {
  */
 const builtInProviderSpecs: readonly BuiltInProviderSpec[] = [
   {
-    descriptor: codexDescriptor,
+    descriptor: openAiDescriptor,
     modelPolicies: [codexModelPolicy, openAiApiKeyModelPolicy],
-    create: createCodexProvider,
+    create: createOpenAiProvider,
   },
   {
-    descriptor: glmDescriptor,
+    descriptor: zaiDescriptor,
     modelPolicies: [bigmodelCodingPlanModelPolicy, zaiCodingPlanModelPolicy],
-    create: createGlmProvider,
+    create: createZaiProvider,
   },
   {
-    descriptor: grokBuildDescriptor,
+    descriptor: xAiDescriptor,
     modelPolicies: [grokBuildModelPolicy],
-    create: createGrokBuildProvider,
+    create: createXAiProvider,
   },
   {
-    descriptor: antigravityDescriptor,
-    modelPolicies: [],
-    create: createAntigravityProvider,
+    descriptor: googleDescriptor,
+    modelPolicies: [antigravityModelPolicy, geminiModelPolicy],
+    create: createGoogleProvider,
   },
   {
-    descriptor: claudeDescriptor,
+    descriptor: anthropicDescriptor,
     modelPolicies: [claudeModelPolicy],
-    create: createClaudeProvider,
+    create: createAnthropicProvider,
   },
   {
-    descriptor: opencodeGoDescriptor,
+    descriptor: opencodeDescriptor,
     modelPolicies: [openCodeGoModelPolicy],
-    create: createOpencodeGoProvider,
+    create: createOpencodeProvider,
   },
   {
-    descriptor: githubCopilotDescriptor,
+    descriptor: githubDescriptor,
     modelPolicies: [],
-    create: createGithubCopilotProvider,
+    create: createGithubProvider,
   },
   {
-    descriptor: kimiDescriptor,
+    descriptor: moonshotDescriptor,
     modelPolicies: [kimiCodeCnModelPolicy, kimiCodeGlobalModelPolicy, kimiApiKeyModelPolicy],
-    create: createKimiProvider,
+    create: createMoonshotProvider,
   },
   {
     descriptor: compatibleKeyDescriptor,
@@ -103,10 +103,6 @@ const builtInProviderSpecs: readonly BuiltInProviderSpec[] = [
   {
     descriptor: deepSeekDescriptor,
     modelPolicies: [deepSeekModelPolicy],
-  },
-  {
-    descriptor: geminiDescriptor,
-    modelPolicies: [geminiModelPolicy],
   },
 ];
 

@@ -8,17 +8,33 @@ import {
   type EncryptedCredential,
 } from "./models.js";
 import type { CredentialCipherPort, StoragePort } from "./ports.js";
+import {
+  CURRENT_CREDENTIAL_DATA_VERSION,
+  canonicalizeProviderId,
+  parseCredentialDataVersion,
+} from "./providers/identity-migration.js";
 
 const secretKeys = new Set<string>(credentialSecretKeys);
 
 function validateEnvelope(account: Account, envelope: CredentialEnvelope): void {
+  const providerMatches =
+    envelope.provider === account.provider ||
+    canonicalizeProviderId(envelope.provider) === account.provider;
   if (
     envelope.version !== 1 ||
     envelope.accountId !== account.id ||
-    envelope.provider !== account.provider ||
+    !providerMatches ||
     envelope.authMethod !== account.authMethod
   ) {
     throw new AppError("secure-storage", "Credential ownership mismatch");
+  }
+  if (
+    envelope.dataVersion !== undefined &&
+    (typeof envelope.dataVersion !== "number" ||
+      !Number.isSafeInteger(envelope.dataVersion) ||
+      envelope.dataVersion < 1)
+  ) {
+    throw new AppError("validation", "Credential envelope has invalid dataVersion");
   }
   const keys = Object.keys(envelope.secrets);
   const invalid = keys.filter((key) => !secretKeys.has(key));
@@ -62,11 +78,20 @@ export class CredentialVault implements CredentialService {
         this.cipher.unavailableReason ?? "System credential protection is unavailable",
       );
     }
+    const existingDataVersion = parseCredentialDataVersion(envelope.dataVersion);
+    const normalized: CredentialEnvelope = {
+      ...envelope,
+      provider: account.provider,
+      dataVersion:
+        existingDataVersion > CURRENT_CREDENTIAL_DATA_VERSION
+          ? existingDataVersion
+          : CURRENT_CREDENTIAL_DATA_VERSION,
+    };
     try {
       return {
         accountId: account.id,
         encryptionVersion: 1,
-        ciphertext: await this.cipher.encrypt(JSON.stringify(envelope)),
+        ciphertext: await this.cipher.encrypt(JSON.stringify(normalized)),
         updatedAt: this.now().toISOString(),
       };
     } catch (error) {
@@ -108,11 +133,24 @@ export class CredentialVault implements CredentialService {
       const decrypted = await this.cipher.decrypt(encrypted.ciphertext);
       const envelope = parseEnvelope(decrypted.plaintext);
       validateEnvelope(account, envelope);
-      if (decrypted.shouldReEncrypt && !this.mutations?.isFrozen) {
-        const replacement = await this.seal(account, envelope);
+      const dataVersion = parseCredentialDataVersion(envelope.dataVersion);
+      const needsUpgrade =
+        dataVersion < CURRENT_CREDENTIAL_DATA_VERSION || envelope.provider !== account.provider;
+      const resultEnvelope: CredentialEnvelope = needsUpgrade
+        ? {
+            ...envelope,
+            provider: account.provider,
+            dataVersion:
+              dataVersion > CURRENT_CREDENTIAL_DATA_VERSION
+                ? dataVersion
+                : CURRENT_CREDENTIAL_DATA_VERSION,
+          }
+        : envelope;
+      if ((decrypted.shouldReEncrypt || needsUpgrade) && !this.mutations?.isFrozen) {
+        const replacement = await this.seal(account, resultEnvelope);
         if (!this.mutations?.isFrozen) this.storage.credentials.save(replacement);
       }
-      return envelope;
+      return resultEnvelope;
     } catch (error) {
       if (error instanceof AppError) throw error;
       throw new AppError("secure-storage", "Credential decryption failed", false, {

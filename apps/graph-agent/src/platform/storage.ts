@@ -11,6 +11,7 @@ import {
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import {
+  CURRENT_CREDENTIAL_DATA_VERSION,
   MemoryStorage,
   type Account,
   type EncryptedCredential,
@@ -20,7 +21,11 @@ import {
   type UsageSnapshot,
 } from "@astra-conductor/core/internal";
 
-type PrivateCredential = EncryptedCredential & { providerId?: string; accountIdentifier?: string };
+export type PrivateCredential = EncryptedCredential & {
+  providerId?: string;
+  accountIdentifier?: string;
+  dataVersion?: number;
+};
 interface StoredState {
   version: 1;
   accounts: Account[];
@@ -120,7 +125,13 @@ export class GraphStorage implements StoragePort {
     get: (id: string) => structuredClone(this.encrypted.get(id) ?? null),
     save: (credential: PrivateCredential) =>
       this.mutate(() => {
-        this.encrypted.set(credential.accountId, structuredClone(credential));
+        this.encrypted.set(
+          credential.accountId,
+          structuredClone({
+            ...credential,
+            dataVersion: credential.dataVersion ?? CURRENT_CREDENTIAL_DATA_VERSION,
+          }),
+        );
       }),
   };
   readonly snapshots = {
@@ -171,6 +182,7 @@ export class GraphStorage implements StoragePort {
       ...credential,
       providerId: account.provider,
       accountIdentifier: account.maskedIdentifier,
+      dataVersion: CURRENT_CREDENTIAL_DATA_VERSION,
     });
   }
   private flush(): void {

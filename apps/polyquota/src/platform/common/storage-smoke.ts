@@ -10,7 +10,7 @@ function smokeAccount(): Account {
   const timestamp = new Date().toISOString();
   return {
     id: "stage3-smoke",
-    provider: "codex",
+    provider: "openai",
     offeringId: "codex",
     authMethod: "cli-import",
     stableIdentity: "smoke:stage3",

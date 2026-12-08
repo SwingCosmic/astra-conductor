@@ -1,5 +1,11 @@
 import type { AppearanceColorMode, AppearancePreference } from "../dto/appearance.js";
-import type { StartAuthRequest } from "../dto/auth.js";
+import type { PublicProviderDescriptor, StartAuthRequest } from "../dto/auth.js";
+import {
+  startupUpgradePhases,
+  type StartupUpgradeError,
+  type StartupUpgradePhase,
+  type StartupUpgradeStatus,
+} from "../dto/startup-upgrade.js";
 import type { ResetCreditRedemption } from "../dto/usage.js";
 import type { CommandContext } from "../service.js";
 
@@ -200,4 +206,121 @@ export function parseCredentialExportRequest(value: unknown): { vaultDirectory: 
   )
     return fail("credentialExport.vaultDirectory");
   return { vaultDirectory };
+}
+
+export function parseIconKey(value: unknown, path = "iconKey"): string {
+  const iconKey = string(value, path);
+  if (!slugPattern.test(iconKey)) return fail(path);
+  return iconKey;
+}
+
+export function parsePublicProviderDescriptor(
+  value: unknown,
+  path = "provider",
+): PublicProviderDescriptor {
+  const record = object(value, path);
+  const provider = string(record.provider, `${path}.provider`);
+  if (!slugPattern.test(provider)) return fail(`${path}.provider`);
+  const displayName = string(record.displayName, `${path}.displayName`);
+  if (!displayName.trim()) return fail(`${path}.displayName`);
+  if (record.iconKey !== undefined) {
+    parseIconKey(record.iconKey, `${path}.iconKey`);
+  }
+  if (!Array.isArray(record.offerings)) return fail(`${path}.offerings`);
+  for (let index = 0; index < record.offerings.length; index++) {
+    const offering = object(record.offerings[index], `${path}.offerings[${index}]`);
+    if (offering.iconKey !== undefined) {
+      parseIconKey(offering.iconKey, `${path}.offerings[${index}].iconKey`);
+    }
+  }
+  return record as unknown as PublicProviderDescriptor;
+}
+
+export function validateSnapshotProviderIconKeys(providers: unknown): void {
+  if (!Array.isArray(providers)) return;
+  for (let index = 0; index < providers.length; index++) {
+    const provider = object(providers[index], `providers[${index}]`);
+    if (provider.iconKey !== undefined) {
+      parseIconKey(provider.iconKey, `providers[${index}].iconKey`);
+    }
+    if (Array.isArray(provider.offerings)) {
+      for (let offeringIndex = 0; offeringIndex < provider.offerings.length; offeringIndex++) {
+        const offering = object(
+          provider.offerings[offeringIndex],
+          `providers[${index}].offerings[${offeringIndex}]`,
+        );
+        if (offering.iconKey !== undefined) {
+          parseIconKey(offering.iconKey, `providers[${index}].offerings[${offeringIndex}].iconKey`);
+        }
+      }
+    }
+  }
+}
+
+export function isStartupUpgradePhase(value: unknown): value is StartupUpgradePhase {
+  return typeof value === "string" && (startupUpgradePhases as readonly string[]).includes(value);
+}
+
+export function parseStartupUpgradeStatus(value: unknown): StartupUpgradeStatus {
+  const record = object(value, "startupUpgrade");
+  const phase = record.phase;
+  if (!isStartupUpgradePhase(phase)) return fail("startupUpgrade.phase");
+  const targetBusinessVersion = number(
+    record.targetBusinessVersion,
+    "startupUpgrade.targetBusinessVersion",
+  );
+  if (!Number.isSafeInteger(targetBusinessVersion) || targetBusinessVersion < 1) {
+    return fail("startupUpgrade.targetBusinessVersion");
+  }
+  const targetCredentialVersion = number(
+    record.targetCredentialVersion,
+    "startupUpgrade.targetCredentialVersion",
+  );
+  if (!Number.isSafeInteger(targetCredentialVersion) || targetCredentialVersion < 1) {
+    return fail("startupUpgrade.targetCredentialVersion");
+  }
+  const total = number(record.total, "startupUpgrade.total");
+  if (!Number.isSafeInteger(total) || total < 0) return fail("startupUpgrade.total");
+  const completed = number(record.completed, "startupUpgrade.completed");
+  if (!Number.isSafeInteger(completed) || completed < 0 || completed > total) {
+    return fail("startupUpgrade.completed");
+  }
+  const percent = number(record.percent, "startupUpgrade.percent");
+  if (!Number.isSafeInteger(percent) || percent < 0 || percent > 100) {
+    return fail("startupUpgrade.percent");
+  }
+  const currentLabel = string(record.currentLabel, "startupUpgrade.currentLabel");
+  let backupDir: string | undefined;
+  if (record.backupDir !== undefined) {
+    backupDir = string(record.backupDir, "startupUpgrade.backupDir");
+  }
+  let error: StartupUpgradeError | undefined;
+  if (record.error !== undefined) {
+    const errorRecord = object(record.error, "startupUpgrade.error");
+    const code = string(errorRecord.code, "startupUpgrade.error.code");
+    if (!code.trim()) return fail("startupUpgrade.error.code");
+    const message = string(errorRecord.message, "startupUpgrade.error.message");
+    const retryable = boolean(errorRecord.retryable, "startupUpgrade.error.retryable");
+    const canSwitchToPrivate =
+      errorRecord.canSwitchToPrivate !== undefined
+        ? boolean(errorRecord.canSwitchToPrivate, "startupUpgrade.error.canSwitchToPrivate")
+        : undefined;
+    error = {
+      code,
+      message,
+      retryable,
+      ...(canSwitchToPrivate !== undefined ? { canSwitchToPrivate } : {}),
+    };
+  }
+  return {
+    phase,
+    targetBusinessVersion,
+    targetCredentialVersion,
+    total,
+    completed,
+    percent,
+    currentLabel,
+    ...(backupDir !== undefined ? { backupDir } : {}),
+    ...(error !== undefined ? { error } : {}),
+  };
 }

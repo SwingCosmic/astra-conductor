@@ -10,7 +10,7 @@ import {
 
 const account: Account = {
   id: "account-session",
-  provider: "codex",
+  provider: "openai",
   offeringId: "codex",
   authMethod: "device-code",
   stableIdentity: "session-user",
@@ -24,11 +24,11 @@ const account: Account = {
 };
 
 function createCoordinator(start: () => Promise<AuthFlowStart>, retention = 1000) {
-  const descriptor = providerCatalog.find((item) => item.provider === "codex")!;
+  const descriptor = providerCatalog.find((item) => item.provider === "openai")!;
   const contribution: ProviderContribution = {
     descriptor: { ...descriptor, capabilities: ["account"] },
     account: {
-      providerId: "codex",
+      providerId: "openai",
       supportedMethods: ["browser-oauth", "device-code", "cli-import"],
       startAuth: start,
     },

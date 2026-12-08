@@ -61,6 +61,7 @@ describe("ClaudeAdapter", () => {
 
     expect(result).toMatchObject({
       authMethod: "cli-import",
+      offeringId: "claude-code",
       stableIdentity: "account:acct-1",
       displayName: "claude@example.test",
       maskedIdentifier: "cl***@example.test",
@@ -70,7 +71,7 @@ describe("ClaudeAdapter", () => {
         plan: "max",
       },
       credentials: {
-        provider: "claude",
+        provider: "anthropic",
         secrets: { accessToken: "access-1", refreshToken: "refresh-1" },
       },
     });
@@ -81,12 +82,12 @@ describe("ClaudeAdapter", () => {
     const adapter = new ClaudeAdapter(httpServices(fetchMock(), { now: () => now }));
     const account = {
       id: "claude-1",
-      provider: "claude",
-      offeringId: "claude",
+      provider: "anthropic",
+      offeringId: "claude-code",
       publicMetadata: {},
     } as Account;
     const envelope = {
-      provider: "claude",
+      provider: "anthropic",
       secrets: { accessToken: "access-1", refreshToken: "refresh-1" },
     } as CredentialEnvelope;
 
@@ -115,9 +116,13 @@ describe("ClaudeAdapter", () => {
       });
     });
     const adapter = new ClaudeAdapter(httpServices(fetchImpl, { now: () => now }));
-    const account = { provider: "claude", offeringId: "claude", publicMetadata: {} } as Account;
+    const account = {
+      provider: "anthropic",
+      offeringId: "claude-code",
+      publicMetadata: {},
+    } as Account;
     const envelope = {
-      provider: "claude",
+      provider: "anthropic",
       expiresAt: now.toISOString(),
       secrets: { accessToken: "access-1", refreshToken: "refresh-1" },
     } as CredentialEnvelope;

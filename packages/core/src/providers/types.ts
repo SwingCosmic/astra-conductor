@@ -102,6 +102,7 @@ export interface ProviderPlanDescriptor {
 export interface ProviderDescriptor {
   provider: ProviderId;
   displayName: string;
+  iconKey?: string;
   offerings: ProviderOfferingDescriptor[];
   capabilities: readonly ProviderCapability[];
 }

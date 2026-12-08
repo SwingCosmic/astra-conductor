@@ -103,8 +103,8 @@ function setup(connectionProviders?: ConnectionProviderSource) {
 
 describe("managed API key offerings", () => {
   it.each([
-    ["gemini", "gemini-api-key"],
-    ["codex", "openai-api-key"],
+    ["google", "gemini-api-key"],
+    ["openai", "openai-api-key"],
     ["deepseek", "deepseek-api-key"],
   ])(
     "saves and reopens a shared %s API key without local account data",
@@ -199,7 +199,7 @@ describe("managed API key offerings", () => {
   it("new subscription exports retain vendor identity claims and exclude local profile settings", () => {
     const a: Account = {
       id: "example-account",
-      provider: "codex",
+      provider: "openai",
       offeringId: "codex",
       authMethod: "cli-import",
       stableIdentity: "tenant-workspace",
@@ -227,6 +227,7 @@ describe("managed API key offerings", () => {
       "accountId",
       "accountIdentifier",
       "credential",
+      "dataVersion",
       "providerId",
       "version",
     ]);
@@ -235,7 +236,7 @@ describe("managed API key offerings", () => {
       description: {
         credentialId: a.id,
         ...format,
-        metadata: { provider: "codex", supportsUsage: "true" },
+        metadata: { provider: "openai", dataVersion: "2", supportsUsage: "true" },
       },
       payload,
     });
@@ -246,12 +247,12 @@ describe("managed API key offerings", () => {
       credentialProjection: "minimal",
       publicMetadata: { workspaceId: "tenant-workspace" },
     });
-    expect(restored.credentials).toEqual(e);
+    expect(restored.credentials).toEqual({ ...e, dataVersion: 2 });
   });
   it("creates an official OpenAI account, sends standard requests, and never refreshes Codex OAuth", async () => {
     const { post, storage, vault, registry, service } = setup();
     const create = {
-      providerId: "codex",
+      providerId: "openai",
       offeringId: "openai-api-key",
       displayName: "Official",
       accountIdentifier: "fixture-login",
@@ -300,7 +301,7 @@ describe("managed API key offerings", () => {
         ),
     };
     const openAiPolicy = registry.resolveModelPolicy({
-      providerId: "codex",
+      providerId: "openai",
       offeringId: "openai-api-key",
     });
     const [route, responses] = resolveModelRoutes(account, envelope, undefined, openAiPolicy);
@@ -340,7 +341,7 @@ describe("managed API key offerings", () => {
     expect(JSON.parse(String(request?.body))).toMatchObject({ max_output_tokens: 22 });
     expect(JSON.parse(String(request?.body))).not.toHaveProperty("stream");
     const rotated = await service.editConnection(account.id, {
-      providerId: "codex",
+      providerId: "openai",
       offeringId: "openai-api-key",
       displayName: "Official",
       expectedRecordRevision: first.recordRevision,
@@ -393,6 +394,7 @@ describe("managed API key offerings", () => {
       "accountId",
       "accountIdentifier",
       "credential",
+      "dataVersion",
       "providerId",
       "version",
     ]);
@@ -401,7 +403,7 @@ describe("managed API key offerings", () => {
       description: {
         ...format,
         credentialId: account.id,
-        metadata: { provider },
+        metadata: { provider, dataVersion: "2" },
         revision: "1",
         createdByClientId: "a",
         lastUpdatedByClientId: "a",
@@ -583,11 +585,14 @@ describe("ordinary API key connections", () => {
   it("discovers Codex and Grok models on their fixed OAuth routes with their provider-specific identifiers", async () => {
     const { create, storage } = setup();
     const connection = await create();
-    for (const provider of ["codex", "grok-build"]) {
+    for (const [provider, offeringId] of [
+      ["openai", "codex"],
+      ["xai", "grok-build"],
+    ] as const) {
       const account = {
         ...storage.accounts.get(connection.accountId)!,
         provider,
-        offeringId: provider,
+        offeringId,
         authMethod: "cli-import",
         publicMetadata: { workspaceId: "test-workspace" },
       };
@@ -601,7 +606,7 @@ describe("ordinary API key connections", () => {
       };
       const [route] = resolveModelRoutes(account, envelope);
       const items =
-        provider === "codex"
+        offeringId === "codex"
           ? [
               {
                 slug: "available",
@@ -630,10 +635,10 @@ describe("ordinary API key connections", () => {
       });
       const [url, init] = fetchImpl.mock.calls[0];
       expect(new URL(String(url)).origin).toBe(
-        provider === "codex" ? "https://chatgpt.com" : "https://cli-chat-proxy.grok.com",
+        offeringId === "codex" ? "https://chatgpt.com" : "https://cli-chat-proxy.grok.com",
       );
       expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fictional-oauth-token");
-      if (provider === "codex")
+      if (offeringId === "codex")
         expect(new URL(String(url)).searchParams.has("client_version")).toBe(true);
     }
   });
@@ -653,6 +658,7 @@ describe("ordinary API key connections", () => {
           lastUpdatedByClientId: "source",
           metadata: {
             provider: a.provider,
+            dataVersion: "2",
             offeringId: a.offeringId,
             authMethod: a.authMethod,
             extension: "keep",
@@ -664,11 +670,11 @@ describe("ordinary API key connections", () => {
     const relay = record(account, envelope);
     const legacyAccount = {
       ...account,
-      provider: "glm",
+      provider: "zai",
       offeringId: "zai-coding-plan",
       publicMetadata: {},
     };
-    const legacy = record(legacyAccount, { ...envelope, provider: "glm", modelRoutes: undefined });
+    const legacy = record(legacyAccount, { ...envelope, provider: "zai", modelRoutes: undefined });
     const unknown = record(
       { ...legacyAccount, provider: "unknown", offeringId: "unknown" },
       { ...envelope, provider: "unknown", modelRoutes: undefined },

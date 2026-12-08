@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Account, CredentialEnvelope } from "../src/internal.js";
 import { toPublicUsage } from "../src/public-api.js";
 import { planMultiplier } from "../src/providers/catalog.js";
-import { CopilotAdapter } from "../src/providers/github-copilot/adapter.js";
-import { createCopilotAuthFlow } from "../src/providers/github-copilot/auth-flow.js";
-import { githubCopilotDescriptor } from "../src/providers/github-copilot/descriptor.js";
+import { CopilotAdapter } from "../src/providers/github/adapter.js";
+import { createCopilotAuthFlow } from "../src/providers/github/auth-flow.js";
+import { githubDescriptor } from "../src/providers/github/descriptor.js";
 
 const now = new Date("2026-10-14T08:00:00.000Z");
 
@@ -15,7 +15,7 @@ const clock = { now: () => now };
 
 const account: Account = {
   id: "copilot-1",
-  provider: "github-copilot",
+  provider: "github",
   offeringId: "github-copilot",
   authMethod: "device-code",
   stableIdentity: "github:12345",
@@ -33,7 +33,7 @@ const sessionExpiryMs = now.getTime() + 30 * 60 * 1000;
 const envelope: CredentialEnvelope = {
   version: 1,
   accountId: account.id,
-  provider: "github-copilot",
+  provider: "github",
   authMethod: "device-code",
   expiresAt: new Date(sessionExpiryMs).toISOString(),
   secrets: { accessToken: "gho_oauth", copilotToken: "tid_copilot" },
@@ -111,7 +111,7 @@ describe("github copilot device flow", () => {
       },
       // OAuth 令牌长期有效：无过期跟踪、无会话令牌密钥。
       credentials: {
-        provider: "github-copilot",
+        provider: "github",
         expiresAt: null,
         secrets: { accessToken: "gho_oauth" },
       },
@@ -504,7 +504,7 @@ describe("github copilot auth flow", () => {
   });
 
   it("declares the offering with the copilot icon key and plan catalog", () => {
-    const offering = githubCopilotDescriptor.offerings[0]!;
+    const offering = githubDescriptor.offerings[0]!;
     expect(offering.iconKey).toBe("copilot");
     expect(offering.authMethods.map((method) => method.method)).toEqual(["device-code"]);
     expect(offering.plans.map((plan) => plan.displayName)).toContain("Copilot Pro+");

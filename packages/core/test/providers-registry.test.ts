@@ -42,22 +42,22 @@ function fullRegistry(): ProviderRegistry {
   );
 }
 
-function codexDescriptor(): ProviderContribution["descriptor"] {
-  const descriptor = providerCatalog.find((item) => item.provider === "codex");
-  if (!descriptor) throw new Error("missing codex descriptor");
+function openAiDescriptor(): ProviderContribution["descriptor"] {
+  const descriptor = providerCatalog.find((item) => item.provider === "openai");
+  if (!descriptor) throw new Error("missing openai descriptor");
   return { ...descriptor, capabilities: ["account", "usage"] };
 }
 
-const codexFacets = {
+const openAiFacets = {
   account: {
-    providerId: "codex" as const,
+    providerId: "openai" as const,
     supportedMethods: ["browser-oauth", "device-code", "cli-import"] as const,
     startAuth: async () => {
       throw new Error("not used");
     },
   },
   usage: {
-    providerId: "codex" as const,
+    providerId: "openai" as const,
     fetchUsage: async () => {
       throw new Error("not used");
     },
@@ -70,27 +70,28 @@ describe("provider registry", () => {
       () =>
         new ProviderRegistry([
           {
-            descriptor: { ...codexDescriptor() },
-            account: { ...codexFacets.account, providerId: "glm" },
-            usage: codexFacets.usage,
+            descriptor: { ...openAiDescriptor() },
+            account: { ...openAiFacets.account, providerId: "zai" },
+            usage: openAiFacets.usage,
           },
         ]),
-    ).toThrow(/Account facet of glm is bound to contribution codex/);
+    ).toThrow(/Account facet of zai is bound to contribution openai/);
   });
 
   it("rejects duplicate contributions for one provider", () => {
     const contribution: ProviderContribution = {
-      descriptor: codexDescriptor(),
-      ...codexFacets,
+      descriptor: openAiDescriptor(),
+      ...openAiFacets,
     };
     expect(() => new ProviderRegistry([contribution, contribution])).toThrow(
-      /duplicate provider: codex/,
+      /duplicate provider: openai/,
     );
   });
 
   it("rejects a declared capability without its facet", () => {
     expect(
-      () => new ProviderRegistry([{ descriptor: codexDescriptor(), account: codexFacets.account }]),
+      () =>
+        new ProviderRegistry([{ descriptor: openAiDescriptor(), account: openAiFacets.account }]),
     ).toThrow(/declares usage capability without a facet/);
   });
 
@@ -99,8 +100,8 @@ describe("provider registry", () => {
       () =>
         new ProviderRegistry([
           {
-            descriptor: { ...codexDescriptor(), capabilities: ["account"] },
-            ...codexFacets,
+            descriptor: { ...openAiDescriptor(), capabilities: ["account"] },
+            ...openAiFacets,
           },
         ]),
     ).toThrow(/provides a usage facet without declaring it/);
@@ -111,8 +112,8 @@ describe("provider registry", () => {
       () =>
         new ProviderRegistry([
           {
-            descriptor: { ...codexDescriptor(), capabilities: ["account", "usage", "inference"] },
-            ...codexFacets,
+            descriptor: { ...openAiDescriptor(), capabilities: ["account", "usage", "inference"] },
+            ...openAiFacets,
           },
         ]),
     ).toThrow(/without a model policy for offering/);
@@ -124,88 +125,90 @@ describe("provider registry", () => {
         new ProviderRegistry([
           {
             descriptor: {
-              ...codexDescriptor(),
+              ...openAiDescriptor(),
               capabilities: ["account", "usage", "quantum" as never],
             },
-            ...codexFacets,
+            ...openAiFacets,
           },
         ]),
     ).toThrow(/unknown capability: quantum/);
   });
 
   it("rejects duplicate offerings across contributions", () => {
-    const grokDescriptor = providerCatalog.find((item) => item.provider === "grok-build");
-    if (!grokDescriptor) throw new Error("missing grok descriptor");
-    const grokContribution: ProviderContribution = {
+    const xaiDescriptor = providerCatalog.find((item) => item.provider === "xai");
+    if (!xaiDescriptor) throw new Error("missing xai descriptor");
+    const xaiContribution: ProviderContribution = {
       descriptor: {
-        ...grokDescriptor,
-        offerings: [{ ...grokDescriptor.offerings[0]!, id: "codex", provider: "grok-build" }],
+        ...xaiDescriptor,
+        offerings: [{ ...xaiDescriptor.offerings[0]!, id: "codex", provider: "xai" }],
       },
       account: {
-        providerId: "grok-build",
+        providerId: "xai",
         supportedMethods: ["device-code", "browser-oauth", "cli-import"],
         startAuth: async () => {
           throw new Error("not used");
         },
       },
       usage: {
-        providerId: "grok-build",
+        providerId: "xai",
         fetchUsage: async () => {
           throw new Error("not used");
         },
       },
     };
-    expect(() => new ProviderRegistry([codexDescriptorContribution(), grokContribution])).toThrow(
+    expect(() => new ProviderRegistry([openAiDescriptorContribution(), xaiContribution])).toThrow(
       /duplicate offering: codex/,
     );
   });
 
   it("fails lookup with explicit errors instead of falling back", () => {
-    const registry = new ProviderRegistry([codexDescriptorContribution()]);
+    const registry = new ProviderRegistry([openAiDescriptorContribution()]);
     expect(registry.findOffering("bigmodel-coding-plan")).toBeNull();
-    expect(registry.getDescriptor("glm")).toBeNull();
-    expect(registry.getAccount("glm")).toBeNull();
-    expect(registry.getUsage("glm")).toBeNull();
-    expect(() => registry.requireDescriptor("glm")).toThrow(/供应商未注册：glm/);
-    expect(() => registry.requireUsage("glm")).toThrow(/供应商用量能力不可用：glm/);
+    expect(registry.getDescriptor("zai")).toBeNull();
+    expect(registry.getAccount("zai")).toBeNull();
+    expect(registry.getUsage("zai")).toBeNull();
+    expect(() => registry.requireDescriptor("zai")).toThrow(/供应商未注册：zai/);
+    expect(() => registry.requireUsage("zai")).toThrow(/供应商用量能力不可用：zai/);
   });
 
-  it("resolves both GLM offerings to the same facets and never cross providers", () => {
+  it("resolves both Z.ai offerings to the same facets and never cross providers", () => {
     const registry = fullRegistry();
     const bigmodel = registry.findOffering("bigmodel-coding-plan");
     const zai = registry.findOffering("zai-coding-plan");
-    expect(bigmodel?.provider).toBe("glm");
-    expect(zai?.provider).toBe("glm");
+    expect(bigmodel?.provider).toBe("zai");
+    expect(zai?.provider).toBe("zai");
     expect(registry.getUsage(bigmodel!.provider)).toBe(registry.getUsage(zai!.provider));
 
-    const codexUsage = registry.requireUsage("codex");
-    expect(codexUsage).not.toBe(registry.getUsage("glm"));
-    expect(codexUsage.providerId).toBe("codex");
+    const openAiUsage = registry.requireUsage("openai");
+    expect(openAiUsage).not.toBe(registry.getUsage("zai"));
+    expect(openAiUsage.providerId).toBe("openai");
   });
 
   it("derives redeemResetCard and refreshCredentials from the provider facts", () => {
     const registry = fullRegistry();
-    expect(typeof registry.requireUsage("codex").redeemResetCard).toBe("function");
-    expect(typeof registry.requireUsage("glm").redeemResetCard).toBe("function");
-    expect(registry.requireUsage("grok-build").redeemResetCard).toBeUndefined();
-    expect(typeof registry.requireAccount("codex").refreshCredentials).toBe("function");
-    expect(registry.requireAccount("glm").refreshCredentials).toBeUndefined();
-    expect(registry.requireAccount("opencode-go").refreshCredentials).toBeUndefined();
+    expect(typeof registry.requireUsage("openai").redeemResetCard).toBe("function");
+    expect(typeof registry.requireUsage("zai").redeemResetCard).toBe("function");
+    expect(registry.requireUsage("xai").redeemResetCard).toBeUndefined();
+    expect(typeof registry.requireAccount("openai").refreshCredentials).toBe("function");
+    expect(registry.requireAccount("zai").refreshCredentials).toBeUndefined();
+    expect(registry.requireAccount("opencode").refreshCredentials).toBeUndefined();
   });
 
   it.each([
-    { provider: "codex", minutes: 5, allowsOverride: true },
-    { provider: "claude", minutes: 5, allowsOverride: true },
-    { provider: "antigravity", minutes: 15, allowsOverride: false },
-    { provider: "grok-build", minutes: 5, allowsOverride: false },
+    { provider: "openai", offeringId: "codex", minutes: 5, allowsOverride: true },
+    { provider: "anthropic", offeringId: "claude-code", minutes: 5, allowsOverride: true },
+    { provider: "google", offeringId: "antigravity", minutes: 15, allowsOverride: false },
+    { provider: "xai", offeringId: "grok-build", minutes: 5, allowsOverride: false },
+    { provider: "moonshot", offeringId: "kimi-code-cn", minutes: 5, allowsOverride: false },
+    { provider: "moonshot", offeringId: "kimi-code-global", minutes: 5, allowsOverride: false },
   ])(
-    "applies the registered expiry policy for $provider",
-    ({ provider, minutes, allowsOverride }) => {
+    "applies the registered expiry policy for $provider/$offeringId",
+    ({ provider, offeringId, minutes, allowsOverride }) => {
       const check = fullRegistry().requireAccount(provider).canUseCurrentCredentials!;
       const account: Account = {
         id: "account",
         provider,
-        offeringId: provider,
+        offeringId,
         authMethod: "browser-oauth",
         stableIdentity: "test",
         displayName: "test",
@@ -229,7 +232,9 @@ describe("provider registry", () => {
       expect(check(account, { ...envelope, expiresAt: new Date(boundary + 1).toISOString() })).toBe(
         true,
       );
-      expect(check(account, { ...envelope, expiresAt: null })).toBe(false);
+      if (provider !== "moonshot") {
+        expect(check(account, { ...envelope, expiresAt: null })).toBe(false);
+      }
       expect(check({ ...account, publicMetadata: { refreshLeadMs: 60_000 } }, envelope)).toBe(
         allowsOverride,
       );
@@ -244,6 +249,6 @@ describe("provider registry", () => {
   });
 });
 
-function codexDescriptorContribution(): ProviderContribution {
-  return { descriptor: codexDescriptor(), ...codexFacets };
+function openAiDescriptorContribution(): ProviderContribution {
+  return { descriptor: openAiDescriptor(), ...openAiFacets };
 }

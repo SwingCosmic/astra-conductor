@@ -33,6 +33,10 @@ import { endpointProtocols, protocolFamilies } from "@astra-conductor/contract/c
 import { findOffering, isLocalKeyAccount, providerCatalog } from "./providers/catalog.js";
 import { compatibleKeyId, isCustomProviderId } from "./providers/compatible-api-key/descriptor.js";
 import {
+  CURRENT_CREDENTIAL_DATA_VERSION,
+  parseCredentialDataVersion,
+} from "./providers/identity-migration.js";
+import {
   resolveModelRoutes,
   routeRevisionKey,
   familyRevisionKey,
@@ -110,23 +114,26 @@ export function isMinimalAccountProjection(account: Account): boolean {
 export interface SharedAccountCredential {
   account: Account;
   credentials: CredentialEnvelope;
+  dataVersion: number;
 }
 
 // Only claims used by the provider adapters for authentication, account selection or usage.
-const subscriptionClaims: Record<string, readonly string[]> = {
+export const subscriptionClaims: Readonly<Record<string, readonly string[]>> = {
   codex: ["workspaceId", "planType"],
-  claude: ["plan", "oauthClient"],
+  "claude-code": ["plan", "oauthClient"],
   antigravity: ["projectId", "tier"],
   "grok-build": ["email", "principalId", "principalType", "userId", "clientProfile"],
   "github-copilot": [],
-  glm: [],
+  "bigmodel-coding-plan": [],
+  "zai-coding-plan": [],
   "opencode-go": [],
   // 刷新必须复用授权时的设备标识；clientIdentity 决定是否携带 CLI 指纹。
-  kimi: ["clientIdentity", "deviceId", "deviceName", "deviceModel", "osVersion"],
+  "kimi-code-cn": ["clientIdentity", "deviceId", "deviceName", "deviceModel", "osVersion"],
+  "kimi-code-global": ["clientIdentity", "deviceId", "deviceName", "deviceModel", "osVersion"],
 };
-function providerClaims(provider: string, metadata: PublicMetadata): PublicMetadata {
+function offeringClaims(offeringId: string, metadata: PublicMetadata): PublicMetadata {
   return Object.fromEntries(
-    (subscriptionClaims[provider] ?? [])
+    (subscriptionClaims[offeringId] ?? [])
       .filter((key) => Object.hasOwn(metadata, key))
       .map((key) => [key, metadata[key]]),
   );
@@ -180,6 +187,48 @@ function sharedDisplayNameMetadata(account: Account): Record<string, string> {
   return {};
 }
 
+function objectWithOptional(
+  value: unknown,
+  requiredKeys: readonly string[],
+  optionalKeys: readonly string[],
+): Record<string, unknown> {
+  const record = object(value);
+  const allowed = new Set([...requiredKeys, ...optionalKeys]);
+  requireValue(
+    requiredKeys.every((key) => Object.hasOwn(record, key)) &&
+      Object.keys(record).every((key) => allowed.has(key)),
+  );
+  return record;
+}
+
+function resolveSharedDataVersion(
+  payloadDataVersion: unknown,
+  metadataDataVersion: unknown,
+): number {
+  requireValue(
+    payloadDataVersion === undefined ||
+      (typeof payloadDataVersion === "number" &&
+        Number.isSafeInteger(payloadDataVersion) &&
+        payloadDataVersion >= 1),
+    "invalid-credential-data-version",
+  );
+  requireValue(
+    metadataDataVersion === undefined ||
+      (typeof metadataDataVersion === "string" && /^[1-9]\d*$/.test(metadataDataVersion)),
+    "invalid-credential-data-version",
+  );
+  let parsedPayload: number;
+  let parsedMetadata: number;
+  try {
+    parsedPayload = parseCredentialDataVersion(payloadDataVersion);
+    parsedMetadata = parseCredentialDataVersion(metadataDataVersion);
+  } catch {
+    throw new BrokerError("invalid-credential-data-version");
+  }
+  requireValue(parsedPayload === parsedMetadata, "credential-data-version-mismatch");
+  return parsedPayload;
+}
+
 /** Only validated product fields leave the decoded broker payload. */
 export function decodeSharedCredential(record: {
   description: Pick<
@@ -193,13 +242,15 @@ export function decodeSharedCredential(record: {
   const bytes = unb64(record.payload);
   try {
     if (description.contentType === localKeyContentType) {
-      const payload = object(parseJson(bytes), [
-        "version",
-        "accountId",
-        "providerId",
-        "accountIdentifier",
-        "credential",
-      ]);
+      const payload = objectWithOptional(
+        parseJson(bytes),
+        ["version", "accountId", "providerId", "accountIdentifier", "credential"],
+        ["dataVersion"],
+      );
+      const dataVersion = resolveSharedDataVersion(
+        payload.dataVersion,
+        description.metadata.dataVersion,
+      );
       const accountId = id(payload.accountId),
         provider = id(payload.providerId),
         accountIdentifier = boundedText(payload.accountIdentifier, 256);
@@ -250,8 +301,10 @@ export function decodeSharedCredential(record: {
       );
       return {
         account,
+        dataVersion,
         credentials: {
           version: 1,
+          dataVersion,
           accountId,
           provider,
           authMethod: "api-key",
@@ -262,13 +315,15 @@ export function decodeSharedCredential(record: {
       };
     }
     if (description.contentType === subscriptionCredentialContentType) {
-      const wrapper = object(parseJson(bytes), [
-        "version",
-        "accountId",
-        "accountIdentifier",
-        "providerId",
-        "credential",
-      ]);
+      const wrapper = objectWithOptional(
+        parseJson(bytes),
+        ["version", "accountId", "accountIdentifier", "providerId", "credential"],
+        ["dataVersion"],
+      );
+      const dataVersion = resolveSharedDataVersion(
+        wrapper.dataVersion,
+        description.metadata.dataVersion,
+      );
       const accountId = id(wrapper.accountId),
         provider = id(wrapper.providerId),
         accountIdentifier = boundedText(wrapper.accountIdentifier, 4096);
@@ -294,7 +349,7 @@ export function decodeSharedCredential(record: {
       );
       const fields = object(raw.claims);
       requireValue(
-        Object.keys(fields).every((k) => subscriptionClaims[provider]?.includes(k)),
+        Object.keys(fields).every((k) => subscriptionClaims[offeringId]?.includes(k)),
         "invalid-account-payload",
       );
       const publicMetadata: PublicMetadata = {};
@@ -348,8 +403,10 @@ export function decodeSharedCredential(record: {
           },
           description.metadata,
         ),
+        dataVersion,
         credentials: {
           version: 1,
+          dataVersion,
           accountId,
           provider,
           authMethod,
@@ -358,7 +415,15 @@ export function decodeSharedCredential(record: {
         },
       };
     }
-    const payload = object(parseJson(bytes), ["version", "account", "credentials"]);
+    const payload = objectWithOptional(
+      parseJson(bytes),
+      ["version", "account", "credentials"],
+      ["dataVersion"],
+    );
+    const dataVersion = resolveSharedDataVersion(
+      payload.dataVersion,
+      description.metadata.dataVersion,
+    );
     requireValue(
       payload.version === description.payloadFormatVersion,
       "unsupported-credential-payload",
@@ -378,15 +443,25 @@ export function decodeSharedCredential(record: {
       "createdAt",
       "updatedAt",
     ]);
-    const credential = object(payload.credentials, [
-      "version",
-      "accountId",
-      "provider",
-      "authMethod",
-      "expiresAt",
-      "secrets",
-      ...(connection ? ["modelRoutes"] : []),
-    ]);
+    const credential = objectWithOptional(
+      payload.credentials,
+      [
+        "version",
+        "accountId",
+        "provider",
+        "authMethod",
+        "expiresAt",
+        "secrets",
+        ...(connection ? ["modelRoutes"] : []),
+      ],
+      ["dataVersion"],
+    );
+    if (credential.dataVersion !== undefined) {
+      requireValue(
+        typeof credential.dataVersion === "number" && credential.dataVersion === dataVersion,
+        "credential-data-version-mismatch",
+      );
+    }
     const accountId = id(source.id);
     const provider = id(source.provider);
     const offeringId = id(source.offeringId);
@@ -476,6 +551,7 @@ export function decodeSharedCredential(record: {
     }
     const credentials: CredentialEnvelope = {
       version: 1,
+      dataVersion,
       accountId,
       provider,
       authMethod,
@@ -486,7 +562,7 @@ export function decodeSharedCredential(record: {
         : {}),
     };
     if (connection) resolveModelRoutes(account, credentials);
-    return { account, credentials };
+    return { account, credentials, dataVersion };
   } finally {
     bytes.fill(0);
   }
@@ -547,16 +623,19 @@ export function sharedCredentialMetadata(
   revision = "1",
   legacySubscription = false,
 ): Record<string, string> {
+  const dataVersion = String(CURRENT_CREDENTIAL_DATA_VERSION);
   if (recordFormat(account, legacySubscription).contentType === subscriptionCredentialContentType)
     return {
       provider: account.provider,
+      dataVersion,
       ...supportsUsageMetadata(account, providers),
       ...sharedDisplayNameMetadata(account),
     };
   if (isLocalKeyAccount(account))
-    return { provider: account.provider, ...sharedDisplayNameMetadata(account) };
+    return { provider: account.provider, dataVersion, ...sharedDisplayNameMetadata(account) };
   return {
     provider: account.provider,
+    dataVersion,
     offeringId: account.offeringId,
     authMethod: account.authMethod,
     maskedIdentifier: account.maskedIdentifier,
@@ -610,6 +689,8 @@ export function encodeSharedCredential(
   legacySubscription = false,
 ): string {
   const format = recordFormat(account, legacySubscription);
+  const dataVersion = CURRENT_CREDENTIAL_DATA_VERSION;
+  const dataVersionMetadata = String(dataVersion);
   if (format.contentType === subscriptionCredentialContentType) {
     requireValue(
       credentials.provider === account.provider &&
@@ -621,6 +702,7 @@ export function encodeSharedCredential(
     const payload = Buffer.from(
       JSON.stringify({
         version: 3,
+        dataVersion,
         accountId: account.id,
         providerId: account.provider,
         accountIdentifier: account.maskedIdentifier,
@@ -628,7 +710,7 @@ export function encodeSharedCredential(
           offeringId: account.offeringId,
           authMethod: account.authMethod,
           stableIdentity: account.stableIdentity,
-          claims: providerClaims(account.provider, account.publicMetadata),
+          claims: offeringClaims(account.offeringId, account.publicMetadata),
           expiresAt: credentials.expiresAt,
           secrets: credentials.secrets,
         },
@@ -639,7 +721,7 @@ export function encodeSharedCredential(
       description: {
         ...format,
         credentialId: account.id,
-        metadata: { provider: account.provider },
+        metadata: { provider: account.provider, dataVersion: dataVersionMetadata },
       },
       payload,
     });
@@ -660,6 +742,7 @@ export function encodeSharedCredential(
     const payload = Buffer.from(
       JSON.stringify({
         version: 3,
+        dataVersion,
         accountId: account.id,
         providerId: account.provider,
         accountIdentifier: account.maskedIdentifier,
@@ -674,15 +757,21 @@ export function encodeSharedCredential(
       description: {
         ...format,
         credentialId: account.id,
-        metadata: { provider: account.provider },
+        metadata: { provider: account.provider, dataVersion: dataVersionMetadata },
       },
       payload,
     });
     return payload;
   }
   const { credentialProjection: _localObservation, ...wireAccount } = account;
+  const wireCredentials: CredentialEnvelope = { ...credentials, dataVersion };
   const payload = Buffer.from(
-    JSON.stringify({ version: format.payloadFormatVersion, account: wireAccount, credentials }),
+    JSON.stringify({
+      version: format.payloadFormatVersion,
+      dataVersion,
+      account: wireAccount,
+      credentials: wireCredentials,
+    }),
   ).toString("base64url");
   decodeSharedCredential({
     description: {
@@ -690,6 +779,7 @@ export function encodeSharedCredential(
       ...format,
       metadata: {
         provider: account.provider,
+        dataVersion: dataVersionMetadata,
         offeringId: account.offeringId,
         authMethod: account.authMethod,
       },
@@ -910,7 +1000,7 @@ export class SharedCredentialService implements CredentialService {
     )?.canUseCurrentCredentials;
     if (policy) return policy(value.account, value.credentials);
     return isOutsideRefreshWindow(
-      value.account.provider,
+      value.account.offeringId,
       value.credentials.expiresAt,
       this.options.now?.() ?? new Date(),
       value.account.publicMetadata,
@@ -1028,9 +1118,14 @@ export class SharedCredentialService implements CredentialService {
     const metadata: Record<string, string> = this.options.providers
       ? sharedCredentialMetadata(account, this.options.providers, revision, legacySubscription)
       : format.payloadFormatVersion === 3
-        ? { provider: account.provider, ...sharedDisplayNameMetadata(account) }
+        ? {
+            provider: account.provider,
+            dataVersion: String(CURRENT_CREDENTIAL_DATA_VERSION),
+            ...sharedDisplayNameMetadata(account),
+          }
         : {
             provider: account.provider,
+            dataVersion: String(CURRENT_CREDENTIAL_DATA_VERSION),
             offeringId: account.offeringId,
             authMethod: account.authMethod,
             maskedIdentifier: account.maskedIdentifier,
@@ -1128,7 +1223,10 @@ export class SharedCredentialService implements CredentialService {
     requireValue(observed && this.accepts(observed), "credential-not-available");
     const nextValue = displayName === null ? "" : displayName.trim();
     requireValue(nextValue.length <= 128, "invalid-account-payload");
-    const result = await this.broker.update(accountId, observed.revision, async (record) => {
+    const result = await this.broker.update<{
+      account: Account;
+      setMetadata?: Record<string, string>;
+    }>(accountId, observed.revision, async (record) => {
       requireValue(this.generation === generation, "client-closed");
       requireValue(
         record.description.credentialId === accountId && this.accepts(record.description),
@@ -1158,7 +1256,7 @@ export class SharedCredentialService implements CredentialService {
       const nextMetadata = { ...record.description.metadata, displayName: nextValue };
       const updatedAccount = applySharedDisplayName(baseAccount, nextMetadata);
       if (!maskChanged && nameUnchanged) {
-        return { value: updatedAccount };
+        return { value: { account: updatedAccount } };
       }
       const nextRevision = String(BigInt(record.description.revision) + 1n);
       const setMetadata: Record<string, string> = { displayName: nextValue };
@@ -1169,6 +1267,9 @@ export class SharedCredentialService implements CredentialService {
             record.description.contentType === sharedCredentialContentType,
           )
         : undefined;
+      if (payload) {
+        setMetadata.dataVersion = String(CURRENT_CREDENTIAL_DATA_VERSION);
+      }
       if (record.description.payloadFormatVersion !== 3) {
         if (maskChanged) setMetadata.maskedIdentifier = recomputedMask;
         if (
@@ -1182,12 +1283,12 @@ export class SharedCredentialService implements CredentialService {
         }
       }
       return {
-        value: updatedAccount,
+        value: { account: updatedAccount, setMetadata },
         commit: { ...(payload ? { payload } : {}), setMetadata },
       };
     });
     requireValue(this.generation === generation, "client-closed");
-    const projected = publicProjection(result.value);
+    const projected = publicProjection(result.value.account);
     if (!result.operation.resultRevision) return projected;
     const nextRevision = result.operation.resultRevision;
     const nextDescription: CredentialDescription = {
@@ -1195,11 +1296,7 @@ export class SharedCredentialService implements CredentialService {
       revision: nextRevision,
       metadata: {
         ...observed.metadata,
-        displayName: nextValue,
-        ...(observed.payloadFormatVersion !== 3 &&
-        projected.maskedIdentifier !== observed.metadata.maskedIdentifier
-          ? { maskedIdentifier: projected.maskedIdentifier }
-          : {}),
+        ...(result.value.setMetadata ?? { displayName: nextValue }),
       },
     };
     const entry = this.observe(nextDescription);
@@ -1267,7 +1364,12 @@ export class SharedCredentialService implements CredentialService {
     const observed = entry.description;
     const revision = observed.revision;
     try {
-      const result = await this.broker.update(accountId, revision, async (record, context) => {
+      const result = await this.broker.update<{
+        refreshed: CredentialRefreshResult;
+        account: Account;
+        dataVersion: number;
+        setMetadata?: Record<string, string>;
+      }>(accountId, revision, async (record, context) => {
         // A queued lease can outlive a disconnect or a local backend switch.
         requireValue(this.generation === generation, "client-closed");
         this.checkEntry(entry);
@@ -1278,7 +1380,15 @@ export class SharedCredentialService implements CredentialService {
         const current = decodeSharedCredential(record);
         const refreshed = await operation(current.credentials, current.account);
         if (context.signal.aborted) throw new BrokerError("lease-expired");
-        if (!refreshed.changed) return { value: { refreshed, account: current.account } };
+        if (!refreshed.changed) {
+          return {
+            value: {
+              refreshed,
+              account: current.account,
+              dataVersion: current.dataVersion,
+            },
+          };
+        }
         const updated = {
           ...current.account,
           credentialState: "available" as const,
@@ -1290,24 +1400,39 @@ export class SharedCredentialService implements CredentialService {
           record.description.contentType === sharedCredentialContentType,
         );
         const stamp = projectionStamp(String(BigInt(revision) + 1n), updated);
-        const setMetadata =
-          record.description.payloadFormatVersion !== 3 &&
+        const setMetadata: Record<string, string> = {
+          dataVersion: String(CURRENT_CREDENTIAL_DATA_VERSION),
+          ...(record.description.payloadFormatVersion !== 3 &&
           canAddProjectionStamp({
             ...record.description.metadata,
+            dataVersion: String(CURRENT_CREDENTIAL_DATA_VERSION),
             accountProjectionHash: stamp,
           })
             ? { accountProjectionHash: stamp }
-            : undefined;
+            : {}),
+        };
         return {
-          value: { refreshed, account: updated },
-          commit: { payload, ...(setMetadata ? { setMetadata } : {}) },
+          value: {
+            refreshed,
+            account: updated,
+            dataVersion: CURRENT_CREDENTIAL_DATA_VERSION,
+            setMetadata,
+          },
+          commit: { payload, setMetadata },
         };
       });
       requireValue(this.generation === generation, "client-closed");
       const currentRevision = result.operation.resultRevision ?? revision;
       // An event may have removed this grant while the upstream operation was in flight.
       if (this.entries.get(accountId) !== entry) await this.entry(accountId);
-      const current = this.observe({ ...observed, revision: currentRevision });
+      const current = this.observe({
+        ...observed,
+        revision: currentRevision,
+        metadata: {
+          ...observed.metadata,
+          ...(result.value.setMetadata ?? {}),
+        },
+      });
       if (current.description.revision !== currentRevision)
         return { envelope: await this.load(accountId), changed: false };
       this.projections.set(accountId, { account: result.value.account, revision: currentRevision });
@@ -1315,8 +1440,12 @@ export class SharedCredentialService implements CredentialService {
       // Only an authorized read can warm an envelope for use outside an update lease.
       if (entry.credentials)
         current.credentials = structuredClone({
-          credentials: result.value.refreshed.envelope,
+          credentials: {
+            ...result.value.refreshed.envelope,
+            dataVersion: result.value.dataVersion,
+          },
           account: result.value.account,
+          dataVersion: result.value.dataVersion,
         });
       const storage = this.options.storage;
       if (storage) {

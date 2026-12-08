@@ -205,14 +205,8 @@ export function projectEntry(
     policyContext?.registry?.getDescriptor(selection.providerId) ??
     providerCatalog.find((item) => item.provider === selection.providerId);
   const offeringDescriptor = providerDescriptor?.offerings.find((item) => item.id === offeringId);
-  const matchesVendor = (vendor: string) => {
-    const normalized = vendor.toLowerCase();
-    if (normalized === selection.providerId.toLowerCase()) return true;
-    const displayName = providerDescriptor?.displayName.toLowerCase();
-    return Boolean(
-      displayName && (normalized === displayName || displayName.split(/\s+/).includes(normalized)),
-    );
-  };
+  const matchesVendor = (vendor: string) =>
+    vendor.toLowerCase() === selection.providerId.toLowerCase();
   const ratePlanKey =
     local?.document.operations[opKey]?.ratePlanKey ??
     common?.document.operations[opKey]?.ratePlanKey ??

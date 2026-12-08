@@ -23,7 +23,7 @@ import { RefreshScheduler } from "../src/server/refresh-scheduler.js";
 
 const account: Account = {
   id: "account-1",
-  provider: "codex",
+  provider: "openai",
   offeringId: "codex",
   authMethod: "cli-import",
   stableIdentity: "codex:test",
@@ -76,7 +76,7 @@ function testRegistry(redeemResetCredit?: Mock): ProviderRegistry {
           fetchUsage: async () => {
             throw new Error("not used in this test");
           },
-          ...(descriptor.provider === "glm" && redeemResetCredit
+          ...(descriptor.provider === "zai" && redeemResetCredit
             ? { redeemResetCard: redeemResetCredit }
             : {}),
         },
@@ -631,7 +631,7 @@ describe("PolyQuotaApplicationService", () => {
   it("uses an itemized reset credit and reconciles a stale provider refresh", async () => {
     const glmAccount: Account = {
       ...account,
-      provider: "glm",
+      provider: "zai",
       offeringId: "bigmodel-coding-plan",
       authMethod: "api-key",
       stableIdentity: "coding-plan:china:test",
@@ -687,7 +687,7 @@ describe("PolyQuotaApplicationService", () => {
   it("treats aggregate redemption as server-authoritative without local deduction", async () => {
     const glmAccount: Account = {
       ...account,
-      provider: "glm",
+      provider: "zai",
       offeringId: "bigmodel-coding-plan",
       authMethod: "api-key",
       stableIdentity: "coding-plan:china:aggregate",

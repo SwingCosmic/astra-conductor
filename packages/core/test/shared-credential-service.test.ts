@@ -29,7 +29,7 @@ import {
 const now = "2026-11-06T00:00:00.000Z";
 const account: Account = {
   id: "shared-account",
-  provider: "codex",
+  provider: "openai",
   offeringId: "codex",
   authMethod: "cli-import",
   stableIdentity: "workspace:test",
@@ -49,7 +49,7 @@ const sharedCredentialMetadata = (account: Account, registry: ProviderRegistry, 
 const credential = (version: string): CredentialEnvelope => ({
   version: 1,
   accountId: account.id,
-  provider: "codex",
+  provider: "openai",
   authMethod: "cli-import",
   expiresAt: null,
   secrets: { accessToken: `access-${version}`, refreshToken: `refresh-${version}` },
@@ -63,7 +63,8 @@ const record = (version = "C1"): BrokerCredential => ({
     contentType: sharedCredentialContentType,
     payloadFormatVersion: 1,
     metadata: {
-      provider: "codex",
+      provider: "openai",
+      dataVersion: "2",
       offeringId: "codex",
       authMethod: "cli-import",
       supportsUsage: "true",
@@ -164,11 +165,11 @@ function providers(
   return new ProviderRegistry([
     {
       descriptor: {
-        ...providerCatalog.find((item) => item.provider === "codex")!,
+        ...providerCatalog.find((item) => item.provider === "openai")!,
         capabilities: ["account", "usage"],
       },
       account: {
-        providerId: "codex",
+        providerId: "openai",
         canUseCurrentCredentials,
         supportedMethods: ["browser-oauth", "device-code", "cli-import"],
         startAuth: async () => {
@@ -177,7 +178,7 @@ function providers(
         refreshCredentials: (_account, envelope, options) => refresh(envelope, options.force),
       },
       usage: {
-        providerId: "codex",
+        providerId: "openai",
         fetchUsage: (_account, envelope) =>
           usage ? usage(envelope) : Promise.reject(new Error("not used")),
       },
@@ -697,7 +698,7 @@ describe("shared credential backend", () => {
         revision: "1",
         createdByClientId: "graph-agent-1",
         lastUpdatedByClientId: "graph-agent-1",
-        metadata: { provider: "codex", supportsUsage: "true" },
+        metadata: { provider: "openai", dataVersion: "2", supportsUsage: "true" },
         ...recordFormat(v3Account),
       },
       payload: encodeCredential(v3Account, credential("C1")),
@@ -749,7 +750,7 @@ describe("shared credential backend", () => {
   it("persists local API key display names in shared broker metadata across clients", async () => {
     const geminiAccount: Account = {
       id: "gemini-shared-1",
-      provider: "gemini",
+      provider: "google",
       offeringId: "gemini-api-key",
       authMethod: "api-key",
       stableIdentity: "gemini-shared-1",
@@ -767,7 +768,7 @@ describe("shared credential backend", () => {
     const geminiEnvelope: CredentialEnvelope = {
       version: 1,
       accountId: geminiAccount.id,
-      provider: "gemini",
+      provider: "google",
       authMethod: "api-key",
       expiresAt: null,
       secrets: { apiKey: "AIzaSyExampleSecretKeyValue9876" },
@@ -780,7 +781,7 @@ describe("shared credential backend", () => {
         revision: "1",
         createdByClientId: "graph-agent-1",
         lastUpdatedByClientId: "graph-agent-1",
-        metadata: { provider: "gemini" },
+        metadata: { provider: "google", dataVersion: "2" },
         ...recordFormat(geminiAccount),
       },
       payload: encodeCredential(geminiAccount, geminiEnvelope),
@@ -801,7 +802,7 @@ describe("shared credential backend", () => {
   it("recomputes legacy API-key maskedIdentifier inside broker payload on shared rename", async () => {
     const legacyOpencode: Account = {
       id: "opencode-shared-1",
-      provider: "opencode-go",
+      provider: "opencode",
       offeringId: "opencode-go",
       authMethod: "api-key",
       stableIdentity: "opencode-go:fp1",
@@ -816,7 +817,7 @@ describe("shared credential backend", () => {
     const envelope: CredentialEnvelope = {
       version: 1,
       accountId: legacyOpencode.id,
-      provider: "opencode-go",
+      provider: "opencode",
       authMethod: "api-key",
       expiresAt: null,
       secrets: { apiKey: "oc_sk_abcdef123456yz" },
@@ -828,7 +829,7 @@ describe("shared credential backend", () => {
         revision: "1",
         createdByClientId: "polyquota-1",
         lastUpdatedByClientId: "polyquota-1",
-        metadata: { provider: "opencode-go", supportsUsage: "true" },
+        metadata: { provider: "opencode", dataVersion: "2", supportsUsage: "true" },
         ...recordFormat(legacyOpencode),
       },
       payload: encodeCredential(legacyOpencode, envelope),

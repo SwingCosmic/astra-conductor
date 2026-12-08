@@ -79,6 +79,8 @@ export interface CredentialSecrets extends Partial<Record<CredentialSecretKey, s
 
 export interface CredentialEnvelope {
   version: 1;
+  /** Data-level business schema version (missing defaults to 1; new writes use 2). */
+  dataVersion?: number;
   accountId: string;
   provider: ProviderId;
   authMethod: AuthMethod;

@@ -7,6 +7,7 @@ export const officialOpenAiOffering = "openai-api-key";
 export const compatibleKeyDescriptor: ProviderDescriptor = {
   provider: compatibleKeyId,
   displayName: "兼容 API Key",
+  iconKey: "api-key",
   capabilities: ["multiple-accounts", "model-catalog", "inference"],
   offerings: [
     {

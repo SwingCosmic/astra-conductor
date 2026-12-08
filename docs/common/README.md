@@ -60,6 +60,7 @@
 - [OmniRoute 同步工具形态设计](./core/omniroute-sync-tool-design.md)
 - [2026-10 供应商档位漂移与包结构排查](./core/2026-10-drift-review/README.md)
 - [2026-11 供应商请求策略拆分与命名重构](./core/2026-11-provider-policy-refactor.md)
+- [供应商标识重构、图标分层与启动数据升级设计](./core/provider-identity/design.md) · [实施方案](./core/provider-identity/implementation-plan.md)
 
 各实施记录中的包名对应当时的工作区，当前目录与迁移目标见[架构迁移对照](../architecture.md#5-从当前仓库迁移)。
 

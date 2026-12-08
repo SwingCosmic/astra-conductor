@@ -80,7 +80,7 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
   it("creates Gemini API connections, paginates /v1beta/models, and runs preview & chat", async () => {
     const { service, storage, vault, registry } = setup();
     const created = await service.createConnection({
-      providerId: "gemini",
+      providerId: "google",
       offeringId: "gemini-api-key",
       displayName: "Google Gemini",
       operationId: "gemini-op-1",
@@ -98,13 +98,13 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
 
     const snapshot = await service.getSnapshot();
     expect(snapshot.accounts[0]).toMatchObject({
-      provider: "gemini",
+      provider: "google",
       offeringId: "gemini-api-key",
       isCustom: false,
       authMethodLabel: "API Key",
     });
     expect(snapshot.connections[0]).toMatchObject({
-      providerId: "gemini",
+      providerId: "google",
       isCustom: false,
       authMethodLabel: "API Key",
     });
@@ -267,7 +267,7 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
       routes: [],
     });
     const gem = await unfiltered.service.createConnection({
-      providerId: "gemini",
+      providerId: "google",
       offeringId: "gemini-api-key",
       displayName: "Gemini",
       operationId: "gem-keep",
@@ -287,17 +287,20 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
 
     const snapshot = await filtered.getSnapshot();
     expect(snapshot.providers.map((p) => p.provider)).not.toContain("deepseek");
-    expect(snapshot.providers.map((p) => p.provider)).not.toContain("gemini");
     expect(snapshot.providers.map((p) => p.provider)).not.toContain("compatible-api-key");
-    const codex = snapshot.providers.find((p) => p.provider === "codex");
-    expect(codex?.offerings.map((o) => o.id)).toEqual(["codex"]);
+    const google = snapshot.providers.find((p) => p.provider === "google");
+    expect(google?.offerings.map((o) => o.id)).toEqual(["antigravity"]);
+    const openai = snapshot.providers.find((p) => p.provider === "openai");
+    expect(openai?.offerings.map((o) => o.id)).toEqual(["codex"]);
+    const moonshot = snapshot.providers.find((p) => p.provider === "moonshot");
+    expect(moonshot?.offerings.map((o) => o.id)).toEqual(["kimi-code-cn", "kimi-code-global"]);
     expect(snapshot.accounts).toEqual([]);
     expect(snapshot.connections).toEqual([]);
 
     // Disallowed creation is rejected while pre-existing stored accounts stay intact.
     await expect(
       filtered.createConnection({
-        providerId: "gemini",
+        providerId: "google",
         offeringId: "gemini-api-key",
         displayName: "Blocked",
         operationId: "gem-blocked",

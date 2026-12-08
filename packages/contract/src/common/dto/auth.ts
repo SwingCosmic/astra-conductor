@@ -49,6 +49,7 @@ export interface PublicOfferingDescriptor {
 export interface PublicProviderDescriptor {
   provider: string;
   displayName: string;
+  iconKey?: string;
   isCustom?: boolean;
   capabilities?: readonly string[];
   offerings: PublicOfferingDescriptor[];

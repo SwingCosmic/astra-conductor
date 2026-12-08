@@ -291,7 +291,11 @@ describe("GraphAgent common provider host", () => {
     expect(rawVault).not.toContain(fictionalSecret);
     const savedVault = JSON.parse(rawVault);
     expect(Object.keys(savedVault).sort()).toEqual(["credentials", "version"]);
-    expect(savedVault.credentials[0]).toMatchObject({ accountId, providerId: "glm" });
+    expect(savedVault.credentials[0]).toMatchObject({
+      accountId,
+      providerId: "zai",
+      dataVersion: 2,
+    });
     expect(savedVault.credentials[0]).not.toHaveProperty("offeringId");
     await first.services.stop();
     const restored = await fixture(directory, protection);
@@ -2044,7 +2048,7 @@ describe("2B model configuration transactions", () => {
     const make = async (id: string) => {
       const r = await graph.command("/api/v1/accounts/connections/create", {
         operationId: id,
-        providerId: "codex",
+        providerId: "openai",
         offeringId: "openai-api-key",
         apiKey: fictionalSecret,
         displayName: id,
@@ -3174,7 +3178,7 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
     const created: PublicConnection = (
       await (
         await graph.command("/api/v1/accounts/connections/create", {
-          providerId: "gemini",
+          providerId: "google",
           offeringId: "gemini-api-key",
           displayName: "Google Gemini",
           operationId: "gemini-e2e-1",
@@ -3212,7 +3216,7 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
     const previewRes = await graph.command("/api/v1/graph-agent/models/request-preview", {
       selection: {
         accountId: created.accountId,
-        providerId: "gemini",
+        providerId: "google",
         protocol: "gemini-generate-content",
         modelId: "gemini-2.5-pro",
       },

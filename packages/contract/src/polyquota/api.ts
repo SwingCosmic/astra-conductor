@@ -1,4 +1,5 @@
 import { apiOperation, type EventChannel } from "../common/index.js";
+import { validateSnapshotProviderIconKeys } from "../common/validation/request.js";
 import { POLYQUOTA_SCHEMA_VERSION } from "./vocabularies.js";
 import type { PolyQuotaChangedEvent, PolyQuotaSnapshot } from "./dto/snapshot.js";
 import type { Settings } from "./dto/settings.js";
@@ -20,6 +21,7 @@ export const polyQuotaOperations = {
         (value as { schemaVersion?: unknown }).schemaVersion !== POLYQUOTA_SCHEMA_VERSION
       )
         throw new Error("服务通信协议版本不一致");
+      validateSnapshotProviderIconKeys((value as { providers?: unknown }).providers);
       return value as PolyQuotaSnapshot;
     },
   }),

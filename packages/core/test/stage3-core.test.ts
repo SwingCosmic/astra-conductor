@@ -68,9 +68,9 @@ function catalogDescriptor(provider: string): ProviderContribution["descriptor"]
 /** 用本地构造的 CodexAdapter 拼出一份与真实目录一致的 contribution。 */
 function codexContribution(adapter: CodexAdapter): ProviderContribution {
   return {
-    descriptor: catalogDescriptor("codex"),
+    descriptor: catalogDescriptor("openai"),
     account: {
-      providerId: "codex",
+      providerId: "openai",
       supportedMethods: ["browser-oauth", "device-code", "cli-import"],
       startAuth: async () => {
         throw new Error("not used in this test");
@@ -79,7 +79,7 @@ function codexContribution(adapter: CodexAdapter): ProviderContribution {
         adapter.refreshCredentials(account, envelope, options.force),
     },
     usage: {
-      providerId: "codex",
+      providerId: "openai",
       fetchUsage: (account, envelope) => adapter.fetchUsage(account, envelope),
     },
   };
@@ -88,7 +88,7 @@ function codexContribution(adapter: CodexAdapter): ProviderContribution {
 function account(id: string, enabled = true, authMethod: AuthMethod = "cli-import"): Account {
   return {
     id,
-    provider: "codex",
+    provider: "openai",
     offeringId: "codex",
     authMethod,
     stableIdentity: `workspace:${id}`,
@@ -110,7 +110,7 @@ function envelope(
   return {
     version: 1,
     accountId,
-    provider: "codex",
+    provider: "openai",
     authMethod,
     expiresAt: new Date(now.getTime() - 60_000).toISOString(),
     secrets: {
@@ -476,14 +476,14 @@ describe("stage 3 core boundaries", () => {
     const vault = new CredentialVault(storage, new FakeCipher(), () => now);
     const glmAccount: Account = {
       ...account("glm-unlimited"),
-      provider: "glm",
+      provider: "zai",
       offeringId: "bigmodel-coding-plan",
       authMethod: "api-key",
     };
     storage.accounts.save(glmAccount);
     await vault.save(glmAccount, {
       ...envelope(glmAccount.id),
-      provider: "glm",
+      provider: "zai",
       authMethod: "api-key",
       secrets: { apiKey: "glm-key" },
     });
@@ -492,16 +492,16 @@ describe("stage 3 core boundaries", () => {
       vault,
       new ProviderRegistry([
         {
-          descriptor: catalogDescriptor("glm"),
+          descriptor: catalogDescriptor("zai"),
           account: {
-            providerId: "glm",
+            providerId: "zai",
             supportedMethods: ["cli-import", "api-key"],
             startAuth: async () => {
               throw new Error("not used in this test");
             },
           },
           usage: {
-            providerId: "glm",
+            providerId: "zai",
             fetchUsage: async (current) => ({
               accountId: current.id,
               plan: "lite",
@@ -558,13 +558,13 @@ describe("stage 3 core boundaries", () => {
     const vault = new CredentialVault(storage, cipher, () => now);
     const glmAccount: Account = {
       ...account("glm-account"),
-      provider: "glm",
+      provider: "zai",
       offeringId: "bigmodel-coding-plan",
       authMethod: "api-key",
     };
     const glmEnvelope: CredentialEnvelope = {
       ...envelope(glmAccount.id),
-      provider: "glm",
+      provider: "zai",
       authMethod: "api-key",
       secrets: { apiKey: "glm-key" },
     };
@@ -576,9 +576,9 @@ describe("stage 3 core boundaries", () => {
       vault,
       new ProviderRegistry([
         {
-          descriptor: catalogDescriptor("glm"),
+          descriptor: catalogDescriptor("zai"),
           account: {
-            providerId: "glm",
+            providerId: "zai",
             supportedMethods: ["cli-import", "api-key"],
             startAuth: async () => {
               throw new Error("not used in this test");
@@ -589,7 +589,7 @@ describe("stage 3 core boundaries", () => {
             },
           },
           usage: {
-            providerId: "glm",
+            providerId: "zai",
             fetchUsage: async (current) => {
               calls.push("usage");
               return {
@@ -790,7 +790,7 @@ describe("stage 3 core boundaries", () => {
 describe("credential vault secret vocabulary", () => {
   const copilotAccount: Account = {
     id: "copilot-1",
-    provider: "github-copilot",
+    provider: "github",
     offeringId: "github-copilot",
     authMethod: "device-code",
     stableIdentity: "github:1",
@@ -814,7 +814,7 @@ describe("credential vault secret vocabulary", () => {
     const envelope: CredentialEnvelope = {
       version: 1,
       accountId: copilotAccount.id,
-      provider: "github-copilot",
+      provider: "github",
       authMethod: "device-code",
       expiresAt: now.toISOString(),
       secrets: { accessToken: "gho_oauth", copilotToken: "tid_copilot" },
@@ -830,7 +830,7 @@ describe("credential vault secret vocabulary", () => {
     const rogue = {
       version: 1,
       accountId: copilotAccount.id,
-      provider: "github-copilot",
+      provider: "github",
       authMethod: "device-code",
       expiresAt: null,
       secrets: { accessToken: "gho", sessionBlob: "x" },

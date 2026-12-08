@@ -392,7 +392,7 @@ describe("claude auth flow", () => {
       readFile,
     });
 
-    const result = await flow.start("claude", "cli-import", {});
+    const result = await flow.start("claude-code", "cli-import", {});
 
     expect(readFile).toHaveBeenCalledWith(
       expect.stringMatching(/[/\\]\.claude[/\\]\.credentials\.json$/),

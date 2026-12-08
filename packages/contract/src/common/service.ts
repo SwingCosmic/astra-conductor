@@ -15,6 +15,7 @@ import type {
 import type { ServiceResult } from "./dto/errors.js";
 import type { CredentialRefreshOutcomeDto } from "./dto/operations.js";
 import type { ICredentialManagementService } from "./dto/credential-sharing.js";
+import type { StartupUpgradeStatus } from "./dto/startup-upgrade.js";
 
 export interface CommandContext {
   instanceId: string;
@@ -139,6 +140,12 @@ export interface IProviderService {
 export interface IAppearanceService {
   getPreference(): Promise<ServiceResult<AppearancePreference>>;
   savePreference(preference: AppearancePreference): Promise<ServiceResult<AppearancePreference>>;
+}
+
+export interface IStartupUpgradeService {
+  getStatus(): Promise<ServiceResult<StartupUpgradeStatus>>;
+  retry(): Promise<ServiceResult<StartupUpgradeStatus>>;
+  subscribe(listener: (status: StartupUpgradeStatus) => void): () => void;
 }
 
 export interface IProductServiceLifecycle {

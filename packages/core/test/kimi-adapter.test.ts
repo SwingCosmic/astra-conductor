@@ -20,8 +20,8 @@ import {
   type CredentialEnvelope,
   type PublicMetadata,
 } from "../src/internal.js";
-import { KIMI_CLIENT_USER_AGENT } from "../src/providers/kimi/adapter.js";
-import { KIMI_CLI_IDENTITY_OPTION_KEY } from "../src/providers/kimi/descriptor.js";
+import { KIMI_CLIENT_USER_AGENT } from "../src/providers/moonshot/adapter.js";
+import { KIMI_CLI_IDENTITY_OPTION_KEY } from "../src/providers/moonshot/descriptor.js";
 import { getKimiUsage } from "../src/vendor/omniroute/open-sse/services/usage/kimi.ts";
 import { KIMI_CODE_ADDITIONAL_CREDITS_URL } from "../src/vendor/omniroute/src/shared/utils/kimiBilling.ts";
 import {
@@ -153,7 +153,7 @@ const ratioOnlyPools = {
 function account(overrides: Partial<Account> = {}): Account {
   return {
     id: "kimi-1",
-    provider: "kimi",
+    provider: "moonshot",
     offeringId: "kimi-code-cn",
     authMethod: "device-code",
     stableIdentity: "kimi-code:mainland-cn:user-42",
@@ -704,7 +704,7 @@ describe("Kimi adapter", () => {
     expect(cn.stableIdentity).toBe(`kimi-code:mainland-cn:${fingerprint}`);
     expect(cn.credentials).toEqual({
       version: 1,
-      provider: "kimi",
+      provider: "moonshot",
       authMethod: "api-key",
       expiresAt: null,
       secrets: { apiKey: "sk-cn-key" },
@@ -771,7 +771,7 @@ describe("Kimi adapter", () => {
 
     const saved = await started.finish();
     expect(saved).toMatchObject({
-      provider: "kimi",
+      provider: "moonshot",
       offeringId: "kimi-code-cn",
       authMethod: "device-code",
       stableIdentity: "kimi-code:mainland-cn:user-42",
@@ -1146,7 +1146,7 @@ describe("Kimi model policy", () => {
     for (const offeringId of ["kimi-code-cn", "kimi-code-global"]) {
       const owner = account({ offeringId });
       expect(resolveModelRoutes(owner)).toEqual([]);
-      expect(getBuiltInModelPolicy({ providerId: "kimi", offeringId })).toEqual({ offeringId });
+      expect(getBuiltInModelPolicy({ providerId: "moonshot", offeringId })).toEqual({ offeringId });
     }
     const api = account({ offeringId: "kimi-api-key", authMethod: "api-key" });
     expect(resolveModelRoutes(api).map((route) => route.protocol)).toEqual([]);
@@ -1161,7 +1161,7 @@ describe("Kimi model policy", () => {
       ...overrides,
     });
     const context = (protocol: "openai-chat" | "openai-responses" | "anthropic-messages") => ({
-      providerId: "kimi",
+      providerId: "moonshot",
       offeringId: "kimi-api-key",
       protocol,
       route: {
@@ -1193,7 +1193,7 @@ describe("Kimi model policy", () => {
       context("openai-chat").route,
       "Hello",
       kimiApiKeyModelPolicy.transformModelFacts!(facts, {
-        providerId: "kimi",
+        providerId: "moonshot",
         offeringId: "kimi-api-key",
         protocol: "openai-chat",
         operation: "chat",
@@ -1293,7 +1293,7 @@ describe("Kimi model policy", () => {
 
     const modelFacts = kimiApiKeyModelPolicy.transformModelFacts!;
     const context = {
-      providerId: "kimi",
+      providerId: "moonshot",
       offeringId: "kimi-api-key",
       protocol: "openai-chat" as const,
       operation: "chat" as const,

@@ -7,20 +7,20 @@ export * from "./logger.js";
 export * from "./auth/types.js";
 export * from "./auth/callback-handler.js";
 export * from "./auth/coordinator.js";
-export * from "./providers/codex/adapter.js";
-export * from "./providers/codex/auth-flow.js";
-export * from "./providers/glm/adapter.js";
-export * from "./providers/glm/auth-flow.js";
-export * from "./providers/grok-build/adapter.js";
-export * from "./providers/grok-build/auth-flow.js";
-export * from "./providers/antigravity/adapter.js";
-export * from "./providers/antigravity/auth-flow.js";
-export * from "./providers/claude/adapter.js";
-export * from "./providers/claude/auth-flow.js";
-export * from "./providers/opencode-go/adapter.js";
-export * from "./providers/opencode-go/auth-flow.js";
-export * from "./providers/kimi/adapter.js";
-export * from "./providers/kimi/auth-flow.js";
+export * from "./providers/openai/adapter.js";
+export * from "./providers/openai/auth-flow.js";
+export * from "./providers/zai/adapter.js";
+export * from "./providers/zai/auth-flow.js";
+export * from "./providers/xai/adapter.js";
+export * from "./providers/xai/auth-flow.js";
+export * from "./providers/google/adapter.js";
+export * from "./providers/google/auth-flow.js";
+export * from "./providers/anthropic/adapter.js";
+export * from "./providers/anthropic/auth-flow.js";
+export * from "./providers/opencode/adapter.js";
+export * from "./providers/opencode/auth-flow.js";
+export * from "./providers/moonshot/adapter.js";
+export * from "./providers/moonshot/auth-flow.js";
 export * from "./providers/index.js";
 export * from "./providers/model-routes.js";
 export {
@@ -62,5 +62,6 @@ export {
   MigrationProfileUpgradeRequired,
   readSelectedSharedBinding,
 } from "./credential-migration-profile.js";
+export * from "./startup/data-version-store.js";
 export * from "./model-catalog/facts.js";
 export * from "./model-catalog/pricing.js";

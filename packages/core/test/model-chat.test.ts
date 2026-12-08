@@ -351,13 +351,13 @@ describe("single-turn model calls", () => {
   it("consumes fragmented Codex SSE only up to a terminal event and detects truncation", async () => {
     const boundAccount = {
       ...account,
-      provider: "codex",
+      provider: "openai",
       offeringId: "codex",
       authMethod: "cli-import",
     };
     const credential = {
       ...envelope,
-      provider: "codex",
+      provider: "openai",
       authMethod: "cli-import",
       secrets: { accessToken: "fictional-token" },
     };
@@ -402,14 +402,14 @@ describe("single-turn model calls", () => {
   it("sends the Grok Build credential on its fixed Responses route and hides identity in previews", async () => {
     const boundAccount = {
       ...account,
-      provider: "grok-build",
+      provider: "xai",
       offeringId: "grok-build",
       authMethod: "cli-import",
       publicMetadata: { userId: "fictional-user", email: "fixture@example.com" },
     };
     const credential = {
       ...envelope,
-      provider: "grok-build",
+      provider: "xai",
       authMethod: "cli-import",
       secrets: { accessToken: "fictional-oauth" },
     };

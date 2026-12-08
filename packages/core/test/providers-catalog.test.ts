@@ -33,24 +33,29 @@ const catalogFixture: ProviderDescriptor = {
 describe("provider catalog", () => {
   it("collects the implemented providers with their offerings", () => {
     expect(providerCatalog.map((descriptor) => descriptor.provider)).toEqual([
-      "codex",
-      "glm",
-      "grok-build",
-      "antigravity",
-      "claude",
-      "opencode-go",
-      "github-copilot",
-      "kimi",
+      "openai",
+      "zai",
+      "xai",
+      "google",
+      "anthropic",
+      "opencode",
+      "github",
+      "moonshot",
       "compatible-api-key",
       "deepseek",
-      "gemini",
     ]);
-    expect(getProviderDescriptor("glm").offerings.map((offering) => offering.id)).toEqual([
+    expect(getProviderDescriptor("zai").offerings.map((offering) => offering.id)).toEqual([
       "bigmodel-coding-plan",
       "zai-coding-plan",
     ]);
+    expect(getProviderDescriptor("google").offerings.map((offering) => offering.id)).toEqual([
+      "antigravity",
+      "gemini-api-key",
+    ]);
+    expect(findOffering("gemini-api-key")?.offering.supportsSubscriptionUsage).toBe(false);
+    expect(findOffering("gemini-api-key")?.offering.connectionKind).toBe("editable-routes");
     // Kimi Code 国内版 / 国际版是同一供应商的两个订阅接入点，按量 API 是第三个接入点。
-    expect(getProviderDescriptor("kimi").offerings.map((offering) => offering.id)).toEqual([
+    expect(getProviderDescriptor("moonshot").offerings.map((offering) => offering.id)).toEqual([
       "kimi-code-cn",
       "kimi-code-global",
       "kimi-api-key",
@@ -68,16 +73,19 @@ describe("provider catalog", () => {
     expect(findOffering("kimi-api-key")?.offering.supportsSubscriptionUsage).toBe(false);
     expect(findOffering("kimi-api-key")?.offering.connectionKind).toBe("editable-routes");
     expect(
-      getProviderDescriptor("codex").offerings[0]!.authMethods.map((method) => method.method),
+      getProviderDescriptor("openai").offerings[0]!.authMethods.map((method) => method.method),
     ).toEqual(["browser-oauth", "device-code", "cli-import"]);
-    expect(getProviderDescriptor("claude").offerings[0]!.authMethods[0]?.method).toBe("cli-import");
-    expect(getProviderDescriptor("opencode-go").offerings[0]!.authMethods[0]?.method).toBe(
-      "api-key",
+    expect(getProviderDescriptor("anthropic").offerings[0]!.id).toBe("claude-code");
+    expect(getProviderDescriptor("anthropic").offerings[0]!.authMethods[0]?.method).toBe(
+      "cli-import",
     );
+    expect(getProviderDescriptor("opencode").offerings[0]!.authMethods[0]?.method).toBe("api-key");
   });
 
   it("declares offering facts (iconKey, sourcePathHint) without any region field", () => {
     for (const descriptor of providerCatalog) {
+      expect(descriptor.iconKey, descriptor.provider).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/);
+      expect(toPublicProviderDescriptor(descriptor).iconKey).toBe(descriptor.iconKey);
       for (const offering of descriptor.offerings) {
         expect(offering, descriptor.provider).not.toHaveProperty("region");
         expect(offering.iconKey, offering.id).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/);
@@ -90,13 +98,22 @@ describe("provider catalog", () => {
         }
       }
     }
-    expect(getProviderDescriptor("codex").offerings[0]!.iconKey).toBe("codex");
-    expect(getProviderDescriptor("glm").offerings.map((offering) => offering.iconKey)).toEqual([
+    expect(getProviderDescriptor("openai").iconKey).toBe("openai");
+    expect(getProviderDescriptor("openai").offerings.map((offering) => offering.iconKey)).toEqual([
+      "codex",
+      "openai",
+    ]);
+    expect(getProviderDescriptor("google").iconKey).toBe("google");
+    expect(getProviderDescriptor("google").offerings.map((offering) => offering.iconKey)).toEqual([
+      "antigravity",
+      "gemini",
+    ]);
+    expect(getProviderDescriptor("zai").offerings.map((offering) => offering.iconKey)).toEqual([
       "bigmodel",
       "zai",
     ]);
     expect(
-      getProviderDescriptor("codex").offerings[0]!.authMethods.find(
+      getProviderDescriptor("openai").offerings[0]!.authMethods.find(
         (method) => method.method === "cli-import",
       )?.sourcePathHint,
     ).toBe("~/.codex/auth.json");
@@ -105,17 +122,17 @@ describe("provider catalog", () => {
   it("declares only implemented capabilities on every provider", () => {
     for (const descriptor of providerCatalog) {
       const modelProvider = [
-        "codex",
-        "glm",
-        "grok-build",
-        "opencode-go",
-        "kimi",
+        "openai",
+        "zai",
+        "xai",
+        "google",
+        "opencode",
+        "moonshot",
         "compatible-api-key",
         "deepseek",
-        "gemini",
       ].includes(descriptor.provider);
       expect(descriptor.capabilities.includes("usage")).toBe(
-        !["deepseek", "gemini", "compatible-api-key"].includes(descriptor.provider),
+        !["deepseek", "compatible-api-key"].includes(descriptor.provider),
       );
       expect(descriptor.capabilities.includes("model-catalog")).toBe(modelProvider);
       expect(descriptor.capabilities.includes("inference")).toBe(modelProvider);
@@ -123,10 +140,13 @@ describe("provider catalog", () => {
   });
 
   it("resolves offerings back to their owning provider", () => {
-    expect(findOffering("zai-coding-plan")?.provider).toBe("glm");
+    expect(findOffering("zai-coding-plan")?.provider).toBe("zai");
+    expect(findOffering("grok-build")?.provider).toBe("xai");
     expect(findOffering("grok-build")?.offering.displayName).toBe("Grok Build");
-    expect(findOffering("claude")?.provider).toBe("claude");
-    expect(findOffering("opencode-go")?.provider).toBe("opencode-go");
+    expect(findOffering("claude-code")?.provider).toBe("anthropic");
+    expect(findOffering("antigravity")?.provider).toBe("google");
+    expect(findOffering("gemini-api-key")?.provider).toBe("google");
+    expect(findOffering("opencode-go")?.provider).toBe("opencode");
     expect(findOffering("unknown-offering")).toBeNull();
   });
 
@@ -272,6 +292,9 @@ describe("provider catalog", () => {
         { ...catalogFixture, capabilities: ["account", "usage", "ghost" as never] },
       ]),
     ).toThrow(/unknown capability: ghost/);
+    expect(() => validateProviderCatalog([{ ...catalogFixture, iconKey: "Bad Key" }])).toThrow(
+      /invalid icon key/,
+    );
     expect(() =>
       validateProviderCatalog([
         { ...catalogFixture, offerings: [{ ...catalogFixture.offerings[0]!, iconKey: "Bad Key" }] },
@@ -334,8 +357,8 @@ describe("provider catalog", () => {
   });
 
   it("projects declared auth options into the public catalog snapshot", () => {
-    const kimi = toPublicProviderDescriptor(getProviderDescriptor("kimi"));
-    const cnDeviceCode = kimi.offerings[0]!.authMethods.find(
+    const moonshot = toPublicProviderDescriptor(getProviderDescriptor("moonshot"));
+    const cnDeviceCode = moonshot.offerings[0]!.authMethods.find(
       (method) => method.method === "device-code",
     );
     expect(cnDeviceCode?.options).toEqual([
@@ -348,9 +371,9 @@ describe("provider catalog", () => {
       },
     ]);
     // 未声明选项的认证方式不携带空的 options 字段。
-    expect(kimi.offerings[0]!.authMethods[0]).not.toHaveProperty("options");
+    expect(moonshot.offerings[0]!.authMethods[0]).not.toHaveProperty("options");
     expect(
-      toPublicProviderDescriptor(getProviderDescriptor("glm")).offerings[0]!.authMethods[0],
+      toPublicProviderDescriptor(getProviderDescriptor("zai")).offerings[0]!.authMethods[0],
     ).not.toHaveProperty("options");
   });
 });
@@ -374,10 +397,10 @@ describe("provider plan catalog", () => {
 
     expect(planMultiplier("bigmodel-coding-plan", "Glm Coding Pro")).toBe(6);
     expect(planMultiplier("zai-coding-plan", "max")).toBe(14);
-    expect(planMultiplier("claude", "pro")).toBe(1);
-    expect(planMultiplier("claude", "max")).toBe(20);
-    expect(planMultiplier("claude", "default_claude_max_20x")).toBe(20);
-    expect(planMultiplier("claude", "Max 5x")).toBe(5);
+    expect(planMultiplier("claude-code", "pro")).toBe(1);
+    expect(planMultiplier("claude-code", "max")).toBe(20);
+    expect(planMultiplier("claude-code", "default_claude_max_20x")).toBe(20);
+    expect(planMultiplier("claude-code", "Max 5x")).toBe(5);
     expect(planMultiplier("antigravity", "Free")).toBe(0.25);
     expect(planMultiplier("antigravity", "Plus")).toBe(0.5);
     // 官方已发布 Pro 为 1x 基线（2026-05-19 改版）。
@@ -535,8 +558,8 @@ describe("provider plan catalog", () => {
   });
 
   it("resolves per-group weights and exclusions without leaking them into public descriptors", () => {
-    expect(isUsageGroupExcluded("claude", "model-limits")).toBe(true);
-    expect(isUsageGroupExcluded("claude", "default")).toBe(false);
+    expect(isUsageGroupExcluded("claude-code", "model-limits")).toBe(true);
+    expect(isUsageGroupExcluded("claude-code", "default")).toBe(false);
     expect(isUsageGroupExcluded("antigravity", "other_models")).toBe(true);
     expect(isUsageGroupExcluded("antigravity", "gemini_models")).toBe(false);
     expect(isUsageGroupExcluded("antigravity", "claude_and_gpt_models")).toBe(false);
@@ -559,9 +582,9 @@ describe("provider plan catalog", () => {
       DEFAULT_PLAN_MULTIPLIER,
     );
 
-    const publicAntigravity = toPublicProviderDescriptor(getProviderDescriptor("antigravity"));
-    expect(publicAntigravity.offerings[0]).not.toHaveProperty("excludedUsageGroups");
-    for (const plan of publicAntigravity.offerings[0]!.plans) {
+    const publicGoogle = toPublicProviderDescriptor(getProviderDescriptor("google"));
+    expect(publicGoogle.offerings[0]).not.toHaveProperty("excludedUsageGroups");
+    for (const plan of publicGoogle.offerings[0]!.plans) {
       expect(plan).not.toHaveProperty("groupMultipliers");
     }
   });

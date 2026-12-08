@@ -24,6 +24,15 @@ import {
   parseModelExtensionBody,
   parseModelRequestRule,
 } from "../src/common/dto/model-request-rule";
+import {
+  COMMON_SCHEMA_VERSION,
+  parseIconKey,
+  parsePublicProviderDescriptor,
+  parseStartupUpgradeStatus,
+  providerOperations,
+  startupUpgradeEventChannel,
+  startupUpgradeOperations,
+} from "../src/common/index";
 import { graphModelOperations, nativeChatOperation } from "../src/graph-agent/index";
 
 /**
@@ -695,5 +704,83 @@ describe("Contract naming refactor and simplified request validation", () => {
         body: { model: "claude-3" },
       }),
     ).toBe("/api/v1/graph-agent/proxy/anthropic/v1/messages");
+  });
+
+  it("validates PublicProviderDescriptor iconKey slugs and rejects illegal or overlong keys", () => {
+    expect(parseIconKey("openai")).toBe("openai");
+    expect(parseIconKey("api-key")).toBe("api-key");
+    expect(parseIconKey("a".repeat(64))).toBe("a".repeat(64));
+
+    const validProvider = {
+      provider: "google",
+      displayName: "Google",
+      iconKey: "google",
+      offerings: [
+        {
+          id: "gemini-api-key",
+          provider: "google",
+          displayName: "Gemini API",
+          iconKey: "gemini",
+          authMethods: [],
+          plans: [],
+        },
+      ],
+    };
+    expect(parsePublicProviderDescriptor(validProvider)).toEqual(validProvider);
+    expect(
+      providerOperations.getSnapshot.parseOutput!({
+        schemaVersion: COMMON_SCHEMA_VERSION,
+        providers: [validProvider],
+      }),
+    ).toMatchObject({ providers: [validProvider] });
+
+    for (const badKey of ["Google", "bad_key", "-leading", "has space", "", "a".repeat(65)]) {
+      expect(() => parseIconKey(badKey)).toThrow(ContractValidationError);
+      expect(() => parsePublicProviderDescriptor({ ...validProvider, iconKey: badKey })).toThrow(
+        ContractValidationError,
+      );
+      expect(() =>
+        providerOperations.getSnapshot.parseOutput!({
+          schemaVersion: COMMON_SCHEMA_VERSION,
+          providers: [{ ...validProvider, iconKey: badKey }],
+        }),
+      ).toThrow(ContractValidationError);
+    }
+  });
+
+  it("defines and validates startup upgrade routes, status DTOs, and SSE channel", () => {
+    expect(startupUpgradeOperations.getStatus.method).toBe("GET");
+    expect(startupUpgradeOperations.getStatus.path(undefined)).toBe("/api/v1/startup/upgrade");
+    expect(startupUpgradeOperations.retry.method).toBe("POST");
+    expect(startupUpgradeOperations.retry.path(undefined)).toBe("/api/v1/startup/upgrade/retry");
+
+    const blockedStatus = {
+      phase: "blocked" as const,
+      targetBusinessVersion: 2,
+      targetCredentialVersion: 2,
+      total: 5,
+      completed: 0,
+      percent: 0,
+      currentLabel: "共享凭据库不可写",
+      error: {
+        code: "broker-not-writable",
+        message: "共享 Broker 未就绪或缺少写权限",
+        retryable: true,
+        canSwitchToPrivate: true,
+      },
+    };
+    expect(parseStartupUpgradeStatus(blockedStatus)).toEqual(blockedStatus);
+    expect(startupUpgradeOperations.getStatus.parseOutput!(blockedStatus)).toEqual(blockedStatus);
+    expect(startupUpgradeEventChannel.type).toBe("startup-upgrade");
+    expect(startupUpgradeEventChannel.accepts(blockedStatus)).toBe(true);
+    expect(startupUpgradeEventChannel.accepts({ phase: "unknown" })).toBe(false);
+    expect(startupUpgradeEventChannel.parse(blockedStatus, false)).toEqual(blockedStatus);
+
+    expect(() => parseStartupUpgradeStatus({ ...blockedStatus, completed: 6, total: 5 })).toThrow(
+      ContractValidationError,
+    );
+    expect(() => parseStartupUpgradeStatus({ ...blockedStatus, percent: 101 })).toThrow(
+      ContractValidationError,
+    );
   });
 });

@@ -20,6 +20,7 @@ export const deepSeekRouteConfig: OfferingRouteConfig = {
 export const deepSeekDescriptor: ProviderDescriptor = {
   provider: "deepseek",
   displayName: "DeepSeek",
+  iconKey: "deepseek",
   capabilities: ["multiple-accounts", "model-catalog", "inference"],
   offerings: [
     {
@@ -27,7 +28,7 @@ export const deepSeekDescriptor: ProviderDescriptor = {
       provider: "deepseek",
       displayName: "DeepSeek API",
       description: "使用 DeepSeek API Key，可配置协议基础地址。",
-      iconKey: "api-key",
+      iconKey: "deepseek",
       supportsSubscriptionUsage: false,
       connectionKind: "editable-routes",
       routeConfig: deepSeekRouteConfig,

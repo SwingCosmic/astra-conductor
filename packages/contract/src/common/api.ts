@@ -20,7 +20,15 @@ import type {
   CredentialImportPreview,
   CredentialManagementStatus,
 } from "./dto/credential-sharing.js";
-import { ContractValidationError, parseAccountId, parseSessionId } from "./validation/request.js";
+import {
+  ContractValidationError,
+  isStartupUpgradePhase,
+  parseAccountId,
+  parseSessionId,
+  parseStartupUpgradeStatus,
+  validateSnapshotProviderIconKeys,
+} from "./validation/request.js";
+import type { StartupUpgradeStatus } from "./dto/startup-upgrade.js";
 import type {
   HostCapabilities,
   NotificationDeliveryStatus,
@@ -71,6 +79,7 @@ export const providerOperations = {
         (value as { schemaVersion?: unknown }).schemaVersion !== COMMON_SCHEMA_VERSION
       )
         throw new ContractValidationError("服务通信协议版本不一致");
+      validateSnapshotProviderIconKeys((value as { providers?: unknown }).providers);
       return value as ProviderManagementSnapshot;
     },
   }),
@@ -287,4 +296,22 @@ export const notificationEventChannel: EventChannel<NotificationRequest> = {
   type: "notification",
   accepts: (value) => !!record(value) && typeof record(value)?.notificationId === "string",
   parse: (value) => value as NotificationRequest,
+};
+
+export const startupUpgradeOperations = {
+  getStatus: apiOperation<void, StartupUpgradeStatus>("GET", "/api/v1/startup/upgrade", {
+    parseOutput: parseStartupUpgradeStatus,
+  }),
+  retry: apiOperation<void, StartupUpgradeStatus>("POST", "/api/v1/startup/upgrade/retry", {
+    parseOutput: parseStartupUpgradeStatus,
+  }),
+} as const;
+
+export const startupUpgradeEventChannel: EventChannel<StartupUpgradeStatus> = {
+  type: "startup-upgrade",
+  accepts: (value) => {
+    const event = record(value);
+    return !!event && isStartupUpgradePhase(event.phase);
+  },
+  parse: (value) => parseStartupUpgradeStatus(value),
 };

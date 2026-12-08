@@ -84,21 +84,41 @@ export {
   codexRouteConfig,
   openAiApiKeyModelPolicy,
   openAiApiKeyRouteConfig,
-} from "./codex/model-policy.js";
-export { grokBuildModelPolicy, grokBuildRouteConfig } from "./grok-build/model-policy.js";
+} from "./openai/model-policy.js";
+export { grokBuildModelPolicy, grokBuildRouteConfig } from "./xai/model-policy.js";
 export {
   bigmodelCodingPlanModelPolicy,
   bigmodelCodingPlanRouteConfig,
   zaiCodingPlanModelPolicy,
   zaiCodingPlanRouteConfig,
-} from "./glm/model-policy.js";
-export { openCodeGoModelPolicy, openCodeGoRouteConfig } from "./opencode-go/model-policy.js";
-export { claudeModelPolicy } from "./claude/model-policy.js";
+} from "./zai/model-policy.js";
+export { openCodeGoModelPolicy, openCodeGoRouteConfig } from "./opencode/model-policy.js";
+export { claudeModelPolicy } from "./anthropic/model-policy.js";
+export {
+  antigravityModelPolicy,
+  geminiModelPolicy,
+  geminiRouteConfig,
+} from "./google/model-policy.js";
 export {
   kimiApiKeyModelPolicy,
   kimiApiKeyRouteConfig,
   kimiCodeCnModelPolicy,
   kimiCodeGlobalModelPolicy,
-} from "./kimi/model-policy.js";
+} from "./moonshot/model-policy.js";
+export {
+  createCredentialReuseCheck,
+  isOutsideRefreshWindow,
+  resolveRefreshLeadVendorKey,
+  type RefreshableOfferingId,
+} from "./credential-reuse-policy.js";
+export {
+  CURRENT_BUSINESS_DATA_VERSION,
+  CURRENT_CREDENTIAL_DATA_VERSION,
+  LEGACY_OFFERING_ID_MAP,
+  LEGACY_PROVIDER_ID_MAP,
+  canonicalizeOfferingId,
+  canonicalizeProviderId,
+  parseCredentialDataVersion,
+} from "./identity-migration.js";
 export { genericModelPolicy } from "./custom-templates/generic.js";
 export { newApiModelPolicy, projectNewApiFamilyModels } from "./new-api/model-policy.js";

@@ -104,13 +104,13 @@ describe("browser auth roundtrip (antigravity chain)", () => {
 
     const account = await coordinator.finish(result.sessionId);
     expect(account).toMatchObject({
-      provider: "antigravity",
+      provider: "google",
       offeringId: "antigravity",
       authMethod: "browser-oauth",
       displayName: "user@example.test",
       publicMetadata: { projectId: "project-1", clientProfile: "ide" },
     });
-    expect(storage.accounts.findByStableIdentity("antigravity", account.stableIdentity)).toEqual(
+    expect(storage.accounts.findByStableIdentity("google", account.stableIdentity)).toEqual(
       expect.objectContaining({ id: account.id }),
     );
     await expect(coordinator.finish(result.sessionId)).resolves.toEqual(account);

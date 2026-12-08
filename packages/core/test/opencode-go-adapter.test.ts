@@ -30,7 +30,7 @@ describe("OpencodeGoAdapter", () => {
       displayName: "OpenCode Go",
       maskedIdentifier: "oc-se***ey",
       publicMetadata: { product: "opencode-go" },
-      credentials: { provider: "opencode-go", secrets: { apiKey: "oc-secret-key" } },
+      credentials: { provider: "opencode", secrets: { apiKey: "oc-secret-key" } },
     });
     expect(JSON.stringify(result.publicMetadata)).not.toContain("oc-secret-key");
   });
@@ -41,11 +41,11 @@ describe("OpencodeGoAdapter", () => {
     );
     const account = {
       id: "opencode-1",
-      provider: "opencode-go",
+      provider: "opencode",
       offeringId: "opencode-go",
     } as Account;
     const envelope = {
-      provider: "opencode-go",
+      provider: "opencode",
       secrets: { apiKey: "oc-secret-key" },
     } as CredentialEnvelope;
 

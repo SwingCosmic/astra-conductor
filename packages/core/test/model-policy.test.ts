@@ -95,9 +95,9 @@ describe("ProviderRegistry startup validation and resolveModelPolicy", () => {
   it("resolves built-in offerings, custom templates, legacy compatible-api-key, and rejects unknowns", () => {
     const { registry } = createTestRegistry();
 
-    const codexPolicy = registry.resolveModelPolicy({ providerId: "codex", offeringId: "codex" });
+    const codexPolicy = registry.resolveModelPolicy({ providerId: "openai", offeringId: "codex" });
     const openAiPolicy = registry.resolveModelPolicy({
-      providerId: "codex",
+      providerId: "openai",
       offeringId: "openai-api-key",
     });
     expect(codexPolicy).toBe(codexModelPolicy);
@@ -137,7 +137,7 @@ describe("ProviderRegistry startup validation and resolveModelPolicy", () => {
       registry.resolveModelPolicy({ providerId: "unknown", offeringId: "unknown" }),
     ).toThrow(/未注册的模型策略/);
     expect(() =>
-      registry.resolveModelPolicy({ providerId: "codex", offeringId: "non-existent" }),
+      registry.resolveModelPolicy({ providerId: "openai", offeringId: "non-existent" }),
     ).toThrow(/未注册的模型策略/);
     expect(() =>
       registry.resolveModelPolicy({

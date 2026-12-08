@@ -13,7 +13,7 @@ import {
 
 const account: Account = {
   id: "account-1",
-  provider: "codex",
+  provider: "openai",
   offeringId: "codex",
   authMethod: "browser-oauth",
   stableIdentity: "personal:user-1",
@@ -30,7 +30,7 @@ const CODEX_METHODS: readonly AuthMethod[] = ["browser-oauth", "device-code", "c
 const GLM_METHODS: readonly AuthMethod[] = ["cli-import", "api-key"];
 
 function fakeFlow(
-  provider: ProviderId = "codex",
+  provider: ProviderId = "openai",
   supportedMethods: readonly AuthMethod[] = CODEX_METHODS,
 ): { flow: ProviderAuthFlow; finish: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn> } {
   const finish = vi.fn().mockResolvedValue(account);
@@ -39,7 +39,13 @@ function fakeFlow(
     provider,
     supportedMethods,
     start: async (offeringId: string, method: AuthMethod): Promise<AuthFlowStart> => {
-      if (offeringId !== provider && provider !== "glm") {
+      if (
+        !(
+          (provider === "openai" && offeringId === "codex") ||
+          (provider === "xai" && offeringId === "grok-build") ||
+          provider === "zai"
+        )
+      ) {
         throw new Error(`unexpected offering: ${offeringId}`);
       }
       if (method === "cli-import") return { status: "completed", account };
@@ -59,13 +65,13 @@ function fakeFlow(
   return { flow, finish, cancel };
 }
 
-function glmFlow(): ProviderAuthFlow {
+function zaiFlow(): ProviderAuthFlow {
   return {
-    provider: "glm",
+    provider: "zai",
     supportedMethods: GLM_METHODS,
     start: async () => ({
       status: "completed",
-      account: { ...account, provider: "glm", offeringId: "zai-coding-plan" },
+      account: { ...account, provider: "zai", offeringId: "zai-coding-plan" },
     }),
   };
 }
@@ -99,12 +105,12 @@ describe("auth coordinator", () => {
   });
 
   it("routes offerings of multi-offering providers to the same facet", async () => {
-    const coordinator = coordinatorWith([glmFlow()]);
+    const coordinator = coordinatorWith([zaiFlow()]);
 
     const result = await coordinator.start("bigmodel-coding-plan", "api-key");
     expect(result).toEqual({
       status: "completed",
-      account: { ...account, provider: "glm", offeringId: "zai-coding-plan" },
+      account: { ...account, provider: "zai", offeringId: "zai-coding-plan" },
     });
   });
 
@@ -155,7 +161,7 @@ describe("auth coordinator", () => {
 
   it("cancels every session on cancelAll", async () => {
     const codex = fakeFlow();
-    const grok = fakeFlow("grok-build" as ProviderId, CODEX_METHODS);
+    const grok = fakeFlow("xai" as ProviderId, CODEX_METHODS);
     const coordinator = coordinatorWith([codex.flow, grok.flow]);
     const first = await coordinator.start("codex", "browser-oauth");
     const second = await coordinator.start("grok-build", "browser-oauth");
@@ -188,30 +194,30 @@ describe("auth coordinator", () => {
   });
 
   it("rejects offerings whose provider has no account facet", async () => {
-    const glmDescriptor = providerCatalog.find((item) => item.provider === "glm");
-    if (!glmDescriptor) throw new Error("missing glm descriptor");
+    const zaiDescriptor = providerCatalog.find((item) => item.provider === "zai");
+    if (!zaiDescriptor) throw new Error("missing zai descriptor");
     const coordinator = new AuthCoordinator(
-      new ProviderRegistry([{ descriptor: { ...glmDescriptor, capabilities: [] } }]),
+      new ProviderRegistry([{ descriptor: { ...zaiDescriptor, capabilities: [] } }]),
     );
 
     await expect(coordinator.start("zai-coding-plan", "api-key")).rejects.toThrow(
-      "尚未实现供应商接入：glm",
+      "尚未实现供应商接入：zai",
     );
   });
 
   it("fails construction when a facet misses a catalog method", () => {
-    const incomplete = fakeFlow("codex", ["browser-oauth", "device-code"]);
+    const incomplete = fakeFlow("openai", ["browser-oauth", "device-code"]);
     expect(() => coordinatorWith([incomplete.flow])).toThrow(/missing catalog method: cli-import/);
   });
 
   it("fails construction when a facet declares an uncatalogued method", () => {
-    const extra = fakeFlow("codex", [...CODEX_METHODS, "api-key"]);
+    const extra = fakeFlow("openai", [...CODEX_METHODS, "api-key"]);
     expect(() => coordinatorWith([extra.flow])).toThrow(/uncatalogued method: api-key/);
   });
 
   it("passes declared auth options to the facet and rejects undeclared keys", async () => {
-    const kimiDescriptor = providerCatalog.find((item) => item.provider === "kimi");
-    if (!kimiDescriptor) throw new Error("missing kimi descriptor");
+    const moonshotDescriptor = providerCatalog.find((item) => item.provider === "moonshot");
+    if (!moonshotDescriptor) throw new Error("missing moonshot descriptor");
     const start = vi.fn<ProviderAuthFlow["start"]>(
       async (): Promise<AuthFlowStart> => ({
         status: "completed",
@@ -221,9 +227,9 @@ describe("auth coordinator", () => {
     const coordinator = new AuthCoordinator(
       new ProviderRegistry([
         {
-          descriptor: { ...kimiDescriptor, capabilities: ["account"] },
+          descriptor: { ...moonshotDescriptor, capabilities: ["account"] },
           account: {
-            providerId: "kimi",
+            providerId: "moonshot",
             supportedMethods: ["api-key", "device-code"],
             startAuth: start,
           },

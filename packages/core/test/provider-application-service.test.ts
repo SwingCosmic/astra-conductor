@@ -33,10 +33,10 @@ function fixture(
   mutations?: CredentialMutationGate,
 ) {
   const storage = new MemoryStorage();
-  const descriptor = providerCatalog.find((item) => item.provider === "glm")!;
+  const descriptor = providerCatalog.find((item) => item.provider === "zai")!;
   const account: Account = {
     id: "account-1",
-    provider: "glm",
+    provider: "zai",
     offeringId: "zai-coding-plan",
     authMethod: "api-key",
     stableIdentity: "fixture",
@@ -59,7 +59,7 @@ function fixture(
     {
       descriptor: { ...descriptor, capabilities: ["account"] },
       account: {
-        providerId: "glm",
+        providerId: "zai",
         supportedMethods: ["cli-import", "api-key"],
         async startAuth() {
           storage.accounts.save(account);
@@ -280,7 +280,7 @@ describe("common provider application and HTTP composition", () => {
     product.vault.load = async () => ({
       version: 1,
       accountId: product.account.id,
-      provider: "glm",
+      provider: "zai",
       authMethod: "api-key",
       expiresAt: null,
       secrets: { apiKey: "fictional-secret" },
@@ -365,9 +365,9 @@ describe("common provider application and HTTP composition", () => {
 
   it("recomputes masked API key and persists to credentials when editing a legacy Gemini connection", async () => {
     const storage = new MemoryStorage();
-    const geminiDescriptor = providerCatalog.find((item) => item.provider === "gemini")!;
+    const googleDescriptor = providerCatalog.find((item) => item.provider === "google")!;
     const registry = new ProviderRegistry([
-      { descriptor: { ...geminiDescriptor, capabilities: ["multiple-accounts"] } },
+      { descriptor: { ...googleDescriptor, capabilities: ["multiple-accounts"] } },
     ]);
     const auth = new AuthCoordinator(registry);
     sessions.push(auth);
@@ -398,7 +398,7 @@ describe("common provider application and HTTP composition", () => {
     // Legacy Gemini API record where maskedIdentifier mistakenly equaled displayName.
     const legacyAccount: Account = {
       id: "gemini-legacy-1",
-      provider: "gemini",
+      provider: "google",
       offeringId: "gemini-api-key",
       authMethod: "api-key",
       stableIdentity: "gemini-legacy-1",
@@ -416,7 +416,7 @@ describe("common provider application and HTTP composition", () => {
       envelope: {
         version: 1,
         accountId: legacyAccount.id,
-        provider: "gemini",
+        provider: "google",
         authMethod: "api-key",
         expiresAt: null,
         secrets: { apiKey: "AIzaSyExampleSecretKeyValue9876" },
@@ -426,7 +426,7 @@ describe("common provider application and HTTP composition", () => {
 
     const current = await service.getConnection(legacyAccount.id);
     await service.editConnection(legacyAccount.id, {
-      providerId: "gemini",
+      providerId: "google",
       offeringId: "gemini-api-key",
       displayName: "My Gemini",
       expectedRecordRevision: current.recordRevision,
@@ -446,7 +446,7 @@ describe("common provider application and HTTP composition", () => {
 
   it("syncs subscription account renames and clears through shared credentials", async () => {
     const storage = new MemoryStorage();
-    const descriptor = providerCatalog.find((item) => item.provider === "codex")!;
+    const descriptor = providerCatalog.find((item) => item.provider === "openai")!;
     const registry = new ProviderRegistry([{ descriptor: { ...descriptor, capabilities: [] } }]);
     const auth = new AuthCoordinator(registry);
     sessions.push(auth);
@@ -468,7 +468,7 @@ describe("common provider application and HTTP composition", () => {
     });
     const subAccount: Account = {
       id: "codex-shared-1",
-      provider: "codex",
+      provider: "openai",
       offeringId: "codex",
       authMethod: "cli-import",
       stableIdentity: "personal:user-1",
@@ -497,14 +497,14 @@ describe("common provider application and HTTP composition", () => {
 
   it("recomputes maskedIdentifier unconditionally when renaming an API-key subscription account", async () => {
     const storage = new MemoryStorage();
-    const descriptor = providerCatalog.find((item) => item.provider === "opencode-go")!;
+    const descriptor = providerCatalog.find((item) => item.provider === "opencode")!;
     const registry = new ProviderRegistry([{ descriptor: { ...descriptor, capabilities: [] } }]);
     const auth = new AuthCoordinator(registry);
     sessions.push(auth);
     const envelope = {
       version: 1 as const,
       accountId: "opencode-1",
-      provider: "opencode-go",
+      provider: "opencode",
       authMethod: "api-key" as const,
       expiresAt: null,
       secrets: { apiKey: "oc_sk_abcdef123456yz" },
@@ -525,7 +525,7 @@ describe("common provider application and HTTP composition", () => {
     });
     storage.accounts.save({
       id: "opencode-1",
-      provider: "opencode-go",
+      provider: "opencode",
       offeringId: "opencode-go",
       authMethod: "api-key",
       stableIdentity: "opencode-go:fp1",

@@ -100,7 +100,7 @@ describe("GLM Coding Plan adapter", () => {
     );
     const account = {
       id: "glm-china",
-      provider: "glm" as const,
+      provider: "zai" as const,
       offeringId: "bigmodel-coding-plan",
       authMethod: "api-key" as const,
       stableIdentity: provisioning.stableIdentity,

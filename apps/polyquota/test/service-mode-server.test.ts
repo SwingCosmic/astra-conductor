@@ -228,15 +228,17 @@ describe("service mode backend", () => {
     );
     expect(initial.value.providers).toHaveLength(8);
     expect(initial.value.providers.map((p) => p.provider)).not.toContain("deepseek");
-    expect(initial.value.providers.map((p) => p.provider)).not.toContain("gemini");
     expect(initial.value.providers.map((p) => p.provider)).not.toContain("compatible-api-key");
-    const codex = initial.value.providers.find((p) => p.provider === "codex");
-    expect(codex?.offerings.map((o) => o.id)).toEqual(["codex"]);
+    const openai = initial.value.providers.find((p) => p.provider === "openai");
+    expect(openai?.offerings.map((o) => o.id)).toEqual(["codex"]);
+    const google = initial.value.providers.find((p) => p.provider === "google");
+    expect(google?.offerings.map((o) => o.id)).toEqual(["antigravity"]);
     // PolyQuota 只列出订阅用量接入点：Kimi Code 国内版 / 国际版可见，按量 API 被过滤。
-    const kimi = initial.value.providers.find((p) => p.provider === "kimi");
-    expect(kimi?.offerings.map((o) => o.id)).toEqual(["kimi-code-cn", "kimi-code-global"]);
+    const moonshot = initial.value.providers.find((p) => p.provider === "moonshot");
+    expect(moonshot?.offerings.map((o) => o.id)).toEqual(["kimi-code-cn", "kimi-code-global"]);
     expect(
-      kimi?.offerings[0]?.authMethods.find((method) => method.method === "device-code")?.options,
+      moonshot?.offerings[0]?.authMethods.find((method) => method.method === "device-code")
+        ?.options,
     ).toEqual([
       expect.objectContaining({
         key: "cli-identity",
@@ -329,17 +331,18 @@ describe("service mode backend", () => {
     expect(providerSnapshot.ok).toBe(true);
     const ids = providerSnapshot.value.providers.map((p) => p.provider);
     expect(ids).not.toContain("deepseek");
-    expect(ids).not.toContain("gemini");
     expect(ids).not.toContain("compatible-api-key");
-    const codex = providerSnapshot.value.providers.find((p) => p.provider === "codex");
-    expect(codex?.offerings.map((o) => o.id)).toEqual(["codex"]);
-    expect(codex?.offerings[0]?.supportsSubscriptionUsage).toBe(true);
+    const openai = providerSnapshot.value.providers.find((p) => p.provider === "openai");
+    expect(openai?.offerings.map((o) => o.id)).toEqual(["codex"]);
+    expect(openai?.offerings[0]?.supportsSubscriptionUsage).toBe(true);
+    const google = providerSnapshot.value.providers.find((p) => p.provider === "google");
+    expect(google?.offerings.map((o) => o.id)).toEqual(["antigravity"]);
     expect(providerSnapshot.value.accounts).toEqual([]);
 
     for (const [providerId, offeringId] of [
-      ["codex", "openai-api-key"],
+      ["openai", "openai-api-key"],
       ["deepseek", "deepseek-api-key"],
-      ["gemini", "gemini-api-key"],
+      ["google", "gemini-api-key"],
     ] as const) {
       const response = await fetch(`${instance.url}/v1/accounts/connections/create`, {
         method: "POST",
