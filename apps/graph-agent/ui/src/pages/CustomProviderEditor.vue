@@ -6,6 +6,7 @@ import {
   CollapsiblePanel,
   ConfigField,
   FormDialog,
+  resolveCustomProviderIcon,
   RichSelect,
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
@@ -292,8 +293,13 @@ function setRequestRule(route: ModelRouteInput, rule: ModelRouteInput["requestRu
 }
 
 const templateKindOptions: RichSelectOption[] = [
-  { value: "generic", label: "通用兼容接口" },
-  { value: "new-api", label: "New API 中转站" },
+  { value: "generic", label: "通用兼容接口", iconName: "server" },
+  {
+    value: "new-api",
+    label: "New API 中转站",
+    icon: resolveCustomProviderIcon({ templateKind: "new-api" }),
+    showMark: true,
+  },
 ];
 
 const chatOutputLimitOptions: RichSelectOption[] = [
@@ -685,10 +691,23 @@ async function save() {
           variant="subtle"
           title="供应商图标（可选）"
           :default-open="!!draft.icon"
-          :summary="draft.icon ? '已设置自定义图标' : '默认首字母'"
+          :summary="
+            draft.icon
+              ? '已设置自定义图标'
+              : draft.templateKind === 'new-api'
+                ? '默认 New API 图标'
+                : '默认首字母'
+          "
         >
           <div class="advanced-panel-body">
-            <ConfigField label="图标 URL" hint="可填写图片 URL，留空自动使用名称首字母。">
+            <ConfigField
+              label="图标 URL"
+              :hint="
+                draft.templateKind === 'new-api'
+                  ? '可填写图片 URL，留空默认使用 New API 图标。'
+                  : '可填写图片 URL，留空自动使用名称首字母。'
+              "
+            >
               <input v-model="draft.icon" placeholder="https://example.com/icon.svg" />
             </ConfigField>
           </div>

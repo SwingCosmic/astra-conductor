@@ -19,7 +19,7 @@ describe("PolyQuota frontend service", () => {
       "zai-coding-plan",
       "grok-build",
       "antigravity",
-      "claude",
+      "claude-code",
       "opencode-go",
       "github-copilot",
     ]);

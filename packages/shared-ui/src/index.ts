@@ -32,5 +32,8 @@ export { default as DropdownMenu } from "./components/DropdownMenu.vue";
 export type { DropdownMenuItem } from "./components/DropdownMenu.vue";
 export { default as ThemeSettingsPanel } from "./components/ThemeSettingsPanel.vue";
 export { default as ThemeQuickSwitch } from "./components/ThemeQuickSwitch.vue";
+export { default as StartupUpgradeOverlay } from "./startup/StartupUpgradeOverlay.vue";
+export type { StartupBrand } from "./startup/StartupUpgradeOverlay.vue";
+export { default as StartupGate } from "./startup/StartupGate.vue";
 export * from "./theme/registry";
 export * from "./theme/runtime";

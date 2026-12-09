@@ -11,6 +11,7 @@ import {
   FormDialog,
   ProviderMark,
   resolveAccountDisplay,
+  resolveCustomProviderIcon,
   RichSelect,
   type DropdownMenuItem,
   type RichSelectOption,
@@ -461,7 +462,7 @@ function openGroup(id: string) {
           <template #header="{ panelId }">
             <div class="provider-summary">
               <div class="provider-summary-main">
-                <ProviderMark :name="p.name" :icon="p.icon" />
+                <ProviderMark :name="p.name" :icon="resolveCustomProviderIcon(p)" />
                 <div class="provider-heading">
                   <div class="provider-name-row">
                     <h2>{{ p.name }}</h2>

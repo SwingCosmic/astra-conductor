@@ -7,6 +7,9 @@ import {
   catalogPresentations,
   CollapsiblePanel,
   resolveAccountDisplay,
+  resolveCustomProviderIcon,
+  resolveOfferingIcon,
+  resolveProviderIcon,
   RichSelect,
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
@@ -102,17 +105,26 @@ const providers = computed(() => {
     string,
     { id: string; name: string; icon?: string | null; isCustom: boolean }
   >();
+  const accounts = management.value?.accounts ?? [];
   for (const p of management.value?.providers ?? []) {
-    if (p.isCustom || isLegacyCompatibleTemplate(p)) continue;
+    if (p.isCustom) continue;
+    if (isLegacyCompatibleTemplate(p) && !accounts.some((a) => a.provider === p.provider)) {
+      continue;
+    }
     map.set(p.provider, {
       id: p.provider,
       name: p.displayName,
-      icon: builtinRows.value.find((r) => r.provider === p.provider)?.icon,
+      icon: resolveProviderIcon(p),
       isCustom: Boolean(p.isCustom),
     });
   }
   for (const p of custom.value) {
-    map.set(p.providerId, { id: p.providerId, name: p.name, icon: p.icon, isCustom: true });
+    map.set(p.providerId, {
+      id: p.providerId,
+      name: p.name,
+      icon: resolveCustomProviderIcon(p),
+      isCustom: true,
+    });
   }
   return [...map.values()];
 });
@@ -127,22 +139,47 @@ const providerSelectOptions = computed<RichSelectOption[]>(() =>
 );
 
 const picked = computed(() => providers.value.find((p) => p.id === owner.value));
+const builtinOwner = computed(() =>
+  management.value?.providers.find((p) => p.provider === owner.value && !p.isCustom),
+);
 const customOwner = computed(() => custom.value.find((p) => p.providerId === owner.value));
 const isCustomProvider = computed(() => Boolean(picked.value?.isCustom || customOwner.value));
 
-const offerings = computed(
-  () =>
-    customOwner.value?.offerings.map((o) => ({ id: o.offeringId, name: o.name })) ??
-    builtinRows.value
-      .filter((r) => r.provider === owner.value)
-      .map((r) => ({ id: r.id, name: r.name })),
-);
+const offerings = computed(() => {
+  if (customOwner.value) {
+    const ownerIcon = resolveCustomProviderIcon(customOwner.value);
+    return customOwner.value.offerings.map((o) => ({
+      id: o.offeringId,
+      name: o.name,
+      icon: ownerIcon,
+      hasModelRouting: true,
+      isCustom: true,
+    }));
+  }
+  const provider = builtinOwner.value;
+  if (!provider) return [];
+  const items = provider.offerings.map((o) => ({
+    id: o.id,
+    name: o.displayName || provider.displayName,
+    icon: resolveOfferingIcon(o, provider),
+    hasModelRouting: Boolean(o.routeConfig || o.connectionKind === "editable-routes"),
+    isCustom: false,
+  }));
+  return items.sort((a, b) => Number(b.hasModelRouting) - Number(a.hasModelRouting));
+});
+
+const pickedOffering = computed(() => offerings.value.find((o) => o.id === offering.value));
 
 const offeringSelectOptions = computed<RichSelectOption[]>(() =>
   offerings.value.map((o) => ({
     value: o.id,
     label: o.name,
-    iconName: "server",
+    ...(o.isCustom
+      ? o.icon
+        ? { icon: o.icon, showMark: true }
+        : { iconName: "server" as const }
+      : { icon: o.icon, showMark: true }),
+    ...(!o.hasModelRouting ? { tag: "仅订阅用量", tagTone: "neutral" as const } : {}),
   })),
 );
 
@@ -516,7 +553,7 @@ async function pack(action: ChangeModelPackRequest["action"], file?: File) {
         />
       </div>
 
-      <div v-if="publicScope" class="scope-notice">
+      <div v-if="publicScope && pickedOffering?.hasModelRouting !== false" class="scope-notice">
         <span class="scope-notice-copy">
           <AppIcon name="info" :size="15" />
           此配置应用于本接入点的所有账号，账号覆盖优先。
@@ -556,6 +593,9 @@ async function pack(action: ChangeModelPackRequest["action"], file?: File) {
     <div v-else class="scope-empty-state">
       <p v-if="!picked">选择供应商和账号后查看模型</p>
       <p v-else-if="!offering">选择接入点后查看模型</p>
+      <p v-else-if="pickedOffering && !pickedOffering.hasModelRouting">
+        该接入点当前仅支持订阅用量监控，暂未开放模型目录与推理。
+      </p>
       <p v-else-if="snapshot && !familyRows.length && isCustomProvider">
         当前接入点尚未绑定账号，请前往供应商页添加账号。
       </p>

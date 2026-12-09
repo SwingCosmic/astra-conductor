@@ -1,11 +1,20 @@
+import anthropicIcon from "./assets/icon/anthropic.svg";
 import antigravityIcon from "./assets/icon/antigravity.png";
+import apiKeyIcon from "./assets/icon/api-key.svg";
 import bigmodelIcon from "./assets/icon/bigmodel.svg";
 import claudeIcon from "./assets/icon/claude.svg";
 import copilotIcon from "./assets/icon/copilot.svg";
-import gptIcon from "./assets/icon/gpt.png";
+import deepseekIcon from "./assets/icon/deepseek.svg";
+import geminiIcon from "./assets/icon/gemini.svg";
+import githubIcon from "./assets/icon/github.svg";
+import googleIcon from "./assets/icon/google.svg";
 import grokIcon from "./assets/icon/grok.svg";
 import kimiIcon from "./assets/icon/kimi.svg";
-import opencodeIcon from "./assets/icon/opencode.png";
+import moonshotIcon from "./assets/icon/moonshot.svg";
+import newapiIcon from "./assets/icon/newapi.png";
+import openaiIcon from "./assets/icon/openai.svg";
+import opencodeIcon from "./assets/icon/opencode.svg";
+import xaiIcon from "./assets/icon/xai.svg";
 import zaiIcon from "./assets/icon/zai.svg";
 import type {
   OfferingRouteConfig,
@@ -25,16 +34,65 @@ import type {
 
 /** 图标资产映射：core 声明 iconKey，UI 持有资产；缺失映射时用首字符占位。 */
 const iconAssets: Record<string, string> = {
-  codex: gptIcon,
-  bigmodel: bigmodelIcon,
-  zai: zaiIcon,
-  grok: grokIcon,
-  antigravity: antigravityIcon,
+  openai: openaiIcon,
+  codex: openaiIcon,
+  anthropic: anthropicIcon,
   claude: claudeIcon,
-  opencode: opencodeIcon,
-  copilot: copilotIcon,
+  google: googleIcon,
+  antigravity: antigravityIcon,
+  gemini: geminiIcon,
+  zai: zaiIcon,
+  bigmodel: bigmodelIcon,
+  xai: xaiIcon,
+  grok: grokIcon,
+  moonshot: moonshotIcon,
   kimi: kimiIcon,
+  deepseek: deepseekIcon,
+  github: githubIcon,
+  copilot: copilotIcon,
+  opencode: opencodeIcon,
+  newapi: newapiIcon,
+  "api-key": apiKeyIcon,
 };
+
+function lookupIconAsset(iconKey: string | null | undefined): string | undefined {
+  if (!iconKey || !Object.hasOwn(iconAssets, iconKey)) return undefined;
+  return iconAssets[iconKey];
+}
+
+/**
+ * 供应商（组织/开发商）层级图标解析：仅查询供应商自身 `iconKey`，
+ * 缺失时返回 `undefined` 由 `ProviderMark` 渲染首字符占位，不借用任意子接入点图标。
+ */
+export function resolveProviderIcon(
+  descriptor: Pick<PublicProviderDescriptor, "iconKey"> | null | undefined,
+): string | undefined {
+  return lookupIconAsset(descriptor?.iconKey);
+}
+
+/**
+ * 接入点层级图标解析：优先查询 `offering.iconKey`，未命中时回退所属供应商 `provider.iconKey`，
+ * 均未命中时返回 `undefined` 由 `ProviderMark` 渲染首字符占位。
+ */
+export function resolveOfferingIcon(
+  offering: Pick<PublicOfferingDescriptor, "iconKey"> | null | undefined,
+  provider?: Pick<PublicProviderDescriptor, "iconKey"> | null,
+): string | undefined {
+  return lookupIconAsset(offering?.iconKey) ?? lookupIconAsset(provider?.iconKey);
+}
+
+/**
+ * 自定义供应商图标解析：优先使用用户设置的图标 URL；未设置且基于 `new-api` 模板创建时
+ * 默认使用 New API 品牌图标；其余模板返回 `undefined` 由调用方回退首字符或通用图标。
+ */
+export function resolveCustomProviderIcon(
+  provider: { icon?: string | null; templateKind?: string | null } | null | undefined,
+): string | undefined {
+  const customIcon = provider?.icon?.trim();
+  if (customIcon) return customIcon;
+  if (provider?.templateKind === "new-api") return iconAssets.newapi;
+  return undefined;
+}
 
 /** 无图标时的占位字符：取展示名的第一个字符大写，不维护逐供应商清单。 */
 function fallbackMark(name: string): string {
@@ -82,10 +140,10 @@ export interface ProviderPresentation {
 
 function toPresentation(
   offering: PublicOfferingDescriptor,
-  providerName: string,
+  provider: Pick<PublicProviderDescriptor, "displayName" | "iconKey">,
 ): ProviderPresentation {
-  const icon = offering.iconKey ? iconAssets[offering.iconKey] : undefined;
-  const name = offering.displayName || providerName;
+  const icon = resolveOfferingIcon(offering, provider);
+  const name = offering.displayName || provider.displayName;
   return {
     connectionKind: offering.connectionKind,
     ...(offering.routeConfig ? { routeConfig: offering.routeConfig } : {}),
@@ -118,7 +176,7 @@ export function catalogPresentations(
   const rows: ProviderPresentation[] = [];
   for (const descriptor of catalog) {
     for (const offering of descriptor.offerings) {
-      rows.push(toPresentation(offering, descriptor.displayName));
+      rows.push(toPresentation(offering, descriptor));
     }
   }
   return rows;
@@ -177,7 +235,7 @@ export function accountPresentation(
 ): ProviderPresentation {
   for (const descriptor of catalog ?? []) {
     const offering = descriptor.offerings.find((item) => item.id === account.offeringId);
-    if (offering) return toPresentation(offering, descriptor.displayName);
+    if (offering) return toPresentation(offering, descriptor);
   }
   return unknownPresentation(account.offeringId, account.provider);
 }

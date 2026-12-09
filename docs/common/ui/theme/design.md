@@ -372,10 +372,70 @@ stateDiagram-v2
 
 ### 6.1 供应商与产品图标适配
 
-- **供应商图标**沿用现有资产的颜色、轮廓和比例。供应商卡片、下拉选项和筛选芯片优先通过容器底板、边框和留白改善可见性。[ProviderMark.vue](../../../../packages/shared-ui/src/components/ProviderMark.vue) 与 [TagToggleGroup.vue](../../../../packages/shared-ui/src/components/TagToggleGroup.vue) 分别提供容器和图标位。浅色可沿用 `--surface`，深色可用中性浅底作为评审候选。重点核对 Copilot、Grok 等深色图标，Claude、BigModel、Antigravity 等彩色图标，自带底色的 Z.AI 以及自定义图标。`ProviderMark` 缺图或加载失败时继续显示名称首字符。
-- 供应商图标只可使用现有资产，或经额外视觉评审确认、且供应商官方发布或明确授权使用的明暗变体。记录变体来源和适用展示位，按 [presentation.ts](../../../../packages/shared-ui/src/presentation.ts) 的图标映射选取。禁止自行反色、滤镜改色、重绘、裁剪或变形，包括单色图标和筛选芯片裸图。没有合适的变体时，通过容器改善可见性。
-- **产品图标**沿用 [产品族图标母版](../../icon-design/README.md)。两款产品在 [AppShell.vue](../../../../packages/shared-ui/src/shell/AppShell.vue) 的侧栏 Logo 可评审中性托底、留白和尺寸，使用实际宽屏和窄屏展示效果确认辨识度。PolyQuota Windows 托盘、任务栏进度及其图标生成流程继续遵循现有产品图标规范。
-- 图标方案单独做视觉评审。用实际资产和实际展示尺寸对照浅色、深色、悬停和禁用状态，提交展示位截图、处理方式及变体来源。评审通过后实施和验收，做法见[实施方案的图标专项](./implementation-plan.md#阶段-6供应商与产品图标适配及全量验收)。本设计的主题原型用于展示外观交互，图标样例供占位。
+#### 资产保真与唯一允许的改色红线
+
+- 供应商图标只允许使用官方发布或明确授权的资产及明暗变体，完整保留原有轮廓、比例与品牌配色；禁止自行反色、CSS 滤镜改色、重绘、裁剪、变形或替换任意品牌色（包括单色图标与筛选芯片图标）。
+- **唯一允许的资产颜色修改仅限以下两项，其它任何修改均不准执行**：
+  1. 删除不透明 PNG 资产的纯白或纯黑背景（仅去底为透明背景，不改变前景图标像素与配色）；
+  2. 将单色 SVG 资产的主要内容颜色（`fill` / `stroke`）改为 `currentColor`（供容器底板或极性语义承接，不引入自定义硬编码色值）。
+- 所有内置 SVG 资产必须满足严格 XML 1.0 规范（例如 `<!-- ... -->` 注释内不得包含 `--`），并在 `packages/shared-ui/test/` 持续回归校验。
+
+#### 容器背景托底规则
+
+无对应极性的官方变体时，统一通过容器底板、边框与留白保障浅/深色下的可见性，而不修改图标自身颜色：
+
+| 展示位 | 承载组件 | 浅色模式托底策略 | 深色模式托底策略 | 特殊状态与兜底 |
+| --- | --- | --- | --- | --- |
+| 供应商卡片与接入点图标 | [ProviderMark.vue](../../../../packages/shared-ui/src/components/ProviderMark.vue) | `plate !== "none"` 时使用 `--surface-icon-plate`（默认 `--surface`）+ `1px` `--border` 内描边 | 存在获准 `dark` 变体或 `plate === "none"` 时不叠浅底板（避免自带深底色图标出现双层框）；其余使用 `--surface-icon-plate`（候选 `#e8edf4`） | 缺图或加载失败时显示名称首字符（`.is-fallback`）；外部自定义图标 URL 强制按 `plate: "always"` 托底；禁用态卡片随容器降低对比度 |
+| 下拉选项图标（20×20） | [RichSelect.vue](../../../../packages/shared-ui/src/components/RichSelect.vue) | 复用 `ProviderMark`（`.rich-select-mark` 20×20 / 内图 15×15） | 同 `ProviderMark`，按图标元数据 `plate` 与 `dark` 变体决定是否铺底 | 悬停与选中态底板保持边界清晰，不与 `--brand-selected` 糊成一片 |
+| 用量筛选芯片图标（14×14） | [TagToggleGroup.vue](../../../../packages/shared-ui/src/components/TagToggleGroup.vue) | 沿用透明背景或轻量留白 | 不得将透明深色单色图标裸置于深色 `--surface` 之上；无官方 `dark` 变体时须提供紧凑圆角底板（复用 `--surface-icon-plate` + 最小内边距） | 选中态切换为勾选图标 `check`，禁用态随按钮降透明度 |
+| 产品侧栏 Logo | [AppShell.vue](../../../../packages/shared-ui/src/shell/AppShell.vue) | 沿用 [产品族图标母版](../../icon-design/README.md) | 评审中性托底、留白与宽/窄屏辨识度 | PolyQuota Windows 托盘与任务栏进度图标沿用现有资产及生成流程 |
+
+#### 深浅图片元数据模型与内置资产盘点
+
+在 [presentation.ts](../../../../packages/shared-ui/src/presentation.ts) 中以结构化元数据描述内置图标的浅/深资产、视觉类别、背景托底策略与来源，作为阶段 6 评审与极性切换的唯一数据源：
+
+```ts
+export interface IconAssetMeta {
+  /** 浅色背景主资产（也是无官方深色变体时的默认资产）。 */
+  readonly light: string;
+  /** 官方发布或明确授权的深色背景变体；缺省时复用 light 并按 plate 策略托底。 */
+  readonly dark?: string;
+  /** 视觉类别：单色透明标 / 彩色透明标 / 自带实色底板。 */
+  readonly kind: "monochrome" | "color" | "self-backed";
+  /** 容器背景托底策略：auto（浅色常规、深色无 dark 变体时托底）、always（始终托底）、none（自带底板不叠底）。 */
+  readonly plate: "auto" | "always" | "none";
+  /** 资产来源、许可证与允许改色说明（仅可记录“未修改”“去纯白/黑底”或“单色改 currentColor”）。 */
+  readonly source: string;
+}
+```
+
+- 解析接口（`resolveProviderIcon`、`resolveOfferingIcon`、`resolveCustomProviderIcon`）按 `light` / `dark` 极性选取资产并透出托底策略：内置 `iconKey` 按上表元数据解析；自定义供应商未填 URL 且 `templateKind === "new-api"` 时解析为 `newapi` 元数据；用户显式填写的外部 `icon` URL 固定采用 `plate: "always"`。
+- 当前全部内置图标的深浅图片元数据与阶段 6 变体候选如下：
+
+| `iconKey` | 浅色主资产 | 视觉类别 (`kind`) | 默认托底 (`plate`) | 官方深色变体候选 (`dark`) | 来源与允许改色记录 |
+| --- | --- | --- | --- | --- | --- |
+| `openai` / `codex` | `openai.svg` | `monochrome` | `auto` | 待核对官方白标或走 `currentColor` / 托底 | OmniRoute `openai.svg`（MIT）；单色改 `currentColor` |
+| `anthropic` | `anthropic.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | OmniRoute `anthropic.svg`（MIT）；单色改 `currentColor` |
+| `claude` | `claude.svg` | `color` | `auto` | 无需变体（品牌暖橙 `#D97757` 明暗均清晰） | OmniRoute `claude.svg`（MIT）；未修改 |
+| `google` | `google.svg` | `color` | `auto` | 无需变体（官方四色 G） | OmniRoute `google.svg`（MIT）；未修改 |
+| `antigravity` | `antigravity.png` | `color` | `auto` | 无需变体（透明底彩色渐变） | Antigravity 官网；未修改 |
+| `gemini` | `gemini.svg` | `color` | `auto` | 无需变体（官方四色星标） | OmniRoute `gemini.svg`（MIT）；未修改 |
+| `zai` | `zai.svg` | `self-backed` | `none` | 无需变体（自带深底圆角框 + 灰描边） | ZCode `logo-zai.svg`；未修改 |
+| `bigmodel` | `bigmodel.svg` | `color` | `auto` | 待阶段 6 评审（内含白色菱形，需对照深底效果） | ZCode `logo-bigmodel.svg`；未修改 |
+| `xai` | `xai.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | OmniRoute `xai.svg`（MIT）；原始 `currentColor` |
+| `grok` | `grok.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | OmniRoute `grok.svg`（MIT）；单色改 `currentColor` |
+| `moonshot` | `moonshot.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | OmniRoute `moonshot.svg`（MIT）；原始 `currentColor` |
+| `kimi` | `kimi.svg` | `self-backed` | `none` | 候选 `kimi-logomark-dark.svg`（白底黑 K，OmniRoute / Moonshot 官方） | OmniRoute `kimi-logomark-light.svg`；未修改 |
+| `deepseek` | `deepseek.svg` | `color` | `auto` | 无需变体（品牌蓝 `#4D6BFE`） | OmniRoute `deepseek.svg`（MIT）；未修改 |
+| `github` | `github.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | Primer Octicons `mark-github-24.svg`（MIT）；单色改 `currentColor` |
+| `copilot` | `copilot.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | GitHub 官网（GitHub Copilot 图标）；单色改 `currentColor` |
+| `opencode` | `opencode.svg` | `color` | `auto` | 候选 `model-provider-opencode-dark.svg`（`opencode.ai/brand` 官方 300×300 深底 SVG） | `opencode.ai/brand`（经 ZCode）`model-provider-opencode-light.svg`；未修改 |
+| `api-key` | `api-key.svg` | `monochrome` | `auto` | 走 `currentColor` / 托底 | 仓库自绘通用钥匙矢量；单色改 `currentColor` |
+| `newapi` | `newapi.png` | `color` | `auto` | 无需变体（180×180 透明底彩色官方标；`new-api` 自定义模板默认图标） | New API `web/public/logo.png`；未修改 |
+| 外部自定义 URL | 用户配置 URL | 未知 | `always` | 无 | 外部输入，统一经 `ProviderMark` 托底 |
+
+- 图标方案须经独立视觉评审：用实际资产与实际展示尺寸对照浅色、深色、悬停与禁用状态，提交展示位截图、托底参数、元数据取值及官方变体来源；评审通过后实施和验收，步骤见[实施方案阶段 6](./implementation-plan.md#阶段-6供应商与产品图标适配及全量验收)。
 
 ### 6.2 原生控件与滚动条
 

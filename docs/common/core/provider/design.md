@@ -17,6 +17,7 @@
 | [模型结构与报价](./model-structure.md) · [模型报价](./model-pricing.md) | 模型预置目录结构、订阅权益与条件费率 |
 | [GraphAgent 前端契约](../../../graph-agent/design/frontend-contract.md) · [PolyQuota 前端契约](../../../polyquota/frontend-contract.md) | 两产品各自的 Service、DTO 与事件契约 |
 | [共用 UI 设计](../../ui/design.md) · [Service 组合设计](../../contract/service-composition.md) | 共用供应商/凭据页面与传输组合 |
+| [供应商标识重构与启动升级设计](../provider-identity/design.md) · [实施方案](../provider-identity/implementation-plan.md) | 供应商/接入点标识归一、双层图标体系、GraphAgent 模型页对齐与启动期旧数据进度升级 |
 | [实施方案](./implementation-plan.md) · [迁移沿革](./migration-history.md) | 分阶段实施验收与历史演进记录 |
 
 ## 1. 目标与能力边界

@@ -211,19 +211,20 @@ flowchart LR
 
 ## 阶段 6：供应商与产品图标适配及全量验收
 
-**前置依赖**：阶段 5 完成（图标评审样例可在阶段 3 后并行准备，视觉方案通过评审后接入代码）。适配边界见[供应商与产品图标适配](./design.md#61-供应商与产品图标适配)。
+**前置依赖**：阶段 5 完成（图标评审样例可在阶段 3 后并行准备，视觉方案通过评审后接入代码）。资产改色红线、容器背景托底规则与深浅图片元数据模型见[供应商与产品图标适配](./design.md#61-供应商与产品图标适配)。
 
 **步骤与交付物**：
 
-1. 盘点两端的供应商卡片、下拉选项、筛选芯片及产品侧栏 Logo。使用实际资产制作浅/深对照，覆盖适用的悬停和禁用状态、暗色单色/彩色/自带底色/自定义供应商图标，以及两款产品的宽屏/窄屏侧栏。
-2. 单独提交图标视觉评审，记录各展示位的底板、边框、留白及尺寸。涉及供应商明暗变体时，提交官方发布或明确授权的依据。禁止自行反色、滤镜改色、重绘、裁剪或变形。
-3. 评审通过后，在 `ProviderMark.vue`、`TagToggleGroup.vue`、实际下拉图标位与 `AppShell.vue` 中落实获准方案；若选用已获准的供应商变体，同步更新 `presentation.ts` 图标映射并记录来源。
+1. 盘点两端的供应商卡片、下拉选项（`RichSelect`）、筛选芯片（`TagToggleGroup`）及产品侧栏 Logo（`AppShell`）。基于[设计文档的深浅图片元数据表](./design.md#61-供应商与产品图标适配)使用实际资产制作浅/深对照，覆盖悬停和禁用状态，以及 `monochrome`（单色透明）、`color`（彩色透明）、`self-backed`（自带底色，如 `zai`、`kimi`）、`new-api` 默认图标与外部自定义 URL 图标，以及两款产品的宽屏/窄屏侧栏。
+2. 单独提交图标视觉评审，确认各展示位的背景托底策略（`plate: "auto" | "always" | "none"`）、底板色值、边框、留白及尺寸（重点核对 `TagToggleGroup` 深色筛选芯片托底、`self-backed` 图标免双层框与禁用态托底对比度）。涉及官方深色变体（如 `opencode`、`kimi` 等）时，提交官方发布或明确授权的依据。**严格执行资产改色红线：唯一允许的改色操作为删除不透明 PNG 的纯白/纯黑背景，或将单色 SVG 主要内容颜色改为 `currentColor`；禁止其它任何改色、反色、CSS 滤镜、重绘、裁剪或变形。**
+3. 评审通过后，在 [presentation.ts](../../../../packages/shared-ui/src/presentation.ts) 落地 `IconAssetMeta` 深浅图片元数据注册表与按极性解析逻辑（登记 `light` / `dark`、`kind`、`plate`、`source`），并在 `ProviderMark.vue`、`TagToggleGroup.vue`、`RichSelect.vue` 与 `AppShell.vue` 中落实获准的托底策略与官方深色变体。
 4. 执行工作区全量格式、类型、单测、构建及双产品 Electron 桌面打包验证，并在 PolyQuota 与 GraphAgent 的 Web 与 Electron 正式入口执行全量视觉回归。
 
 **验收**：
 
-- [ ] 有独立的图标视觉评审结论，包含两端的对照截图、各展示位采用的方案及所用变体来源（如有）。
-- [ ] 浅/深色下，供应商图标在实际卡片、下拉和筛选芯片中清晰可辨，采用的资产保持其原有颜色、轮廓及比例；`ProviderMark` 缺图或加载失败时显示名称首字符。
+- [ ] 有独立的图标视觉评审结论，包含两端的对照截图、各展示位背景托底方案、`IconAssetMeta` 完整元数据及所用官方深色变体来源。
+- [ ] 全部内置图标资产满足改色红线（仅存在“未修改”“删除不透明 PNG 纯白/黑背景”或“单色 SVG 主色改为 `currentColor`”三类状态，无反色、滤镜改色、重绘、裁剪或变形）并通过 SVG XML 规范校验。
+- [ ] 浅/深色下，供应商图标在实际卡片、下拉和筛选芯片中清晰可辨：`TagToggleGroup` 深色筛选芯片无深色单色图标隐身问题，`self-backed` 图标无双层边框冲突，外部自定义图标始终托底，`ProviderMark` 缺图或加载失败时显示名称首字符。
 - [ ] 两款产品侧栏 Logo 在宽屏和窄屏清晰可辨，沿用产品族母版；PolyQuota Windows 托盘与任务栏图标沿用现有资产及生成流程。
 - [ ] `theme-contrast.test.ts` 与工作区全量 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 全部通过。
 - [ ] PolyQuota 与 GraphAgent 的 `pnpm package:polyquota`、`pnpm package:graph-agent` 均构建成功。

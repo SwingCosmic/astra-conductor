@@ -43,12 +43,13 @@ const codexPlans: PublicOfferingDescriptor["plans"] = [
 
 const providerCatalogFixture: PublicProviderDescriptor[] = [
   {
-    provider: "codex",
-    displayName: "OpenAI Codex",
+    provider: "openai",
+    displayName: "OpenAI",
+    iconKey: "openai",
     offerings: [
       {
         id: "codex",
-        provider: "codex",
+        provider: "openai",
         displayName: "OpenAI Codex",
         description: "查看 ChatGPT 订阅中的 Codex 用量。",
         iconKey: "codex",
@@ -67,12 +68,13 @@ const providerCatalogFixture: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "glm",
-    displayName: "GLM Coding Plan",
+    provider: "zai",
+    displayName: "智谱 / Z.ai",
+    iconKey: "zai",
     offerings: [
       {
         id: "bigmodel-coding-plan",
-        provider: "glm",
+        provider: "zai",
         displayName: "BigModel Coding Plan",
         description: "智谱国内 Coding Plan，查看 5 小时、周配额和重置卡。",
         iconKey: "bigmodel",
@@ -89,7 +91,7 @@ const providerCatalogFixture: PublicProviderDescriptor[] = [
       },
       {
         id: "zai-coding-plan",
-        provider: "glm",
+        provider: "zai",
         displayName: "Z.ai Coding Plan",
         description: "智谱国际版 Coding Plan，查看 5 小时、周配额和重置卡。",
         iconKey: "zai",
@@ -107,12 +109,13 @@ const providerCatalogFixture: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "grok-build",
-    displayName: "Grok Build",
+    provider: "xai",
+    displayName: "xAI",
+    iconKey: "xai",
     offerings: [
       {
         id: "grok-build",
-        provider: "grok-build",
+        provider: "xai",
         displayName: "Grok Build",
         description: "查看 Grok Build 订阅用量。",
         iconKey: "grok",
@@ -131,12 +134,13 @@ const providerCatalogFixture: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "antigravity",
-    displayName: "Antigravity",
+    provider: "google",
+    displayName: "Google",
+    iconKey: "google",
     offerings: [
       {
         id: "antigravity",
-        provider: "antigravity",
+        provider: "google",
         displayName: "Antigravity",
         description: "查看 Antigravity 订阅用量。",
         iconKey: "antigravity",
@@ -146,12 +150,13 @@ const providerCatalogFixture: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "claude",
-    displayName: "Claude Code",
+    provider: "anthropic",
+    displayName: "Anthropic",
+    iconKey: "anthropic",
     offerings: [
       {
-        id: "claude",
-        provider: "claude",
+        id: "claude-code",
+        provider: "anthropic",
         displayName: "Claude Code",
         description: "读取 Claude Code OAuth 凭据并查看订阅用量。",
         iconKey: "claude",
@@ -168,12 +173,13 @@ const providerCatalogFixture: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "opencode-go",
-    displayName: "OpenCode Go",
+    provider: "opencode",
+    displayName: "OpenCode",
+    iconKey: "opencode",
     offerings: [
       {
         id: "opencode-go",
-        provider: "opencode-go",
+        provider: "opencode",
         displayName: "OpenCode Go",
         description: "查看 OpenCode Go 的 5 小时、周和月用量。",
         iconKey: "opencode",
@@ -183,12 +189,13 @@ const providerCatalogFixture: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "github-copilot",
-    displayName: "GitHub Copilot",
+    provider: "github",
+    displayName: "GitHub",
+    iconKey: "github",
     offerings: [
       {
         id: "github-copilot",
-        provider: "github-copilot",
+        provider: "github",
         displayName: "GitHub Copilot",
         description: "通过 GitHub 设备码授权查看 Copilot 的月度请求配额。",
         iconKey: "copilot",
@@ -204,7 +211,7 @@ const providerCatalogFixture: PublicProviderDescriptor[] = [
 
 const account: PublicAccount = {
   id: "account-1",
-  provider: "codex",
+  provider: "openai",
   offeringId: "codex",
   authMethod: "cli-import",
   displayName: "test@example.test",
@@ -379,12 +386,12 @@ describe("desktop account UI", () => {
 
   it("derives presentation rows purely from the catalog", () => {
     const codex = catalogRow("codex");
-    expect(codex.provider).toBe("codex");
+    expect(codex.provider).toBe("openai");
     expect(codex.name).toBe("OpenAI Codex");
     expect(codex.description).toBe("查看 ChatGPT 订阅中的 Codex 用量。");
     // 占位字符统一取展示名首字符大写，只在无图标资产时渲染。
     expect(codex.mark).toBe("O");
-    expect(codex.icon).toMatch(/gpt\.png$/);
+    expect(codex.icon).toMatch(/openai\.svg$/);
     expect(codex.cliImportPath).toBe("~/.codex/auth.json");
     expect(codex.authMethods.map((method) => method.label)).toEqual([
       "浏览器 OAuth",
@@ -577,7 +584,7 @@ describe("desktop account UI", () => {
       ok: true,
       value: {
         status: "completed",
-        account: { ...account, provider: "grok-build", offeringId: "grok-build" },
+        account: { ...account, provider: "xai", offeringId: "grok-build" },
       },
     });
     const service = Object.assign(new EmptyPolyQuotaService(), { startAuth });
@@ -629,7 +636,7 @@ describe("desktop account UI", () => {
   });
 
   it("starts Claude import and OpenCode Go API key auth from catalog data", async () => {
-    const claude = catalogRow("claude");
+    const claude = catalogRow("claude-code");
     const opencode = catalogRow("opencode-go");
     expect(claude.cliImportPath).toBe("~/.claude/.credentials.json");
     expect(claude.authMethods.map((method) => method.label)).toEqual(["Claude Code"]);
@@ -651,7 +658,7 @@ describe("desktop account UI", () => {
     });
     await claudeWrapper.get("footer .primary-action").trigger("click");
     await flushPromises();
-    expect(startAuth).toHaveBeenCalledWith({ offeringId: "claude", method: "cli-import" });
+    expect(startAuth).toHaveBeenCalledWith({ offeringId: "claude-code", method: "cli-import" });
 
     const opencodeWrapper = mount(AuthModal, {
       props: { provider: opencode },
@@ -769,7 +776,7 @@ describe("desktop account UI", () => {
   it("shows a legacy badge next to the plan tag for catalog legacy plans", () => {
     const wrapper = mount(QuotaCard, {
       props: {
-        account: { ...account, provider: "grok-build", offeringId: "grok-build" },
+        account: { ...account, provider: "xai", offeringId: "grok-build" },
         busy: false,
         providers: providerCatalogFixture,
         usage: {
@@ -835,11 +842,11 @@ describe("desktop account UI", () => {
   });
 
   it("keeps BigModel and Z.ai as separate UI services by offering id", () => {
-    const bigmodel = { ...account, provider: "glm" as const, offeringId: "bigmodel-coding-plan" };
+    const bigmodel = { ...account, provider: "zai" as const, offeringId: "bigmodel-coding-plan" };
     const zai = {
       ...account,
       id: "account-2",
-      provider: "glm" as const,
+      provider: "zai" as const,
       offeringId: "zai-coding-plan",
     };
     expect(accountPresentation(bigmodel, providerCatalogFixture).name).toBe("BigModel Coding Plan");
@@ -853,21 +860,21 @@ describe("desktop account UI", () => {
 
   it("wires the Claude and OpenCode Go provider icons", () => {
     const claude = accountPresentation(
-      { ...account, provider: "claude", offeringId: "claude" },
+      { ...account, provider: "anthropic", offeringId: "claude-code" },
       providerCatalogFixture,
     );
     const opencode = accountPresentation(
-      { ...account, provider: "opencode-go", offeringId: "opencode-go" },
+      { ...account, provider: "opencode", offeringId: "opencode-go" },
       providerCatalogFixture,
     );
     const copilot = accountPresentation(
-      { ...account, provider: "github-copilot", offeringId: "github-copilot" },
+      { ...account, provider: "github", offeringId: "github-copilot" },
       providerCatalogFixture,
     );
     expect(claude.mark).toBe("C");
     expect(claude.icon).toMatch(/claude\.svg$/);
     expect(opencode.mark).toBe("O");
-    expect(opencode.icon).toMatch(/opencode\.png$/);
+    expect(opencode.icon).toMatch(/opencode\.svg$/);
     expect(copilot.mark).toBe("G");
     expect(copilot.icon).toMatch(/copilot\.svg$/);
     expect(copilot.authMethods.map((method) => method.label)).toEqual(["设备码"]);
@@ -923,7 +930,7 @@ describe("desktop account UI", () => {
   it("renders GLM reset-card type and expiry details", async () => {
     const glmAccount: PublicAccount = {
       ...account,
-      provider: "glm",
+      provider: "zai",
       offeringId: "bigmodel-coding-plan",
     };
     const wrapper = mount(QuotaCard, {
@@ -1009,7 +1016,7 @@ describe("desktop account UI", () => {
   it("shows a persistent success notice after using a reset credit", async () => {
     const glmAccount: PublicAccount = {
       ...account,
-      provider: "glm",
+      provider: "zai",
       offeringId: "bigmodel-coding-plan",
       authMethod: "api-key",
     };
@@ -1060,7 +1067,7 @@ describe("desktop account UI", () => {
   it("renders provider-independent quota groups", async () => {
     const wrapper = mount(QuotaCard, {
       props: {
-        account: { ...account, provider: "antigravity", offeringId: "antigravity" },
+        account: { ...account, provider: "google", offeringId: "antigravity" },
         busy: false,
         providers: providerCatalogFixture,
         usage: {
@@ -1109,11 +1116,11 @@ describe("desktop account UI", () => {
       {
         ...account,
         id: "account-2",
-        provider: "glm",
+        provider: "zai",
         offeringId: "bigmodel-coding-plan",
       },
-      { ...account, id: "account-3", provider: "grok-build", offeringId: "grok-build" },
-      { ...account, id: "account-4", provider: "antigravity", offeringId: "antigravity" },
+      { ...account, id: "account-3", provider: "xai", offeringId: "grok-build" },
+      { ...account, id: "account-4", provider: "google", offeringId: "antigravity" },
     ];
     const wrapper = mount(UsageView, {
       props: { accounts, usage: {}, busy: false, providers: providerCatalogFixture },
@@ -1145,9 +1152,9 @@ describe("desktop account UI", () => {
     });
     const accounts: PublicAccount[] = [
       account,
-      { ...account, id: "account-2", provider: "grok-build", offeringId: "grok-build" },
+      { ...account, id: "account-2", provider: "xai", offeringId: "grok-build" },
       { ...account, id: "account-3", enabled: false },
-      { ...account, id: "account-4", provider: "antigravity", offeringId: "antigravity" },
+      { ...account, id: "account-4", provider: "google", offeringId: "antigravity" },
     ];
     const usage = {
       "account-1": usageFor("account-1", 72),
@@ -1189,13 +1196,13 @@ describe("desktop account UI", () => {
       const warningAccount: PublicAccount = {
         ...account,
         id: "account-warn",
-        provider: "grok-build",
+        provider: "xai",
         offeringId: "grok-build",
       };
       const antigravityPro: PublicAccount = {
         ...account,
         id: "account-agy",
-        provider: "antigravity",
+        provider: "google",
         offeringId: "antigravity",
       };
       const alertAccount: PublicAccount = { ...account, id: "account-red" };

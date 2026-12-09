@@ -21,6 +21,7 @@ import {
   withAppearance,
   withCredentialManagement,
   withProviderManagement,
+  withStartupUpgrade,
 } from "../src/services/index.js";
 
 function fakeTransport(): IServiceTransport {
@@ -260,6 +261,42 @@ describe("service slice composition", () => {
       { method: "POST", path: "/api/v1/appearance", body: saved },
     ]);
     client.dispose();
+
+    const startupCalls: { method: string; path: string }[] = [];
+    const upgradeStatus = {
+      phase: "idle" as const,
+      targetBusinessVersion: 2,
+      targetCredentialVersion: 2,
+      total: 0,
+      completed: 0,
+      percent: 100,
+      currentLabel: "",
+    };
+    const startupTransport = new FetchServiceTransport({
+      baseUrl: "http://127.0.0.1:4877",
+      fetchImpl: async (input, init) => {
+        startupCalls.push({
+          method: init?.method ?? "GET",
+          path: new URL(String(input)).pathname,
+        });
+        return Response.json({ ok: true, value: upgradeStatus });
+      },
+    });
+    class StartupClient extends mixin(ServiceClientBase, withStartupUpgrade) {}
+    const startupClient = new StartupClient(startupTransport);
+    expect(await startupClient.startupUpgrade.getStatus()).toEqual({
+      ok: true,
+      value: upgradeStatus,
+    });
+    expect(await startupClient.startupUpgrade.retry()).toEqual({
+      ok: true,
+      value: upgradeStatus,
+    });
+    expect(startupCalls).toEqual([
+      { method: "GET", path: "/api/v1/startup/upgrade" },
+      { method: "POST", path: "/api/v1/startup/upgrade/retry" },
+    ]);
+    startupClient.dispose();
 
     const servicesDir = path.resolve(
       path.dirname(fileURLToPath(import.meta.url)),

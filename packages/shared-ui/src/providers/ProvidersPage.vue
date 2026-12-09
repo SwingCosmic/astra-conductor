@@ -34,7 +34,14 @@ const snapshot = ref<ProviderManagementSnapshot | null>(null);
 const accounts = computed(() => snapshot.value?.accounts ?? []);
 const presentations = computed(() =>
   catalogPresentations(snapshot.value?.providers).filter(
-    (row) => !(props.hideCompatibleTemplate && row.id === "compatible-api-key"),
+    (row) =>
+      !(
+        props.hideCompatibleTemplate &&
+        row.id === "compatible-api-key" &&
+        !accounts.value.some(
+          (account) => account.provider === row.provider && account.offeringId === row.id,
+        )
+      ),
   ),
 );
 const reconnecting = ref(false);

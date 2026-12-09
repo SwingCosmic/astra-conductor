@@ -82,12 +82,13 @@ function group(
 
 const providers: PublicProviderDescriptor[] = [
   {
-    provider: "codex",
-    displayName: "OpenAI Codex",
+    provider: "openai",
+    displayName: "OpenAI",
+    iconKey: "openai",
     offerings: [
       {
         id: "codex",
-        provider: "codex",
+        provider: "openai",
         displayName: "OpenAI Codex",
         description: "查看 ChatGPT 订阅中的 Codex 用量。",
         iconKey: "codex",
@@ -106,12 +107,13 @@ const providers: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "glm",
-    displayName: "GLM Coding Plan",
+    provider: "zai",
+    displayName: "智谱 / Z.ai",
+    iconKey: "zai",
     offerings: [
       {
         id: "bigmodel-coding-plan",
-        provider: "glm",
+        provider: "zai",
         displayName: "BigModel Coding Plan",
         description: "智谱国内 Coding Plan，查看 5 小时、周配额和重置卡。",
         iconKey: "bigmodel",
@@ -128,7 +130,7 @@ const providers: PublicProviderDescriptor[] = [
       },
       {
         id: "zai-coding-plan",
-        provider: "glm",
+        provider: "zai",
         displayName: "Z.ai Coding Plan",
         description: "智谱国际版 Coding Plan，查看 5 小时、周配额和重置卡。",
         iconKey: "zai",
@@ -146,12 +148,13 @@ const providers: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "grok-build",
-    displayName: "Grok Build",
+    provider: "xai",
+    displayName: "xAI",
+    iconKey: "xai",
     offerings: [
       {
         id: "grok-build",
-        provider: "grok-build",
+        provider: "xai",
         displayName: "Grok Build",
         description: "查看 Grok Build 订阅用量。",
         iconKey: "grok",
@@ -170,12 +173,13 @@ const providers: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "antigravity",
-    displayName: "Antigravity",
+    provider: "google",
+    displayName: "Google",
+    iconKey: "google",
     offerings: [
       {
         id: "antigravity",
-        provider: "antigravity",
+        provider: "google",
         displayName: "Antigravity",
         description: "查看 Antigravity 订阅用量。",
         iconKey: "antigravity",
@@ -185,12 +189,13 @@ const providers: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "claude",
-    displayName: "Claude Code",
+    provider: "anthropic",
+    displayName: "Anthropic",
+    iconKey: "anthropic",
     offerings: [
       {
-        id: "claude",
-        provider: "claude",
+        id: "claude-code",
+        provider: "anthropic",
         displayName: "Claude Code",
         description: "读取 Claude Code OAuth 凭据并查看订阅用量。",
         iconKey: "claude",
@@ -207,12 +212,13 @@ const providers: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "opencode-go",
-    displayName: "OpenCode Go",
+    provider: "opencode",
+    displayName: "OpenCode",
+    iconKey: "opencode",
     offerings: [
       {
         id: "opencode-go",
-        provider: "opencode-go",
+        provider: "opencode",
         displayName: "OpenCode Go",
         description: "查看 OpenCode Go 的 5 小时、周和月用量。",
         iconKey: "opencode",
@@ -222,12 +228,13 @@ const providers: PublicProviderDescriptor[] = [
     ],
   },
   {
-    provider: "github-copilot",
-    displayName: "GitHub Copilot",
+    provider: "github",
+    displayName: "GitHub",
+    iconKey: "github",
     offerings: [
       {
         id: "github-copilot",
-        provider: "github-copilot",
+        provider: "github",
         displayName: "GitHub Copilot",
         description: "通过 GitHub 设备码授权查看 Copilot 的月度请求配额。",
         iconKey: "copilot",
@@ -241,7 +248,7 @@ const providers: PublicProviderDescriptor[] = [
 const accountSpecs: DemoAccountSpec[] = [
   {
     id: "demo-codex-plus",
-    provider: "codex",
+    provider: "openai",
     offeringId: "codex",
     authMethod: "cli-import",
     displayName: "codex-main@example.test",
@@ -249,7 +256,7 @@ const accountSpecs: DemoAccountSpec[] = [
   },
   {
     id: "demo-codex-pro-100",
-    provider: "codex",
+    provider: "openai",
     offeringId: "codex",
     authMethod: "browser-oauth",
     displayName: "codex-second@example.test",
@@ -258,7 +265,7 @@ const accountSpecs: DemoAccountSpec[] = [
   },
   {
     id: "demo-bigmodel-pro",
-    provider: "glm",
+    provider: "zai",
     offeringId: "bigmodel-coding-plan",
     authMethod: "cli-import",
     displayName: "智谱主力号",
@@ -266,7 +273,7 @@ const accountSpecs: DemoAccountSpec[] = [
   },
   {
     id: "demo-zai-lite",
-    provider: "glm",
+    provider: "zai",
     offeringId: "zai-coding-plan",
     authMethod: "api-key",
     displayName: "zai-backup",
@@ -276,7 +283,7 @@ const accountSpecs: DemoAccountSpec[] = [
   },
   {
     id: "demo-grok-legacy",
-    provider: "grok-build",
+    provider: "xai",
     offeringId: "grok-build",
     authMethod: "device-code",
     displayName: "grok-存量号",
@@ -284,7 +291,7 @@ const accountSpecs: DemoAccountSpec[] = [
   },
   {
     id: "demo-grok-ultra",
-    provider: "grok-build",
+    provider: "xai",
     offeringId: "grok-build",
     authMethod: "browser-oauth",
     displayName: "grok-ultra@example.test",
@@ -293,7 +300,7 @@ const accountSpecs: DemoAccountSpec[] = [
   },
   {
     id: "demo-antigravity-edge",
-    provider: "antigravity",
+    provider: "google",
     offeringId: "antigravity",
     authMethod: "browser-oauth",
     displayName: "antigravity@example.test",
@@ -302,15 +309,15 @@ const accountSpecs: DemoAccountSpec[] = [
   },
   {
     id: "demo-claude-max",
-    provider: "claude",
-    offeringId: "claude",
+    provider: "anthropic",
+    offeringId: "claude-code",
     authMethod: "cli-import",
     displayName: "claude@example.test",
     maskedIdentifier: "cj***@example.test",
   },
   {
     id: "demo-opencode-go",
-    provider: "opencode-go",
+    provider: "opencode",
     offeringId: "opencode-go",
     authMethod: "api-key",
     displayName: "opencode-go",
@@ -318,7 +325,7 @@ const accountSpecs: DemoAccountSpec[] = [
   },
   {
     id: "demo-copilot-pro-plus",
-    provider: "github-copilot",
+    provider: "github",
     offeringId: "github-copilot",
     authMethod: "device-code",
     displayName: "copilot@example.test",

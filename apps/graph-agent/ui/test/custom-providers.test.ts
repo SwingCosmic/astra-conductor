@@ -167,9 +167,12 @@ describe("GraphAgent custom providers panel & protocol-family editor", () => {
     });
     await flushPromises();
 
-    // 展开第一个自定义供应商
+    // 展开第一个自定义供应商，并验证 New API 模板默认图标与通用模板首字母回退
     const providerCards = wrapper.findAll(".provider-row");
     expect(providerCards).toHaveLength(2);
+    expect(providerCards[0]!.get(".provider-mark img").attributes("src")).toMatch(/newapi\.png$/);
+    expect(providerCards[1]!.get(".provider-mark").classes()).toContain("is-fallback");
+    expect(providerCards[1]!.find(".provider-mark img").exists()).toBe(false);
     await providerCards[0]!.get('button[aria-label="展开接入点"]').trigger("click");
 
     const rows = providerCards[0]!.findAll(".provider-account-row");

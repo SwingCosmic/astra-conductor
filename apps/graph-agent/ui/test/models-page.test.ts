@@ -797,7 +797,7 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
   it("displays name + masked identifier in account dropdown and falls back without duplicating masked email when unnamed", async () => {
     const unnamedSub: PublicAccount = {
       id: "acc-sub-unnamed",
-      provider: "codex",
+      provider: "openai",
       offeringId: "codex",
       authMethod: "cli-import",
       authMethodLabel: "Codex CLI",
@@ -826,14 +826,16 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
       backend: { contextId: "ctx-ga", selected: "private", active: "private" },
       providers: [
         {
-          provider: "codex",
+          provider: "openai",
           displayName: "OpenAI",
+          iconKey: "openai",
           capabilities: ["account", "usage", "model-catalog", "inference"],
           offerings: [
             {
               id: "codex",
-              provider: "codex",
+              provider: "openai",
               displayName: "OpenAI Codex",
+              iconKey: "codex",
               authMethods: [{ method: "cli-import", interaction: "local-import" }],
               plans: [],
             },
@@ -849,7 +851,7 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
       [
         {
           accountDisplayName: "sw***@gmail.com",
-          providerId: "codex",
+          providerId: "openai",
           offeringId: "codex",
           accountId: unnamedSub.id,
           protocolFamily: "openai",
@@ -869,7 +871,7 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
         },
         {
           accountDisplayName: "主力 Codex",
-          providerId: "codex",
+          providerId: "openai",
           offeringId: "codex",
           accountId: namedSub.id,
           protocolFamily: "openai",
@@ -918,6 +920,249 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     const namedOpt = wrapper.get(`[role="option"][data-value="${namedSub.id}"]`);
     expect(namedOpt.get(".rich-select-option-label").text()).toBe("主力 Codex");
     expect(namedOpt.get(".rich-select-option-sub").text()).toBe("ma***@gmail.com");
+    wrapper.unmount();
+  });
+
+  it("renders provider and offering icons, prioritizes model-routing offerings, tags subscription-only offerings, and falls back safely", async () => {
+    const providerSnap: ProviderManagementSnapshot = {
+      schemaVersion: 1,
+      instanceId: "inst-ga",
+      revision: 1,
+      generatedAt: "2026-12-08T00:00:00Z",
+      stamp: { instanceId: "inst-ga", scope: "providers", revision: 1 },
+      backend: { contextId: "ctx-ga", selected: "private", active: "private" },
+      providers: [
+        {
+          provider: "google",
+          displayName: "Google",
+          iconKey: "google",
+          capabilities: ["account", "usage", "model-catalog", "inference"],
+          offerings: [
+            {
+              id: "antigravity",
+              provider: "google",
+              displayName: "Antigravity",
+              iconKey: "antigravity",
+              authMethods: [{ method: "browser-oauth", interaction: "browser-callback" }],
+              plans: [],
+            },
+            {
+              id: "gemini-api-key",
+              provider: "google",
+              displayName: "Gemini API",
+              iconKey: "gemini",
+              connectionKind: "editable-routes",
+              routeConfig: {
+                mode: "editable",
+                allowedProtocols: ["gemini-generate-content"],
+                defaults: [
+                  {
+                    protocol: "gemini-generate-content",
+                    baseUrl: "https://generativelanguage.googleapis.com",
+                  },
+                ],
+              },
+              authMethods: [{ method: "api-key", interaction: "secret-form" }],
+              plans: [],
+            },
+          ],
+        },
+        {
+          provider: "zai",
+          displayName: "智谱 / Z.ai",
+          iconKey: "zai",
+          capabilities: ["account", "usage", "model-catalog", "inference"],
+          offerings: [
+            {
+              id: "bigmodel-coding-plan",
+              provider: "zai",
+              displayName: "BigModel Coding Plan",
+              iconKey: "bigmodel",
+              routeConfig: {
+                mode: "fixed",
+                allowedProtocols: ["openai-chat"],
+                defaults: [
+                  { protocol: "openai-chat", baseUrl: "https://open.bigmodel.cn/api/paas/v4" },
+                ],
+              },
+              authMethods: [{ method: "api-key", interaction: "secret-form" }],
+              plans: [],
+            },
+            {
+              id: "zai-coding-plan",
+              provider: "zai",
+              displayName: "Z.ai Coding Plan",
+              iconKey: "zai",
+              routeConfig: {
+                mode: "fixed",
+                allowedProtocols: ["openai-chat"],
+                defaults: [{ protocol: "openai-chat", baseUrl: "https://api.z.ai/api/paas/v4" }],
+              },
+              authMethods: [{ method: "api-key", interaction: "secret-form" }],
+              plans: [],
+            },
+          ],
+        },
+        {
+          provider: "unmapped-vendor",
+          displayName: "Nova AI",
+          iconKey: "nova-missing",
+          capabilities: ["account", "usage"],
+          offerings: [
+            {
+              id: "nova-sub",
+              provider: "unmapped-vendor",
+              displayName: "Nova Sub",
+              iconKey: "claude",
+              authMethods: [{ method: "api-key", interaction: "secret-form" }],
+              plans: [],
+            },
+          ],
+        },
+      ],
+      accounts: [],
+      connections: [],
+      actions: {},
+    };
+
+    const customWithIcon: CustomProvider = {
+      providerId: "custom-branded",
+      templateKind: "generic",
+      name: "品牌中转",
+      icon: "data:image/svg+xml,<svg/>",
+      revision: 1,
+      offerings: [
+        { offeringId: "off-a", name: "线路 A", routes: [] },
+        { offeringId: "off-b", name: "线路 B", routes: [] },
+      ],
+    };
+    const customNewApi: CustomProvider = {
+      providerId: "custom-newapi",
+      templateKind: "new-api",
+      name: "自建 New API",
+      icon: null,
+      revision: 1,
+      offerings: [
+        { offeringId: "newapi-a", name: "线路 1", routes: [] },
+        { offeringId: "newapi-b", name: "线路 2", routes: [] },
+      ],
+    };
+    const customWithoutIcon: CustomProvider = {
+      providerId: "custom-plain",
+      templateKind: "generic",
+      name: "无图自建",
+      icon: null,
+      revision: 1,
+      offerings: [
+        { offeringId: "plain-a", name: "通道 1", routes: [] },
+        { offeringId: "plain-b", name: "通道 2", routes: [] },
+      ],
+    };
+
+    const service = {
+      getSnapshot: vi.fn(async () => ({
+        ok: true as const,
+        value: createModelSnapshot([], [], 1),
+      })),
+      subscribe: () => () => {},
+      customProviders: {
+        list: vi.fn(async () => ({
+          ok: true as const,
+          value: [customWithIcon, customNewApi, customWithoutIcon],
+        })),
+      },
+      providers: {
+        getSnapshot: vi.fn(async () => ({ ok: true as const, value: providerSnap })),
+        subscribe: () => () => {},
+      },
+    } as unknown as IGraphAgentService;
+
+    const wrapper = mount(ModelsPage, {
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+    await flushPromises();
+
+    const getSelect = (label: string) =>
+      wrapper.findAll(".scope-picker .rich-select").find((s) => s.text().includes(label))!;
+
+    // 1. Provider dropdown shows Google icon and Nova AI fallback (never borrowing child claude icon)
+    const providerSelect = getSelect("供应商");
+    await providerSelect.get(".rich-select-trigger").trigger("click");
+    const googleOpt = providerSelect.get('[role="option"][data-value="google"]');
+    expect(googleOpt.get(".provider-mark img").attributes("src")).toMatch(/google\.svg$/);
+    const unmappedOpt = providerSelect.get('[role="option"][data-value="unmapped-vendor"]');
+    expect(unmappedOpt.get(".provider-mark").classes()).toContain("is-fallback");
+    expect(unmappedOpt.get(".provider-mark").text()).toBe("N");
+    expect(unmappedOpt.find(".provider-mark img").exists()).toBe(false);
+
+    // 2. Select Google -> defaults to Gemini API (model routing first), shows Gemini & Antigravity icons + 仅订阅用量 tag
+    await googleOpt.trigger("click");
+    await flushPromises();
+    expect(providerSelect.get(".rich-select-trigger .provider-mark img").attributes("src")).toMatch(
+      /google\.svg$/,
+    );
+
+    const offeringSelect = getSelect("接入点");
+    expect(offeringSelect.get(".rich-select-trigger").text()).toContain("Gemini API");
+    expect(offeringSelect.get(".rich-select-trigger .provider-mark img").attributes("src")).toMatch(
+      /gemini\.svg$/,
+    );
+    await offeringSelect.get(".rich-select-trigger").trigger("click");
+    const googleOfferingOpts = offeringSelect.findAll('[role="option"]');
+    expect(googleOfferingOpts.map((o) => o.attributes("data-value"))).toEqual([
+      "gemini-api-key",
+      "antigravity",
+    ]);
+    expect(googleOfferingOpts[0]!.get(".provider-mark img").attributes("src")).toMatch(
+      /gemini\.svg$/,
+    );
+    expect(googleOfferingOpts[1]!.get(".provider-mark img").attributes("src")).toMatch(
+      /antigravity\.png$/,
+    );
+    expect(googleOfferingOpts[1]!.text()).toContain("仅订阅用量");
+
+    // Select Antigravity -> shows subscription-only empty state
+    await googleOfferingOpts[1]!.trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".scope-empty-state").text()).toContain(
+      "该接入点当前仅支持订阅用量监控，暂未开放模型目录与推理。",
+    );
+
+    // 3. Select 智谱 / Z.ai -> BigModel & Z.ai have distinct offering icons
+    await providerSelect.get(".rich-select-trigger").trigger("click");
+    await providerSelect.get('[role="option"][data-value="zai"]').trigger("click");
+    await flushPromises();
+    const zaiOfferingSelect = getSelect("接入点");
+    await zaiOfferingSelect.get(".rich-select-trigger").trigger("click");
+    const bigmodelOpt = zaiOfferingSelect.get('[role="option"][data-value="bigmodel-coding-plan"]');
+    const zaiOpt = zaiOfferingSelect.get('[role="option"][data-value="zai-coding-plan"]');
+    expect(bigmodelOpt.get(".provider-mark img").attributes("src")).toMatch(/bigmodel\.svg$/);
+    expect(zaiOpt.get(".provider-mark img").attributes("src")).toMatch(/zai\.svg$/);
+    expect(bigmodelOpt.find(".rich-select-icon").exists()).toBe(false);
+
+    // 4. Custom provider with icon uses ProviderMark; new-api template defaults to newapi.png; generic without icon falls back to server icon
+    await providerSelect.get(".rich-select-trigger").trigger("click");
+    await providerSelect.get('[role="option"][data-value="custom-branded"]').trigger("click");
+    await flushPromises();
+    expect(
+      getSelect("接入点").get(".rich-select-trigger .provider-mark img").attributes("src"),
+    ).toBe("data:image/svg+xml,<svg/>");
+
+    await providerSelect.get(".rich-select-trigger").trigger("click");
+    await providerSelect.get('[role="option"][data-value="custom-newapi"]').trigger("click");
+    await flushPromises();
+    expect(providerSelect.get(".rich-select-trigger .provider-mark img").attributes("src")).toMatch(
+      /newapi\.png$/,
+    );
+    expect(
+      getSelect("接入点").get(".rich-select-trigger .provider-mark img").attributes("src"),
+    ).toMatch(/newapi\.png$/);
+
+    await providerSelect.get(".rich-select-trigger").trigger("click");
+    await providerSelect.get('[role="option"][data-value="custom-plain"]').trigger("click");
+    await flushPromises();
+    expect(getSelect("接入点").find(".rich-select-trigger .rich-select-icon").exists()).toBe(true);
+
     wrapper.unmount();
   });
 });

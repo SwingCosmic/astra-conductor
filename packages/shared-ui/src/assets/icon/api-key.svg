@@ -1,0 +1,8 @@
+<!-- Generic API Key vector matching shared-ui credentials icon geometry -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>API Key</title>
+  <circle cx="8" cy="15" r="4" />
+  <path d="M10.85 12.15 19.5 3.5" />
+  <path d="M16 7l2.5 2.5" />
+  <path d="M18.5 4.5 21 7" />
+</svg>
