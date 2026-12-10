@@ -209,26 +209,35 @@ flowchart LR
 
 ---
 
-## 阶段 6：供应商与产品图标适配及全量验收
+## 阶段 6：供应商与产品图标深浅色适配及全量验收
 
-**前置依赖**：阶段 5 完成（图标评审样例可在阶段 3 后并行准备，视觉方案通过评审后接入代码）。资产改色红线、容器背景托底规则与深浅图片元数据模型见[供应商与产品图标适配](./design.md#61-供应商与产品图标适配)。
+**前置依赖**：阶段 5 完成。渲染分层机制、资产改色红线、产品 5 场景规范与元数据模型见[供应商与产品图标深浅色适配](./design.md#61-供应商与产品图标深浅色适配)。
 
 **步骤与交付物**：
 
-1. 盘点两端的供应商卡片、下拉选项（`RichSelect`）、筛选芯片（`TagToggleGroup`）及产品侧栏 Logo（`AppShell`）。基于[设计文档的深浅图片元数据表](./design.md#61-供应商与产品图标适配)使用实际资产制作浅/深对照，覆盖悬停和禁用状态，以及 `monochrome`（单色透明）、`color`（彩色透明）、`self-backed`（自带底色，如 `zai`、`kimi`）、`new-api` 默认图标与外部自定义 URL 图标，以及两款产品的宽屏/窄屏侧栏。
-2. 单独提交图标视觉评审，确认各展示位的背景托底策略（`plate: "auto" | "always" | "none"`）、底板色值、边框、留白及尺寸（重点核对 `TagToggleGroup` 深色筛选芯片托底、`self-backed` 图标免双层框与禁用态托底对比度）。涉及官方深色变体（如 `opencode`、`kimi` 等）时，提交官方发布或明确授权的依据。**严格执行资产改色红线：唯一允许的改色操作为删除不透明 PNG 的纯白/纯黑背景，或将单色 SVG 主要内容颜色改为 `currentColor`；禁止其它任何改色、反色、CSS 滤镜、重绘、裁剪或变形。**
-3. 评审通过后，在 [presentation.ts](../../../../packages/shared-ui/src/presentation.ts) 落地 `IconAssetMeta` 深浅图片元数据注册表与按极性解析逻辑（登记 `light` / `dark`、`kind`、`plate`、`source`），并在 `ProviderMark.vue`、`TagToggleGroup.vue`、`RichSelect.vue` 与 `AppShell.vue` 中落实获准的托底策略与官方深色变体。
-4. 执行工作区全量格式、类型、单测、构建及双产品 Electron 桌面打包验证，并在 PolyQuota 与 GraphAgent 的 Web 与 Electron 正式入口执行全量视觉回归。
+1. **视觉评审与参数定稿**：供应商/接入点方案与产品图标架构均已锁定（PolyQuota `#2F7CF6`、GraphAgent `#9366FF`；升级标准矢量母版的节点/四角星/连线粗细与画布占比；托盘无描边双极性；`.ico` 小帧 `0.25px` 细描边、资源管理器/桌面大帧直出纯原图；应用内侧栏与供应商大图标 `34×34` 托底同形同尺寸并采用主色 `10%` 半透明混入前景；启动屏 `84×84` 超大圆角矩形额外叠加深浅自适应外阴影 `20% / 24px / +8px`），在视觉评审后最终核对后落地代码。
+2. **供应商与接入点图标适配（大小图标分层 + `currentColor` 生效）**：
+   - 将官方深色变体 `opencode-dark.svg`（来源 `opencode.ai/brand`）与 `kimi-dark.svg`（来源 OmniRoute `kimi-logomark-dark.svg`）纳入 `packages/shared-ui/src/assets/icon/` 并通过 SVG XML 规范校验；
+   - 在 [presentation.ts](../../../../packages/shared-ui/src/presentation.ts) 落地 `IconAssetMeta`（`light` / `dark`、`kind: "monochrome" | "color" | "self-backed"`、`plate: "theme" | "none" | "high-contrast"`、`source`）与按极性解析逻辑；
+   - 新增 `packages/shared-ui/src/components/BrandGlyph.vue`（`monochrome` 走 CSS `mask-image` + `currentColor` 继承文字色，其余走 `<img>`），改造 `ProviderMark.vue`（大图标主题柔和底板、`self-backed` 免叠框、外部 URL 走 `--surface-icon-plate`）、`RichSelect.vue`（下拉小图标去硬底板）与 `TagToggleGroup.vue`（筛选芯片 14px 去硬底板）。
+3. **产品图标母版升级、多 DPI 动态托盘与 Electron/UI 接线**：
+   - 更新 `docs/common/icon-design/` 下的纯矢量标准母版（`polyquota.svg`、`polyquota-white.svg`、4 档状态 SVG、`graphagent.svg`、`graphagent-white.svg`、`graphagent-construction.svg`）、`product-family-review.svg` 与 `docs/common/icon-design/README.md`，落定新主色（`#2F7CF6` / `#9366FF`）与放大后的节点/四角星/连线/画布占比（保持母版不含圆角矩形、底色与阴影）；
+   - 扩展 `apps/polyquota/scripts/small-icon.mjs`、`generate-icons-electron.mjs` 与 `apps/graph-agent/scripts/generate-icons-electron.mjs`：`.ico` 小尺寸帧（`16/20/24/32px`）基于纯矢量叠加 `0.25px` 细浅色描边，大尺寸帧（`40/48/64/256px`）及 Linux `.png` 直接输出升级后的纯矢量原图（不加底色和阴影）；PolyQuota 托盘仅针对 4 档状态（`green/orange/red/unknown`）按浅/深极性封装 Windows 多帧 `.ico`（`tray-{tone}{,-dark}.ico`，内嵌 `16/24px` 小图优化帧 + `32/256px` 全尺寸标准帧）与 Linux 全尺寸 `256px` PNG（`polyquota-{tone}{,-dark}.png`），不输出散落托盘 PNG，运行双产品 `icons:generate` 并同步 `icons-manifest.json`；
+   - 更新 `apps/polyquota/src/platform/electron/quota-chrome.ts` 与 `main.ts`：通过 `nativeTheme.shouldUseDarkColorsForSystemIntegratedUI`（Linux 回退 `shouldUseDarkColors`）与 `nativeTheme.on("updated", ...)` 实时切换无描边浅/深动态托盘图标（Windows 加载多帧 `.ico` 原生匹配 DPI，Linux 加载全尺寸 `.png`）；
+   - 更新 `AppShell.vue`（左侧导航栏 Logo 外形与尺寸对齐 `ProviderMark` 的 `34×34px` / 圆角 `8px` / 内图 `22×22px`，窄屏 `28×28px`，CSS 叠加主色 `10%` 半透明混入前景的圆角矩形包裹纯矢量母版）与 `StartupUpgradeOverlay.vue` / `StartupGate.vue`（Splash 升级为 `84×84px` 超大圆角矩形包裹 `56×56px` 纯矢量，同款 `10%` 半透明主色底 + 深浅自适应外阴影 `20% / 24px / +8px`）。
+4. **全量验证与视觉回归**：执行 `packages/shared-ui` 图标解析与 XML 校验单测、`apps/polyquota` 托盘极性/DPI 单测、工作区 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm package`，并在 PolyQuota 与 GraphAgent 的 Web 与 Electron 正式入口（含浅/深 Windows 任务栏与系统托盘）执行全量视觉回归。
 
 **验收**：
 
-- [ ] 有独立的图标视觉评审结论，包含两端的对照截图、各展示位背景托底方案、`IconAssetMeta` 完整元数据及所用官方深色变体来源。
-- [ ] 全部内置图标资产满足改色红线（仅存在“未修改”“删除不透明 PNG 纯白/黑背景”或“单色 SVG 主色改为 `currentColor`”三类状态，无反色、滤镜改色、重绘、裁剪或变形）并通过 SVG XML 规范校验。
-- [ ] 浅/深色下，供应商图标在实际卡片、下拉和筛选芯片中清晰可辨：`TagToggleGroup` 深色筛选芯片无深色单色图标隐身问题，`self-backed` 图标无双层边框冲突，外部自定义图标始终托底，`ProviderMark` 缺图或加载失败时显示名称首字符。
-- [ ] 两款产品侧栏 Logo 在宽屏和窄屏清晰可辨，沿用产品族母版；PolyQuota Windows 托盘与任务栏图标沿用现有资产及生成流程。
-- [ ] `theme-contrast.test.ts` 与工作区全量 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 全部通过。
-- [ ] PolyQuota 与 GraphAgent 的 `pnpm package:polyquota`、`pnpm package:graph-agent` 均构建成功。
-- [ ] 两款产品在以下矩阵均无视觉截断、不可读文字、白底残留或图标消失问题：
+- [x] 视觉评审参数已确认（小图 `0.25px` 细描边、圆角矩形半透明主色/前景色混入、启动屏 `>64px` 外阴影），且全部第三方内置资产满足改色红线并通过 SVG XML 规范校验。
+- [x] 大图标场景（供应商管理页、用量卡片）中，单色与彩色图标在主题柔和底板内清晰协调、`self-backed` 图标（`zai`、`kimi`）无双层边框冲突、外部自定义 URL 始终走 `--surface-icon-plate` 安全托底、缺图或加载失败回退名称首字符。
+- [x] 小图标场景（`RichSelect` 下拉与 `TagToggleGroup` 筛选芯片）无杂乱白底贴纸：`monochrome` 图标经 `mask-image` + `currentColor` 自动跟随常规/选中/禁用文字色，`opencode` / `kimi` 随极性切换官方深浅变体，仅外部自定义 URL 保留紧凑安全托底。
+- [x] 两款产品纯矢量标准母版已升级新主色（`#2F7CF6` / `#9366FF`）与更大的节点/四角星/连线粗细及画布占比；静态应用图标（小帧 `0.25px` 细描边、大帧纯矢量直出无底色无阴影）在浅/深壁纸、资源管理器及浅/深任务栏均清晰可辨，固定态与运行态一致；PolyQuota 任务栏进度条上方主体辨识清晰。
+- [x] PolyQuota 系统托盘采用无描边双极性资产，在浅色与深色 Windows 任务栏（含独立于应用内主题的系统浅/深切换）下自动热切换，Windows `.ico`（16/24px 优化 + 32/256px 全尺寸）与 Linux 全尺寸 PNG 均线条锐利无发虚，绿（3 格）/ 橙（2 格）/ 红（1 格）/ 未知 4 档动态额度清晰可辨。
+- [x] 两款产品应用内左侧导航栏（`34×34` / 圆角 `8px` 与 `ProviderMark` 同形同尺寸，主色 `10%` 半透明叠加前景）与启动 Splash（`84×84` 超大圆角矩形 + 深浅自适应外阴影 `20% / 24px / +8px`）在全部 6 浅 + 6 深主题下清晰可辨、具有立体层次感，无暗色沉底或生硬白块。
+- [x] `theme-contrast.test.ts` 与工作区全量 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 全部通过。
+- [x] PolyQuota 与 GraphAgent 的 `pnpm package`（或分别执行 `pnpm package:polyquota`、`pnpm package:graph-agent`）均构建成功。
+- [x] 两款产品在以下矩阵均无视觉截断、不可读文字、白底残留或图标消失问题：
   - 产品默认主题：`default-light`（PolyQuota 蓝 / GraphAgent 紫）与 `default-dark`（PolyQuota 深蓝 / GraphAgent 深紫）；
   - 独立内置主题：浅色 `github-light`（翡翠绿）、`one-light`（Atom 紫）、`ayu-light`（琥珀橙）、`vitesse-paper`（棉纸深松墨）、`sakura-pink`（樱花亮玫粉）；深色 `vscode-dark-2026`（钢青蓝 `#297AA0`）、`catppuccin-mocha`（Mauve 紫）、`solarized-dark`（孔雀青）、`everforest-dark`（森林苔绿）、`rose-pine-dark`（玫瑰莓红），均不随产品变色；
   - 宽屏（≥ 1280px）、中等宽度（900px）与最小受支持窄屏（720px）；

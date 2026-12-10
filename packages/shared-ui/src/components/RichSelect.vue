@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } fro
 import AppIcon from "./AppIcon.vue";
 import ChevronIcon from "./ChevronIcon.vue";
 import ProviderMark from "./ProviderMark.vue";
+import type { IconAssetMeta } from "../presentation";
 import type { IconName } from "./icons";
 
 export interface RichSelectOption {
@@ -11,7 +12,7 @@ export interface RichSelectOption {
   subtitle?: string;
   tag?: string;
   tagTone?: "neutral" | "brand" | "blue" | "green" | "amber";
-  icon?: string | null;
+  icon?: string | IconAssetMeta | null;
   iconName?: IconName;
   showMark?: boolean;
   disabled?: boolean;
@@ -256,6 +257,7 @@ onBeforeUnmount(() => {
           <ProviderMark
             v-if="selected.showMark"
             class="rich-select-mark"
+            size="sm"
             :name="selected.label"
             :icon="selected.icon"
           />
@@ -327,6 +329,7 @@ onBeforeUnmount(() => {
           <ProviderMark
             v-if="option.showMark"
             class="rich-select-mark"
+            size="sm"
             :name="option.label"
             :icon="option.icon"
           />
@@ -449,18 +452,6 @@ onBeforeUnmount(() => {
 
 .rich-select-icon {
   color: var(--text-muted);
-}
-
-.rich-select-mark {
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-xs);
-  font-size: 11px;
-}
-
-.rich-select-mark :deep(img) {
-  width: 15px;
-  height: 15px;
 }
 
 .rich-select-chevron {

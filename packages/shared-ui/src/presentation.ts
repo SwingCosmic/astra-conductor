@@ -9,10 +9,12 @@ import geminiIcon from "./assets/icon/gemini.svg";
 import githubIcon from "./assets/icon/github.svg";
 import googleIcon from "./assets/icon/google.svg";
 import grokIcon from "./assets/icon/grok.svg";
+import kimiDarkIcon from "./assets/icon/kimi-dark.svg";
 import kimiIcon from "./assets/icon/kimi.svg";
 import moonshotIcon from "./assets/icon/moonshot.svg";
 import newapiIcon from "./assets/icon/newapi.png";
 import openaiIcon from "./assets/icon/openai.svg";
+import opencodeDarkIcon from "./assets/icon/opencode-dark.svg";
 import opencodeIcon from "./assets/icon/opencode.svg";
 import xaiIcon from "./assets/icon/xai.svg";
 import zaiIcon from "./assets/icon/zai.svg";
@@ -24,6 +26,7 @@ import type {
   PublicOfferingDescriptor,
   PublicProviderDescriptor,
 } from "@astra-conductor/contract/common";
+import type { ResolvedColorScheme } from "./theme/registry";
 
 /**
  * 本地视觉与枚举文案层。目录、标准名称、CLI 导入路径提示全部来自主进程
@@ -32,32 +35,207 @@ import type {
  * 匹配发生在主进程（解析结果随快照下发），前端不做任何匹配。
  */
 
-/** 图标资产映射：core 声明 iconKey，UI 持有资产；缺失映射时用首字符占位。 */
-const iconAssets: Record<string, string> = {
-  openai: openaiIcon,
-  codex: openaiIcon,
-  anthropic: anthropicIcon,
-  claude: claudeIcon,
-  google: googleIcon,
-  antigravity: antigravityIcon,
-  gemini: geminiIcon,
-  zai: zaiIcon,
-  bigmodel: bigmodelIcon,
-  xai: xaiIcon,
-  grok: grokIcon,
-  moonshot: moonshotIcon,
-  kimi: kimiIcon,
-  deepseek: deepseekIcon,
-  github: githubIcon,
-  copilot: copilotIcon,
-  opencode: opencodeIcon,
-  newapi: newapiIcon,
-  "api-key": apiKeyIcon,
+export type IconAssetKind = "monochrome" | "color" | "self-backed";
+
+export type IconPlateStrategy = "theme" | "none" | "high-contrast";
+
+export interface IconAssetMeta {
+  /** 浅色背景主资产（无官方深色变体时的默认资产）。 */
+  readonly light: string;
+  /** 官方发布或明确授权的深色背景变体；缺省时复用 light。 */
+  readonly dark?: string;
+  /** 视觉与渲染类别：单色（走 mask-image + currentColor）/ 彩色透明标 / 自带实色底板。 */
+  readonly kind: IconAssetKind;
+  /**
+   * 容器托底策略：
+   * - theme：大图标采用主题柔和容器（--surface / --surface-subtle），小图标去硬底板
+   * - none：自带实色底板与边界，大/小图标均不额外叠底板
+   * - high-contrast：大/小图标均使用高对比中性底板（--surface-icon-plate），用于外部自定义 URL
+   */
+  readonly plate: IconPlateStrategy;
+  /** 资产来源、许可证与允许改色说明。 */
+  readonly source: string;
+}
+
+export interface ResolvedIconDisplay {
+  readonly src: string;
+  readonly kind: IconAssetKind;
+  readonly plate: IconPlateStrategy;
+}
+
+const openaiMeta: IconAssetMeta = {
+  light: openaiIcon,
+  kind: "monochrome",
+  plate: "theme",
+  source: "OmniRoute openai.svg (MIT); monochrome fill set to currentColor",
 };
 
-function lookupIconAsset(iconKey: string | null | undefined): string | undefined {
-  if (!iconKey || !Object.hasOwn(iconAssets, iconKey)) return undefined;
-  return iconAssets[iconKey];
+/** 图标资产元数据映射：core 声明 iconKey，UI 持有资产与深浅渲染策略；缺失映射时用首字符占位。 */
+export const ICON_ASSET_META: Readonly<Record<string, IconAssetMeta>> = {
+  openai: openaiMeta,
+  codex: openaiMeta,
+  anthropic: {
+    light: anthropicIcon,
+    kind: "monochrome",
+    plate: "theme",
+    source: "OmniRoute anthropic.svg (MIT); monochrome fill set to currentColor",
+  },
+  claude: {
+    light: claudeIcon,
+    kind: "color",
+    plate: "theme",
+    source: "OmniRoute claude.svg (MIT); unmodified",
+  },
+  google: {
+    light: googleIcon,
+    kind: "color",
+    plate: "theme",
+    source: "OmniRoute google.svg (MIT); unmodified",
+  },
+  antigravity: {
+    light: antigravityIcon,
+    kind: "color",
+    plate: "theme",
+    source: "Antigravity official PNG; unmodified",
+  },
+  gemini: {
+    light: geminiIcon,
+    kind: "color",
+    plate: "theme",
+    source: "OmniRoute gemini.svg (MIT); unmodified",
+  },
+  zai: {
+    light: zaiIcon,
+    kind: "self-backed",
+    plate: "none",
+    source: "ZCode logo-zai.svg; unmodified",
+  },
+  bigmodel: {
+    light: bigmodelIcon,
+    kind: "color",
+    plate: "theme",
+    source: "ZCode logo-bigmodel.svg; unmodified",
+  },
+  xai: {
+    light: xaiIcon,
+    kind: "monochrome",
+    plate: "theme",
+    source: "OmniRoute xai.svg (MIT); native currentColor",
+  },
+  grok: {
+    light: grokIcon,
+    kind: "monochrome",
+    plate: "theme",
+    source: "OmniRoute grok.svg (MIT); monochrome fill set to currentColor",
+  },
+  moonshot: {
+    light: moonshotIcon,
+    kind: "monochrome",
+    plate: "theme",
+    source: "OmniRoute moonshot.svg (MIT); native currentColor",
+  },
+  kimi: {
+    light: kimiIcon,
+    dark: kimiDarkIcon,
+    kind: "self-backed",
+    plate: "none",
+    source: "OmniRoute kimi-logomark-light.svg & kimi-logomark-dark.svg (MIT); unmodified",
+  },
+  deepseek: {
+    light: deepseekIcon,
+    kind: "color",
+    plate: "theme",
+    source: "OmniRoute deepseek.svg (MIT); unmodified",
+  },
+  github: {
+    light: githubIcon,
+    kind: "monochrome",
+    plate: "theme",
+    source: "Primer Octicons mark-github-24.svg (MIT); monochrome fill set to currentColor",
+  },
+  copilot: {
+    light: copilotIcon,
+    kind: "monochrome",
+    plate: "theme",
+    source: "GitHub official mark; monochrome fill set to currentColor",
+  },
+  opencode: {
+    light: opencodeIcon,
+    dark: opencodeDarkIcon,
+    kind: "color",
+    plate: "theme",
+    source: "opencode.ai/brand via ZCode model-provider-opencode-light/dark.svg; unmodified",
+  },
+  newapi: {
+    light: newapiIcon,
+    kind: "color",
+    plate: "theme",
+    source: "New API web/public/logo.png; unmodified",
+  },
+  "api-key": {
+    light: apiKeyIcon,
+    kind: "monochrome",
+    plate: "theme",
+    source: "Repository authored generic key vector; currentColor",
+  },
+};
+
+const assetUrlToMeta = new Map<string, IconAssetMeta>();
+for (const meta of Object.values(ICON_ASSET_META)) {
+  if (!assetUrlToMeta.has(meta.light)) assetUrlToMeta.set(meta.light, meta);
+  if (meta.dark && !assetUrlToMeta.has(meta.dark)) assetUrlToMeta.set(meta.dark, meta);
+}
+
+export function getIconAssetMeta(iconKey: string | null | undefined): IconAssetMeta | undefined {
+  if (!iconKey || !Object.hasOwn(ICON_ASSET_META, iconKey)) return undefined;
+  return ICON_ASSET_META[iconKey];
+}
+
+function resolveMetaSrc(meta: IconAssetMeta, scheme: ResolvedColorScheme = "light"): string {
+  return scheme === "dark" && meta.dark ? meta.dark : meta.light;
+}
+
+/**
+ * 将图标输入（内置资产 URL、外部自定义 URL 或结构化 `IconAssetMeta`）按当前明暗极性
+ * 解析为渲染所需三元组 `{ src, kind, plate }`。未知外部 URL 一律归为 `color + high-contrast`。
+ */
+export function resolveIconDisplay(
+  icon: string | IconAssetMeta | null | undefined,
+  scheme: ResolvedColorScheme = "light",
+): ResolvedIconDisplay | undefined {
+  if (!icon) return undefined;
+  if (typeof icon !== "string") {
+    return {
+      src: resolveMetaSrc(icon, scheme),
+      kind: icon.kind,
+      plate: icon.plate,
+    };
+  }
+  const trimmed = icon.trim();
+  if (!trimmed) return undefined;
+  const builtin = assetUrlToMeta.get(trimmed);
+  if (builtin) {
+    return {
+      src: resolveMetaSrc(builtin, scheme),
+      kind: builtin.kind,
+      plate: builtin.plate,
+    };
+  }
+  return {
+    src: trimmed,
+    kind: "color",
+    plate: "high-contrast",
+  };
+}
+
+/**
+ * 供应商（组织/开发商）层级图标元数据解析：仅查询供应商自身 `iconKey`，
+ * 缺失时返回 `undefined` 由 `ProviderMark` 渲染首字符占位。
+ */
+export function resolveProviderIconMeta(
+  descriptor: Pick<PublicProviderDescriptor, "iconKey"> | null | undefined,
+): IconAssetMeta | undefined {
+  return getIconAssetMeta(descriptor?.iconKey);
 }
 
 /**
@@ -66,8 +244,20 @@ function lookupIconAsset(iconKey: string | null | undefined): string | undefined
  */
 export function resolveProviderIcon(
   descriptor: Pick<PublicProviderDescriptor, "iconKey"> | null | undefined,
+  scheme: ResolvedColorScheme = "light",
 ): string | undefined {
-  return lookupIconAsset(descriptor?.iconKey);
+  const meta = resolveProviderIconMeta(descriptor);
+  return meta ? resolveMetaSrc(meta, scheme) : undefined;
+}
+
+/**
+ * 接入点层级图标元数据解析：优先查询 `offering.iconKey`，未命中时回退所属供应商 `provider.iconKey`。
+ */
+export function resolveOfferingIconMeta(
+  offering: Pick<PublicOfferingDescriptor, "iconKey"> | null | undefined,
+  provider?: Pick<PublicProviderDescriptor, "iconKey"> | null,
+): IconAssetMeta | undefined {
+  return getIconAssetMeta(offering?.iconKey) ?? getIconAssetMeta(provider?.iconKey);
 }
 
 /**
@@ -77,8 +267,32 @@ export function resolveProviderIcon(
 export function resolveOfferingIcon(
   offering: Pick<PublicOfferingDescriptor, "iconKey"> | null | undefined,
   provider?: Pick<PublicProviderDescriptor, "iconKey"> | null,
+  scheme: ResolvedColorScheme = "light",
 ): string | undefined {
-  return lookupIconAsset(offering?.iconKey) ?? lookupIconAsset(provider?.iconKey);
+  const meta = resolveOfferingIconMeta(offering, provider);
+  return meta ? resolveMetaSrc(meta, scheme) : undefined;
+}
+
+/**
+ * 自定义供应商图标元数据解析：优先使用用户设置的图标 URL（固定 `high-contrast` 托底）；
+ * 未设置且基于 `new-api` 模板创建时默认使用 New API 品牌图标元数据。
+ */
+export function resolveCustomProviderIconMeta(
+  provider: { icon?: string | null; templateKind?: string | null } | null | undefined,
+): IconAssetMeta | undefined {
+  const customIcon = provider?.icon?.trim();
+  if (customIcon) {
+    return (
+      assetUrlToMeta.get(customIcon) ?? {
+        light: customIcon,
+        kind: "color",
+        plate: "high-contrast",
+        source: "User-configured external icon URL",
+      }
+    );
+  }
+  if (provider?.templateKind === "new-api") return ICON_ASSET_META.newapi;
+  return undefined;
 }
 
 /**
@@ -87,11 +301,10 @@ export function resolveOfferingIcon(
  */
 export function resolveCustomProviderIcon(
   provider: { icon?: string | null; templateKind?: string | null } | null | undefined,
+  scheme: ResolvedColorScheme = "light",
 ): string | undefined {
-  const customIcon = provider?.icon?.trim();
-  if (customIcon) return customIcon;
-  if (provider?.templateKind === "new-api") return iconAssets.newapi;
-  return undefined;
+  const meta = resolveCustomProviderIconMeta(provider);
+  return meta ? resolveMetaSrc(meta, scheme) : undefined;
 }
 
 /** 无图标时的占位字符：取展示名的第一个字符大写，不维护逐供应商清单。 */

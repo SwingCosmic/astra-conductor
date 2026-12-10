@@ -213,6 +213,32 @@ describe("provider and offering icon resolution", () => {
 });
 
 describe("StartupUpgradeOverlay", () => {
+  it("renders ZCode minimal cardless splash with indeterminate progress bar in initializing phase", () => {
+    const wrapper = mount(StartupUpgradeOverlay, {
+      props: {
+        brand: { name: "PolyQuota" },
+        status: makeStatus({
+          phase: "initializing",
+          total: 0,
+          completed: 0,
+          percent: 0,
+          currentLabel: "",
+        }),
+      },
+    });
+
+    expect(wrapper.find(".startup-upgrade-overlay").classes()).toContain("is-splash");
+    expect(wrapper.find(".startup-splash-icon").exists()).toBe(true);
+    expect(wrapper.find(".startup-heading-slot").exists()).toBe(false);
+    expect(wrapper.find(".startup-upgrade-progress-meta").exists()).toBe(false);
+    expect(wrapper.find(".startup-details-slot").exists()).toBe(false);
+    const bar = wrapper.get('[role="progressbar"]');
+    expect(bar.attributes("aria-busy")).toBe("true");
+    expect(bar.attributes("aria-valuenow")).toBeUndefined();
+    expect(wrapper.get(".startup-upgrade-progress-fill").classes()).toContain("is-indeterminate");
+    wrapper.unmount();
+  });
+
   it("updates ARIA progress and tabular count as completed increments out of 24, then holds 350ms and fades out over 400ms", async () => {
     vi.useFakeTimers();
     mockReducedMotion(false);
@@ -406,7 +432,79 @@ describe("StartupUpgradeOverlay", () => {
 });
 
 describe("StartupGate", () => {
-  it("passes straight through to default slot when status is idle without showing overlay", async () => {
+  it("shows minimal splash during initializing and prepare, then reveals home and fades out over 240ms", async () => {
+    vi.useFakeTimers();
+    mockReducedMotion(false);
+
+    let resolveStatus!: (res: ServiceResult<StartupUpgradeStatus>) => void;
+    let resolvePrepare!: () => void;
+    const service: IStartupUpgradeService = {
+      getStatus: vi.fn(
+        () =>
+          new Promise<ServiceResult<StartupUpgradeStatus>>((resolve) => {
+            resolveStatus = resolve;
+          }),
+      ),
+      retry: vi.fn(),
+      subscribe: vi.fn(() => () => {}),
+    };
+    const prepare = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePrepare = resolve;
+        }),
+    );
+
+    const wrapper = mount(StartupGate, {
+      props: { brand: { name: "PolyQuota" }, prepare },
+      slots: { default: "<main class='home-shell'>Home Ready</main>" },
+      global: { provide: { [startupUpgradeServiceKey as symbol]: service } },
+    });
+
+    // Immediately shows minimal splash while startup status is still loading
+    expect(wrapper.find(".home-shell").exists()).toBe(false);
+    expect(wrapper.find(".startup-upgrade-overlay").classes()).toContain("is-splash");
+    expect(wrapper.get(".startup-upgrade-progress-fill").classes()).toContain("is-indeterminate");
+
+    // Backend reports idle -> keeps minimal splash while prepare() runs
+    resolveStatus({
+      ok: true,
+      value: makeStatus({
+        phase: "idle",
+        total: 0,
+        completed: 0,
+        percent: 100,
+        currentLabel: "",
+      }),
+    });
+    await flushPromises();
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(wrapper.find(".home-shell").exists()).toBe(false);
+    expect(wrapper.find(".startup-upgrade-overlay").classes()).toContain("is-splash");
+
+    // Prepare finishes -> reveals home underneath and fades out over 240ms
+    resolvePrepare();
+    await flushPromises();
+    expect(wrapper.find(".home-shell").exists()).toBe(true);
+    expect(wrapper.emitted("ready")).toHaveLength(1);
+    expect(wrapper.find(".startup-upgrade-overlay").classes()).toContain("is-fading");
+    expect(wrapper.find(".startup-upgrade-overlay").classes()).toContain("is-fast-fade");
+
+    vi.advanceTimersByTime(239);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find(".startup-upgrade-overlay").exists()).toBe(true);
+
+    vi.advanceTimersByTime(1);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find(".startup-upgrade-overlay").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("expands error details below bar when prepare fails, keeps home unmounted, and recovers on retry", async () => {
+    vi.useFakeTimers();
+    mockReducedMotion(true);
+
+    const exit = vi.fn(async (): Promise<ServiceResult<void>> => ({ ok: true, value: undefined }));
     const service: IStartupUpgradeService = {
       getStatus: vi.fn(
         async (): Promise<ServiceResult<StartupUpgradeStatus>> => ({
@@ -421,19 +519,36 @@ describe("StartupGate", () => {
         }),
       ),
       retry: vi.fn(),
+      exit,
       subscribe: vi.fn(() => () => {}),
     };
+    let attempts = 0;
+    const prepare = vi.fn(async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new Error("首屏快照加载失败");
+      }
+    });
 
     const wrapper = mount(StartupGate, {
-      props: { brand: { name: "PolyQuota" } },
+      props: { brand: { name: "GraphAgent" }, service, prepare },
       slots: { default: "<main class='home-shell'>Home Ready</main>" },
-      global: { provide: { [startupUpgradeServiceKey as symbol]: service } },
     });
     await flushPromises();
 
+    expect(wrapper.find(".home-shell").exists()).toBe(false);
+    expect(wrapper.get('[role="alert"]').text()).toContain("startup-init-failed");
+    expect(wrapper.get('[role="alert"]').text()).toContain("首屏快照加载失败");
+
+    // Retry re-runs prepare without calling backend retry
+    const retryBtn = wrapper.findAll("button").find((b) => b.text().trim() === "重试")!;
+    await retryBtn.trigger("click");
+    await flushPromises();
+
+    expect(service.retry).not.toHaveBeenCalled();
+    expect(prepare).toHaveBeenCalledTimes(2);
     expect(wrapper.find(".home-shell").exists()).toBe(true);
     expect(wrapper.find(".startup-upgrade-overlay").exists()).toBe(false);
-    expect(wrapper.emitted("ready")).toHaveLength(1);
     wrapper.unmount();
   });
 

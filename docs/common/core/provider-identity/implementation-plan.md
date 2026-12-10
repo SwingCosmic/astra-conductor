@@ -1,145 +1,118 @@
 # 供应商标识重构与启动数据升级实施方案
 
-设计依据：[供应商标识重构、图标分层与启动数据升级设计](./design.md)。全部标识映射、双轨版本控制、接口字段、计数口径、状态机与视觉规范以主设计为准。
+设计依据：[供应商标识重构、图标分层与启动数据升级设计](./design.md)。全部标识映射、双轨版本控制、接口契约、状态机与视觉规范以主设计为准。
+**当前状态**：已完成（阶段 A—D 全部交付并通过验收）。
 
 ## 阶段总览与依赖关系
 
 ```mermaid
 flowchart LR
-  A["阶段 A<br/>契约扩展、标识映射与 dataVersion 基础"] --> B["阶段 B<br/>Core 供应商重构与 google 合并"]
-  A --> C["阶段 C<br/>图标补齐、Shared UI 与模型页对齐"]
-  B --> D["阶段 D<br/>双轨升级引擎、Broker 接力升级与两批次门控"]
+  A["阶段 A<br/>契约、标识映射与双轨版本基础"] --> B["阶段 B<br/>Core 供应商重构与 google 合并"]
+  A --> C["阶段 C<br/>品牌图标、Shared UI 与模型页对齐"]
+  B --> D["阶段 D<br/>窗口优先启动、双轨升级引擎与端到端回归"]
   C --> D
-  D --> E["阶段 E<br/>回归测试、桌面打包与文档回写"]
 ```
 
-| 阶段 | 主要交付 | 前置依赖 | 可并行项 |
-| --- | --- | --- | --- |
-| 阶段 A | `contract/common` 供应商级 `iconKey` 与启动升级契约、`core` 标识映射、外层 `data-version.json` 读写与凭据 `dataVersion` 基础 | — | — |
-| 阶段 B | `packages/core/src/providers/` 目录与标识重构、`google` 合并、策略/刷新/声明解耦与预置价卡同步 | 阶段 A | 与阶段 C 并行 |
-| 阶段 C | 缺失品牌图标补充、`shared-ui` 双层图标解析、`StartupGate` / `StartupUpgradeOverlay` 组件与 GraphAgent `ModelsPage` 对齐 | 阶段 A | 与阶段 B 并行 |
-| 阶段 D | PolyQuota 与 GraphAgent 业务库整库升级适配器、私有/共享凭据 `dataVersion` 接力升级器、两批次启动门控与运行期切入共享补升 | 阶段 B、阶段 C | — |
-| 阶段 E | 全仓自动化验证、旧库与跨产品接力升级回归、双产品打包与存量设计文档同步 | 阶段 D | — |
+| 阶段 | 状态 | 主要交付 | 前置依赖 | 可并行项 |
+| --- | --- | --- | --- | --- |
+| 阶段 A | 已完成 | `contract/common` 供应商级 `iconKey` 与完整启动升级契约、`identity-migration.ts`、`data-version-store.ts` 及凭据 `dataVersion` 基础 | — | — |
+| 阶段 B | 已完成 | `packages/core/src/providers/` 10 家内置供应商重构、`google` 合并、按 `offeringId` 索引刷新策略与订阅声明、GraphAgent 预置价卡同步 | 阶段 A | 与阶段 C 并行 |
+| 阶段 C | 已完成 | 缺失品牌 SVG 补齐、`shared-ui` 双层图标解析、极简 `StartupGate` / `StartupUpgradeOverlay` 与 GraphAgent `ModelsPage` 对齐 | 阶段 A | 与阶段 B 并行 |
+| 阶段 D | 已完成 | `core/startup` 升级与门控引擎、双产品升级适配器、四处宿主窗口优先启动改造、双端前端首屏初始化门控与回归验收 | 阶段 B、阶段 C | — |
 
 ---
 
-## 批次 1：契约扩展、标识映射与双轨版本基础
-
-### 阶段 A：扩展公共契约并落地纯函数映射与版本读写层
+## 阶段 A：公共契约、标识映射与双轨版本基础
 
 依赖：无。
 
-步骤：
-1. 在 `packages/contract/src/common/dto/auth.ts` 与请求/响应校验器中，为 `PublicProviderDescriptor` 新增可选 `iconKey?: string` 并执行 slug 校验（见[设计 §2.1](./design.md#21-契约与目录扩展)）。
-2. 在 `packages/contract/src/common/` 新增启动升级契约（`StartupUpgradePhase`、`StartupUpgradeStatus`、`/api/v1/startup/upgrade` 与 `/api/v1/startup/upgrade/retry` 路由契约、SSE `startup-upgrade` 事件定义，见[设计 §4.3](./design.md#43-启动门控架构与前后端契约)）。
-3. 在 `packages/core/src/providers/identity-migration.ts` 实现 `CURRENT_BUSINESS_DATA_VERSION = 2`、`CURRENT_CREDENTIAL_DATA_VERSION = 2`、`LEGACY_PROVIDER_ID_MAP`、`LEGACY_OFFERING_ID_MAP`（含 `claude -> claude-code`）、`canonicalizeProviderId`、`canonicalizeOfferingId` 与 `parseCredentialDataVersion` 纯函数（见[设计 §4.4](./design.md#44-映射规则与全量升级明细)）。
-4. 在 `packages/core/src/startup/data-version-store.ts` 实现外层 JSON 文件 `<profileDir>/data-version.json` 的读取、空库初始化写入、原子落盘与高版本阻断校验（见[设计 §4.1](./design.md#41-轨道-1外层-json-业务库版本控制)）。
-5. 为私有凭据 `CredentialEnvelope`（`packages/core/src/models.ts`）、GraphAgent `PrivateCredential`（`apps/graph-agent/src/platform/storage.ts`）与共享 Broker 编码/解码层（`packages/core/src/shared-credential-service.ts`）补齐数据级 `dataVersion` 字段支持（缺失视为 `1`，新写入固定写 `2`，解码校验 `metadata.dataVersion` 与 `payload.dataVersion` 一致性，与 Broker `revision` 及 `payloadFormatVersion` 严格分离，见[设计 §4.2 A](./design.md#a-版本号存储位置区分-revision-与-payloadformatversion)）。
-6. 更新 `packages/core/src/credential-vault.ts` 的 `validateEnvelope`，允许 `canonicalizeProviderId(envelope.provider) === account.provider` 通过校验，对 `dataVersion < 2` 或旧 `provider` 在具备可用 `cipher` 时触发惰性重加密写回 `dataVersion = 2`。
+交付物与步骤：
+
+1. 在 `packages/contract/src/common/dto/auth.ts` 与校验器中为 `PublicProviderDescriptor` 新增可选 slug 字段 `iconKey?: string`（见[设计 §2.1](./design.md#21-契约与目录扩展)）。
+2. 在 `packages/contract/src/common/dto/startup-upgrade.ts`、`api.ts`、`service.ts` 与 `packages/shared-ui/src/services/slices/startup-upgrade.ts` 定义完整启动升级契约：`StartupUpgradePhase`（含 `initializing`）、`StartupUpgradeStatus`、`StartupUpgradeErrorCode`（含 `startup-init-failed`）、`GET /api/v1/startup/upgrade`、`POST /api/v1/startup/upgrade/retry`、`POST /api/v1/startup/exit` 及 SSE `startup-upgrade` 事件（见[设计 §4.3](./design.md#43-窗口优先启动与启动门控架构)）。
+3. 在 `packages/core/src/providers/identity-migration.ts` 实现 `CURRENT_BUSINESS_DATA_VERSION = 2`、`CURRENT_CREDENTIAL_DATA_VERSION = 2`、`LEGACY_PROVIDER_ID_MAP`、`LEGACY_OFFERING_ID_MAP`（`claude -> claude-code`）、`canonicalizeProviderId`、`canonicalizeOfferingId` 与 `parseCredentialDataVersion`（见[设计 §4.4](./design.md#44-映射规则与全量升级明细)）。
+4. 在 `packages/core/src/startup/data-version-store.ts` 实现 `<profileDir>/data-version.json` 的读取、空库初始化写入、原子落盘与高版本阻断校验（见[设计 §4.1](./design.md#41-轨道-1外层-json-业务库版本控制)）。
+5. 在 `packages/core/src/models.ts`、`apps/graph-agent/src/platform/storage.ts` 与 `packages/core/src/shared-credential-service.ts` 中为私有与共享凭据补齐数据级 `dataVersion`（缺省视为 `1`，新写入固定写 `2`，共享侧校验 `metadata.dataVersion` 与 `payload.dataVersion` 一致，见[设计 §4.2 A](./design.md#a-版本号存储位置区分-revision-与-payloadformatversion)）。
+6. 更新 `packages/core/src/credential-vault.ts` 的 `validateEnvelope`，允许 `canonicalizeProviderId(envelope.provider) === account.provider`，并在具备可用 `cipher` 时对 `dataVersion < 2` 或旧 `provider` 密文执行惰性重加密写回。
 
 验收：
-- [x] `PublicProviderDescriptor` 接受合法 slug 格式 `iconKey`，拒绝非法字符或超长键名。
-- [x] `canonicalizeProviderId` 将全部旧 `providerId` 映射为目标组织/开发商标识（`glm -> zai`、`codex -> openai`、`claude -> anthropic`、`antigravity/gemini -> google` 等），`canonicalizeOfferingId("claude") === "claude-code"`；对新标识、`deepseek`、`compatible-api-key` 与 `custom-*` 原样返回。
-- [x] `data-version-store.ts` 对空目录写 `{ businessDataVersion: 2 }`；对缺失文件但有旧库的目录返回 `1`；对 `businessDataVersion > 2` 抛出版本不兼容错误。
-- [x] 共享凭据编码写入 `metadata.dataVersion = "2"` 与 `payload.dataVersion = 2`；解码旧版无 `dataVersion` 载荷时默认识别为 `1`，当 `metadata.dataVersion` 与 `payload.dataVersion` 不一致时拒绝解析。
-- [x] `CredentialVault.load()` 可解密旧 `provider: "codex"`（无 `dataVersion`）密文供 `provider: "openai"` 账号使用并在具备 `cipher` 时重加密为 `dataVersion: 2`；无关伪造 `provider` 仍抛 `Credential ownership mismatch`。
+
+- [x] `PublicProviderDescriptor` 接受合法 slug 格式 `iconKey`，拒绝非法字符或超长键名；启动升级 DTO、路由与错误码校验完整。
+- [x] `canonicalizeProviderId` 覆盖全部旧标识映射，`canonicalizeOfferingId("claude") === "claude-code"`；对新标识、`deepseek`、`compatible-api-key` 与 `custom-*` 原样返回。
+- [x] `data-version-store.ts` 对空目录写入 `{ businessDataVersion: 2 }`，对缺失文件但存在旧库的目录返回 `1`，对 `businessDataVersion > 2` 抛版本不兼容错误。
+- [x] 共享凭据编码写入 `metadata.dataVersion = "2"` 与 `payload.dataVersion = 2`；解码旧载荷默认识别为 `1`，双版本不一致时拒绝解析。
+- [x] `CredentialVault.load()` 可解密旧 `provider: "codex"` 密文供 `openai` 账号使用并在具备 `cipher` 时写回 `dataVersion: 2`；无关伪造 `provider` 仍抛 `Credential ownership mismatch`。
 
 ---
 
-## 批次 2：Core 供应商重构与 UI 图标/模型页对齐（阶段 B 与 C 可并行）
+## 阶段 B：Core 供应商重构与 `google` 合并
 
-### 阶段 B：重构 Core 供应商目录、合并 `google` 并收口内部耦合
+依赖：阶段 A。可与阶段 C 并行。
 
-依赖：阶段 A 完成。
+交付物与步骤：
 
-步骤：
 1. 在 `packages/core/src/providers/types.ts` 与 `catalog.ts` 为 `ProviderDescriptor` 增加 `iconKey?: string`，补充校验并在 `toPublicProviderDescriptor` 中透出。
-2. 按[设计 §1.2](./design.md#12-内置供应商重构对照表)重构内置供应商目录、声明、适配器与组合工厂：
-   - `codex/` → `openai/`（`provider: "openai"`，`displayName: "OpenAI"`，`iconKey: "openai"`）；
-   - `claude/` → `anthropic/`（`provider: "anthropic"`，`displayName: "Anthropic"`，`iconKey: "anthropic"`，接入点 `id: "claude-code"`）；
-   - `antigravity/` + `gemini/` 合并为 `google/`（`provider: "google"`，`displayName: "Google"`，`iconKey: "google"`，挂载 `antigravity` + `gemini-api-key` 两个接入点与对应 `antigravityModelPolicy` / `geminiModelPolicy`，见[设计 §1.3](./design.md#13-google-合并结构与-core-内部耦合收敛)）；
-   - `glm/` → `zai/`（`provider: "zai"`，`displayName: "智谱 / Z.ai"`，`iconKey: "zai"`）；
-   - `grok-build/` → `xai/`（`provider: "xai"`，`displayName: "xAI"`，`iconKey: "xai"`）；
-   - `kimi/` → `moonshot/`（`provider: "moonshot"`，`displayName: "月之暗面 / Moonshot AI"`，`iconKey: "moonshot"`，**保持设备键 `provider.kimi.deviceId` 不变**）；
-   - `github-copilot/` → `github/`（`provider: "github"`，`displayName: "GitHub"`，`iconKey: "github"`）；
-   - `opencode-go/` → `opencode/`（`provider: "opencode"`，`displayName: "OpenCode"`，`iconKey: "opencode"`）；
-   - `deepseek/index.ts` 与 `compatible-api-key/descriptor.ts` 补齐 `provider.iconKey` 与 `offering.iconKey`（`deepseek` / `api-key`）。
-3. 更新 `packages/core/src/providers/contributions.ts`，统一注册重构后的 10 家内置供应商。
-4. 改造 `packages/core/src/providers/credential-reuse-policy.ts` 与 `packages/core/src/shared-credential-service.ts`：刷新提前窗口与 `subscriptionClaims` 改为按 `offeringId` 索引，并显式映射到 vendored `getRefreshLeadMs` 上游键（见[设计 §1.3](./design.md#13-google-合并结构与-core-内部耦合收敛)）。
-5. 同步更新 `apps/graph-agent/src/server/model-resolution.ts`（`matchesVendor` 优先按 `providerId === vendor` 匹配）与随包预置 `apps/graph-agent/resources/model-presets/families/openai.json` 中 `rateCards[0].scope.providerId`（`"codex"` → `"openai"`），运行 `node scripts/refresh-model-presets-manifest.mjs` 更新 `manifest.json`。
-6. 更新 `packages/core/test/` 下受影响的目录、适配器与策略单元测试。
+2. 按[设计 §1.2](./design.md#12-内置供应商重构对照表)重构 `packages/core/src/providers/` 下的 10 家内置供应商目录与声明，并在 `contributions.ts` 统一注册：
+   - `openai`（`codex` + `openai-api-key`）、`anthropic`（`claude-code`）、`google`（合并 `antigravity` + `gemini-api-key` 及对应策略，见[设计 §1.3](./design.md#13-google-合并结构与-core-内部耦合收敛)）、`zai`、`xai`、`moonshot`（保持 `provider.kimi.deviceId` 不变）、`deepseek`、`github`、`opencode`、`compatible-api-key`。
+3. 改造 `packages/core/src/providers/credential-reuse-policy.ts` 与 `packages/core/src/shared-credential-service.ts`，将刷新提前窗口与 `subscriptionClaims` 改为按 `offeringId` 索引，并显式映射到 vendored `getRefreshLeadMs` 上游键。
+4. 更新 `apps/graph-agent/src/server/model-resolution.ts`（`matchesVendor` 优先按 `providerId === vendor` 匹配）与随包预置 `apps/graph-agent/resources/model-presets/families/openai.json`（`scope.providerId` 改为 `"openai"`），同步刷新 `manifest.json` 并更新 `packages/core/test/` 单测。
 
 验收：
-- [x] `ProviderRegistry` 构造期校验全部通过，注册内置供应商为重构后的 10 家，其中 `google` 同时提供 `antigravity`（订阅用量）与 `gemini-api-key`（模型目录与推理），`anthropic` 暴露 `claude-code`，`zai` 暴露 `bigmodel-coding-plan` 与 `zai-coding-plan`。
-- [x] PolyQuota 的 `offeringFilter` 下，`google` 仅暴露 `antigravity`、`openai` 仅暴露 `codex`、`moonshot` 仅暴露 `kimi-code-cn` / `kimi-code-global`，所有按量 API Key 接入点的订阅用量请求数为 0。
-- [x] `antigravity`、`codex`、`claude-code`、`grok-build`、`kimi-code-*` 的刷新提前量与 `subscriptionClaims` 均按 `offeringId` 正确命中。
-- [x] 7 个主要原厂家族（`openai`、`anthropic`、`google`、`zai`、`xai`、`moonshot`、`deepseek`）的模型预置均直接按 `providerId` 命中 `matchesVendor`，随包预置校验通过。
 
-### 阶段 C：补齐缺失图标、扩展 Shared UI 并对齐 GraphAgent 模型管理页
-
-依赖：阶段 A 完成；可与阶段 B 并行。
-
-步骤：
-1. 按[设计 §2.2](./design.md#22-图标资产盘点与补充清单)为缺失的 `iconKey`（`google`、`gemini`、`deepseek`、`anthropic`、`xai`、`moonshot`、`github`、`openai`、`api-key`）查找或补充合规 SVG 资产至 `packages/shared-ui/src/assets/icon/`，并在 `packages/shared-ui/src/presentation.ts` 的 `iconAssets` 中注册；未能获取合规素材的条目记录至交付清单供人工后续补放。
-2. 在 `packages/shared-ui/src/presentation.ts` 实现 `resolveProviderIcon` 与 `resolveOfferingIcon`（见[设计 §2.1](./design.md#21-契约与目录扩展)），确保供应商图标不借用子接入点图标、接入点优先使用自有 `iconKey`。
-3. 改造 `apps/graph-agent/ui/src/pages/ModelsPage.vue`（见[设计 §3.1](./design.md#31-模型管理选择器规则)）：
-   - 供应商列表消费重构后的 `management.providers` 并展示供应商自有图标（`showMark: true`）；
-   - 接入点下拉移除硬编码 `iconName: "server"`，改用 `showMark: true` 与接入点自有图标（自定义接入点无独立图标时回退供应商图标或 `server`）；
-   - 多接入点供应商按具备模型路由能力优先排序作为默认选中项，无模型能力的订阅接入点显示「仅订阅用量」标签与明确空态说明。
-4. 在 `packages/shared-ui/src/startup/` 实现共用启动升级组件 `StartupUpgradeOverlay.vue` 与门控容器 `StartupGate.vue`，严格对齐[设计 §5.1](./design.md#51-前端状态转换与动画规范)与[交互原型](./startup-upgrade-prototype.html)（含进度条 ARIA 属性、`tabular-nums` 条数进度、350ms 完成态保持、400ms 淡出动画、`prefers-reduced-motion` 降级、`blocked` 拒绝升级态「重试升级 / 切换到内置存储 / 退出应用」与 `failed` 失败重试界面）。
-5. 核对并更新 `packages/shared-ui/src/providers/ProvidersPage.vue`、`apps/polyquota/ui/src/fixtures/demo-snapshot.ts` 及相关 UI 单元测试。
-
-验收：
-- [x] GraphAgent 模型管理页中，选择 `Google` 时下拉显示 `Google` 图标，接入点下拉显示 `Gemini API`（Gemini 图标，默认选中）与 `Antigravity`（Antigravity 图标，标注「仅订阅用量」）；选择 `智谱 / Z.ai` 时接入点分别显示 `BigModel` 与 `Z.ai` 独立图标。
-- [x] 未提供资产文件的 `iconKey` 自动降级为 `ProviderMark` 首字符占位，不抛出资源加载异常，不借用其他供应商图标。
-- [x] `StartupUpgradeOverlay` 在 `total = 24`、`completed` 递增时实时更新百分比与 `X / 24 条`，在 `completed` 状态后保持 350ms 并执行 400ms 淡出过渡后卸载；开启 `prefers-reduced-motion: reduce` 时跳过长过渡与缩放；`blocked`（`broker-not-writable`）状态展示拒绝原因、重试与桌面端「切换到内置存储」入口（Web 端隐藏切换按钮）；`failed` 状态展示回滚说明与重试/退出操作。
+- [x] `ProviderRegistry` 构造期校验通过并注册 10 家内置供应商，其中 `google` 同时提供 `antigravity` 与 `gemini-api-key`，`anthropic` 暴露 `claude-code`，`zai` 暴露 `bigmodel-coding-plan` 与 `zai-coding-plan`。
+- [x] PolyQuota `offeringFilter` 下，`google` 仅暴露 `antigravity`、`openai` 仅暴露 `codex`、`moonshot` 仅暴露 `kimi-code-*`，按量 API Key 接入点订阅用量请求数为 0。
+- [x] `antigravity`、`codex`、`claude-code`、`grok-build`、`kimi-code-*` 的刷新提前量与 `subscriptionClaims` 均按 `offeringId` 命中。
+- [x] 7 个原厂家族（`openai`、`anthropic`、`google`、`zai`、`xai`、`moonshot`、`deepseek`）直接按 `providerId` 命中 `matchesVendor`，随包预置校验通过。
 
 ---
 
-## 批次 3：双轨升级引擎、凭据接力升级与全窗口门控
+## 阶段 C：品牌图标、Shared UI 与模型管理页对齐
 
-### 阶段 D：实现业务库整库升级、凭据数据级版本升级与两批次启动门控
+依赖：阶段 A。可与阶段 B 并行。
 
-依赖：阶段 B、阶段 C 完成。
+交付物与步骤：
 
-步骤：
-1. 在 `packages/core/src/startup/` 实现通用 `StartupUpgradeRunner`（两轨合并计数 `total = businessItems + credentialItems`、升级前备份与 `manifest.json` 校验和写入、30ms 节流进度上报、本地事务原子提交与备份还原、Broker 单条幂等续跑与重试入口）。
-2. 在 `packages/core/src/http/` 实现升级门控 Hono 中间件与子应用（开放 `GET /api/v1/startup/upgrade`、`POST /api/v1/startup/upgrade/retry`、`GET /api/v1/events` 的 `startup-upgrade` SSE；处于 `blocked` + `broker-not-writable` 且桌面端支持私有存储时额外放行受限“返回内置存储”凭据管理子路由；其余业务路径返回 `503` + `code: "upgrade-in-progress"`）。
-3. 实现 **共享 Broker 凭据数据级版本升级器与写权限前置门禁**（见[设计 §4.2 B](./design.md#b-当前产品认识的凭据判定与跨产品接力流程)）：
-   - 共享模式下进入升级前先校验 Broker 在线且客户端具备写入权限；若不可写则直接返回 `phase: "blocked"`（`code: "broker-not-writable"`），拒绝升级且零改动本地数据，要求授予写权限或切换至内置存储；
-   - 按产品注册表与 `usageOnly` 过滤出“当前产品认识且 `dataVersion < 2`”的记录，通过 `broker.update()` 逐条改写规范标识（含旧 v1 转 v3、已规范记录补打标）并写入 `metadata.dataVersion = "2"` 与 `payload.dataVersion = 2`；
-   - 跳过当前产品不认识的记录与 `dataVersion >= 2` 的记录（含 `dataVersion > 2` 高版本保护）；
-   - 运行期新接入（`adopt`）共享库若包含本产品认识的 `dataVersion < 2` 记录：有写权限时触发补升，无写权限时直接报错拒绝激活；
-   - 同步实现 `sharedAccountIdentityKey` 双键查重。
-4. 实现 **PolyQuota 升级适配器**（见[设计 §4.4 A](./design.md#a-polyquota-升级范围)）：`businessDataVersion < 2` 时全量升级 `polyquota.db`、全部 `shared-business.*.db`、`migration-state.json` 及私有 `credentials` 密文（`dataVersion = 2`；无 `cipher` 时写 `pendingPrivateCredentialUpgrade: true`；保持 `provider.kimi.deviceId` 不变），完成后写回 `data-version.json`。
-5. 实现 **GraphAgent 升级适配器**（见[设计 §4.4 B](./design.md#b-graphagent-升级范围)）：`businessDataVersion < 2` 时全量升级 `graph-agent.sqlite3`（含 `account_identity`、`manualBinding.revision`、`model_rate_cards`、`model_catalogs`、`model_packs`、`model_state`、`business_cache`）、`app-settings.json`（保持 `provider.kimi.deviceId` 不变）、`migration-state.json` 及 `private-business.json`（含外层与密文 `dataVersion = 2`），完成后写回 `data-version.json`。
-6. 改造两款产品的四处启动入口（PolyQuota Electron / Node、GraphAgent Electron / Node）接入两批次启动门控（见[设计 §4.3](./design.md#43-启动门控架构与前后端契约)），并在 `apps/polyquota/ui/src/App.vue`、`apps/graph-agent/ui/src/App.vue` 接入 `StartupGate`（延迟 `hydrateTheme` 至放行首页）。
-7. 补充隔离临时目录的自动化升级测试：旧库整库升级、空库/已升级库仅读 `data-version.json` 零延迟直通、**双产品共享 Broker 分段接力升级（PolyQuota 先升订阅凭据至 `v2` → GraphAgent 启动自动检测并补升剩余 API Key 与 `custom-*` 凭据至 `v2`）**、**共享模式 Broker 离线或只读时拒绝升级（`blocked` / `broker-not-writable`，本地数据零改动）与授予写权限重试 / 切换内置存储后恢复升级**、`provider.kimi.deviceId` 升级前后原样保留、`dataVersion > 2` 高版本跳过、无 `cipher` 后桌面端补升、故障回滚与重试续跑。
+1. 在 `packages/shared-ui/src/assets/icon/` 补齐品牌 SVG（`anthropic`、`api-key`、`deepseek`、`gemini`、`github`、`google`、`moonshot`、`openai`、`opencode`、`xai`），并在 `packages/shared-ui/src/presentation.ts` 注册 `iconAssets`，实现 `resolveProviderIcon` 与 `resolveOfferingIcon`（见[设计 §2.1](./design.md#21-契约与目录扩展)、[§2.2](./design.md#22-图标资产盘点与补充清单)）。
+2. 对齐 `apps/graph-agent/ui/src/pages/ModelsPage.vue`（见[设计 §3.1](./design.md#31-模型管理选择器规则)）：供应商与接入点下拉均按双层图标展示，多接入点供应商优先默认选中具备模型路由能力的接入点，纯订阅接入点标注「仅订阅用量」与明确空态说明。
+3. 核对并同步 `packages/shared-ui/src/providers/ProvidersPage.vue`、`apps/polyquota/ui/src/fixtures/demo-snapshot.ts` 及相关 UI 单元测试。
+4. 在 `packages/shared-ui/src/startup/` 实现共用极简无卡片画布组件 `StartupUpgradeOverlay.vue` 与门控容器 `StartupGate.vue`（见[设计 §5.1](./design.md#51-前端状态转换与视觉规范)）：
+   - `initializing` / `hydrating` 期居中展示应用图标与 indeterminate 进度条；
+   - 命中升级时在进度条上方展开说明，轨道切为确定进度并在下方显示步骤说明与 `已更新 X / N 条 · P%`；
+   - `blocked` / `failed` 时在下方展开错误详情及重试、桌面端切回内置存储、退出应用操作；
+   - `StartupGate` 通过异步 `prepare` 钩子在后端就绪后完成前端首屏初始化再挂载主应用并淡出，遵循 `prefers-reduced-motion` 与进度条 ARIA 规范。
 
 验收：
-- [ ] 使用旧版数据的 PolyQuota 与 GraphAgent 测试 profile 启动，窗口首先全屏展示升级进度条，进度总数等于业务库待更新条数与待升级凭据条数之和，逐条推进至 100% 后淡出进入首页，并生成 `data-version.json`（`businessDataVersion: 2`）；原有 `provider.kimi.deviceId` 保持不变。
-- [ ] 升级完成后，GraphAgent 原有账号级模型配置、手工登记模型、自定义价卡引用、已保存测试模型与外部导入预置包均正常回读且可发起请求；PolyQuota 原有账号、历史用量快照与凭据刷新均正常工作。
-- [ ] **跨产品接力验收**：共享 Broker 含 3 条旧订阅凭据（`codex`/`antigravity`/`glm`）与 3 条非订阅凭据（`gemini-api-key`/`deepseek-api-key`/`custom-*`）。先启动 PolyQuota，仅升级 3 条认识的订阅凭据并打标 `dataVersion = "2"`，其余 3 条保持 `v1` 不变；随后启动 GraphAgent，自动跳过已是 `v2` 的 3 条，仅以 `total = 3`（叠加本地业务项）升级剩余 3 条并打标 `dataVersion = "2"`；此后两产品重启均检测到 `total = 0` 直接进入首页。
-- [ ] **共享 Broker 不可写拒绝升级验收**：共享存储模式下模拟 Broker 离线或客户端仅有只读权限，启动后直接报错进入 `blocked`（`broker-not-writable`）拒绝升级状态，本地数据库与 `data-version.json` 零改动；补齐写权限后点击「重试升级」或经桌面端受控流程切回内置存储后，可正常完成升级进入首页。
-- [ ] 模拟本地数据库约束冲突或写盘失败时，本地事务与 JSON 备份完整回滚，`data-version.json` 保持未更新，覆盖层停留在失败态；模拟 Broker 第 2 条更新失败后重试，已升至 `v2` 的第 1 条自动跳过并成功完成剩余条目。
-- [ ] 存在 `businessDataVersion > 2` 时阻断启动并给出明确版本提示；共享 Broker 含 `dataVersion = "3"` 记录时跳过改写不降级。
+
+- [x] GraphAgent 模型管理页中，`Google` 下拉显示 `Google` 图标，接入点显示 `Gemini API`（默认选中）与 `Antigravity`（「仅订阅用量」）；`智谱 / Z.ai` 分别显示 `BigModel` 与 `Z.ai` 独立图标。
+- [x] 缺失资产的 `iconKey` 降级为 `ProviderMark` 首字符占位，不借用子接入点或其他供应商图标。
+- [x] `StartupUpgradeOverlay` 与 `StartupGate` 覆盖常规极简 Splash、确定进度升级、350ms 完成保持与 400ms / 240ms 淡出、`prefers-reduced-motion` 降级、`blocked`（桌面端显示切回内置存储，Web 端隐藏）及后端/`prepare` 失败重试行为。
 
 ---
 
-## 批次 4：全仓验证、打包与文档同步
+## 阶段 D：窗口优先启动、双轨升级引擎与端到端回归
 
-### 阶段 E：回归验收、桌面打包与文档更新
+依赖：阶段 B、阶段 C。
 
-依赖：阶段 D 完成。
+交付物与步骤：
 
-步骤：
-1. 执行全仓静态检查、测试与构建：`pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build`。
-2. 分别执行双产品桌面打包：`pnpm package:polyquota` 与 `pnpm package:graph-agent`，使用隔离旧数据夹具与共享 Broker 夹具对 Electron 打包产物与 Node/Web 入口执行端到端升级烟测。
-3. 同步更新既有文档中已过时的示例标识与图标清单（`docs/common/core/provider/design.md`、`docs/common/core/provider/core-design.md`、`docs/common/core/provider/request-dispatch.md`、`docs/common/ui/design.md`）。
-4. 整理未自动找到合规素材的缺失图标清单，在最终交付说明中列出待人工补放的文件名及落点路径。
+1. 在 `packages/core/src/startup/` 实现通用升级与启动门控基础设施：
+   - `upgrade-runner.ts`：两轨合并计数（`businessItems + credentialItems`）、升级前备份与 `manifest.json` 校验和、30ms 节流进度上报、本地事务原子提交与备份回滚、Broker 单条幂等续跑；
+   - `gate-controller.ts` 与 `recovery-app.ts`：可热切换 Hono 门控中间件，开放启动状态/重试/退出、SSE `startup-upgrade` 与 `blocked` + `broker-not-writable` 桌面受限“返回内置存储”子路由；其余业务接口在初始化期返回 `503 startup-initializing`、升级/异常期返回 `503 upgrade-in-progress`，业务运行时激活后原子切换至完整路由；
+   - `shared-credential-upgrader.ts` 与 `migration-state-upgrader.ts`：共享 Broker 写权限前置门禁（不可写则直接进入 `blocked` 且本地零改动）、按产品识别范围分段接力升级（含旧 v1 转 v3、跳过未知与 `dataVersion >= 2` 记录）、运行期 `adopt` 补升与拦截、`sharedAccountIdentityKey` 双键查重。
+2. 实现双产品升级适配器：
+   - `apps/polyquota/src/server/startup/polyquota-upgrader.ts`：升级 `polyquota.db`、全部 `shared-business.*.db`、`migration-state.json` 及私有 `credentials` 密文（无 `cipher` 时记录 `pendingPrivateCredentialUpgrade: true`，保持 `provider.kimi.deviceId` 不变），写回 `data-version.json`（见[设计 §4.4 A](./design.md#a-polyquota-升级范围)）；
+   - `apps/graph-agent/src/server/startup/graph-agent-upgrader.ts`：升级 `graph-agent.sqlite3`（含 `account_identity`、`manualBinding.revision`、`model_rate_cards`、`model_catalogs`、`model_packs`、`model_state`、`business_cache`）、`app-settings.json`、`migration-state.json` 及 `private-business.json`（外层与密文 `dataVersion = 2`），写回 `data-version.json`（见[设计 §4.4 B](./design.md#b-graphagent-升级范围)）。
+3. 改造双产品四处宿主入口为窗口优先架构并接入前端首屏初始化门控（见[设计 §4.3](./design.md#43-窗口优先启动与启动门控架构)）：
+   - PolyQuota Electron（`apps/polyquota/src/platform/electron/main.ts`）与 GraphAgent Electron（`apps/graph-agent/src/platform/electron/main.ts`）：出窗前仅保留单实例锁、Profile 锁、热切换协议处理器与 CSP，建窗后异步执行代理配置（无代理环境变量时跳过系统代理设置）、安全存储检测、Phase 0 探测、数据升级与运行时启动，PolyQuota 将托盘与单次 `applyQuotaChrome()` 延后至运行时激活后执行；
+   - PolyQuota / GraphAgent Node 宿主（`start-server.ts`）：先挂载启动门控并监听 HTTP 端口，后台异步初始化并热切换完整业务路由，返回句柄暴露 `ready: Promise<void>`；
+   - 双产品前端（`main.ts`、`App.vue`）：移除提前执行的 `hydrateTheme()`，接入 `StartupGate` 并在 `prepare` 钩子内完成主题水合、能力/SSE 与首屏快照加载。
+4. 在 `packages/core/test/startup-upgrade-gate.test.ts`、`apps/polyquota/test/startup-upgrade.test.ts`、`apps/graph-agent/test/startup-upgrade.test.ts` 与 `packages/shared-ui/test/startup-upgrade.test.ts` 补齐自动化回归，并完成全仓格式、类型、单测、构建与双产品桌面打包验证。
 
 验收：
-- [ ] `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 全部通过。
-- [ ] `pnpm package:polyquota` 与 `pnpm package:graph-agent` 均成功生成安装包，且单机与双产品接力升级烟测通过。
-- [ ] 全仓无残留按旧 `providerId` 进行运行期业务判断的死分支（仅保留 `identity-migration.ts` 与读侧兼容边界）。
-- [ ] 缺失图标清单明确列出每一项待人工补充的 `iconKey` 与目标文件名。
+
+- [x] 窗口优先启动下，PolyQuota 与 GraphAgent 桌面端建窗不阻塞于代理配置、运行时装配或 Broker 验签；初始化与前端 `prepare` 期间展示极简 Splash，完成后平滑淡出进入已填充数据的主界面，无空壳或主题闪烁。
+- [x] 旧版 profile 启动命中升级时，上方展开升级说明并切换为确定进度与 `已更新 X / N 条 · P%`，完成后写入 `data-version.json`（`businessDataVersion: 2`）且保留 `provider.kimi.deviceId`；GraphAgent 账号级模型配置、手工绑定、价卡引用、已保存测试模型与外部导入预置包，以及 PolyQuota 账号、历史快照、托盘与凭据刷新均正常工作。
+- [x] 跨产品接力升级：PolyQuota 先升级其认识的旧订阅凭据至 `v2` 且保持 API Key / `custom-*` 为 `v1`；GraphAgent 随后启动跳过已是 `v2` 的记录并补升剩余凭据至 `v2`；此后两产品重启均 `total = 0` 直通首页。
+- [x] 共享模式 Broker 离线或只读时直接进入 `blocked`（`broker-not-writable`）且本地数据零改动，恢复写权限重试或桌面端受控切回内置存储后可完成升级；本地写盘/约束异常时完整回滚并支持重试，Broker 中断重试跳过已完成条目；前端 `prepare` 失败时展开错误与重试且不暴露空壳主界面。
+- [x] `businessDataVersion > 2` 阻断启动并给出版本提示；共享 Broker `dataVersion > 2` 记录跳过改写不降级。
+- [x] 工作区 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 与双产品桌面打包均通过。

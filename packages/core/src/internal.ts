@@ -63,5 +63,9 @@ export {
   readSelectedSharedBinding,
 } from "./credential-migration-profile.js";
 export * from "./startup/data-version-store.js";
+export * from "./startup/upgrade-runner.js";
+export * from "./startup/gate-controller.js";
+export * from "./startup/shared-credential-upgrader.js";
+export * from "./startup/migration-state-upgrader.js";
 export * from "./model-catalog/facts.js";
 export * from "./model-catalog/pricing.js";

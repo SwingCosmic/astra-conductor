@@ -5,8 +5,11 @@ import {
   AppShell,
   CredentialsPage,
   ProvidersPage,
+  StartupGate,
+  hydrateTheme,
   provideProviderService,
   provideCredentialService,
+  useStartupUpgradeService,
 } from "@astra-conductor/shared-ui";
 import polyquotaIcon from "./assets/icon/polyquota.svg";
 const appVersion = import.meta.env.VITE_APP_VERSION;
@@ -43,6 +46,11 @@ const service = usePolyQuotaService();
 provideProviderService(service.providers);
 provideCredentialService(service.credentials);
 const host = useHostService();
+const startupUpgrade = useStartupUpgradeService();
+const isDesktop = ref(
+  typeof window !== "undefined" &&
+    (window.location.protocol === "file:" || window.location.protocol === "polyquota-app:"),
+);
 let stopNotifications: (() => void) | undefined;
 let unsubscribe: (() => void) | null = null;
 let snapshotRequest: Promise<void> | null = null;
@@ -173,34 +181,46 @@ function toggle(account: PublicAccount): void {
   });
 }
 
-function connect(): void {
-  void run("load", async () => {
-    if (!unsubscribe) {
-      if (host) {
-        const capabilities = unwrap(await host.getCapabilities());
-        if (disposed) return;
-        if (capabilities.notifications === "browser")
-          stopNotifications = startBrowserNotifications(host);
-      }
-      unsubscribe = service.subscribe((event) => {
-        if (observedInstance !== event.instanceId) {
-          observedInstance = event.instanceId;
-          highestObservedRevision = 0;
-          generation += 1;
-          snapshot.value = null;
-        }
-        if (!event.resync && event.revision <= (snapshot.value?.revision ?? -1)) return;
-        void reloadSnapshot(event.revision).catch((error: unknown) => {
-          message.value = error instanceof Error ? error.message : "状态更新失败";
-        });
-      });
+async function initializeRuntime(withThemeHydration: boolean): Promise<void> {
+  if (withThemeHydration && host) {
+    await hydrateTheme(service.appearance);
+    if (disposed) return;
+  }
+  if (!unsubscribe) {
+    if (host) {
+      const capabilities = unwrap(await host.getCapabilities());
+      if (disposed) return;
+      isDesktop.value = capabilities.desktop;
+      if (capabilities.notifications === "browser")
+        stopNotifications = startBrowserNotifications(host);
     }
-    const ready = await service.waitForEvents();
-    if (!ready.ok) throw new Error(ready.error.message);
-    if (!disposed) await reloadSnapshot();
-  });
+    unsubscribe = service.subscribe((event) => {
+      if (observedInstance !== event.instanceId) {
+        observedInstance = event.instanceId;
+        highestObservedRevision = 0;
+        generation += 1;
+        snapshot.value = null;
+      }
+      if (!event.resync && event.revision <= (snapshot.value?.revision ?? -1)) return;
+      void reloadSnapshot(event.revision).catch((error: unknown) => {
+        message.value = error instanceof Error ? error.message : "状态更新失败";
+      });
+    });
+  }
+  const ready = await service.waitForEvents();
+  if (!ready.ok) throw new Error(ready.error.message);
+  if (!disposed) await reloadSnapshot();
 }
-onMounted(connect);
+
+function connect(): void {
+  void run("load", () => initializeRuntime(false));
+}
+
+const prepareStartup = startupUpgrade ? () => initializeRuntime(true) : undefined;
+
+onMounted(() => {
+  if (!startupUpgrade) connect();
+});
 onBeforeUnmount(() => {
   disposed = true;
   unsubscribe?.();
@@ -210,50 +230,65 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <AppShell
-    :brand="{ name: 'PolyQuota', icon: polyquotaIcon, version: appVersion, theme: 'blue' }"
-    :navigation="navigation"
-    :active-id="page"
-    :width="page === 'usage' ? 'wide' : 'normal'"
-    @navigate="navigate"
-    @open-theme-settings="navigate('settings')"
+  <StartupGate
+    :brand="{ name: 'PolyQuota', icon: polyquotaIcon, product: 'polyquota' }"
+    :show-exit="isDesktop"
+    :prepare="prepareStartup"
   >
-    <p
-      v-if="message"
-      class="global-message"
-      :class="`message-${messageTone}`"
-      :role="messageTone === 'error' ? 'alert' : 'status'"
-      aria-live="assertive"
+    <template #recovery>
+      <CredentialsPage :show-back="false" />
+    </template>
+    <AppShell
+      :brand="{
+        name: 'PolyQuota',
+        icon: polyquotaIcon,
+        version: appVersion,
+        theme: 'blue',
+        product: 'polyquota',
+      }"
+      :navigation="navigation"
+      :active-id="page"
+      :width="page === 'usage' ? 'wide' : 'normal'"
+      @navigate="navigate"
+      @open-theme-settings="navigate('settings')"
     >
-      {{ message }}
-    </p>
-    <ActionButton
-      v-if="!snapshot && busy === null"
-      variant="outline"
-      class="reconnect-action"
-      @click="connect"
-    >
-      重新连接服务
-    </ActionButton>
-    <UsageView
-      v-if="page === 'usage'"
-      v-model:filter="usageFilter"
-      :accounts="accounts"
-      :usage="usage"
-      :busy="busy !== null"
-      :providers="snapshot?.providers ?? []"
-      :remaining="snapshot?.compositeRemaining"
-      @refresh="refresh"
-      @refresh-all="refreshAll"
-      @redeem="useResetCredit"
-      @toggle="toggle"
-    />
-    <ProvidersPage v-else-if="page === 'providers'" @connected="connected" />
-    <CredentialsPage v-else-if="page === 'credentials'" :show-back="false" />
-    <SettingsView
-      v-else-if="snapshot"
-      :settings="snapshot.settings"
-      :scheduler="snapshot.scheduler"
-    />
-  </AppShell>
+      <p
+        v-if="message"
+        class="global-message"
+        :class="`message-${messageTone}`"
+        :role="messageTone === 'error' ? 'alert' : 'status'"
+        aria-live="assertive"
+      >
+        {{ message }}
+      </p>
+      <ActionButton
+        v-if="!snapshot && busy === null"
+        variant="outline"
+        class="reconnect-action"
+        @click="connect"
+      >
+        重新连接服务
+      </ActionButton>
+      <UsageView
+        v-if="page === 'usage'"
+        v-model:filter="usageFilter"
+        :accounts="accounts"
+        :usage="usage"
+        :busy="busy !== null"
+        :providers="snapshot?.providers ?? []"
+        :remaining="snapshot?.compositeRemaining"
+        @refresh="refresh"
+        @refresh-all="refreshAll"
+        @redeem="useResetCredit"
+        @toggle="toggle"
+      />
+      <ProvidersPage v-else-if="page === 'providers'" @connected="connected" />
+      <CredentialsPage v-else-if="page === 'credentials'" :show-back="false" />
+      <SettingsView
+        v-else-if="snapshot"
+        :settings="snapshot.settings"
+        :scheduler="snapshot.scheduler"
+      />
+    </AppShell>
+  </StartupGate>
 </template>

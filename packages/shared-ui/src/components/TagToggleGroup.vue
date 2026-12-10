@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { resolveIconDisplay, type IconAssetMeta } from "../presentation";
+import { useTheme } from "../theme/runtime";
 import AppIcon from "./AppIcon.vue";
+import BrandGlyph from "./BrandGlyph.vue";
 
 export interface TagOption {
   value: string;
   label: string;
   /** 可选图标（如供应商图标）；选中时由勾选图标替代。 */
-  icon?: string | null;
+  icon?: string | IconAssetMeta | null;
   /** 可选计数徽标，用于筛选芯片展示命中数量。 */
   count?: number;
 }
@@ -20,9 +23,14 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ toggle: [value: string] }>();
+const { resolvedScheme } = useTheme();
 
 function isSelected(value: string) {
   return Array.isArray(props.values) && props.values.includes(value);
+}
+
+function isHighContrastIcon(icon: string | IconAssetMeta | null | undefined): boolean {
+  return resolveIconDisplay(icon, resolvedScheme.value)?.plate === "high-contrast";
 }
 </script>
 
@@ -39,7 +47,14 @@ function isSelected(value: string) {
       @click="emit('toggle', option.value)"
     >
       <AppIcon v-if="isSelected(option.value)" name="check" :size="13" :stroke-width="2.2" />
-      <img v-else-if="option.icon" class="tag-toggle-icon" :src="option.icon" alt="" />
+      <span
+        v-else-if="option.icon"
+        class="tag-toggle-icon-wrap"
+        :class="{ 'is-high-contrast': isHighContrastIcon(option.icon) }"
+        aria-hidden="true"
+      >
+        <BrandGlyph class="tag-toggle-icon" :icon="option.icon" />
+      </span>
       <span>{{ option.label }}</span>
       <span v-if="option.count !== undefined" class="tag-toggle-count">{{ option.count }}</span>
     </button>
@@ -95,11 +110,31 @@ function isSelected(value: string) {
   opacity: 0.55;
 }
 
-.tag-toggle-icon {
+.tag-toggle-icon-wrap {
+  display: grid;
   flex: 0 0 auto;
   width: 14px;
   height: 14px;
-  object-fit: contain;
+  place-items: center;
+  color: inherit;
+}
+
+.tag-toggle-icon-wrap.is-high-contrast {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--surface-icon-plate);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.tag-toggle-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.tag-toggle-icon-wrap.is-high-contrast .tag-toggle-icon {
+  width: 12px;
+  height: 12px;
 }
 
 .tag-toggle-count {

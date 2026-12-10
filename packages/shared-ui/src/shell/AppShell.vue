@@ -61,7 +61,9 @@ onBeforeUnmount(() => {
   <div class="app-shell" :class="`theme-${brand.theme ?? 'blue'}`">
     <aside class="sidebar">
       <div class="brand">
-        <img class="brand-mark" :src="brand.icon" alt="" />
+        <span class="brand-mark-plate" :data-product="resolvedProduct" aria-hidden="true">
+          <img class="brand-mark" :src="brand.icon" alt="" />
+        </span>
         <strong>{{ brand.name }}</strong>
       </div>
       <nav aria-label="主导航">
@@ -173,11 +175,29 @@ onBeforeUnmount(() => {
   font-size: 15.5px;
 }
 
+.brand-mark-plate {
+  --product-icon-primary: #2f7cf6;
+  --brand-plate-tint: color-mix(in srgb, var(--product-icon-primary) 85%, var(--text-primary) 15%);
+  display: grid;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--brand-plate-tint) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-plate-tint) 30%, transparent);
+}
+
+.brand-mark-plate[data-product="graph-agent"] {
+  --product-icon-primary: #9366ff;
+}
+
 .brand-mark {
   display: block;
   flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
 }
 
 .sidebar-footer {
@@ -243,9 +263,15 @@ onBeforeUnmount(() => {
     font-size: 14px;
   }
 
-  .brand-mark {
+  .brand-mark-plate {
     width: 28px;
     height: 28px;
+    border-radius: 7px;
+  }
+
+  .brand-mark {
+    width: 18px;
+    height: 18px;
   }
 
   .sidebar-footer {

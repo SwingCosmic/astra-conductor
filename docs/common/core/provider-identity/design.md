@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 范围 | `packages/core/src/providers/` 供应商与接入点标识整理、双层图标体系、GraphAgent 模型管理选择器对齐，以及 PolyQuota / GraphAgent 业务库整库升级与凭据数据级版本化升级 |
+| 范围 | `packages/core/src/providers/` 供应商与接入点标识整理、双层图标体系、GraphAgent 模型管理选择器对齐，以及 PolyQuota / GraphAgent 窗口优先启动（Window-First Splash）、业务库整库升级与凭据数据级版本化升级 |
 | 架构依据 | [项目架构](../../../architecture.md) · [供应商平台总体设计](../provider/design.md) · [Core 详细设计](../provider/core-design.md) · [请求策略分派](../provider/request-dispatch.md) |
 | 配套文档 | [分批实施方案与验收清单](./implementation-plan.md)|
 
@@ -218,37 +218,57 @@ sequenceDiagram
    - **查重与 `uniqueKey`**：由于 Broker `uniqueKey` 仅在创建时写入不可通过 `CredentialPatch` 修改，`SharedCredentialService` 查重与重复检测同时核对规范键与旧键 `sharedAccountIdentityKey([provider, stableIdentity])`；新创建的凭据直接携带规范 `providerId` 与 `dataVersion = 2`。
 4. **私有密文无 `cipher` 场景**：若在无系统密钥的宿主（如 Node 开发模式）执行业务库升级，无法解密 `CredentialEnvelope` 时保留密文 `dataVersion = 1` 并在 `data-version.json` 记录 `pendingPrivateCredentialUpgrade: true`；读侧 `CredentialVault.load()` 允许 `canonicalizeProviderId(envelope.provider) === account.provider`；下次在 Electron 桌面端启动时自动检测到该标记（或 `private-business.json` 中 `dataVersion < 2` 条目），补升剩余私有密文并写回 `dataVersion = 2`。
 
-### 4.3 启动门控架构与前后端契约
+### 4.3 窗口优先启动与启动门控架构
 
-现有 PolyQuota 与 GraphAgent 的 Electron / Node 宿主均在打开窗口与监听端口前同步初始化全部业务服务。为在存在待升级数据时先呈现全窗口进度条，两款产品的全部宿主统一采用**两阶段启动门控（Bootstrap Gate）**：
+两款产品的桌面与 Web 宿主统一采用**窗口优先（Window-First）+ 可热切换启动门控**架构，避免在窗口加载或端口监听前阻塞执行代理配置、SQLite 迁移、Broker 验签连接或数据升级探测：
+
+1. **出窗前最小同步路径**（Electron 桌面端）：
+   - 仅执行单实例锁、CLI 专用早退模式（PolyQuota 的 `resetData` / smoke）、Profile 目录独占锁（`acquireDataOwner` / `claimGraphProfile`）、CSP 安装与**可热切换协议处理器**注册，随即创建并显示 `BrowserWindow`（`backgroundColor` 跟随系统外观，通过 `ready-to-show` 呈现，防止白屏闪烁）。
+   - **移出出窗前阻塞链路的操作**：
+     - **PolyQuota**：`configureSessionProxy()` 移入窗口加载后的异步初始化阶段（仅当存在 `HTTP_PROXY` / `HTTPS_PROXY` 环境变量时调用 `setProxy({ mode: "fixed_servers", ... })`，无代理环境变量时跳过 `setProxy({ mode: "system" })` 以避免阻塞持久分区）；`startRuntime()`（SQLite 打开、服务装配、`credentialSharing.start()` 中的 Broker 组件校验 / `brokerctl.exe` / PowerShell DPAPI 验签）、`ElectronSafeStorageCipher.isAvailable()` 均在异步初始化阶段执行；`createTray()` 与单次 `applyQuotaChrome()` 延后至业务运行时激活后执行，消除窗口显示前后的重复 `getSnapshot()` 与私有密文解密。
+     - **GraphAgent**：`createGraphServices()`（`GraphBusinessDatabase` 打开、`safeStorage` 检测与 `migration.start()`）同样移入窗口加载后的异步初始化阶段。
+2. **Node / Web 宿主**：
+   - 先注册可热切换 Hono 路由（初始指向启动门控）并立即开始监听 HTTP 端口，随后在后台执行异步初始化、Phase 0 探测与业务运行时激活，激活完成后原子切换至完整业务 Hono 应用；服务启动函数同时暴露 `ready: Promise<void>` 供自动化测试或调用方按需等待业务就绪。
+3. **前端首屏初始化门控**：
+   - 窗口加载后立即挂载 `StartupGate` 并呈现统一极简 Splash 画布（应用图标 + indeterminate 进度条动画）。
+   - 后端完成初始化与（如有）数据升级、热切换至完整业务路由并推送 `idle` 或 `completed` 后，前端继续保持 Splash 遮罩，在 `prepare` 钩子内执行应用级首屏初始化接口：
+     - **PolyQuota**：`hydrateTheme(service.appearance)`、`host.getCapabilities()`、`service.waitForEvents()` 与首屏 `getSnapshot()`；
+     - **GraphAgent**：`hydrateTheme(service.appearance)`、`service.waitForEvents()` 与首屏模型快照预加载（`getModelsSnapshot()`）。
+   - 全部首屏初始化接口完成后，底层挂载已具备完整主题与首屏数据的主应用内容，Splash 覆盖层平滑淡出并卸载。若首屏初始化接口失败，停留在当前画布下方展开错误详情与「重试 / 退出应用」操作，不暴露空壳主界面。
 
 ```mermaid
 flowchart TD
-  S["进程启动 · 取得 Profile 独占锁"] --> P0["Phase 0 · 轻量探测与写权限前置检查<br/>1) 读 data-version.json 判断业务库整库升级<br/>2) 探测本产品认识且 dataVersion < 2 的私有/共享凭据<br/>3) 若为共享存储且需升级，校验 Broker 在线且具备写入权限"]
-  P0 -->|共享存储且 Broker 不可写| BLK["Phase 1 · 升级门控进入 blocked 状态<br/>本地零改动 · 报错拒绝升级<br/>要求授予可写权限后重试，或切换至内置存储"]
+  S["进程启动 · 单实例锁与 Profile 独占锁"] --> BIND["注册可热切换路由（初始挂载启动门控，phase = initializing）"]
+  BIND --> WIN["立即创建并显示 Electron 窗口 / 开始 Node HTTP 监听"]
+  WIN --> UI["前端立即挂载 StartupGate<br/>呈现 ZCode 极简画布（图标 + indeterminate 动画）"]
+  BIND --> P0["后台异步初始化（Phase 0）<br/>1) 代理配置与安全存储可用性检测<br/>2) 读 data-version.json 与探测 dataVersion < 2 凭据<br/>3) 共享模式需升级时校验 Broker 写权限"]
+  P0 -->|共享存储且 Broker 不可写 / 版本过高| BLK["phase = blocked（本地零改动）<br/>画布下方展开原因、重试与切回内置存储"]
   BLK -->|恢复写权限重试或切回内置存储| P0
-  P0 -->|total === 0 且版本对齐| FAST["直通路径：正常启动业务运行时<br/>直接注册完整 Hono 应用并进入首页"]
-  P0 -->|前置通过且 total > 0| GATE["Phase 1 · 启动升级门控（Upgrade Gate）<br/>挂载静态 UI + 升级状态 API/SSE<br/>其余 /api/v1/* 返回 503 upgrade-in-progress"]
-  GATE --> WIN["打开 Electron 窗口 / 开始 Node HTTP 监听"]
-  WIN --> UI["前端挂载 StartupGate<br/>呈现全窗口 StartupUpgradeOverlay"]
-  GATE --> RUN["Phase 2 · 异步执行 StartupUpgradeRunner<br/>备份 → 业务库整库升级 → 凭据按 dataVersion 逐条升级<br/>每完成 1 条推进 completed / total"]
-  RUN -->|执行失败| ERR["回滚本地事务并还原备份<br/>覆盖层显示错误原因、重试与退出按钮"]
-  ERR -->|用户点击重试| RUN
-  RUN -->|全部完成| ACT["Phase 3 · 写回 data-version.json<br/>启动完整业务运行时并切换 Hono 路由<br/>推送 phase = completed (100%)"]
-  ACT --> FADE["前端保持完成态 350ms → 挂载首页<br/>覆盖层 400ms 淡出并卸载"]
+  P0 -->|异步初始化异常| ERR["phase = failed<br/>画布下方展开错误详情、重试与退出"]
+  P0 -->|total === 0 且版本对齐| FAST["启动业务运行时（startRuntime / createGraphServices）<br/>热切换完整业务 Hono 路由 → 推送 phase = idle"]
+  P0 -->|前置通过且 total > 0| RUN["phase = preparing → upgrading<br/>备份 → 业务库整库升级 → 凭据逐条升级<br/>画布上方展开说明，进度条切为确定进度"]
+  RUN -->|执行失败| ROLL["回滚本地事务并还原备份 → phase = failed<br/>画布下方展开错误详情、重试与退出"]
+  ROLL -->|点击重试| P0
+  ERR -->|点击重试| P0
+  RUN -->|升级完成| ACT["写回 data-version.json → phase = activating<br/>启动业务运行时并热切换完整业务 Hono 路由<br/>推送 phase = completed (100%)"]
+  FAST --> PREP["前端保持 Splash 执行首屏初始化接口<br/>（主题水合 / 宿主能力 / SSE 就绪 / 首屏快照）"]
+  ACT --> PREP
+  PREP -->|初始化接口失败| ERR
+  PREP -->|全部完成| FADE["底层挂载主应用内容<br/>覆盖层平滑淡出并卸载"]
 ```
 
-公共启动升级契约位于 `packages/contract/src/common`：
+公共启动升级契约位于 `packages/contract/src/common/dto/startup-upgrade.ts`：
 
 ```ts
 export type StartupUpgradePhase =
-  | "idle"       // 无需升级，业务服务已就绪
-  | "blocked"    // 前置条件不满足（如共享 Broker 不可写、本地版本过高），拒绝开始升级，数据零改动
-  | "preparing"  // 创建升级前备份并校验目标文件
-  | "upgrading"  // 逐项更新业务数据与凭据数据
-  | "activating" // 数据升级完成，正在启动业务服务
-  | "completed"  // 业务服务已就绪，允许前端淡出进入首页
-  | "failed";    // 升级执行中发生异常并已回滚，等待重试或退出
+  | "initializing" // 窗口打开后的后台异步初始化（代理/安全存储、Phase 0 探测、常规运行时启动）
+  | "idle"         // 无需数据升级且业务服务已就绪，允许前端执行首屏初始化接口后进入主界面
+  | "blocked"      // 前置条件不满足（如共享 Broker 不可写、本地版本过高），拒绝开始升级，数据零改动
+  | "preparing"    // 创建升级前备份并校验目标文件
+  | "upgrading"    // 逐项更新业务数据与凭据数据
+  | "activating"   // 数据升级完成，正在启动业务运行时并切换业务路由
+  | "completed"    // 数据升级与业务服务均已就绪，允许前端执行首屏初始化接口后淡出进入主界面
+  | "failed";      // 异步初始化或升级执行中发生异常（升级异常已回滚），等待重试或退出
 
 export interface StartupUpgradeStatus {
   readonly phase: StartupUpgradePhase;
@@ -264,6 +284,7 @@ export interface StartupUpgradeStatus {
       | "broker-not-writable"
       | "business-version-too-new"
       | "migration-failed"
+      | "startup-init-failed"
       | string;
     readonly message: string;
     readonly retryable: boolean;
@@ -273,11 +294,15 @@ export interface StartupUpgradeStatus {
 ```
 
 接口与事件约定：
-- `GET /api/v1/startup/upgrade`：返回 `StartupUpgradeStatus`（`Cache-Control: no-store`）。无需升级时返回 `{ phase: "idle", total: 0, completed: 0, percent: 100, currentLabel: "" }`。
-- `POST /api/v1/startup/upgrade/retry`：在 `phase === "blocked"` 或 `phase === "failed"` 时接受重试（重新执行 `Phase 0` 探测与写权限检查），其他状态返回 `409 Conflict`。
-- **受限凭据存储恢复路由**：当 `phase === "blocked"` 且 `error.code === "broker-not-writable"` 且 `canSwitchToPrivate === true` 时，升级门控额外放行只用于“返回内置存储”的凭据管理子路由（仍执行原有私有快照验证与主密钥清理状态机，业务 API 保持 `503` 封锁）；成功切回内置私有存储后自动重新触发 `Phase 0` 检测与升级。
-- `GET /api/v1/events`：复用现有 SSE 通道；升级门控期在 `event: ready` 后推送 `event: startup-upgrade`（载荷为 `StartupUpgradeStatus`），进度更新按 30ms 合并节流、状态切换与首尾帧立即推送。
-- **主题无闪烁**：前端 `main.ts` 保留 `initTheme()` 从 `localStorage` 同步应用缓存主题，将 `hydrateTheme(service.appearance)` 延后至 `StartupGate` 放行首页时执行。
+- `GET /api/v1/startup/upgrade`：返回 `StartupUpgradeStatus`（`Cache-Control: no-store`）。异步初始化未完成时返回 `phase: "initializing"`；无需升级且业务运行时已就绪时返回 `{ phase: "idle", total: 0, completed: 0, percent: 100, currentLabel: "" }`。
+- `POST /api/v1/startup/upgrade/retry`：在 `phase === "blocked"` 或 `phase === "failed"` 时接受重试（重置为 `initializing` 并重新执行 `Phase 0` 探测与初始化），其他状态返回 `409 Conflict`。
+- `POST /api/v1/startup/exit`（仅桌面宿主开放）：在启动门控处于 `blocked` 或 `failed` 时触发主进程安全退出 `app.quit()`；Web 宿主不开放该动作并隐藏「退出应用」按钮。
+- **非白名单业务接口门控**：路由尚未切换至完整业务 Hono 应用前，除启动接口、SSE 与受限恢复路由外，其余 `/api/v1/*` 均返回 `503`：
+  - `phase === "initializing"` → `code: "startup-initializing"`（`retryable: true`）；
+  - `phase === "preparing" | "upgrading" | "activating" | "blocked" | "failed"` → `code: "upgrade-in-progress"`（`retryable: true`）。
+- **受限凭据存储恢复路由**：当 `phase === "blocked"` 且 `error.code === "broker-not-writable"` 且 `canSwitchToPrivate === true` 时，启动门控额外放行只用于“返回内置存储”的凭据管理子路由（仍执行原有私有快照验证与主密钥清理状态机，业务 API 保持 `503` 封锁）；成功切回内置私有存储后自动重新触发 `Phase 0` 检测与初始化。
+- `GET /api/v1/events`：复用现有 SSE 通道；门控期在 `event: ready` 后推送 `event: startup-upgrade`（载荷为 `StartupUpgradeStatus`），进度更新按 30ms 合并节流、状态切换与首尾帧立即推送；业务路由激活后平滑衔接常规业务事件流。
+- **主题无闪烁**：前端 `main.ts` 保留 `initTheme()` 从 `localStorage` 同步应用缓存主题，使窗口首帧与 Splash 画布即具备正确主题色；移除 `main.ts` 中的提前 `hydrateTheme()`，统一放进 `StartupGate` 的 `prepare` 钩子在后端就绪后执行。
 
 ### 4.4 映射规则与全量升级明细
 
@@ -348,40 +373,48 @@ export const LEGACY_OFFERING_ID_MAP: Readonly<Record<string, string>> = {
 
 ---
 
-## 5. 全窗口升级界面与交互原型
+## 5. 统一启动 Splash 与升级界面规范
 
-### 5.1 前端状态转换与动画规范
+### 5.1 前端状态转换与视觉规范
+
+常规初始化、数据升级与前端首屏接口预热统一承载于同一个全窗口极简画布中（参考 ZCode 启动页，移除外层卡片边框与阴影），保持居中应用图标与进度条轨道的视觉锚点稳定不跳动：
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Checking: 应用启动读取 /api/v1/startup/upgrade
-  Checking --> Home: phase == idle（无待升级项，跳过遮罩）
-  Checking --> Blocked: phase == blocked（如共享 Broker 不可写，拒绝升级）
-  Checking --> Upgrading: phase == preparing / upgrading / activating
-  Checking --> Failed: phase == failed
-  Blocked --> Checking: 恢复写权限点击「重试升级」或完成切换至内置存储
-  Blocked --> [*]: 点击「退出应用」
-  Upgrading --> Upgrading: 收到 SSE 进度（更新 completed / total / percent）
+  [*] --> SplashInit: 窗口加载即显示图标 + indeterminate 进度条，请求 /api/v1/startup/upgrade
+  SplashInit --> Hydrating: phase == idle（保持图标 + indeterminate，执行前端首屏初始化接口）
+  SplashInit --> Upgrading: phase == preparing / upgrading / activating
+  SplashInit --> Blocked: phase == blocked（如共享 Broker 不可写）
+  SplashInit --> Failed: phase == failed
+  Blocked --> SplashInit: 恢复写权限点击重试，或完成切换至内置存储
+  Blocked --> [*]: 点击退出应用
+  Upgrading --> Upgrading: 收到 SSE 进度（更新步骤说明、completed / total 与百分比）
   Upgrading --> Failed: 收到 phase == failed
-  Upgrading --> Completing: 收到 phase == completed（100%）
-  Failed --> Upgrading: 点击「重试升级」POST /retry
-  Failed --> [*]: 点击「退出应用」
-  Completing --> FadingOut: 保持完成态 350ms 后挂载首页
-  FadingOut --> Home: 400ms opacity 淡出结束，卸载覆盖层
+  Upgrading --> HydratingAfterUpgrade: 收到 phase == completed（100%，执行前端首屏初始化接口）
+  Failed --> SplashInit: 点击重试（POST /retry 或重跑前端初始化）
+  Failed --> [*]: 点击退出应用
+  Hydrating --> Failed: 前端首屏初始化接口失败
+  HydratingAfterUpgrade --> Failed: 前端首屏初始化接口失败
+  Hydrating --> FadingOut: 接口全部完成 → 底层挂载主应用（240ms 淡出）
+  HydratingAfterUpgrade --> FadingOut: 接口完成且满足 350ms 完成态保持 → 底层挂载主应用（400ms 淡出）
+  FadingOut --> Home: 淡出结束，卸载覆盖层
 ```
 
 界面与无障碍规则：
-- **布局**：`position: fixed; inset: 0; z-index: 1000`，背景使用当前产品主题 `--bg-canvas`，居中卡片（最大宽 `460px`，使用 `--surface`、`--border`、`--radius-lg`、`--shadow-card`）。
-- **内容元素**：
-  1. 当前产品品牌图标与标题（如“正在升级供应商数据”）。
-  2. 进度条容器：`role="progressbar"`、`aria-valuemin="0"`、`aria-valuemax="total"`、`aria-valuenow="completed"`；填充条使用 `--brand-accent`（PolyQuota 蓝 / GraphAgent 紫），带平滑宽度过渡（`transition: width 160ms ease-out`）。
-  3. 量化读数：`font-variant-numeric: tabular-nums`，左侧显示 `currentLabel`（如“正在升级共享凭据”），右侧显示 `已更新 18 / 24 条 · 75%`。
-  4. 底部辅助提示：“升级期间请勿关闭应用，升级前已自动创建数据备份”。
-- **淡出动画**：进入 `fading-out` 时，首页在底层完成首次渲染，覆盖层执行 `opacity: 1 → 0` 与微幅缩放 `transform: scale(1 → 1.015)`（`400ms cubic-bezier(0.22, 1, 0.36, 1)`，`pointer-events: none`）；在 `@media (prefers-reduced-motion: reduce)` 下缩短为即时切换（`0ms`）。
+- **极简画布布局**：`position: fixed; inset: 0; z-index: 1000`，背景直接铺满当前产品主题 `--bg-canvas`（不包裹白色卡片容器、无边框与投影）。中心放置单列居中内容栈（常规态宽 `260px`；展开升级说明或错误详情时最大宽 `420px`）。
+- **三态视觉演进（图标与进度条位置保持锚定）**：
+  1. **常规初始化与前端预热态（`initializing` / `hydrating`）**：
+     - 居中展示产品品牌图标（`56px × 56px` 圆角图标）与下方单条细进度轨道（宽 `240px`、高 `5px`、圆角 `999px`、槽底 `--surface-soft`）；
+     - 进度条播放平滑循环的 **indeterminate 流光平移动画**（填充色 `--brand-accent`，PolyQuota 蓝 / GraphAgent 紫；容器标注 `role="progressbar"` 与 `aria-busy="true"`，不设 `aria-valuenow`）；
+     - 不展示标题文字、条数或百分比，保持极简静默加载体验。
+  2. **命中数据升级态（`preparing` / `upgrading` / `activating` / `completed`）**：
+     - **进度条上方平滑展开**升级说明区：主标题（“正在升级供应商数据” / 完成态“供应商数据升级完成”）与简短副标题（如“检测到旧版供应商标识，升级前已自动备份，请勿关闭应用”）；
+     - **同一进度条轨道无缝切换**为确定进度模式（`aria-valuemin="0"`、`aria-valuemax="total"`、`aria-valuenow="completed"`，宽度随 `percent` 执行 `transition: width 160ms ease-out`，完成态变为 `--status-success`）；
+     - **进度条下方展示**当前步骤说明 `currentLabel`（单行省略）与右侧量化进度（`font-variant-numeric: tabular-nums`，如 `已更新 18 / 24 条 · 75%`）。
+  3. **阻断与失败态（`blocked` / `failed`）**：
+     - 上方标题更新为“无法开始数据升级” / “数据升级未能完成” / “应用初始化未能完成”，进度条切换为错误色 `--status-danger` 并停止动画；
+     - **进度条下方平滑展开**错误详情区块（含脱敏错误码、原因说明；`failed` 升级失败时附带回滚与 `backupDir` 备份目录名说明，`role="alert"`）与操作按钮行（「重试升级 / 重试」、桌面端 `broker-not-writable` 时的「切换到内置存储」、桌面端「退出应用」）。
+- **淡出动画与动效降级**：
+  - 进入 `fading-out` 时，底层主应用已携带水合后的主题与首屏数据完成首次渲染；覆盖层执行 `opacity: 1 → 0` 与微幅缩放 `transform: scale(1 → 1.015)`（`cubic-bezier(0.22, 1, 0.36, 1)`，`pointer-events: none`；普通初始化态 `240ms`，升级完成态保持 `350ms` 后执行 `400ms` 淡出）。
+  - 在 `@media (prefers-reduced-motion: reduce)` 下，indeterminate 位移动画降级为低频静态高亮/微呼吸，进度宽度过渡、状态展开与淡出过渡缩短为即时切换（`0ms`）。
 
-### 5.2 可交互 UI 原型
-
-交互原型见 [启动升级与模型选择器交互原型](./startup-upgrade-prototype.html)（设计评审稿，使用虚构数据），覆盖两个核心场景：
-
-1. **全窗口启动数据升级**：支持切换 PolyQuota / GraphAgent 品牌配色与浅色 / 深色模式，可交互演示「检测旧数据 → 业务库整库升级与凭据按 `dataVersion` 逐条推进 → 100% 完成 → 400ms 淡出进入首页」以及「升级失败回滚 → 重试升级」。
-2. **GraphAgent 模型管理供应商与接入点选择器**：呈现重构后的供应商下拉（带供应商图标）与联动接入点下拉（每个接入点展示独立图标，含多接入点默认排序与「仅订阅用量」标识）。

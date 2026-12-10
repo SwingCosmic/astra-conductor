@@ -1,17 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64" role="img" aria-label="PolyQuota: monochrome white with three transparent usage cards">
   <title>PolyQuota: monochrome white with three transparent usage cards</title>
-  <g transform="translate(-4.48 2.189) scale(1.14)" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round">
-    <circle cx="32" cy="28.5" r="22.8"/>
-    <path d="M32 5.7V18.5M12.255 39.9 22 34.274M51.745 39.9 42 34.274"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round">
+    <circle cx="32" cy="34.6" r="26.6"/>
+    <path d="M32 8V21.4M8.9637 47.9 20.48 41.25M55.0363 47.9 43.52 41.25"/>
   </g>
   <g fill="#FFFFFF">
-    <circle cx="32" cy="8.687" r="5.2"/>
-    <circle cx="9.4907" cy="47.675" r="5.2"/>
-    <circle cx="54.5093" cy="47.675" r="5.2"/>
+    <circle cx="32" cy="8" r="6.2"/>
+    <circle cx="8.9637" cy="47.9" r="6.2"/>
+    <circle cx="55.0363" cy="47.9" r="6.2"/>
   </g>
-  <g transform="translate(32 34.679) scale(1.25) translate(-32 -28.5)">
-    <path fill="#FFFFFF" fill-rule="evenodd" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5ZM25.7 21.5H38.3Q39 21.5 39 22.2V24Q39 24.7 38.3 24.7H25.7Q25 24.7 25 24V22.2Q25 21.5 25.7 21.5ZM25.7 26.9H38.3Q39 26.9 39 27.6V29.4Q39 30.1 38.3 30.1H25.7Q25 30.1 25 29.4V27.6Q25 26.9 25.7 26.9ZM25.7 32.3H38.3Q39 32.3 39 33V34.8Q39 35.5 38.3 35.5H25.7Q25 35.5 25 34.8V33Q25 32.3 25.7 32.3Z"/>
-    <path fill="none" stroke="#FFFFFF" stroke-width="1.28" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5Z"/>
-
+  <g>
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4ZM23.7 25.45H40.3Q41.3 25.45 41.3 26.45V28.55Q41.3 29.55 40.3 29.55H23.7Q22.7 29.55 22.7 28.55V26.45Q22.7 25.45 23.7 25.45ZM23.7 32.55H40.3Q41.3 32.55 41.3 33.55V35.65Q41.3 36.65 40.3 36.65H23.7Q22.7 36.65 22.7 35.65V33.55Q22.7 32.55 23.7 32.55ZM23.7 39.65H40.3Q41.3 39.65 41.3 40.65V42.75Q41.3 43.75 40.3 43.75H23.7Q22.7 43.75 22.7 42.75V40.65Q22.7 39.65 23.7 39.65Z"/>
+    <path fill="none" stroke="#FFFFFF" stroke-width="1.6" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
   </g>
 </svg>

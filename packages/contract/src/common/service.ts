@@ -145,6 +145,7 @@ export interface IAppearanceService {
 export interface IStartupUpgradeService {
   getStatus(): Promise<ServiceResult<StartupUpgradeStatus>>;
   retry(): Promise<ServiceResult<StartupUpgradeStatus>>;
+  exit?(): Promise<ServiceResult<void>>;
   subscribe(listener: (status: StartupUpgradeStatus) => void): () => void;
 }
 

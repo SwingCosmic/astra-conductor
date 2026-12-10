@@ -377,6 +377,7 @@ describe("GraphAgent common provider host", () => {
     const directory = await temporaryDirectory();
     const server = await startGraphServer({ port: 0, directory, env: {} });
     cleanup.push(() => server.stop());
+    await server.ready;
     expect((await fetch(`${server.url}/api/v1/providers`)).status).toBe(200);
     expect(
       (

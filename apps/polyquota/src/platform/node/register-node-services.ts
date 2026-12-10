@@ -34,6 +34,7 @@ export function registerNodeServices(
   registry: ServiceRegistry,
   options: {
     dataDirectory: string;
+    owner?: ReturnType<typeof acquireDataOwner>;
     http: NodeHttpService;
     cipher?: CredentialCipherPort;
     credentialsAvailable?: boolean;
@@ -42,13 +43,17 @@ export function registerNodeServices(
   },
 ): void {
   const env = options.env ?? process.env;
-  registry
-    .register(
+  if (options.owner) {
+    registry.value(dataOwner, options.owner);
+  } else {
+    registry.register(
       dataOwner,
       [],
       () => acquireDataOwner(options.dataDirectory),
       (owner) => owner.dispose(),
-    )
+    );
+  }
+  registry
     .register(
       Services.businessStorage,
       [dataOwner],

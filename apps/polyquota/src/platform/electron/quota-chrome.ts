@@ -1,6 +1,7 @@
 import type { PublicCompositeRemaining } from "@astra-conductor/contract/polyquota";
 
 export type TrayTone = "green" | "orange" | "red" | "unknown";
+export type TrayPolarity = "light" | "dark";
 export type TaskbarProgressMode = "normal" | "paused" | "error";
 
 export interface TaskbarProgress {
@@ -8,20 +9,44 @@ export interface TaskbarProgress {
   mode: TaskbarProgressMode;
 }
 
-const trayIcons: Record<TrayTone, string> = {
-  green: "tray-green-24.png",
-  orange: "tray-orange-24.png",
-  red: "tray-red-24.png",
-  unknown: "tray-unknown-24.png",
-};
+export interface SystemTrayThemeSource {
+  readonly shouldUseDarkColors: boolean;
+  readonly shouldUseDarkColorsForSystemIntegratedUI?: boolean;
+}
+
+export function resolveSystemTrayPolarity(
+  theme: SystemTrayThemeSource,
+  platform: NodeJS.Platform = process.platform,
+): TrayPolarity {
+  if (platform === "win32" && typeof theme.shouldUseDarkColorsForSystemIntegratedUI === "boolean") {
+    return theme.shouldUseDarkColorsForSystemIntegratedUI ? "dark" : "light";
+  }
+  return theme.shouldUseDarkColors ? "dark" : "light";
+}
 
 export function trayTone(state: PublicCompositeRemaining): TrayTone {
   if (state.remaining === null) return "unknown";
   return bandTone(state.band);
 }
 
-export function trayIconFilename(state: PublicCompositeRemaining): string {
-  return trayIcons[trayTone(state)];
+export function trayIconFilenameForTone(
+  tone: TrayTone,
+  polarity: TrayPolarity = "light",
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const polaritySegment = polarity === "dark" ? "-dark" : "";
+  if (platform === "win32") {
+    return `tray-${tone}${polaritySegment}.ico`;
+  }
+  return `polyquota-${tone}${polaritySegment}.png`;
+}
+
+export function trayIconFilename(
+  state: PublicCompositeRemaining,
+  polarity: TrayPolarity = "light",
+  platform: NodeJS.Platform = process.platform,
+): string {
+  return trayIconFilenameForTone(trayTone(state), polarity, platform);
 }
 
 export function trayTooltip(state: PublicCompositeRemaining): string {

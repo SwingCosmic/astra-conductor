@@ -94,7 +94,7 @@ flowchart TB
 | `--surface-disabled` | 禁用态卡片、禁用输入框与下拉触发器底色 | `#fbfcfd`、`#f8fafc` |
 | `--surface-overlay` | 粘性底栏（如 `.editor-sticky-footer`）半透明磨砂底色 | `rgba(255, 255, 255, 0.96)` |
 | `--surface-backdrop` | 模态框遮罩（`.modal-backdrop`、`dialog::backdrop`） | `#17203399` |
-| `--surface-icon-plate` | 供应商和产品图标容器的中性底板色，仅用于[图标专项评审](#61-供应商与产品图标适配)确认的展示位 | 浅色参考 `--surface`，深色可评审浅色托底 |
+| `--surface-icon-plate` | 外部自定义或低对比图标容器的高对比安全底板色，见[图标深浅色适配](#61-供应商与产品图标深浅色适配) | 浅色参考 `--surface`，深色采用 `#e8edf4` |
 
 ### 3.2 文字与图标令牌（Text）
 
@@ -370,72 +370,153 @@ stateDiagram-v2
 
 ## 6. 深色模式专项细节
 
-### 6.1 供应商与产品图标适配
+### 6.1 供应商与产品图标深浅色适配
 
-#### 资产保真与唯一允许的改色红线
+图标适配按**所有权边界（第三方供应商图标 vs 自有产品族图标）**与**展示尺寸层级（大图标容器 vs 小图标无框 / 系统托盘）**分层设计，不再在深色模式下对所有图标一刀切套用亮白底板。
 
-- 供应商图标只允许使用官方发布或明确授权的资产及明暗变体，完整保留原有轮廓、比例与品牌配色；禁止自行反色、CSS 滤镜改色、重绘、裁剪、变形或替换任意品牌色（包括单色图标与筛选芯片图标）。
-- **唯一允许的资产颜色修改仅限以下两项，其它任何修改均不准执行**：
-  1. 删除不透明 PNG 资产的纯白或纯黑背景（仅去底为透明背景，不改变前景图标像素与配色）；
-  2. 将单色 SVG 资产的主要内容颜色（`fill` / `stroke`）改为 `currentColor`（供容器底板或极性语义承接，不引入自定义硬编码色值）。
-- 所有内置 SVG 资产必须满足严格 XML 1.0 规范（例如 `<!-- ... -->` 注释内不得包含 `--`），并在 `packages/shared-ui/test/` 持续回归校验。
+```mermaid
+flowchart TD
+  SRC["图标来源"] --> V["第三方供应商 / 接入点图标"]
+  SRC --> P["自有产品图标（PolyQuota / GraphAgent）"]
 
-#### 容器背景托底规则
+  V --> V1["monochrome 单色 SVG<br/>CSS mask-image + currentColor"]
+  V --> V2["官方双变体 SVG<br/>opencode / kimi 按极性切 light/dark"]
+  V --> V3["color 彩色透明标 / self-backed 自带底框"]
+  V --> V4["外部自定义 URL（颜色未知）"]
 
-无对应极性的官方变体时，统一通过容器底板、边框与留白保障浅/深色下的可见性，而不修改图标自身颜色：
+  V1 & V2 & V3 --> L["大图标（34×34 卡片/管理页）<br/>主题柔和底板（self-backed 免叠框）"]
+  V1 & V2 & V3 --> S["小图标（RichSelect 18–20px / 芯片 14px）<br/>去硬底板，直接渲染或跟随文字色"]
+  V4 --> HC["始终高对比托底<br/>--surface-icon-plate"]
 
-| 展示位 | 承载组件 | 浅色模式托底策略 | 深色模式托底策略 | 特殊状态与兜底 |
-| --- | --- | --- | --- | --- |
-| 供应商卡片与接入点图标 | [ProviderMark.vue](../../../../packages/shared-ui/src/components/ProviderMark.vue) | `plate !== "none"` 时使用 `--surface-icon-plate`（默认 `--surface`）+ `1px` `--border` 内描边 | 存在获准 `dark` 变体或 `plate === "none"` 时不叠浅底板（避免自带深底色图标出现双层框）；其余使用 `--surface-icon-plate`（候选 `#e8edf4`） | 缺图或加载失败时显示名称首字符（`.is-fallback`）；外部自定义图标 URL 强制按 `plate: "always"` 托底；禁用态卡片随容器降低对比度 |
-| 下拉选项图标（20×20） | [RichSelect.vue](../../../../packages/shared-ui/src/components/RichSelect.vue) | 复用 `ProviderMark`（`.rich-select-mark` 20×20 / 内图 15×15） | 同 `ProviderMark`，按图标元数据 `plate` 与 `dark` 变体决定是否铺底 | 悬停与选中态底板保持边界清晰，不与 `--brand-selected` 糊成一片 |
-| 用量筛选芯片图标（14×14） | [TagToggleGroup.vue](../../../../packages/shared-ui/src/components/TagToggleGroup.vue) | 沿用透明背景或轻量留白 | 不得将透明深色单色图标裸置于深色 `--surface` 之上；无官方 `dark` 变体时须提供紧凑圆角底板（复用 `--surface-icon-plate` + 最小内边距） | 选中态切换为勾选图标 `check`，禁用态随按钮降透明度 |
-| 产品侧栏 Logo | [AppShell.vue](../../../../packages/shared-ui/src/shell/AppShell.vue) | 沿用 [产品族图标母版](../../icon-design/README.md) | 评审中性托底、留白与宽/窄屏辨识度 | PolyQuota Windows 托盘与任务栏进度图标沿用现有资产及生成流程 |
+  P --> P1["静态 OS 图标（桌面 / 开始菜单 / 资源管理器 / 任务栏）<br/>小帧 0.25px 细浅色描边 · 大帧纯矢量直出（无底色无阴影）"]
+  P --> P2["系统托盘（PolyQuota 16–32px 动态额度）<br/>无描边 · OS 任务栏极性实时切换浅/深像素版"]
+  P --> P3["应用内图标（侧栏 34×34 · Splash 84×84）<br/>纯矢量母版 + 10% 半透明主色叠加前景圆角矩形（Splash 额外加自适应外阴影）"]
+```
 
-#### 深浅图片元数据模型与内置资产盘点
+#### 6.1.1 资产保真与改色边界
 
-在 [presentation.ts](../../../../packages/shared-ui/src/presentation.ts) 中以结构化元数据描述内置图标的浅/深资产、视觉类别、背景托底策略与来源，作为阶段 6 评审与极性切换的唯一数据源：
+- **第三方供应商图标**：只使用官方发布或明确授权的资产及官方明暗变体，完整保留原有轮廓、比例与品牌配色；禁止自行反色、CSS 滤镜（`filter: invert()` 等）改色、重绘、裁剪、变形或替换品牌色。唯一允许的资产颜色修改仅限两项：
+  1. 删除不透明 PNG 的纯白或纯黑背景（仅去底透明，不改前景像素与配色）；
+  2. 将单色 SVG 的主要填充/描边（`fill` / `stroke`）改为 `currentColor`，由渲染层按主题文字色承接，不引入自定义硬编码色值。
+- **自有产品族图标**（PolyQuota / GraphAgent）：母版归属本仓库 [产品族图标设计](../../icon-design/README.md)，允许在**严格锁定几何比例与品牌色相**的前提下，衍生深色主题高明度矢量变体、OS 静态圆角徽章母版以及深/浅双极性超小像素托盘资产。
+- 所有内置 SVG 资产必须满足严格 XML 1.0 规范（如注释内不含 `--`），并在 `packages/shared-ui/test/` 持续回归校验。
+
+#### 6.1.2 供应商与接入点图标：渲染基元与大小图标分层
+
+##### 解决 `<img>` 屏蔽 `currentColor` 的渲染机制
+
+浏览器对 `<img src="...svg">` 施加独立文档隔离，SVG 内部的 `currentColor` 无法继承父级 CSS `color` 而始终退化为纯黑 `#000000`。为使全部 8 个已改写为 `currentColor` 的单色 SVG（`openai`/`codex`、`anthropic`、`xai`、`grok`、`moonshot`、`github`、`copilot`、`api-key`）在小图标场景下无需贴白色底板即可融入全部 12 套浅/深主题，在 `packages/shared-ui/src/components/` 引入共用渲染基元 `BrandGlyph.vue`：
+
+- `kind === "monochrome"`：使用 CSS `mask: var(--glyph-url) center / contain no-repeat; background-color: currentColor;` 渲染（Vite 打包为 `data:` 或 `'self'`，完全符合 PolyQuota `img-src 'self' data:` CSP，且不使用 `filter` 滤镜）。图标自动继承容器文字色（常规 `--text-primary` / `--text-secondary`、选中 `--brand-text`、禁用随父级降透明度）。
+- `kind === "color" | "self-backed"` 或外部自定义 URL：继续使用 `<img>` 渲染；具备官方 `dark` 变体（`opencode`、`kimi`）时按当前极性切换资产，加载失败由 `ProviderMark` 回退首字符占位。
+
+##### 大图标 vs 小图标容器策略
+
+| 展示位 | 尺寸与承载组件 | `monochrome`（单色） | 官方双变体（`opencode`、`kimi`） | `color`（彩色透明标） | `self-backed`（`zai`） | 外部自定义 URL |
+| --- | --- | --- | --- | --- | --- | --- |
+| **大图标 · 管理页与卡片** | `34×34` 容器 / `20–22px` 图（[ProviderMark.vue](../../../../packages/shared-ui/src/components/ProviderMark.vue) `size="md"`，覆盖供应商管理页、用量卡、自定义供应商列表） | 主题柔和底板（浅 `--surface` / 深 `--surface-subtle` + `1px` `--border`）+ `currentColor` 承接 `--text-primary` | 按极性切换官方 `light` / `dark` SVG；`opencode` 走主题柔和底板，`kimi` 自带圆角底框采用 `plate: "none"` 免双层框 | 主题柔和底板（浅 `--surface` / 深 `--surface-subtle` + `1px` `--border`），不再在深色下铺刺眼亮白 `#e8edf4` 方块 | `plate: "none"`，不叠外层底板（自带深底与 `#B7BCBF` 描边，直接贴合圆角） | 强制高对比安全托底 `--surface-icon-plate`（浅 `--surface` / 深 `#e8edf4`）+ `1px` `--border` |
+| **小图标 · 下拉列表** | `18–20px` 槽 / `15–16px` 图（[RichSelect.vue](../../../../packages/shared-ui/src/components/RichSelect.vue)） | **无硬底板**：`mask-image` + `currentColor` 跟随行文字色（常规 `--text-primary`、选中 `--brand-text`） | **无硬底板**：按极性切换 `opencode-dark.svg` / `kimi-dark.svg` | **无硬底板**：透明底直接渲染 | **无硬底板**：自带圆角框直接渲染（`16×16`） | **紧凑安全托底**：保留 `20×20` `--surface-icon-plate` 圆角底（内图 `14×14`）防未知深色外链隐身 |
+| **小图标 · 筛选芯片** | `14×14` 图（[TagToggleGroup.vue](../../../../packages/shared-ui/src/components/TagToggleGroup.vue)） | **无硬底板**：`mask-image` + `currentColor` 跟随芯片文字色 `--text-secondary` | **无硬底板**：按极性切换官方 `light` / `dark` SVG | **无硬底板**：透明底直接渲染 | **无硬底板**：自带圆角框直接渲染 | **紧凑安全托底**：`16×16` `--surface-icon-plate` 圆角底（内图 `12×12`） |
+
+##### 深浅图片元数据模型与内置资产清单
+
+在 [presentation.ts](../../../../packages/shared-ui/src/presentation.ts) 中以结构化元数据作为渲染分派与极性切换的唯一数据源：
 
 ```ts
 export interface IconAssetMeta {
-  /** 浅色背景主资产（也是无官方深色变体时的默认资产）。 */
+  /** 浅色背景主资产（无官方深色变体时的默认资产）。 */
   readonly light: string;
-  /** 官方发布或明确授权的深色背景变体；缺省时复用 light 并按 plate 策略托底。 */
+  /** 官方发布或明确授权的深色背景变体；缺省时复用 light。 */
   readonly dark?: string;
-  /** 视觉类别：单色透明标 / 彩色透明标 / 自带实色底板。 */
+  /** 视觉与渲染类别：单色（走 mask-image + currentColor）/ 彩色透明标 / 自带实色底板。 */
   readonly kind: "monochrome" | "color" | "self-backed";
-  /** 容器背景托底策略：auto（浅色常规、深色无 dark 变体时托底）、always（始终托底）、none（自带底板不叠底）。 */
-  readonly plate: "auto" | "always" | "none";
-  /** 资产来源、许可证与允许改色说明（仅可记录“未修改”“去纯白/黑底”或“单色改 currentColor”）。 */
+  /**
+   * 容器托底策略：
+   * - theme：大图标采用主题柔和容器（--surface / --surface-subtle），小图标去硬底板
+   * - none：自带实色底板与边界，大/小图标均不额外叠底板
+   * - high-contrast：大/小图标均使用高对比中性底板（--surface-icon-plate，深色 #e8edf4），用于外部自定义 URL
+   */
+  readonly plate: "theme" | "none" | "high-contrast";
+  /** 资产来源、许可证与允许改色说明。 */
   readonly source: string;
 }
 ```
 
-- 解析接口（`resolveProviderIcon`、`resolveOfferingIcon`、`resolveCustomProviderIcon`）按 `light` / `dark` 极性选取资产并透出托底策略：内置 `iconKey` 按上表元数据解析；自定义供应商未填 URL 且 `templateKind === "new-api"` 时解析为 `newapi` 元数据；用户显式填写的外部 `icon` URL 固定采用 `plate: "always"`。
-- 当前全部内置图标的深浅图片元数据与阶段 6 变体候选如下：
+- 解析接口（`resolveProviderIcon`、`resolveOfferingIcon`、`resolveCustomProviderIcon`）按极性透出完整解析结果 `{ src, kind, plate }`（保持字符串快捷读取或过渡兼容）；自定义供应商未填 URL 且 `templateKind === "new-api"` 时解析为 `newapi` 元数据；用户显式填写的外部 `icon` URL 固定采用 `kind: "color"`、`plate: "high-contrast"`。
+- 当前全部 19 项内置图标元数据清单：
 
-| `iconKey` | 浅色主资产 | 视觉类别 (`kind`) | 默认托底 (`plate`) | 官方深色变体候选 (`dark`) | 来源与允许改色记录 |
+| `iconKey` | 浅色主资产 | 深色变体 (`dark`) | `kind` | `plate` | 来源与允许改色记录 |
 | --- | --- | --- | --- | --- | --- |
-| `openai` / `codex` | `openai.svg` | `monochrome` | `auto` | 待核对官方白标或走 `currentColor` / 托底 | OmniRoute `openai.svg`（MIT）；单色改 `currentColor` |
-| `anthropic` | `anthropic.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | OmniRoute `anthropic.svg`（MIT）；单色改 `currentColor` |
-| `claude` | `claude.svg` | `color` | `auto` | 无需变体（品牌暖橙 `#D97757` 明暗均清晰） | OmniRoute `claude.svg`（MIT）；未修改 |
-| `google` | `google.svg` | `color` | `auto` | 无需变体（官方四色 G） | OmniRoute `google.svg`（MIT）；未修改 |
-| `antigravity` | `antigravity.png` | `color` | `auto` | 无需变体（透明底彩色渐变） | Antigravity 官网；未修改 |
-| `gemini` | `gemini.svg` | `color` | `auto` | 无需变体（官方四色星标） | OmniRoute `gemini.svg`（MIT）；未修改 |
-| `zai` | `zai.svg` | `self-backed` | `none` | 无需变体（自带深底圆角框 + 灰描边） | ZCode `logo-zai.svg`；未修改 |
-| `bigmodel` | `bigmodel.svg` | `color` | `auto` | 待阶段 6 评审（内含白色菱形，需对照深底效果） | ZCode `logo-bigmodel.svg`；未修改 |
-| `xai` | `xai.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | OmniRoute `xai.svg`（MIT）；原始 `currentColor` |
-| `grok` | `grok.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | OmniRoute `grok.svg`（MIT）；单色改 `currentColor` |
-| `moonshot` | `moonshot.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | OmniRoute `moonshot.svg`（MIT）；原始 `currentColor` |
-| `kimi` | `kimi.svg` | `self-backed` | `none` | 候选 `kimi-logomark-dark.svg`（白底黑 K，OmniRoute / Moonshot 官方） | OmniRoute `kimi-logomark-light.svg`；未修改 |
-| `deepseek` | `deepseek.svg` | `color` | `auto` | 无需变体（品牌蓝 `#4D6BFE`） | OmniRoute `deepseek.svg`（MIT）；未修改 |
-| `github` | `github.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | Primer Octicons `mark-github-24.svg`（MIT）；单色改 `currentColor` |
-| `copilot` | `copilot.svg` | `monochrome` | `auto` | 待核对官方浅标或走 `currentColor` / 托底 | GitHub 官网（GitHub Copilot 图标）；单色改 `currentColor` |
-| `opencode` | `opencode.svg` | `color` | `auto` | 候选 `model-provider-opencode-dark.svg`（`opencode.ai/brand` 官方 300×300 深底 SVG） | `opencode.ai/brand`（经 ZCode）`model-provider-opencode-light.svg`；未修改 |
-| `api-key` | `api-key.svg` | `monochrome` | `auto` | 走 `currentColor` / 托底 | 仓库自绘通用钥匙矢量；单色改 `currentColor` |
-| `newapi` | `newapi.png` | `color` | `auto` | 无需变体（180×180 透明底彩色官方标；`new-api` 自定义模板默认图标） | New API `web/public/logo.png`；未修改 |
-| 外部自定义 URL | 用户配置 URL | 未知 | `always` | 无 | 外部输入，统一经 `ProviderMark` 托底 |
+| `openai` / `codex` | `openai.svg` | —（走 `currentColor`） | `monochrome` | `theme` | OmniRoute `openai.svg`（MIT）；单色改 `currentColor` |
+| `anthropic` | `anthropic.svg` | —（走 `currentColor`） | `monochrome` | `theme` | OmniRoute `anthropic.svg`（MIT）；单色改 `currentColor` |
+| `claude` | `claude.svg` | —（品牌暖橙 `#D97757` 明暗均清晰） | `color` | `theme` | OmniRoute `claude.svg`（MIT）；未修改 |
+| `google` | `google.svg` | —（官方四色 G） | `color` | `theme` | OmniRoute `google.svg`（MIT）；未修改 |
+| `antigravity` | `antigravity.png` | —（透明底高亮彩色渐变） | `color` | `theme` | Antigravity 官网；未修改 |
+| `gemini` | `gemini.svg` | —（官方四色星标） | `color` | `theme` | OmniRoute `gemini.svg`（MIT）；未修改 |
+| `zai` | `zai.svg` | —（自带深黑底 + `#B7BCBF` 亮灰描边 + 白 Z） | `self-backed` | `none` | ZCode `logo-zai.svg`；未修改 |
+| `bigmodel` | `bigmodel.svg` | —（内置纯白菱形与蓝紫渐变，深底对比鲜明） | `color` | `theme` | ZCode `logo-bigmodel.svg`；未修改 |
+| `xai` | `xai.svg` | —（走 `currentColor`） | `monochrome` | `theme` | OmniRoute `xai.svg`（MIT）；原始 `currentColor` |
+| `grok` | `grok.svg` | —（走 `currentColor`） | `monochrome` | `theme` | OmniRoute `grok.svg`（MIT）；单色改 `currentColor` |
+| `moonshot` | `moonshot.svg` | —（走 `currentColor`） | `monochrome` | `theme` | OmniRoute `moonshot.svg`（MIT）；原始 `currentColor` |
+| `kimi` | `kimi.svg`（黑底白 K） | `kimi-dark.svg`（官方白底黑 K + 蓝点） | `self-backed` | `none` | OmniRoute `kimi-logomark-light.svg` / `kimi-logomark-dark.svg`；未修改 |
+| `deepseek` | `deepseek.svg` | —（品牌蓝 `#4D6BFE`） | `color` | `theme` | OmniRoute `deepseek.svg`（MIT）；未修改 |
+| `github` | `github.svg` | —（走 `currentColor`） | `monochrome` | `theme` | Primer Octicons `mark-github-24.svg`（MIT）；单色改 `currentColor` |
+| `copilot` | `copilot.svg` | —（走 `currentColor`） | `monochrome` | `theme` | GitHub 官网；单色改 `currentColor` |
+| `opencode` | `opencode.svg`（浅底 `#211E1E`） | `opencode-dark.svg`（官方深底 `#F1ECEC` + `#4B4646`） | `color` | `theme` | `opencode.ai/brand`（经 ZCode）`model-provider-opencode-light/dark.svg`；未修改 |
+| `api-key` | `api-key.svg` | —（走 `currentColor`） | `monochrome` | `theme` | 仓库自绘通用钥匙矢量；单色改 `currentColor` |
+| `newapi` | `newapi.png` | —（180×180 透明底高亮青紫粉渐变） | `color` | `theme` | New API `web/public/logo.png`；未修改 |
+| 外部自定义 URL | 用户配置 URL | 无 | `color` | `high-contrast` | 外部输入，大小场景统一走 `--surface-icon-plate` 安全托底 |
 
-- 图标方案须经独立视觉评审：用实际资产与实际展示尺寸对照浅色、深色、悬停与禁用状态，提交展示位截图、托底参数、元数据取值及官方变体来源；评审通过后实施和验收，步骤见[实施方案阶段 6](./implementation-plan.md#阶段-6供应商与产品图标适配及全量验收)。
+#### 6.1.3 产品图标全场景适配（PolyQuota & GraphAgent）
+
+##### 0. 标准纯矢量母版升级（新主色 + 更饱满的几何体量）
+
+旧版母版采用深蓝（`#164BDD`）与深紫（`#6423D9`），在深色界面与深色 Windows 任务栏（`#101010` / `#202020`）上对比度仅 **1.65–2.45:1**，且 `1.4–1.6px` 细连线与 `r=5.2` 节点在小尺寸下偏细。本次对**不使用超小尺寸像素优化的标准母版**同步完成两项升级，并坚持**矢量母版只含纯图形，圆角矩形、半透明底色与矩形外阴影全部在展示/大帧打包层叠加**：
+
+- **提亮产品基准主色至深浅双端对比度平衡区（相对亮度 `~0.22`）**：
+  - **PolyQuota 亮钴蓝 `#2F7CF6`**：对纯白 **3.94:1**、浅任务栏 **3.39:1**、深任务栏 `#202020` **4.14:1**、深画布 `#1E1E1E` **4.24:1**、Everforest Dark **3.17:1**；
+  - **GraphAgent 亮电光紫 `#9366FF`**：对纯白 **3.76:1**、浅任务栏 **3.24:1**、深任务栏 `#202020` **4.33:1**、深画布 `#1E1E1E` **4.43:1**、Everforest Dark **3.32:1**。
+- **增大标准图标的节点/四角星、连线粗细与画布占比（`viewBox="0 0 64 64"`）**：
+  - **PolyQuota 标准版**：严格保持 120° 三等分节点与中央三格卡片几何，外围圆环半径 `25.992 → 26.6`，节点圆半径 **`5.2 → 6.2`**，圆环与连线宽度 **`1.6 → 2.8`**，中央卡片放大至 `26.4×26.4`，整体画布占比提升至 **91.4% × 95.0%**；
+  - **GraphAgent 标准版**：严格保持正四面体旋转 `(12°, 8°, 35°)` 平面投影与质心四角星关系，整体等比放大 `1.095×` 并垂直居中，四个顶点圆半径 **`5.2 → 6.2`**（与 PolyQuota 一致），中央弧形四角星直径 **`15.0 → 21.0`**，轮廓连线宽度 **`1.6 → 3.0`**，画布占比从 83.0%×84.8% 提升至 **92.4% × 94.4%**。
+
+以下按 5 类实际呈现表面分别定义定稿方案：
+
+##### 1. 默认应用图标与任务栏图标（`.ico` / Linux `.png` / 窗口图标）
+
+操作系统在桌面、开始菜单、安装器、资源管理器与未运行时的固定任务栏读取单一静态文件，利用 `.ico` 原生多帧机制按尺寸分别渲染（均基于同一份升级版纯矢量母版由 `icons:generate` 生成）：
+
+- **小尺寸帧（`16 / 20 / 24 / 32px`，任务栏、窗口标题栏、小列表）**：不加圆角矩形底框，在纯图形底层叠加 **`0.25px`（按 24px 显示换算，viewBox 约 `0.67` 单位）抗锯齿极细浅色外描边**（淡品牌白，`0.90` 不透明度，底层外扩不侵占原图笔画）。配合提亮后的 `#2F7CF6` / `#9366FF` 主色与加粗线条，在浅色任务栏（`#EEEEEE`）自然融入、深色任务栏（`#202020` / `#101010`）边缘利落，且 PolyQuota 在 Windows 任务栏进度条（`win.setProgressBar()` 绿/黄/红底条）上方保持清晰辨识。
+- **大尺寸帧（`40 / 48 / 64 / 256px` 及 Linux `256/512px` `.png`，桌面快捷方式、资源管理器、开始菜单、安装器）**：**直接输出升级后的纯矢量原图，不加圆角矩形底色与阴影**——提亮主色搭配加粗连线与更大节点/四角星后，在浅/深壁纸与资源管理器大图标下本身已清晰可辨。
+- 运行态 `BrowserWindow({ icon })` 复用同一份 `.ico` / `.png`，确保“固定任务栏 ↔ 运行态”零视觉跳变。
+
+##### 2. 系统托盘图标（PolyQuota 动态额度托盘 16–32px）
+
+系统托盘属于超小透明图标场景（Windows 100% DPI 仅 `16×16`、150% DPI 为 `24×24`），Windows 托盘仅对 **`16px` 与 `24px`** 采用专用小尺寸像素优化布局（`small-icon.mjs` `createSmallIconSvg`，不含 `32px`），**不加任何外描边或背景底板方块**，以在 `16px` 下保持最干净锐利的 1px 像素网格；更大尺寸（`32px+`）及 Linux 托盘直接使用升级后的全尺寸标准纯矢量几何（仅按浅/深极性适配色板）。托盘背景极性跟随 **OS 系统任务栏主题**而非应用内主题设置（用户在深色 Windows 任务栏下把应用设为浅色主题时，托盘背景仍为深色）：
+
+- **OS 托盘极性检测与实时监听**：
+  - Windows 主进程（[apps/polyquota/src/platform/electron/main.ts](../../../../apps/polyquota/src/platform/electron/main.ts)）使用 Electron `nativeTheme.shouldUseDarkColorsForSystemIntegratedUI`（对应 Windows 注册表 `SystemUsesLightTheme`，独立于应用自身的 `nativeTheme.themeSource`）；Linux 平台回退 `nativeTheme.shouldUseDarkColors`。
+  - 监听 `nativeTheme.on("updated", () => applyQuotaChrome())`，系统切换浅/深任务栏时立即热更新 `tray.setImage()`，无需重启。
+- **无描边双极性 × 4 档额度动态资源（保持 3 绿 / 2 橙 / 1 红 / 未知 语义不变）**：
+
+| 托盘极性 | 结构框（圆环、连线、3 节点、1px 卡片边框） | 中央卡片内槽与未亮条 | 4 档动态额度条色值（相对内槽对比度） |
+| --- | --- | --- | --- |
+| **浅色托盘**（Win11 浅灰 `#EEEEEE`） | 新品牌亮钴蓝 `#2F7CF6`（与产品主色一致） | 纯白 `#FFFFFF` | 绿 `#168C4B`（3 条，4.30:1）· 橙 `#E5780B`（2 条，2.99:1）· 红 `#D93025`（1 条，4.77:1）· 未知 `#8C99AD`（3 条） |
+| **深色托盘**（Win11 `#202020` / Win10 `#101010` / Linux 深顶栏） | 高明度亮蓝 `#7CB0FF`（对 `#202020` **7.38:1**，对 `#101010` **8.62:1**） | 深蓝灰内槽 `#141923` + 未亮槽 `#263042`（与 `#7CB0FF` 边框对比度 **7.97:1**，杜绝 16px 下浅边框与白底融边） | 绿 `#34D399`（3 条，**9.16:1**）· 橙 `#FBBF24`（2 条，**10.54:1**）· 红 `#F87171`（1 条，**6.36:1**）· 未知 `#94A3B8`（3 条，**6.86:1**） |
+
+- **精简打包策略（Windows `.ico` + Linux 全尺寸 `.png`）**：扩展 [small-icon.mjs](../../../../apps/polyquota/scripts/small-icon.mjs) 与 [generate-icons-electron.mjs](../../../../apps/polyquota/scripts/generate-icons-electron.mjs)，仅针对 4 档实际托盘状态（`green / orange / red / unknown`）输出资源，消除散落的多尺寸托盘 PNG：Windows 端每档状态按浅/深极性封装为 1 个多帧 `.ico`（`tray-{tone}{,-dark}.ico`，内嵌 `16 / 24px` 小图优化帧 + `32 / 256px` 全尺寸标准帧，由 Win32 `LoadImage` 按系统 DPI 原生匹配）；Linux 端直接读取全尺寸 `256px` PNG（`polyquota-{tone}{,-dark}.png`）。
+- **GraphAgent 托盘预留**：GraphAgent 当前无系统托盘；后续新增时沿用无描边双极性像素策略（浅托盘 `#9366FF` / 深托盘 `#C0A6FF`）。
+
+##### 3. 应用内侧栏 Logo（`AppShell.vue`）与启动 Splash（`StartupUpgradeOverlay.vue`）
+
+应用内场景覆盖全部 12 套浅/深主题，纯矢量母版与展示容器完全解耦，圆角矩形、半透明底色与外阴影均在展示层由 CSS 叠加：
+
+- **左侧导航栏 Logo（`AppShell.vue`）**：外形和尺寸与供应商大图标托底（`ProviderMark`，宽屏 `34×34px`、圆角 `--radius-md` `8px`、`inset 1px` 边框、内图 `22×22px`；窄屏 `≤720px` 为 `28×28px`、圆角 `7px`、内图 `18×18px`）保持完全一致；仅底板与内描边配色改用**产品主色混入 `15%` 主题前景色（`--text-primary`）后的 `10%` 半透明版本**与侧栏背景混合，内图直接渲染纯矢量母版。
+- **启动屏幕 Splash（`StartupUpgradeOverlay.vue` / `StartupGate.vue`，`>64px` 超大图标，默认容器 `84×84px` / 圆角 `21px` / 内图 `56×56px`）**：
+  - 在纯矢量母版外叠加与侧栏同配色的半透明主色圆角矩形（`10%` 不透明度 + `15%` 前景色混入）；
+  - 额外叠加随深浅色模式自适应的矩形外阴影（默认强度 **`20%`**、模糊 **`24px`**、垂直偏移 **`+8px`**）：**浅色模式下使用深色柔和分层阴影**增强立体与层次感；**深色模式下使用主色提亮柔光叠加深落影**。
+
+
 
 ### 6.2 原生控件与滚动条
 

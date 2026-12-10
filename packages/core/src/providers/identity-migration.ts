@@ -33,6 +33,20 @@ export function canonicalizeOfferingId(offeringId: string): string {
     : offeringId;
 }
 
+const CANONICAL_TO_LEGACY_PROVIDERS: Readonly<Record<string, readonly string[]>> = Object.freeze(
+  Object.entries(LEGACY_PROVIDER_ID_MAP).reduce<Record<string, string[]>>((acc, [legacy, next]) => {
+    (acc[next] ??= []).push(legacy);
+    return acc;
+  }, {}),
+);
+
+export function legacyProviderIdsFor(providerId: string): readonly string[] {
+  const canonical = canonicalizeProviderId(providerId);
+  return Object.hasOwn(CANONICAL_TO_LEGACY_PROVIDERS, canonical)
+    ? CANONICAL_TO_LEGACY_PROVIDERS[canonical]!
+    : [];
+}
+
 /**
  * Parses a credential dataVersion from metadata strings, JSON payload integers, or legacy missing fields.
  * Missing values default to version 1.

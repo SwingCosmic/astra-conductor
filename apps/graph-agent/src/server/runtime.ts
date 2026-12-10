@@ -9,6 +9,7 @@ import {
   ServiceRegistry,
   SharedCredentialService,
   createProviderContributions,
+  ensureSharedCredentialsUpgradedOnAttach,
   preserveCustomDisplayName,
   sharedCredentialContentType,
   subscriptionCredentialContentType,
@@ -123,6 +124,11 @@ export class GraphCredentialRuntime {
     try {
       // Reading an existing account projection requires both describe and read on this grant.
       await client.getSnapshotWatermark();
+      await ensureSharedCredentialsUpgradedOnAttach(client, {
+        providers: this.providers,
+        usageOnly: false,
+        includeCustomProviders: true,
+      });
       requireValue(await this.reload(client, shared), "client-closed");
     } catch (error) {
       shared.dispose();

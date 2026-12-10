@@ -6,372 +6,356 @@
       <path d="M0 0H8V8H0ZM8 8H16V16H8Z" fill="#F0F3F8"/>
     </pattern>
     <symbol id="polyquota" viewBox="0 0 64 64">
-<g transform="translate(-4.48 2.189) scale(1.14)" fill="none" stroke="#164BDD" stroke-width="1.4" stroke-linecap="round">
-    <circle cx="32" cy="28.5" r="22.8"/>
-    <path d="M32 5.7V18.5M12.255 39.9 22 34.274M51.745 39.9 42 34.274"/>
+<g fill="none" stroke="#2F7CF6" stroke-width="2.8" stroke-linecap="round">
+    <circle cx="32" cy="34.6" r="26.6"/>
+    <path d="M32 8V21.4M8.9637 47.9 20.48 41.25M55.0363 47.9 43.52 41.25"/>
   </g>
-  <g fill="#164BDD">
-    <circle cx="32" cy="8.687" r="5.2"/>
-    <circle cx="9.4907" cy="47.675" r="5.2"/>
-    <circle cx="54.5093" cy="47.675" r="5.2"/>
+  <g fill="#2F7CF6">
+    <circle cx="32" cy="8" r="6.2"/>
+    <circle cx="8.9637" cy="47.9" r="6.2"/>
+    <circle cx="55.0363" cy="47.9" r="6.2"/>
   </g>
-  <g transform="translate(32 34.679) scale(1.25) translate(-32 -28.5)">
-    <path fill="#164BDD" fill-rule="evenodd" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5ZM25.7 21.5H38.3Q39 21.5 39 22.2V24Q39 24.7 38.3 24.7H25.7Q25 24.7 25 24V22.2Q25 21.5 25.7 21.5ZM25.7 26.9H38.3Q39 26.9 39 27.6V29.4Q39 30.1 38.3 30.1H25.7Q25 30.1 25 29.4V27.6Q25 26.9 25.7 26.9ZM25.7 32.3H38.3Q39 32.3 39 33V34.8Q39 35.5 38.3 35.5H25.7Q25 35.5 25 34.8V33Q25 32.3 25.7 32.3Z"/>
-    <path fill="none" stroke="#164BDD" stroke-width="1.28" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5Z"/>
-    <rect x="25" y="21.5" width="14" height="3.2" rx="0.7" fill="#FFFFFF"/>
-    <rect x="25" y="26.9" width="14" height="3.2" rx="0.7" fill="#FFFFFF"/>
-    <rect x="25" y="32.3" width="14" height="3.2" rx="0.7" fill="#FFFFFF"/>
+  <g>
+    <path fill="#2F7CF6" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <path fill="none" stroke="#2F7CF6" stroke-width="1.6" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <rect x="22.7" y="25.45" width="18.6" height="4.1" rx="1" fill="#FFFFFF"/>
+    <rect x="22.7" y="32.55" width="18.6" height="4.1" rx="1" fill="#FFFFFF"/>
+    <rect x="22.7" y="39.65" width="18.6" height="4.1" rx="1" fill="#FFFFFF"/>
   </g>
     </symbol>
     <symbol id="polyquotaGreen" viewBox="0 0 64 64">
-<g transform="translate(-4.48 2.189) scale(1.14)" fill="none" stroke="#164BDD" stroke-width="1.4" stroke-linecap="round">
-    <circle cx="32" cy="28.5" r="22.8"/>
-    <path d="M32 5.7V18.5M12.255 39.9 22 34.274M51.745 39.9 42 34.274"/>
+<g fill="none" stroke="#2F7CF6" stroke-width="2.8" stroke-linecap="round">
+    <circle cx="32" cy="34.6" r="26.6"/>
+    <path d="M32 8V21.4M8.9637 47.9 20.48 41.25M55.0363 47.9 43.52 41.25"/>
   </g>
-  <g fill="#164BDD">
-    <circle cx="32" cy="8.687" r="5.2"/>
-    <circle cx="9.4907" cy="47.675" r="5.2"/>
-    <circle cx="54.5093" cy="47.675" r="5.2"/>
+  <g fill="#2F7CF6">
+    <circle cx="32" cy="8" r="6.2"/>
+    <circle cx="8.9637" cy="47.9" r="6.2"/>
+    <circle cx="55.0363" cy="47.9" r="6.2"/>
   </g>
-  <g transform="translate(32 34.679) scale(1.25) translate(-32 -28.5)">
-    <path fill="#FFFFFF" fill-rule="evenodd" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5Z"/>
-    <path fill="none" stroke="#164BDD" stroke-width="1.28" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5Z"/>
-    <rect x="25" y="21.5" width="14" height="3.2" rx="0.7" fill="#168C4B"/>
-    <rect x="25" y="26.9" width="14" height="3.2" rx="0.7" fill="#168C4B"/>
-    <rect x="25" y="32.3" width="14" height="3.2" rx="0.7" fill="#168C4B"/>
+  <g>
+    <path fill="#FFFFFF" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <path fill="none" stroke="#2F7CF6" stroke-width="1.6" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <rect x="22.7" y="25.45" width="18.6" height="4.1" rx="1" fill="#168C4B"/>
+    <rect x="22.7" y="32.55" width="18.6" height="4.1" rx="1" fill="#168C4B"/>
+    <rect x="22.7" y="39.65" width="18.6" height="4.1" rx="1" fill="#168C4B"/>
   </g>
     </symbol>
     <symbol id="polyquotaOrange" viewBox="0 0 64 64">
-<g transform="translate(-4.48 2.189) scale(1.14)" fill="none" stroke="#164BDD" stroke-width="1.4" stroke-linecap="round">
-    <circle cx="32" cy="28.5" r="22.8"/>
-    <path d="M32 5.7V18.5M12.255 39.9 22 34.274M51.745 39.9 42 34.274"/>
+<g fill="none" stroke="#2F7CF6" stroke-width="2.8" stroke-linecap="round">
+    <circle cx="32" cy="34.6" r="26.6"/>
+    <path d="M32 8V21.4M8.9637 47.9 20.48 41.25M55.0363 47.9 43.52 41.25"/>
   </g>
-  <g fill="#164BDD">
-    <circle cx="32" cy="8.687" r="5.2"/>
-    <circle cx="9.4907" cy="47.675" r="5.2"/>
-    <circle cx="54.5093" cy="47.675" r="5.2"/>
+  <g fill="#2F7CF6">
+    <circle cx="32" cy="8" r="6.2"/>
+    <circle cx="8.9637" cy="47.9" r="6.2"/>
+    <circle cx="55.0363" cy="47.9" r="6.2"/>
   </g>
-  <g transform="translate(32 34.679) scale(1.25) translate(-32 -28.5)">
-    <path fill="#FFFFFF" fill-rule="evenodd" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5Z"/>
-    <path fill="none" stroke="#164BDD" stroke-width="1.28" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5Z"/>
-    <rect x="25" y="21.5" width="14" height="3.2" rx="0.7" fill="#FFFFFF"/>
-    <rect x="25" y="26.9" width="14" height="3.2" rx="0.7" fill="#D97908"/>
-    <rect x="25" y="32.3" width="14" height="3.2" rx="0.7" fill="#D97908"/>
+  <g>
+    <path fill="#FFFFFF" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <path fill="none" stroke="#2F7CF6" stroke-width="1.6" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <rect x="22.7" y="25.45" width="18.6" height="4.1" rx="1" fill="#FFFFFF"/>
+    <rect x="22.7" y="32.55" width="18.6" height="4.1" rx="1" fill="#D97908"/>
+    <rect x="22.7" y="39.65" width="18.6" height="4.1" rx="1" fill="#D97908"/>
   </g>
     </symbol>
     <symbol id="polyquotaRed" viewBox="0 0 64 64">
-<g transform="translate(-4.48 2.189) scale(1.14)" fill="none" stroke="#164BDD" stroke-width="1.4" stroke-linecap="round">
-    <circle cx="32" cy="28.5" r="22.8"/>
-    <path d="M32 5.7V18.5M12.255 39.9 22 34.274M51.745 39.9 42 34.274"/>
+<g fill="none" stroke="#2F7CF6" stroke-width="2.8" stroke-linecap="round">
+    <circle cx="32" cy="34.6" r="26.6"/>
+    <path d="M32 8V21.4M8.9637 47.9 20.48 41.25M55.0363 47.9 43.52 41.25"/>
   </g>
-  <g fill="#164BDD">
-    <circle cx="32" cy="8.687" r="5.2"/>
-    <circle cx="9.4907" cy="47.675" r="5.2"/>
-    <circle cx="54.5093" cy="47.675" r="5.2"/>
+  <g fill="#2F7CF6">
+    <circle cx="32" cy="8" r="6.2"/>
+    <circle cx="8.9637" cy="47.9" r="6.2"/>
+    <circle cx="55.0363" cy="47.9" r="6.2"/>
   </g>
-  <g transform="translate(32 34.679) scale(1.25) translate(-32 -28.5)">
-    <path fill="#FFFFFF" fill-rule="evenodd" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5Z"/>
-    <path fill="none" stroke="#164BDD" stroke-width="1.28" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5Z"/>
-    <rect x="25" y="21.5" width="14" height="3.2" rx="0.7" fill="#FFFFFF"/>
-    <rect x="25" y="26.9" width="14" height="3.2" rx="0.7" fill="#FFFFFF"/>
-    <rect x="25" y="32.3" width="14" height="3.2" rx="0.7" fill="#DA304B"/>
+  <g>
+    <path fill="#FFFFFF" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <path fill="none" stroke="#2F7CF6" stroke-width="1.6" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <rect x="22.7" y="25.45" width="18.6" height="4.1" rx="1" fill="#FFFFFF"/>
+    <rect x="22.7" y="32.55" width="18.6" height="4.1" rx="1" fill="#FFFFFF"/>
+    <rect x="22.7" y="39.65" width="18.6" height="4.1" rx="1" fill="#DA304B"/>
   </g>
     </symbol>
     <symbol id="polyquotaUnknown" viewBox="0 0 64 64">
-<g transform="translate(-4.48 2.189) scale(1.14)" fill="none" stroke="#164BDD" stroke-width="1.4" stroke-linecap="round">
-    <circle cx="32" cy="28.5" r="22.8"/>
-    <path d="M32 5.7V18.5M12.255 39.9 22 34.274M51.745 39.9 42 34.274"/>
+<g fill="none" stroke="#2F7CF6" stroke-width="2.8" stroke-linecap="round">
+    <circle cx="32" cy="34.6" r="26.6"/>
+    <path d="M32 8V21.4M8.9637 47.9 20.48 41.25M55.0363 47.9 43.52 41.25"/>
   </g>
-  <g fill="#164BDD">
-    <circle cx="32" cy="8.687" r="5.2"/>
-    <circle cx="9.4907" cy="47.675" r="5.2"/>
-    <circle cx="54.5093" cy="47.675" r="5.2"/>
+  <g fill="#2F7CF6">
+    <circle cx="32" cy="8" r="6.2"/>
+    <circle cx="8.9637" cy="47.9" r="6.2"/>
+    <circle cx="55.0363" cy="47.9" r="6.2"/>
   </g>
-  <g transform="translate(32 34.679) scale(1.25) translate(-32 -28.5)">
-    <path fill="#FFFFFF" fill-rule="evenodd" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5Z"/>
-    <path fill="none" stroke="#164BDD" stroke-width="1.28" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5Z"/>
-    <rect x="25" y="21.5" width="14" height="3.2" rx="0.7" fill="#6E7C8A"/>
-    <rect x="25" y="26.9" width="14" height="3.2" rx="0.7" fill="#6E7C8A"/>
-    <rect x="25" y="32.3" width="14" height="3.2" rx="0.7" fill="#6E7C8A"/>
+  <g>
+    <path fill="#FFFFFF" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <path fill="none" stroke="#2F7CF6" stroke-width="1.6" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <rect x="22.7" y="25.45" width="18.6" height="4.1" rx="1" fill="#6E7C8A"/>
+    <rect x="22.7" y="32.55" width="18.6" height="4.1" rx="1" fill="#6E7C8A"/>
+    <rect x="22.7" y="39.65" width="18.6" height="4.1" rx="1" fill="#6E7C8A"/>
   </g>
     </symbol>
     <symbol id="polyquotaWhite" viewBox="0 0 64 64">
-<g transform="translate(-4.48 2.189) scale(1.14)" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round">
-    <circle cx="32" cy="28.5" r="22.8"/>
-    <path d="M32 5.7V18.5M12.255 39.9 22 34.274M51.745 39.9 42 34.274"/>
+<g fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round">
+    <circle cx="32" cy="34.6" r="26.6"/>
+    <path d="M32 8V21.4M8.9637 47.9 20.48 41.25M55.0363 47.9 43.52 41.25"/>
   </g>
   <g fill="#FFFFFF">
-    <circle cx="32" cy="8.687" r="5.2"/>
-    <circle cx="9.4907" cy="47.675" r="5.2"/>
-    <circle cx="54.5093" cy="47.675" r="5.2"/>
+    <circle cx="32" cy="8" r="6.2"/>
+    <circle cx="8.9637" cy="47.9" r="6.2"/>
+    <circle cx="55.0363" cy="47.9" r="6.2"/>
   </g>
-  <g transform="translate(32 34.679) scale(1.25) translate(-32 -28.5)">
-    <path fill="#FFFFFF" fill-rule="evenodd" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5ZM25.7 21.5H38.3Q39 21.5 39 22.2V24Q39 24.7 38.3 24.7H25.7Q25 24.7 25 24V22.2Q25 21.5 25.7 21.5ZM25.7 26.9H38.3Q39 26.9 39 27.6V29.4Q39 30.1 38.3 30.1H25.7Q25 30.1 25 29.4V27.6Q25 26.9 25.7 26.9ZM25.7 32.3H38.3Q39 32.3 39 33V34.8Q39 35.5 38.3 35.5H25.7Q25 35.5 25 34.8V33Q25 32.3 25.7 32.3Z"/>
-    <path fill="none" stroke="#FFFFFF" stroke-width="1.28" d="M26 18.5H38Q42 18.5 42 22.5V34.5Q42 38.5 38 38.5H26Q22 38.5 22 34.5V22.5Q22 18.5 26 18.5Z"/>
-
+  <g>
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4ZM23.7 25.45H40.3Q41.3 25.45 41.3 26.45V28.55Q41.3 29.55 40.3 29.55H23.7Q22.7 29.55 22.7 28.55V26.45Q22.7 25.45 23.7 25.45ZM23.7 32.55H40.3Q41.3 32.55 41.3 33.55V35.65Q41.3 36.65 40.3 36.65H23.7Q22.7 36.65 22.7 35.65V33.55Q22.7 32.55 23.7 32.55ZM23.7 39.65H40.3Q41.3 39.65 41.3 40.65V42.75Q41.3 43.75 40.3 43.75H23.7Q22.7 43.75 22.7 42.75V40.65Q22.7 39.65 23.7 39.65Z"/>
+    <path fill="none" stroke="#FFFFFF" stroke-width="1.6" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
   </g>
     </symbol>
     <!-- small-icons:start -->
 <symbol id="polyquotaSmall16" viewBox="0 0 16 16">
   <defs><mask id="card-polyquota16"><rect width="16" height="16" fill="white"/></mask></defs>
   <g mask="url(#card-polyquota16)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="8" cy="8.66975" r="6.498"/>
     <path d="M8 2.17175V8.66975M2.372675 11.91875 8 8.66975M13.627325 11.91875 8 8.66975"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="8" cy="2.17175" r="1.3"/>
     <circle cx="2.372675" cy="11.91875" r="1.3"/>
     <circle cx="13.627325" cy="11.91875" r="1.3"/>
-    <rect x="4" y="5" width="8" height="8" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="4" y="5" width="8" height="8" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="5" y="6" width="6" height="6" fill="#FFFFFF"/>
-
 </symbol>
 <symbol id="polyquotaSmall20" viewBox="0 0 20 20">
   <defs><mask id="card-polyquota20"><rect width="20" height="20" fill="white"/></mask></defs>
   <g mask="url(#card-polyquota20)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="10" cy="10.8371875" r="8.1225"/>
     <path d="M10 2.7146874999999997V10.8371875M2.9658437500000003 14.8984375 10 10.8371875M17.034156250000002 14.8984375 10 10.8371875"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="10" cy="2.7146874999999997" r="1.625"/>
     <circle cx="2.9658437500000003" cy="14.8984375" r="1.625"/>
     <circle cx="17.034156250000002" cy="14.8984375" r="1.625"/>
-    <rect x="5" y="6" width="10" height="10" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="5" y="6" width="10" height="10" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="6" y="7" width="8" height="8" fill="#FFFFFF"/>
-
 </symbol>
 <symbol id="polyquotaSmall24" viewBox="0 0 24 24">
   <defs><mask id="card-polyquota24"><rect width="24" height="24" fill="white"/></mask></defs>
   <g mask="url(#card-polyquota24)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="12" cy="13.004625" r="9.747"/>
     <path d="M12 3.257625V13.004625M3.5590125 17.878124999999997 12 13.004625M20.440987500000002 17.878124999999997 12 13.004625"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="12" cy="3.257625" r="1.9500000000000002"/>
     <circle cx="3.5590125" cy="17.878124999999997" r="1.9500000000000002"/>
     <circle cx="20.440987500000002" cy="17.878124999999997" r="1.9500000000000002"/>
-    <rect x="6" y="7" width="12" height="12" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="6" y="7" width="12" height="12" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="7" y="8" width="10" height="10" fill="#FFFFFF"/>
-
 </symbol>
 <symbol id="polyquotaGreenSmall16" viewBox="0 0 16 16">
   <defs><mask id="card-polyquotaGreen16"><rect width="16" height="16" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaGreen16)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="8" cy="8.66975" r="6.498"/>
     <path d="M8 2.17175V8.66975M2.372675 11.91875 8 8.66975M13.627325 11.91875 8 8.66975"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="8" cy="2.17175" r="1.3"/>
     <circle cx="2.372675" cy="11.91875" r="1.3"/>
     <circle cx="13.627325" cy="11.91875" r="1.3"/>
-    <rect x="4" y="5" width="8" height="8" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="4" y="5" width="8" height="8" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="5" y="6" width="6" height="6" fill="#168C4B"/>
-
 </symbol>
 <symbol id="polyquotaGreenSmall20" viewBox="0 0 20 20">
   <defs><mask id="card-polyquotaGreen20"><rect width="20" height="20" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaGreen20)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="10" cy="10.8371875" r="8.1225"/>
     <path d="M10 2.7146874999999997V10.8371875M2.9658437500000003 14.8984375 10 10.8371875M17.034156250000002 14.8984375 10 10.8371875"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="10" cy="2.7146874999999997" r="1.625"/>
     <circle cx="2.9658437500000003" cy="14.8984375" r="1.625"/>
     <circle cx="17.034156250000002" cy="14.8984375" r="1.625"/>
-    <rect x="5" y="6" width="10" height="10" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="5" y="6" width="10" height="10" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="6" y="7" width="8" height="8" fill="#168C4B"/>
-
 </symbol>
 <symbol id="polyquotaGreenSmall24" viewBox="0 0 24 24">
   <defs><mask id="card-polyquotaGreen24"><rect width="24" height="24" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaGreen24)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="12" cy="13.004625" r="9.747"/>
     <path d="M12 3.257625V13.004625M3.5590125 17.878124999999997 12 13.004625M20.440987500000002 17.878124999999997 12 13.004625"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="12" cy="3.257625" r="1.9500000000000002"/>
     <circle cx="3.5590125" cy="17.878124999999997" r="1.9500000000000002"/>
     <circle cx="20.440987500000002" cy="17.878124999999997" r="1.9500000000000002"/>
-    <rect x="6" y="7" width="12" height="12" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="6" y="7" width="12" height="12" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="7" y="8" width="10" height="10" fill="#168C4B"/>
-
 </symbol>
 <symbol id="polyquotaOrangeSmall16" viewBox="0 0 16 16">
   <defs><mask id="card-polyquotaOrange16"><rect width="16" height="16" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaOrange16)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="8" cy="8.66975" r="6.498"/>
     <path d="M8 2.17175V8.66975M2.372675 11.91875 8 8.66975M13.627325 11.91875 8 8.66975"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="8" cy="2.17175" r="1.3"/>
     <circle cx="2.372675" cy="11.91875" r="1.3"/>
     <circle cx="13.627325" cy="11.91875" r="1.3"/>
-    <rect x="4" y="5" width="8" height="8" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="4" y="5" width="8" height="8" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="5" y="6" width="6" height="2" fill="#FFFFFF"/>
   <rect x="5" y="8" width="6" height="4" fill="#D97908"/>
-
 </symbol>
 <symbol id="polyquotaOrangeSmall20" viewBox="0 0 20 20">
   <defs><mask id="card-polyquotaOrange20"><rect width="20" height="20" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaOrange20)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="10" cy="10.8371875" r="8.1225"/>
     <path d="M10 2.7146874999999997V10.8371875M2.9658437500000003 14.8984375 10 10.8371875M17.034156250000002 14.8984375 10 10.8371875"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="10" cy="2.7146874999999997" r="1.625"/>
     <circle cx="2.9658437500000003" cy="14.8984375" r="1.625"/>
     <circle cx="17.034156250000002" cy="14.8984375" r="1.625"/>
-    <rect x="5" y="6" width="10" height="10" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="5" y="6" width="10" height="10" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="6" y="7" width="8" height="2.6666666666666665" fill="#FFFFFF"/>
   <rect x="6" y="9.666666666666666" width="8" height="5.333333333333333" fill="#D97908"/>
-
 </symbol>
 <symbol id="polyquotaOrangeSmall24" viewBox="0 0 24 24">
   <defs><mask id="card-polyquotaOrange24"><rect width="24" height="24" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaOrange24)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="12" cy="13.004625" r="9.747"/>
     <path d="M12 3.257625V13.004625M3.5590125 17.878124999999997 12 13.004625M20.440987500000002 17.878124999999997 12 13.004625"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="12" cy="3.257625" r="1.9500000000000002"/>
     <circle cx="3.5590125" cy="17.878124999999997" r="1.9500000000000002"/>
     <circle cx="20.440987500000002" cy="17.878124999999997" r="1.9500000000000002"/>
-    <rect x="6" y="7" width="12" height="12" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="6" y="7" width="12" height="12" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="7" y="8" width="10" height="3.3333333333333335" fill="#FFFFFF"/>
   <rect x="7" y="11.333333333333334" width="10" height="6.666666666666667" fill="#D97908"/>
-
 </symbol>
 <symbol id="polyquotaRedSmall16" viewBox="0 0 16 16">
   <defs><mask id="card-polyquotaRed16"><rect width="16" height="16" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaRed16)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="8" cy="8.66975" r="6.498"/>
     <path d="M8 2.17175V8.66975M2.372675 11.91875 8 8.66975M13.627325 11.91875 8 8.66975"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="8" cy="2.17175" r="1.3"/>
     <circle cx="2.372675" cy="11.91875" r="1.3"/>
     <circle cx="13.627325" cy="11.91875" r="1.3"/>
-    <rect x="4" y="5" width="8" height="8" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="4" y="5" width="8" height="8" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="5" y="6" width="6" height="4" fill="#FFFFFF"/>
   <rect x="5" y="10" width="6" height="2" fill="#DA304B"/>
-
 </symbol>
 <symbol id="polyquotaRedSmall20" viewBox="0 0 20 20">
   <defs><mask id="card-polyquotaRed20"><rect width="20" height="20" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaRed20)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="10" cy="10.8371875" r="8.1225"/>
     <path d="M10 2.7146874999999997V10.8371875M2.9658437500000003 14.8984375 10 10.8371875M17.034156250000002 14.8984375 10 10.8371875"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="10" cy="2.7146874999999997" r="1.625"/>
     <circle cx="2.9658437500000003" cy="14.8984375" r="1.625"/>
     <circle cx="17.034156250000002" cy="14.8984375" r="1.625"/>
-    <rect x="5" y="6" width="10" height="10" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="5" y="6" width="10" height="10" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="6" y="7" width="8" height="5.333333333333333" fill="#FFFFFF"/>
   <rect x="6" y="12.333333333333332" width="8" height="2.6666666666666665" fill="#DA304B"/>
-
 </symbol>
 <symbol id="polyquotaRedSmall24" viewBox="0 0 24 24">
   <defs><mask id="card-polyquotaRed24"><rect width="24" height="24" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaRed24)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="12" cy="13.004625" r="9.747"/>
     <path d="M12 3.257625V13.004625M3.5590125 17.878124999999997 12 13.004625M20.440987500000002 17.878124999999997 12 13.004625"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="12" cy="3.257625" r="1.9500000000000002"/>
     <circle cx="3.5590125" cy="17.878124999999997" r="1.9500000000000002"/>
     <circle cx="20.440987500000002" cy="17.878124999999997" r="1.9500000000000002"/>
-    <rect x="6" y="7" width="12" height="12" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="6" y="7" width="12" height="12" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="7" y="8" width="10" height="6.666666666666667" fill="#FFFFFF"/>
   <rect x="7" y="14.666666666666668" width="10" height="3.3333333333333335" fill="#DA304B"/>
-
 </symbol>
 <symbol id="polyquotaUnknownSmall16" viewBox="0 0 16 16">
   <defs><mask id="card-polyquotaUnknown16"><rect width="16" height="16" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaUnknown16)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="8" cy="8.66975" r="6.498"/>
     <path d="M8 2.17175V8.66975M2.372675 11.91875 8 8.66975M13.627325 11.91875 8 8.66975"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="8" cy="2.17175" r="1.3"/>
     <circle cx="2.372675" cy="11.91875" r="1.3"/>
     <circle cx="13.627325" cy="11.91875" r="1.3"/>
-    <rect x="4" y="5" width="8" height="8" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="4" y="5" width="8" height="8" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="5" y="6" width="6" height="6" fill="#6E7C8A"/>
-
 </symbol>
 <symbol id="polyquotaUnknownSmall20" viewBox="0 0 20 20">
   <defs><mask id="card-polyquotaUnknown20"><rect width="20" height="20" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaUnknown20)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="10" cy="10.8371875" r="8.1225"/>
     <path d="M10 2.7146874999999997V10.8371875M2.9658437500000003 14.8984375 10 10.8371875M17.034156250000002 14.8984375 10 10.8371875"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="10" cy="2.7146874999999997" r="1.625"/>
     <circle cx="2.9658437500000003" cy="14.8984375" r="1.625"/>
     <circle cx="17.034156250000002" cy="14.8984375" r="1.625"/>
-    <rect x="5" y="6" width="10" height="10" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="5" y="6" width="10" height="10" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="6" y="7" width="8" height="8" fill="#6E7C8A"/>
-
 </symbol>
 <symbol id="polyquotaUnknownSmall24" viewBox="0 0 24 24">
   <defs><mask id="card-polyquotaUnknown24"><rect width="24" height="24" fill="white"/></mask></defs>
   <g mask="url(#card-polyquotaUnknown24)">
-  <g fill="none" stroke="#164BDD" stroke-width="1" stroke-linecap="round">
+  <g fill="none" stroke="#2F7CF6" stroke-width="1" stroke-linecap="round">
     <circle cx="12" cy="13.004625" r="9.747"/>
     <path d="M12 3.257625V13.004625M3.5590125 17.878124999999997 12 13.004625M20.440987500000002 17.878124999999997 12 13.004625"/>
   </g>
-  <g fill="#164BDD">
+  <g fill="#2F7CF6">
     <circle cx="12" cy="3.257625" r="1.9500000000000002"/>
     <circle cx="3.5590125" cy="17.878124999999997" r="1.9500000000000002"/>
     <circle cx="20.440987500000002" cy="17.878124999999997" r="1.9500000000000002"/>
-    <rect x="6" y="7" width="12" height="12" rx="1" fill="#164BDD" data-border-width="1"/>
+    <rect x="6" y="7" width="12" height="12" rx="1" fill="#2F7CF6" data-border-width="1"/>
   </g>
   </g>
 <rect x="7" y="8" width="10" height="10" fill="#6E7C8A"/>
-
 </symbol>
 <symbol id="polyquotaWhiteSmall16" viewBox="0 0 16 16">
   <defs><mask id="card-polyquotaWhite16"><rect width="16" height="16" fill="white"/><rect x="5" y="6" width="6" height="6" fill="black"/></mask></defs>
@@ -387,8 +371,6 @@
     <rect x="4" y="5" width="8" height="8" rx="1" fill="#FFFFFF" data-border-width="1"/>
   </g>
   </g>
-
-
 </symbol>
 <symbol id="polyquotaWhiteSmall20" viewBox="0 0 20 20">
   <defs><mask id="card-polyquotaWhite20"><rect width="20" height="20" fill="white"/><rect x="6" y="7" width="8" height="8" fill="black"/></mask></defs>
@@ -404,8 +386,6 @@
     <rect x="5" y="6" width="10" height="10" rx="1" fill="#FFFFFF" data-border-width="1"/>
   </g>
   </g>
-
-
 </symbol>
 <symbol id="polyquotaWhiteSmall24" viewBox="0 0 24 24">
   <defs><mask id="card-polyquotaWhite24"><rect width="24" height="24" fill="white"/><rect x="7" y="8" width="10" height="10" fill="black"/></mask></defs>
@@ -421,38 +401,36 @@
     <rect x="6" y="7" width="12" height="12" rx="1" fill="#FFFFFF" data-border-width="1"/>
   </g>
   </g>
-
-
 </symbol>
     <!-- small-icons:end -->
     <symbol id="graphagent" viewBox="0 0 64 64">
-      <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-        <path d="M43.64 52.48 10.65 37.42 34.97 8.6 53.34 29.5 48.49 40.99"/>
-      </g>
-      <g fill="currentColor">
-        <circle cx="34.97" cy="8.6" r="5.2"/>
-        <circle cx="53.34" cy="29.5" r="5.2"/>
-        <circle cx="43.64" cy="52.48" r="5.2"/>
-        <circle cx="10.65" cy="37.42" r="5.2"/>
-        <path d="M35.65 24.5C36.3 28.8 38.85 31.35 43.15 32C38.85 32.65 36.3 35.2 35.65 39.5C35 35.2 32.45 32.65 28.15 32C32.45 31.35 35 28.8 35.65 24.5Z"/>
-      </g>
+      <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M44.75 56.02 8.63 39.53 35.26 7.98 55.37 30.86 50.06 43.44"/>
+  </g>
+  <g fill="currentColor">
+    <circle cx="35.26" cy="7.98" r="6.2"/>
+    <circle cx="55.37" cy="30.86" r="6.2"/>
+    <circle cx="44.75" cy="56.02" r="6.2"/>
+    <circle cx="8.63" cy="39.53" r="6.2"/>
+    <path d="M36 23.1C37.15 28.95 40.65 32.45 46.5 33.6C40.65 34.75 37.15 38.25 36 44.1C34.85 38.25 31.35 34.75 25.5 33.6C31.35 32.45 34.85 28.95 36 23.1Z"/>
+  </g>
     </symbol>
     <symbol id="graphConstruction" viewBox="0 0 64 64">
-      <g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M34.97 8.6 53.34 29.5 43.64 52.48 10.65 37.42Z"/>
-        <path d="M34.97 8.6 43.64 52.48"/>
-        <path d="M10.65 37.42 53.34 29.5" stroke-dasharray="2 1.8" opacity=".45"/>
-      </g>
-      <g fill="none" stroke="#B79AEE" stroke-width=".8" stroke-linecap="round" stroke-dasharray="1.2 1.5">
-        <path d="M35.65 32 34.97 8.6M35.65 32 53.34 29.5M35.65 32 43.64 52.48M35.65 32 10.65 37.42"/>
-      </g>
-      <g fill="currentColor">
-        <circle cx="34.97" cy="8.6" r="5.2"/>
-        <circle cx="53.34" cy="29.5" r="5.2"/>
-        <circle cx="43.64" cy="52.48" r="5.2"/>
-        <circle cx="10.65" cy="37.42" r="5.2"/>
-        <path d="M35.65 24.5C36.3 28.8 38.85 31.35 43.15 32C38.85 32.65 36.3 35.2 35.65 39.5C35 35.2 32.45 32.65 28.15 32C32.45 31.35 35 28.8 35.65 24.5Z"/>
-      </g>
+      <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M35.26 7.98 55.37 30.86 44.75 56.02 8.63 39.53Z"/>
+    <path d="M35.26 7.98 44.75 56.02"/>
+    <path d="M8.63 39.53 55.37 30.86" stroke-dasharray="2.4 2.2" opacity=".45"/>
+  </g>
+  <g fill="none" stroke="#C6B0FF" stroke-width="1" stroke-linecap="round" stroke-dasharray="1.4 1.6">
+    <path d="M36 33.6 35.26 7.98M36 33.6 55.37 30.86M36 33.6 44.75 56.02M36 33.6 8.63 39.53"/>
+  </g>
+  <g fill="currentColor">
+    <circle cx="35.26" cy="7.98" r="6.2"/>
+    <circle cx="55.37" cy="30.86" r="6.2"/>
+    <circle cx="44.75" cy="56.02" r="6.2"/>
+    <circle cx="8.63" cy="39.53" r="6.2"/>
+    <path d="M36 23.1C37.15 28.95 40.65 32.45 46.5 33.6C40.65 34.75 37.15 38.25 36 44.1C34.85 38.25 31.35 34.75 25.5 33.6C31.35 32.45 34.85 28.95 36 23.1Z"/>
+  </g>
     </symbol>
   </defs>
 
@@ -463,16 +441,16 @@
 
     <rect x="24" y="102" width="506" height="370" rx="18" fill="#FFFFFF"/>
     <rect x="550" y="102" width="506" height="370" rx="18" fill="#FFFFFF"/>
-    <text x="48" y="142" font-size="24" fill="#164BDD" font-weight="650">PolyQuota</text>
-    <text x="574" y="142" font-size="24" fill="#6423D9" font-weight="650">GraphAgent</text>
+    <text x="48" y="142" font-size="24" fill="#2F7CF6" font-weight="650">PolyQuota</text>
+    <text x="574" y="142" font-size="24" fill="#9366FF" font-weight="650">GraphAgent</text>
     <rect x="48" y="162" width="190" height="190" rx="10" fill="url(#checker)"/>
     <rect x="574" y="162" width="190" height="190" rx="10" fill="url(#checker)"/>
-    <use href="#polyquota" x="59" y="173" width="168" height="168" color="#164BDD"/>
-    <use href="#graphagent" x="585" y="173" width="168" height="168" color="#6423D9"/>
+    <use href="#polyquota" x="59" y="173" width="168" height="168" color="#2F7CF6"/>
+    <use href="#graphagent" x="585" y="173" width="168" height="168" color="#9366FF"/>
 
-    <text x="258" y="190" font-size="17" fill="#164BDD" font-weight="600">120° 三等分汇聚</text>
-    <text x="258" y="219" font-size="14" fill="#647087">−90° / 30° / 150°</text>
-    <text x="258" y="245" font-size="14" fill="#647087">等大节点 · 中央卡片 125%</text>
+    <text x="258" y="190" font-size="17" fill="#2F7CF6" font-weight="600">120° 三等分汇聚</text>
+    <text x="258" y="219" font-size="14" fill="#647087">−90° / 30° / 150° · 亮钴蓝 #2F7CF6</text>
+    <text x="258" y="245" font-size="14" fill="#647087">节点 r=6.2 · 线宽 2.8 · 中央卡片 26.4</text>
     <text x="258" y="277" font-size="15" fill="#172A43" font-weight="600">三种额度状态</text>
     <use href="#polyquotaGreen" x="254" y="290" width="66" height="66"/>
     <use href="#polyquotaOrange" x="343" y="290" width="66" height="66"/>
@@ -488,11 +466,11 @@
     <text x="465" y="420" text-anchor="middle" font-size="12" fill="#647087">底部填充 1 条</text>
     <text x="48" y="449" font-size="12" fill="#647087">透明底 · 默认三条白色 · 状态色自下向上填充</text>
 
-    <text x="784" y="190" font-size="17" fill="#6423D9" font-weight="600">正四面体空间投影</text>
-    <text x="784" y="219" font-size="14" fill="#647087">标准四顶点保持等距</text>
+    <text x="784" y="190" font-size="17" fill="#9366FF" font-weight="600">正四面体空间投影</text>
+    <text x="784" y="219" font-size="14" fill="#647087">标准四顶点等距 · 亮电光紫 #9366FF</text>
     <text x="784" y="247" font-size="14" fill="#647087">X / Y / Z：12° / 8° / 35°</text>
-    <text x="784" y="275" font-size="14" fill="#647087">整体右移 3.65，视觉边界居中</text>
-    <text x="784" y="303" font-size="14" fill="#647087">投影质心与星心：(35.65, 32)</text>
+    <text x="784" y="275" font-size="14" fill="#647087">节点 r=6.2 · 线宽 3.0 · 视觉边界居中</text>
+    <text x="784" y="303" font-size="14" fill="#647087">投影质心与星心：(36, 33.6)</text>
     <text x="784" y="331" font-size="14" fill="#647087">正式图删除正面、背面两条棱</text>
     <text x="784" y="359" font-size="14" fill="#647087">右下棱保留前半，形成开放端点</text>
     <text x="574" y="449" font-size="12" fill="#647087">透明底 · 可见边界水平居中 · 未完成边表达仍可继续派发</text>
@@ -501,14 +479,14 @@
     <text x="48" y="532" font-size="20" fill="#172A43" font-weight="650">GraphAgent 构造与擦线</text>
     <rect x="48" y="552" width="150" height="150" rx="10" fill="url(#checker)"/>
     <rect x="222" y="552" width="150" height="150" rx="10" fill="url(#checker)"/>
-    <use href="#graphConstruction" x="58" y="562" width="130" height="130" color="#6423D9"/>
-    <use href="#graphagent" x="232" y="562" width="130" height="130" color="#6423D9"/>
-    <text x="123" y="722" text-anchor="middle" font-size="13" fill="#6423D9" font-weight="600">完整构造</text>
-    <text x="297" y="722" text-anchor="middle" font-size="13" fill="#6423D9" font-weight="600">擦线后正式图</text>
-    <text x="408" y="570" font-size="16" fill="#6423D9" font-weight="600">完整构造保留可追溯几何</text>
+    <use href="#graphConstruction" x="58" y="562" width="130" height="130" color="#9366FF"/>
+    <use href="#graphagent" x="232" y="562" width="130" height="130" color="#9366FF"/>
+    <text x="123" y="722" text-anchor="middle" font-size="13" fill="#9366FF" font-weight="600">完整构造</text>
+    <text x="297" y="722" text-anchor="middle" font-size="13" fill="#9366FF" font-weight="600">擦线后正式图</text>
+    <text x="408" y="570" font-size="16" fill="#9366FF" font-weight="600">完整构造保留可追溯几何</text>
     <text x="408" y="600" font-size="14" fill="#647087">六条棱连接全部四个顶点；背向棱使用淡色虚线。</text>
     <text x="408" y="628" font-size="14" fill="#647087">四角星从中心发出四条辅助线，分别指向四个投影顶点。</text>
-    <text x="408" y="666" font-size="16" fill="#6423D9" font-weight="600">正式图保留开放的四周轮廓</text>
+    <text x="408" y="666" font-size="16" fill="#9366FF" font-weight="600">正式图保留开放的四周轮廓</text>
     <text x="408" y="696" font-size="14" fill="#647087">删除正面、背面两条对角棱及四条中心辅助线。</text>
     <text x="408" y="724" font-size="14" fill="#647087">右下棱从中点断开，只留上半段表示任务仍可继续派发。</text>
 
@@ -519,19 +497,19 @@
     <text x="150" y="855" font-size="15" fill="#FFFFFF" font-weight="600">PolyQuota</text>
     <text x="350" y="855" font-size="15" fill="#FFFFFF" font-weight="600">GraphAgent</text>
     <text x="528" y="829" font-size="16" fill="#D9E3F4">共同语言</text>
-    <text x="528" y="860" font-size="15" fill="#FFFFFF">饱和蓝紫 / 实心圆节点 / 细连线 / 透明底</text>
+    <text x="528" y="860" font-size="15" fill="#FFFFFF">亮钴蓝 / 亮电光紫 / 实心圆节点 / 粗连线 / 透明底</text>
     <text x="528" y="887" font-size="14" fill="#B9C7DB">PolyQuota 表达聚合；GraphAgent 表达空间化控制流与数据流。</text>
 
     <rect x="24" y="932" width="506" height="176" rx="18" fill="#FFFFFF"/>
     <rect x="550" y="932" width="506" height="176" rx="18" fill="#101B2E"/>
-    <text x="48" y="966" font-size="15" fill="#164BDD" font-weight="600">默认版 · 原尺寸</text>
-    <text x="574" y="966" font-size="15" fill="#FFFFFF" font-weight="600">白色版 · 原尺寸</text>
+    <text x="48" y="966" font-size="15" fill="#2F7CF6" font-weight="600">默认版 · 原尺寸（16–24px 小图优化，32px+ 标准母版）</text>
+    <text x="574" y="966" font-size="15" fill="#FFFFFF" font-weight="600">白色版 · 原尺寸（16–24px 小图优化，32px+ 标准母版）</text>
     <g fill="#647087" font-size="12">
-      <use href="#polyquotaSmall16" x="48" y="990" width="16" height="16" color="#164BDD"/><use href="#graphagent" x="70" y="990" width="16" height="16" color="#6423D9"/><text x="48" y="1081">16px</text>
-      <use href="#polyquotaSmall20" x="140" y="988" width="20" height="20" color="#164BDD"/><use href="#graphagent" x="166" y="988" width="20" height="20" color="#6423D9"/><text x="140" y="1081">20px</text>
-      <use href="#polyquotaSmall24" x="232" y="986" width="24" height="24" color="#164BDD"/><use href="#graphagent" x="262" y="986" width="24" height="24" color="#6423D9"/><text x="232" y="1081">24px</text>
-      <use href="#polyquota" x="324" y="982" width="32" height="32" color="#164BDD"/><use href="#graphagent" x="362" y="982" width="32" height="32" color="#6423D9"/><text x="324" y="1081">32px</text>
-      <use href="#polyquota" x="416" y="974" width="48" height="48" color="#164BDD"/><use href="#graphagent" x="470" y="974" width="48" height="48" color="#6423D9"/><text x="416" y="1081">48px</text>
+      <use href="#polyquotaSmall16" x="48" y="990" width="16" height="16" color="#2F7CF6"/><use href="#graphagent" x="70" y="990" width="16" height="16" color="#9366FF"/><text x="48" y="1081">16px</text>
+      <use href="#polyquotaSmall20" x="140" y="988" width="20" height="20" color="#2F7CF6"/><use href="#graphagent" x="166" y="988" width="20" height="20" color="#9366FF"/><text x="140" y="1081">20px</text>
+      <use href="#polyquotaSmall24" x="232" y="986" width="24" height="24" color="#2F7CF6"/><use href="#graphagent" x="262" y="986" width="24" height="24" color="#9366FF"/><text x="232" y="1081">24px</text>
+      <use href="#polyquota" x="324" y="982" width="32" height="32" color="#2F7CF6"/><use href="#graphagent" x="362" y="982" width="32" height="32" color="#9366FF"/><text x="324" y="1081">32px</text>
+      <use href="#polyquota" x="416" y="974" width="48" height="48" color="#2F7CF6"/><use href="#graphagent" x="470" y="974" width="48" height="48" color="#9366FF"/><text x="416" y="1081">48px</text>
     </g>
     <g fill="#B9C7DB" font-size="12">
       <use href="#polyquotaWhiteSmall16" x="574" y="990" width="16" height="16" color="#FFFFFF"/><use href="#graphagent" x="596" y="990" width="16" height="16" color="#FFFFFF"/><text x="574" y="1081">16px</text>
@@ -540,7 +518,7 @@
       <use href="#polyquotaWhite" x="850" y="982" width="32" height="32" color="#FFFFFF"/><use href="#graphagent" x="888" y="982" width="32" height="32" color="#FFFFFF"/><text x="850" y="1081">32px</text>
       <use href="#polyquotaWhite" x="942" y="974" width="48" height="48" color="#FFFFFF"/><use href="#graphagent" x="996" y="974" width="48" height="48" color="#FFFFFF"/><text x="942" y="1081">48px</text>
     </g>
-    <text x="32" y="1141" font-size="14" fill="#647087">PolyQuota 视觉方向已定稿；GraphAgent 保留构造稿用于继续核对空间投影与小尺寸辨识度。</text>
+    <text x="32" y="1141" font-size="14" fill="#647087">PolyQuota 与 GraphAgent 标准纯矢量母版已定稿；16–24px 托盘采用像素优化，32px+ 直接渲染标准母版。</text>
     <text x="32" y="1165" font-size="12" fill="#647087">SVG 母版同步前端、应用 PNG、Windows 托盘和多尺寸 ICO。</text>
   </g>
 </svg>

@@ -14,6 +14,7 @@ import {
   withAppearance,
   withCredentialManagement,
   withProviderManagement,
+  withStartupUpgrade,
 } from "@astra-conductor/shared-ui/services";
 import { withGraphModels } from "./model-management.js";
 import type { InjectionKey } from "vue";
@@ -25,6 +26,7 @@ const GraphAgentServiceBase = mixin(
   withAppearance,
   withProviderManagement,
   withCredentialManagement,
+  withStartupUpgrade,
   withGraphModels,
 );
 export class HttpGraphAgentService extends GraphAgentServiceBase implements IGraphAgentService {
@@ -85,6 +87,6 @@ export class HttpGraphAgentService extends GraphAgentServiceBase implements IGra
   };
 }
 
-export function createGraphAgentService(baseUrl = window.location.origin): IGraphAgentService {
+export function createGraphAgentService(baseUrl = window.location.origin): HttpGraphAgentService {
   return new HttpGraphAgentService(new FetchServiceTransport({ baseUrl }));
 }

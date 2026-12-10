@@ -753,6 +753,36 @@ describe("Contract naming refactor and simplified request validation", () => {
     expect(startupUpgradeOperations.getStatus.path(undefined)).toBe("/api/v1/startup/upgrade");
     expect(startupUpgradeOperations.retry.method).toBe("POST");
     expect(startupUpgradeOperations.retry.path(undefined)).toBe("/api/v1/startup/upgrade/retry");
+    expect(startupUpgradeOperations.exit.method).toBe("POST");
+    expect(startupUpgradeOperations.exit.path(undefined)).toBe("/api/v1/startup/exit");
+
+    const initializingStatus = {
+      phase: "initializing" as const,
+      targetBusinessVersion: 2,
+      targetCredentialVersion: 2,
+      total: 0,
+      completed: 0,
+      percent: 0,
+      currentLabel: "",
+    };
+    expect(parseStartupUpgradeStatus(initializingStatus)).toEqual(initializingStatus);
+    expect(startupUpgradeEventChannel.accepts(initializingStatus)).toBe(true);
+
+    const initFailedStatus = {
+      phase: "failed" as const,
+      targetBusinessVersion: 2,
+      targetCredentialVersion: 2,
+      total: 0,
+      completed: 0,
+      percent: 0,
+      currentLabel: "初始化失败",
+      error: {
+        code: "startup-init-failed" as const,
+        message: "后台初始化异常",
+        retryable: true,
+      },
+    };
+    expect(parseStartupUpgradeStatus(initFailedStatus)).toEqual(initFailedStatus);
 
     const blockedStatus = {
       phase: "blocked" as const,

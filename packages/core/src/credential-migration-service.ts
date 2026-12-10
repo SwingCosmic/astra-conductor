@@ -44,6 +44,7 @@ import {
   isKnownCredentialFormat,
   credentialPurposeMetadata,
 } from "./shared-credential-service.js";
+import { ensureSharedCredentialsUpgradedOnAttach } from "./startup/shared-credential-upgrader.js";
 import {
   keyFile,
   readMigrationProfile,
@@ -923,6 +924,11 @@ export class CredentialMigrationService {
     });
     try {
       await snapshotWatermark(broker, binding);
+      await ensureSharedCredentialsUpgradedOnAttach(broker, {
+        providers: this.options.providers,
+        usageOnly: this.options.product === "polyquota",
+        includeCustomProviders: this.options.product === "graph-agent",
+      });
       await this.synchronize(shared, broker);
       this.options.switcher.useShared(shared);
       // Verify business access before committing a new selection. Resuming C keeps reads lazy.

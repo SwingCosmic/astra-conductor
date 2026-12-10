@@ -2,8 +2,12 @@ import { serve } from "@hono/node-server";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createGraphServices } from "../../server/services.js";
+import type { Hono } from "hono";
+import type { BrokerHost } from "@astra-conductor/credentials/host/windows";
+import { StartupGateController, StartupUpgradeRunner } from "@astra-conductor/core/internal";
+import { createGraphServices, type GraphServices } from "../../server/services.js";
 import { createGraphHonoApp } from "../../server/create-hono-app.js";
+import { createGraphAgentUpgradePlan } from "../../server/startup/graph-agent-upgrader.js";
 import { claimGraphProfile } from "../storage.js";
 import { graphProfileDirectory } from "../profile-directory.js";
 import { resolveWebBrokerBinding } from "../broker-binding.js";
@@ -16,6 +20,8 @@ export interface GraphServerOptions {
   port?: number;
   directory?: string;
   env?: NodeJS.ProcessEnv;
+  host?: BrokerHost;
+  requireSharedBrokerOnline?: boolean;
 }
 
 /** Formal Web host: business state is local; credential payloads only come from broker. */
@@ -26,40 +32,72 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
     throw new Error("Invalid GraphAgent port");
   const directory = graphProfileDirectory(options.directory ?? env.GRAPH_AGENT_DATA_DIR, env);
   const release = claimGraphProfile(directory);
-  const controller = new AbortController();
-  let services: Awaited<ReturnType<typeof createGraphServices>>;
+  let resolved: ReturnType<typeof resolveWebBrokerBinding>;
   try {
-    const resolved = resolveWebBrokerBinding(directory, env);
-    services = await createGraphServices({
-      directory,
-      directoryPicker: createNodeDirectoryPicker(),
-      host: createGraphBrokerHost(directory, true),
-      http: {
-        fetch: (input, init) => {
-          const request = new Request(input, init);
-          const modelCall =
-            request.method === "POST" &&
-            /\/(?:chat\/completions|messages|responses)$/.test(new URL(request.url).pathname);
-          return fetch(request, {
-            signal: AbortSignal.any([
-              request.signal,
-              controller.signal,
-              AbortSignal.timeout(modelCall ? 120_000 : 30_000),
-            ]),
-          });
-        },
-      },
-      files: { readText: (filename) => readFile(filename, "utf8") },
-      callbackServer: { start: startOAuthCallbackServer },
-      authorization: { present: async () => "awaiting-user" },
-      brokerBinding: resolved.binding,
-      rememberedBindingError: resolved.rememberedError ?? null,
-    });
+    resolved = resolveWebBrokerBinding(directory, env);
   } catch (error) {
     release();
     throw error;
   }
-  const app = createGraphHonoApp(services);
+
+  const controller = new AbortController();
+  let services: GraphServices | null = null;
+  let businessApp: Hono | null = null;
+  let stopped = false;
+
+  const startupGate = new StartupGateController({
+    execute: async (emitter) => {
+      const host = options.host ?? createGraphBrokerHost(directory, true);
+      const runner = new StartupUpgradeRunner(
+        createGraphAgentUpgradePlan({
+          directory,
+          host,
+          brokerBinding: resolved.binding,
+          hasPrivateStorage: false,
+          requireSharedBrokerOnline: options.requireSharedBrokerOnline,
+          activate: async () => {
+            if (stopped) throw new Error("GraphAgent server stopped before activation");
+            const created = await createGraphServices({
+              directory,
+              directoryPicker: createNodeDirectoryPicker(),
+              host,
+              http: {
+                fetch: (input, init) => {
+                  const request = new Request(input, init);
+                  const modelCall =
+                    request.method === "POST" &&
+                    /\/(?:chat\/completions|messages|responses)$/.test(
+                      new URL(request.url).pathname,
+                    );
+                  return fetch(request, {
+                    signal: AbortSignal.any([
+                      request.signal,
+                      controller.signal,
+                      AbortSignal.timeout(modelCall ? 120_000 : 30_000),
+                    ]),
+                  });
+                },
+              },
+              files: { readText: (filename) => readFile(filename, "utf8") },
+              callbackServer: { start: startOAuthCallbackServer },
+              authorization: { present: async () => "awaiting-user" },
+              brokerBinding: resolved.binding,
+              rememberedBindingError: resolved.rememberedError ?? null,
+            });
+            if (stopped) {
+              await created.stop();
+              throw new Error("GraphAgent server stopped during activation");
+            }
+            services = created;
+            businessApp = createGraphHonoApp(created);
+            return businessApp;
+          },
+        }),
+      );
+      return runner.run(emitter);
+    },
+  });
+
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
   let server: ReturnType<typeof serve>;
   try {
@@ -79,7 +117,7 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
               request.headers.get("sec-fetch-site") === "cross-site"
             )
               return new Response(null, { status: 403 });
-            if (url.pathname.startsWith("/api/")) return app.fetch(request);
+            if (url.pathname.startsWith("/api/")) return startupGate.app.fetch(request);
             if (request.method !== "GET" && request.method !== "HEAD")
               return new Response(null, { status: 405 });
             return graphUiResource(path.join(root, "ui/dist"), url.pathname);
@@ -90,27 +128,51 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
       listening.once("error", reject);
     });
   } catch (error) {
-    await services.stop();
+    startupGate.dispose();
     release();
     throw error;
   }
+
   const address = server.address();
-  if (!address || typeof address === "string")
+  if (!address || typeof address === "string") {
+    startupGate.dispose();
+    release();
     throw new Error("GraphAgent has no listening address");
+  }
+
+  // Kick off background initialization & upgrade after socket is already listening.
+  void startupGate.start();
+
   let stopping: Promise<void> | undefined;
   return {
-    app,
-    services,
+    app: startupGate.app,
+    get businessApp(): Hono | null {
+      return businessApp;
+    },
+    get services(): GraphServices {
+      if (!services) throw new Error("GraphAgent services are not ready yet");
+      return services;
+    },
+    startupGate,
+    ready: startupGate.ready,
     directory,
     url: `http://127.0.0.1:${address.port}`,
     stop(): Promise<void> {
       stopping ??= (async () => {
+        stopped = true;
         const closed = new Promise<void>((resolve, reject) =>
           server.close((error) => (error ? reject(error) : resolve())),
         );
         controller.abort();
+        startupGate.dispose();
+        const stopServices = services ? services.stop() : null;
         try {
-          await services.stop();
+          if (stopServices) {
+            await stopServices;
+          } else {
+            await startupGate.settled().catch(() => undefined);
+            if (services) await services.stop();
+          }
         } finally {
           if ("closeAllConnections" in server) server.closeAllConnections();
           await closed;

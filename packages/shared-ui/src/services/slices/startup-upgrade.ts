@@ -13,6 +13,7 @@ export const withStartupUpgrade = defineServiceSlice(
       readonly startupUpgrade: IStartupUpgradeService = {
         getStatus: () => this.transport.request(startupUpgradeOperations.getStatus, undefined),
         retry: () => this.transport.request(startupUpgradeOperations.retry, undefined),
+        exit: () => this.transport.request(startupUpgradeOperations.exit, undefined),
         subscribe: (listener) => this.transport.subscribe(startupUpgradeEventChannel, listener),
       };
     },

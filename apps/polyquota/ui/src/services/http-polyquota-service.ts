@@ -1,11 +1,16 @@
 import type { IPolyQuotaService } from "@astra-conductor/contract/polyquota";
-import type { IHostService, INotificationService } from "@astra-conductor/contract/common";
+import type {
+  IHostService,
+  INotificationService,
+  IStartupUpgradeService,
+} from "@astra-conductor/contract/common";
 import {
   ServiceClientBase,
   mixin,
   withAppearance,
   withProviderManagement,
   withCredentialManagement,
+  withStartupUpgrade,
 } from "@astra-conductor/shared-ui/services";
 import { withSnapshot } from "./slices/snapshot";
 import { withUsage } from "./slices/usage";
@@ -17,9 +22,13 @@ export class HttpPolyQuotaService
     withAppearance,
     withProviderManagement,
     withCredentialManagement,
+    withStartupUpgrade,
     withSnapshot,
     withUsage,
     withSettings,
     withHost,
   )
-  implements IPolyQuotaService, IHostService, INotificationService {}
+  implements IPolyQuotaService, IHostService, INotificationService
+{
+  declare readonly startupUpgrade: IStartupUpgradeService;
+}

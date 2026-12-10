@@ -34,14 +34,15 @@ async function server() {
   directories.push(directory);
   const instance = await startServer({ port: 0, dataDirectory: directory, env: {} });
   stops.push(() => instance.stop());
+  await instance.ready;
   return instance;
 }
 
 describe("service mode backend", () => {
   it("matches the documented route inventory and keeps refresh failures in successful business DTOs", async () => {
     const instance = await server();
-    const routes = instance.app.routes
-      .filter((route) => route.method !== "ALL")
+    const routes = instance
+      .businessApp!.routes.filter((route) => route.method !== "ALL")
       .map((route) => `${route.method} ${route.path}`);
     expect(routes.sort()).toEqual(
       [
@@ -219,6 +220,7 @@ describe("service mode backend", () => {
     expect(instance.runtime.state).toBe("stopped");
     const next = await startServer({ port: 0, dataDirectory: instance.dataDirectory, env: {} });
     stops.push(() => next.stop());
+    await next.ready;
   });
 
   it("runs real loopback HTTP, SQLite persistence, SSE and exclusive data ownership without Electron", async () => {
@@ -284,6 +286,7 @@ describe("service mode backend", () => {
       env: {},
     });
     stops.push(() => restarted.stop());
+    await restarted.ready;
     const snapshot = await fetch(`${restarted.url}/v1/polyquota/snapshot`).then(
       (value) => value.json() as Promise<{ ok: true; value: PolyQuotaSnapshot }>,
     );
@@ -447,6 +450,7 @@ describe("service mode backend", () => {
       env: { CODEX_HOME: cli },
     });
     stops.push(() => instance.stop());
+    await instance.ready;
     const result = await fetch(`${instance.url}/v1/auth/sessions/start`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -550,6 +554,7 @@ describe("service mode backend", () => {
     const directory = await mkdtemp(path.join(tmpdir(), "polyquota-appearance-test-"));
     directories.push(directory);
     const first = await startServer({ port: 0, dataDirectory: directory, env: {} });
+    await first.ready;
     const initial = await first.app.request("/api/v1/appearance");
     expect(initial.status).toBe(200);
     expect(await initial.json()).toEqual({
@@ -571,6 +576,7 @@ describe("service mode backend", () => {
 
     const second = await startServer({ port: 0, dataDirectory: directory, env: {} });
     stops.push(() => second.stop());
+    await second.ready;
     const reloaded = await second.app.request("/api/v1/appearance");
     expect(reloaded.status).toBe(200);
     expect(await reloaded.json()).toEqual({

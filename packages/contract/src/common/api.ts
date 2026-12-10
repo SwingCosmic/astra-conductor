@@ -305,6 +305,9 @@ export const startupUpgradeOperations = {
   retry: apiOperation<void, StartupUpgradeStatus>("POST", "/api/v1/startup/upgrade/retry", {
     parseOutput: parseStartupUpgradeStatus,
   }),
+  exit: apiOperation<void, void>("POST", "/api/v1/startup/exit", {
+    voidResult: true,
+  }),
 } as const;
 
 export const startupUpgradeEventChannel: EventChannel<StartupUpgradeStatus> = {

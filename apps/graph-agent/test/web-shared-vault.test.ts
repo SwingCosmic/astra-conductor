@@ -169,6 +169,7 @@ describe("GraphAgent web shared vault", () => {
     const directory = await temporaryDirectory();
     const server = await startGraphServer({ port: 0, directory, env: {} });
     cleanup.push(() => server.stop());
+    await server.ready;
     expect((await fetch(`${server.url}/api/v1/providers`)).status).toBe(200);
     const status = await (await fetch(`${server.url}/api/v1/credential-sharing/status`)).json();
     expect(status.value).toMatchObject({
@@ -204,6 +205,7 @@ describe("GraphAgent web shared vault", () => {
     await writeFile(path.join(directory, "broker-binding.json"), "{");
     const damaged = await startGraphServer({ port: 0, directory, env: {} });
     cleanup.push(() => damaged.stop());
+    await damaged.ready;
     const damagedStatus = await (
       await fetch(`${damaged.url}/api/v1/credential-sharing/status`)
     ).json();
@@ -253,6 +255,7 @@ describe("GraphAgent web shared vault", () => {
       },
     });
     cleanup.push(() => overridden.stop());
+    await overridden.ready;
     const during = await (await fetch(`${overridden.url}/api/v1/credential-sharing/status`)).json();
     expect(during.value.vaultDirectory).toBe(path.resolve("D:/shared/acme-vault"));
     expect(during.value.lastError).toBeNull();
@@ -261,6 +264,7 @@ describe("GraphAgent web shared vault", () => {
 
     const restored = await startGraphServer({ port: 0, directory, env: {} });
     cleanup.push(() => restored.stop());
+    await restored.ready;
     const after = await (await fetch(`${restored.url}/api/v1/credential-sharing/status`)).json();
     expect(after.value.vaultDirectory).toBe(saved.vaultDirectory);
     expect(readBrokerBinding(directory)).toEqual({ state: "ok", binding: saved });

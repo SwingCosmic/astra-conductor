@@ -19,6 +19,7 @@ $env:Path = "$env:NODE24_HOME;$env:Path"
 - `pnpm typecheck`: check TypeScript and Vue across all modules.
 - `pnpm test`: run all Vitest suites once.
 - `pnpm build`: build shared packages, PolyQuota UI, and both desktop applications in dependency order.
+- `pnpm package`: build shared packages once and create both PolyQuota and GraphAgent NSIS installers.
 - `pnpm package:polyquota`: create the NSIS installer in `apps/polyquota/release/`.
 - `pnpm package:graph-agent`: create the independent GraphAgent NSIS installer in `apps/graph-agent/release/`.
 - `pnpm format:check`: verify formatting without edits.

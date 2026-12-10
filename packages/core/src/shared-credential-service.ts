@@ -34,6 +34,9 @@ import { findOffering, isLocalKeyAccount, providerCatalog } from "./providers/ca
 import { compatibleKeyId, isCustomProviderId } from "./providers/compatible-api-key/descriptor.js";
 import {
   CURRENT_CREDENTIAL_DATA_VERSION,
+  canonicalizeOfferingId,
+  canonicalizeProviderId,
+  legacyProviderIdsFor,
   parseCredentialDataVersion,
 } from "./providers/identity-migration.js";
 import {
@@ -273,8 +276,10 @@ export function decodeSharedCredential(record: {
         "invalid-account-payload",
       );
       // The shared key contains no local offering selection. Restore it only if unambiguous.
+      const canonicalProvider =
+        dataVersion < CURRENT_CREDENTIAL_DATA_VERSION ? canonicalizeProviderId(provider) : provider;
       const offerings = providerCatalog
-        .find((descriptor) => descriptor.provider === provider)
+        .find((descriptor) => descriptor.provider === canonicalProvider)
         ?.offerings.filter(
           (offering) =>
             offering.supportsSubscriptionUsage === false &&
@@ -337,19 +342,27 @@ export function decodeSharedCredential(record: {
       ]);
       const offeringId = id(raw.offeringId),
         authMethod = id(raw.authMethod),
-        owner = findOffering(offeringId);
+        canonicalProvider =
+          dataVersion < CURRENT_CREDENTIAL_DATA_VERSION
+            ? canonicalizeProviderId(provider)
+            : provider,
+        canonicalOffering =
+          dataVersion < CURRENT_CREDENTIAL_DATA_VERSION
+            ? canonicalizeOfferingId(offeringId)
+            : offeringId,
+        owner = findOffering(canonicalOffering);
       requireValue(
         wrapper.version === 3 &&
           description.credentialId === accountId &&
           description.metadata.provider === provider &&
-          owner?.provider === provider &&
+          owner?.provider === canonicalProvider &&
           !owner.offering.connectionKind &&
           owner.offering.authMethods.some((m) => m.method === authMethod),
         "credential-ownership-mismatch",
       );
       const fields = object(raw.claims);
       requireValue(
-        Object.keys(fields).every((k) => subscriptionClaims[offeringId]?.includes(k)),
+        Object.keys(fields).every((k) => subscriptionClaims[canonicalOffering]?.includes(k)),
         "invalid-account-payload",
       );
       const publicMetadata: PublicMetadata = {};
@@ -568,8 +581,23 @@ export function decodeSharedCredential(record: {
   }
 }
 
-export function sharedAccountIdentityKey(account: Account): string {
+export function sharedAccountIdentityKey(
+  account: Pick<Account, "provider" | "stableIdentity">,
+): string {
   return "account-" + hash([account.provider, account.stableIdentity]);
+}
+
+export function sharedAccountIdentityKeys(
+  account: Pick<Account, "provider" | "stableIdentity">,
+): readonly string[] {
+  const canonicalProvider = canonicalizeProviderId(account.provider);
+  const providers = [canonicalProvider, ...legacyProviderIdsFor(canonicalProvider)];
+  if (!providers.includes(account.provider)) {
+    providers.unshift(account.provider);
+  }
+  return [
+    ...new Set(providers.map((provider) => "account-" + hash([provider, account.stableIdentity]))),
+  ];
 }
 
 // Local enablement, credential status and refresh timestamps are not broker account edits.
@@ -1159,16 +1187,24 @@ export class SharedCredentialService implements CredentialService {
         metadata: { ...existing.metadata, ...metadata },
       };
     } else {
-      // Older published records have no broker uniqueness key. Only decrypt candidates
-      // for this provider when their identity is absent from the description.
-      for (const item of descriptions) {
-        if (item.metadata.provider !== account.provider) continue;
-        const key =
-          item.metadata.identityKey ??
-          sharedAccountIdentityKey(
-            decodeSharedCredential(await this.broker.getCredential(item.credentialId)).account,
+      // Older published records have no broker uniqueness key. Check all records
+      // for this provider (canonical or legacy) so dual-key deduplication catches un-upgraded records too.
+      const canonicalProvider = canonicalizeProviderId(account.provider);
+      const candidateKeys = new Set(sharedAccountIdentityKeys(account));
+      const allDescriptions = await this.broker.listCredentials();
+      for (const item of allDescriptions) {
+        if (canonicalizeProviderId(item.metadata.provider ?? "") !== canonicalProvider) continue;
+        if (item.metadata.identityKey && candidateKeys.has(item.metadata.identityKey)) {
+          throw new BrokerError("credential-identity-exists");
+        }
+        if (!item.metadata.identityKey) {
+          const decoded = decodeSharedCredential(
+            await this.broker.getCredential(item.credentialId),
           );
-        if (key === uniqueKey) throw new BrokerError("credential-identity-exists");
+          if (sharedAccountIdentityKeys(decoded.account).some((key) => candidateKeys.has(key))) {
+            throw new BrokerError("credential-identity-exists");
+          }
+        }
       }
       requireValue(this.generation === generation, "client-closed");
       const created = await this.broker.createCredential({

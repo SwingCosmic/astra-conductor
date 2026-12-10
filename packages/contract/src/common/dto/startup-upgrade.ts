@@ -1,4 +1,5 @@
 export const startupUpgradePhases = [
+  "initializing",
   "idle",
   "blocked",
   "preparing",
@@ -14,6 +15,7 @@ export type StartupUpgradeErrorCode =
   | "broker-not-writable"
   | "business-version-too-new"
   | "migration-failed"
+  | "startup-init-failed"
   | (string & {});
 
 export interface StartupUpgradeError {

@@ -14,11 +14,17 @@ import { fileURLToPath } from "node:url";
 import {
   AppError,
   MigrationProfileUpgradeRequired,
+  StartupGateController,
+  StartupUpgradeRunner,
   createElectronDirectoryPicker,
+  type CredentialCipherPort,
 } from "@astra-conductor/core/internal";
+import { createStartupRecoveryApp, type StartupRecoveryHandle } from "@astra-conductor/core/http";
 import { createGraphServices, type GraphServices } from "../../server/services.js";
 import { createGraphHonoApp } from "../../server/create-hono-app.js";
-import { claimGraphProfile, GraphProfileInUse } from "../storage.js";
+import { createGraphAgentUpgradePlan } from "../../server/startup/graph-agent-upgrader.js";
+import { GraphBusinessDatabase } from "../business-database.js";
+import { claimGraphProfile, GraphProfileInUse, GraphStorage } from "../storage.js";
 import { graphProfileDirectory } from "../profile-directory.js";
 import { createGraphBrokerHost } from "../broker-host.js";
 import { startOAuthCallbackServer } from "../callback-server.js";
@@ -45,10 +51,26 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   let window: BrowserWindow | undefined;
   let services: GraphServices | undefined;
+  let startupGate: StartupGateController | undefined;
+  let recoveryHandle: { handle: StartupRecoveryHandle; closeExtra: () => void } | undefined;
   let release: (() => void) | undefined;
   let detachAppearance: (() => void) | undefined;
   let closing = false;
   const requests = new AbortController();
+
+  const disposeRecovery = async (): Promise<void> => {
+    const current = recoveryHandle;
+    recoveryHandle = undefined;
+    if (current) {
+      await current.handle.dispose().catch(() => undefined);
+      try {
+        current.closeExtra();
+      } catch {
+        // Ignore cleanup errors.
+      }
+    }
+  };
+
   app.on("second-instance", () => {
     window?.show();
     window?.focus();
@@ -58,53 +80,117 @@ else {
     .then(async () => {
       const directory = app.getPath("userData");
       release = claimGraphProfile(directory);
+      const nativeBinding = path.join(
+        app.isPackaged ? process.resourcesPath : app.getAppPath(),
+        "lib",
+        "better-sqlite3",
+        "better_sqlite3.node",
+      );
       const requireCipher = () => {
         if (!safeStorage.isEncryptionAvailable())
           throw new AppError("secure-storage", "系统安全存储不可用");
       };
+      const cipher: CredentialCipherPort = {
+        isAvailable: async () => safeStorage.isEncryptionAvailable(),
+        encrypt: async (plaintext) => {
+          requireCipher();
+          return safeStorage.encryptString(plaintext);
+        },
+        decrypt: async (ciphertext) => {
+          requireCipher();
+          return {
+            plaintext: safeStorage.decryptString(Buffer.from(ciphertext)),
+            shouldReEncrypt: false,
+          };
+        },
+      };
       const httpFetch: typeof fetch = (input, init) =>
         net.fetch(input instanceof Request ? input : String(input), init);
-      services = await createGraphServices({
-        nativeBinding: path.join(
-          app.isPackaged ? process.resourcesPath : app.getAppPath(),
-          "lib",
-          "better-sqlite3",
-          "better_sqlite3.node",
-        ),
-        directory,
-        host: createGraphBrokerHost(directory, false, httpFetch),
-        http: { fetch: httpFetch },
-        cipher: {
-          isAvailable: async () => safeStorage.isEncryptionAvailable(),
-          encrypt: async (plaintext) => {
-            requireCipher();
-            return safeStorage.encryptString(plaintext);
-          },
-          decrypt: async (ciphertext) => {
-            requireCipher();
-            return {
-              plaintext: safeStorage.decryptString(Buffer.from(ciphertext)),
-              shouldReEncrypt: false,
+
+      startupGate = new StartupGateController({
+        onExit: () => app.quit(),
+        getRecoveryApp: () => {
+          if (!recoveryHandle) {
+            const business = new GraphBusinessDatabase(directory, nativeBinding);
+            const vaultFile = new GraphStorage(
+              path.join(directory, "private-business.json"),
+              "credentials",
+            );
+            const appSettings = new GraphStorage(
+              path.join(directory, "app-settings.json"),
+              "settings",
+            );
+            const base = business.source("private", vaultFile, true);
+            const privateStorage = {
+              ...base,
+              settings: {
+                get: (key: string) => appSettings.settings.get(key) ?? vaultFile.settings.get(key),
+                save: appSettings.settings.save,
+              },
+              transaction: <T>(op: () => T) => base.transaction(() => appSettings.transaction(op)),
+              close: () => {
+                base.close();
+                appSettings.close();
+              },
             };
-          },
+            const handle = createStartupRecoveryApp({
+              product: "graph-agent",
+              cacheDirectory: path.join(directory, "credential-sharing"),
+              privateDataDirectory: directory,
+              storage: privateStorage,
+              cipher,
+              host: createGraphBrokerHost(directory, false, httpFetch),
+            });
+            recoveryHandle = {
+              handle,
+              closeExtra: () => business.db.close(),
+            };
+          }
+          return recoveryHandle.handle.app;
         },
-        files: { readText: (filename) => readFile(filename, "utf8") },
-        callbackServer: { start: startOAuthCallbackServer },
-        authorization: {
-          present: async ({ url }) => {
-            if (new URL(url).protocol !== "https:")
-              throw new AppError("validation", "授权地址必须使用 HTTPS");
-            await shell.openExternal(url);
-            return "opened";
-          },
+        execute: async (emitter) => {
+          await disposeRecovery();
+          const host = createGraphBrokerHost(directory, false, httpFetch);
+          const runner = new StartupUpgradeRunner(
+            createGraphAgentUpgradePlan({
+              directory,
+              nativeBinding,
+              cipher,
+              host,
+              hasPrivateStorage: true,
+              activate: async () => {
+                const created = await createGraphServices({
+                  nativeBinding,
+                  directory,
+                  host,
+                  http: { fetch: httpFetch },
+                  cipher,
+                  files: { readText: (filename) => readFile(filename, "utf8") },
+                  callbackServer: { start: startOAuthCallbackServer },
+                  authorization: {
+                    present: async ({ url }) => {
+                      if (new URL(url).protocol !== "https:")
+                        throw new AppError("validation", "授权地址必须使用 HTTPS");
+                      await shell.openExternal(url);
+                      return "opened";
+                    },
+                  },
+                  directoryPicker: createElectronDirectoryPicker(dialog, BrowserWindow),
+                });
+                services = created;
+                nativeTheme.themeSource = created.appearance.getPreference().mode;
+                detachAppearance?.();
+                detachAppearance = created.appearance.onChanged((preference) => {
+                  nativeTheme.themeSource = preference.mode;
+                });
+                return createGraphHonoApp(created);
+              },
+            }),
+          );
+          return runner.run(emitter);
         },
-        directoryPicker: createElectronDirectoryPicker(dialog, BrowserWindow),
       });
-      const hono = createGraphHonoApp(services);
-      nativeTheme.themeSource = services.appearance.getPreference().mode;
-      detachAppearance = services.appearance.onChanged((preference) => {
-        nativeTheme.themeSource = preference.mode;
-      });
+
       const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
       protocol.handle(scheme, (request) => {
         const url = new URL(request.url);
@@ -120,9 +206,13 @@ else {
         const scoped = new Request(request, {
           signal: AbortSignal.any([request.signal, requests.signal]),
         });
-        if (url.pathname.startsWith("/api/")) return hono.fetch(scoped);
+        if (url.pathname.startsWith("/api/")) return startupGate!.app.fetch(scoped);
         return graphUiResource(path.join(root, "ui/dist"), url.pathname);
       });
+
+      // Kick off background initialization concurrently with immediate window creation.
+      void startupGate.start();
+
       window = new BrowserWindow({
         width: 1180,
         height: 830,
@@ -144,6 +234,8 @@ else {
       await window.loadURL(`${origin}/`);
     })
     .catch(async (error: unknown) => {
+      startupGate?.dispose();
+      await disposeRecovery();
       await services?.stop();
       release?.();
       release = undefined;
@@ -162,6 +254,8 @@ else {
     closing = true;
     requests.abort();
     void (async () => {
+      startupGate?.dispose();
+      await disposeRecovery();
       detachAppearance?.();
       detachAppearance = undefined;
       await services?.stop();

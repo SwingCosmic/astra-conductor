@@ -27,7 +27,7 @@ const fictionalSecret = "FICTIONAL-ONLY-SECRET-123456";
 function record(): TransferSnapshot["records"][number] {
   const account = {
     id: "account",
-    provider: "codex",
+    provider: "openai",
     offeringId: "codex",
     authMethod: "cli-import",
     stableIdentity: "fictional",
@@ -48,7 +48,8 @@ function record(): TransferSnapshot["records"][number] {
       contentType: "application/vnd.astraconductor.account-credential+json",
       payloadFormatVersion: 1,
       metadata: {
-        provider: "codex",
+        provider: "openai",
+        dataVersion: "2",
         offeringId: "codex",
         authMethod: "cli-import",
         maskedIdentifier: "fic***",
@@ -58,11 +59,13 @@ function record(): TransferSnapshot["records"][number] {
     payload: Buffer.from(
       JSON.stringify({
         version: 1,
+        dataVersion: 2,
         account,
         credentials: {
           version: 1,
+          dataVersion: 2,
           accountId: "account",
-          provider: "codex",
+          provider: "openai",
           authMethod: "cli-import",
           expiresAt: null,
           secrets: { refreshToken: fictionalSecret },
@@ -159,7 +162,7 @@ async function fixture() {
       getAccount: () => ({ refreshCredentials: () => {} }),
       getRefreshAccount: () => ({ refreshCredentials: () => {} }),
       findOffering: () => ({
-        provider: "codex",
+        provider: "openai",
         offering: { authMethods: [{ method: "cli-import" }] },
       }),
     } as unknown as ProviderRegistry,
@@ -217,7 +220,7 @@ describe("GraphAgent local migration binding", () => {
       migrationKey: f.transfer.migrationKey,
     });
     expect(preview.accounts).toMatchObject([
-      { id: "account", provider: "codex", maskedIdentifier: "fic***" },
+      { id: "account", provider: "openai", maskedIdentifier: "fic***" },
     ]);
     expect(JSON.stringify(preview)).not.toContain(fictionalSecret);
     await service.cancelPreview();

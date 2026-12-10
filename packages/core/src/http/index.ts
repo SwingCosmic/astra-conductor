@@ -1,5 +1,14 @@
 import { Hono, type Context } from "hono";
 export { migrationHttpService } from "./migration-service.js";
+export {
+  StartupGateController,
+  type StartupGateControllerOptions,
+} from "../startup/gate-controller.js";
+export {
+  createStartupRecoveryApp,
+  type StartupRecoveryAppOptions,
+  type StartupRecoveryHandle,
+} from "../startup/recovery-app.js";
 import { bodyLimit } from "hono/body-limit";
 import { BrokerError } from "@astra-conductor/credentials";
 import {

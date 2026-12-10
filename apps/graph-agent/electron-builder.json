@@ -24,7 +24,8 @@
     "allowToChangeInstallationDirectory": true,
     "installerIcon": "assets/icons/graphagent.ico",
     "uninstallerIcon": "assets/icons/graphagent.ico",
-    "installerHeaderIcon": "assets/icons/graphagent.ico"
+    "installerHeaderIcon": "assets/icons/graphagent.ico",
+    "artifactName": "${productName}-${version}-setup-${arch}.${ext}"
   },
   "extraResources": [
     {

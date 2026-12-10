@@ -5,6 +5,9 @@ import { registerElectronServices } from "./register-electron-services.js";
 import { ElectronProtocolAdapter, BUSINESS_SCHEME } from "./protocol-adapter.js";
 import { ElectronDynamicResourceService } from "./dynamic-resources.js";
 import { createHonoApp } from "../../server/http/create-hono-app.js";
+import { createPolyQuotaUpgradePlan } from "../../server/startup/polyquota-upgrader.js";
+import { createPolyQuotaBrokerHost } from "../common/credential-broker-host.js";
+import { SqliteStorage } from "../common/sqlite-storage.js";
 import {
   app,
   BrowserWindow,
@@ -23,11 +26,24 @@ import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { LoggerPort } from "@astra-conductor/core/internal";
+import {
+  StartupGateController,
+  StartupUpgradeRunner,
+  type LoggerPort,
+} from "@astra-conductor/core/internal";
+import { createStartupRecoveryApp, type StartupRecoveryHandle } from "@astra-conductor/core/http";
 import { PollingService } from "../../server/polling-service.js";
 import { PolyQuotaApplicationService } from "../../server/polyquota-application-service.js";
 import { envProxyAddress } from "../common/proxy-detection.js";
-import { taskbarProgress, trayIconFilename, trayTooltip } from "./quota-chrome.js";
+import {
+  resolveSystemTrayPolarity,
+  taskbarProgress,
+  trayIconFilenameForTone,
+  trayTone,
+  trayTooltip,
+  type TrayPolarity,
+  type TrayTone,
+} from "./quota-chrome.js";
 import { RefreshScheduler } from "../../server/refresh-scheduler.js";
 import { ElectronSafeStorageCipher } from "./safe-storage-cipher.js";
 import { runStorageSmoke, verifyStorageSmoke } from "../common/storage-smoke.js";
@@ -44,6 +60,8 @@ const productUserData = path.join(app.getPath("appData"), "AstraConductor", "Pol
 const databaseName = "polyquota.db";
 const productAppUserModelId = "io.astraconductor.polyquota";
 let runtime: PolyQuotaRuntime | null = null;
+let startupGate: StartupGateController | null = null;
+let recoveryHandle: StartupRecoveryHandle | null = null;
 let protocolAdapter: ElectronProtocolAdapter | null = null;
 let protocolRegistered = false;
 const outgoing = new AbortController();
@@ -124,12 +142,37 @@ function loadProductIcon(filename: string, fallback = "polyquota.png"): NativeIm
   throw new Error(`Unable to load PolyQuota icon: ${filename}`);
 }
 
-function loadTrayStatusIcon(filename: string): NativeImage {
-  for (const candidate of [filename, "tray-unknown-24.png", "tray-24.png", "polyquota.png"]) {
+function currentTrayPolarity(): TrayPolarity {
+  return resolveSystemTrayPolarity(nativeTheme, process.platform);
+}
+
+function loadTrayStatusIcon(
+  tone: TrayTone,
+  polarity: TrayPolarity = currentTrayPolarity(),
+): NativeImage {
+  const candidates = [
+    trayIconFilenameForTone(tone, polarity, process.platform),
+    trayIconFilenameForTone("unknown", polarity, process.platform),
+    process.platform === "win32" ? "tray-unknown.ico" : "polyquota-unknown.png",
+    process.platform === "win32" ? "polyquota.ico" : "polyquota.png",
+    "polyquota.png",
+  ];
+  for (const candidate of new Set(candidates)) {
     const icon = nativeImage.createFromPath(iconResourcePath(candidate));
     if (!icon.isEmpty()) return icon;
   }
-  throw new Error(`Unable to load PolyQuota tray icon: ${filename}`);
+  throw new Error(`Unable to load PolyQuota tray icon: ${tone} (${polarity})`);
+}
+
+function handleNativeThemeUpdated(): void {
+  if (quitting) return;
+  if (polyQuotaService) {
+    applyQuotaChrome();
+    return;
+  }
+  if (tray) {
+    tray.setImage(loadTrayStatusIcon("unknown"));
+  }
 }
 
 function windowOnTaskbar(): boolean {
@@ -160,7 +203,7 @@ function applyQuotaChrome(): void {
       if (quitting) return;
       const remaining = snapshot.compositeRemaining;
       if (tray) {
-        tray.setImage(loadTrayStatusIcon(trayIconFilename(remaining)));
+        tray.setImage(loadTrayStatusIcon(trayTone(remaining)));
         tray.setToolTip(trayTooltip(remaining));
       }
       applyTaskbarProgress(remaining, snapshot.settings.taskbarProgressEnabled);
@@ -174,16 +217,12 @@ function applyQuotaChrome(): void {
 }
 
 /**
- * 启动时仅按环境变量决定会话代理；没有环境变量则让 Chromium 遵循系统设置。
- * 不读取系统配置、不做检测——设置页"当前代理"的检测结论由 proxy-detection
- * 在被查询时按需得出。
+ * 窗口加载后的异步初始化阶段仅在存在代理环境变量时调用 fixed_servers；
+ * 无代理环境变量时跳过 setProxy({ mode: "system" }) 以避免阻塞持久分区与建窗。
  */
 async function configureSessionProxy(): Promise<void> {
   const address = envProxyAddress(process.env);
-  if (!address) {
-    await session.fromPartition(appPartition).setProxy({ mode: "system" });
-    return;
-  }
+  if (!address) return;
   const environmentBypass = process.env.NO_PROXY?.trim().replaceAll(",", ";");
   await session.fromPartition(appPartition).setProxy({
     mode: "fixed_servers",
@@ -196,6 +235,14 @@ async function configureSessionProxy(): Promise<void> {
 
 function resolveInitialWindowBackground(): string {
   return nativeTheme.shouldUseDarkColors ? "#1e1e1e" : "#f3f3f3";
+}
+
+async function disposeRecovery(): Promise<void> {
+  const current = recoveryHandle;
+  recoveryHandle = null;
+  if (current) {
+    await current.dispose().catch(() => undefined);
+  }
 }
 
 async function createWindow(): Promise<void> {
@@ -256,12 +303,14 @@ async function createWindow(): Promise<void> {
 
   win.webContents.on("did-finish-load", async () => {
     if (smoke) {
+      await startupGate?.ready.catch(() => undefined);
       console.log("POLYQUOTA_SMOKE_OK");
       setTimeout(() => app.quit(), 250);
       return;
     }
     if (desktopSmoke) {
       try {
+        await startupGate?.ready;
         const smokeScript = process.env.POLYQUOTA_DESKTOP_SMOKE_SCRIPT;
         if (!smokeScript) throw new Error("Desktop smoke script is required");
         const result = (await win.webContents.executeJavaScript(
@@ -290,7 +339,10 @@ async function createWindow(): Promise<void> {
 }
 
 function createTray(): void {
-  tray = new Tray(loadTrayStatusIcon("tray-unknown-24.png"));
+  if (tray) return;
+  tray = new Tray(loadTrayStatusIcon("unknown"));
+  nativeTheme.removeListener("updated", handleNativeThemeUpdated);
+  nativeTheme.on("updated", handleNativeThemeUpdated);
   tray.setToolTip("PolyQuota");
   tray.setContextMenu(
     Menu.buildFromTemplate([
@@ -315,11 +367,15 @@ function requestGracefulQuit(): void {
 }
 
 async function shutdownServices(): Promise<void> {
+  startupGate?.dispose();
+  startupGate = null;
+  await disposeRecovery();
   detachAppearance?.();
   detachAppearance = null;
   mainWindow?.destroy();
   mainWindow = null;
   powerMonitor.removeListener("resume", handleSystemResume);
+  nativeTheme.removeListener("updated", handleNativeThemeUpdated);
   tray?.destroy();
   tray = null;
   await runtime?.stop();
@@ -359,7 +415,8 @@ if (hasSingleInstanceLock) {
   app
     .whenReady()
     .then(async () => {
-      const databaseFile = path.join(app.getPath("userData"), databaseName);
+      const dataDir = app.getPath("userData");
+      const databaseFile = path.join(dataDir, databaseName);
       if (resetData) {
         await deleteStoredData(databaseFile);
         console.log("POLYQUOTA_RESET_DATA_OK");
@@ -378,33 +435,84 @@ if (hasSingleInstanceLock) {
         app.quit();
         return;
       }
-      await configureSessionProxy();
+
       const appSession = session.fromPartition(appPartition);
-      runtime = await startRuntime(
-        (registry) =>
-          registerElectronServices(registry, {
-            dataDirectory: app.getPath("userData"),
-            nativeBinding: sqliteNativeBindingPath(),
-            session: appSession,
-            signal: outgoing.signal,
-            logger: mainLogger,
-            credentialsAvailable: false,
-            openExternal: (url) => shell.openExternal(url),
-            showWindow: () => mainWindow?.show(),
-          }),
-        () => outgoing.abort(),
-      );
-      runtime.host.capabilities.credentials = await new ElectronSafeStorageCipher().isAvailable();
-      nativeTheme.themeSource = runtime.appearance.getPreference().mode;
-      detachAppearance = runtime.appearance.onChanged((preference) => {
-        nativeTheme.themeSource = preference.mode;
+      const nativeBinding = sqliteNativeBindingPath();
+
+      startupGate = new StartupGateController({
+        onExit: requestGracefulQuit,
+        getRecoveryApp: () => {
+          if (!recoveryHandle) {
+            const cipher = new ElectronSafeStorageCipher();
+            const host = createPolyQuotaBrokerHost(dataDir, process.env);
+            const storage = new SqliteStorage(databaseFile, { nativeBinding });
+            recoveryHandle = createStartupRecoveryApp({
+              product: "polyquota",
+              cacheDirectory: path.join(dataDir, "credential-sharing"),
+              privateDataDirectory: dataDir,
+              storage,
+              cipher,
+              host,
+            });
+          }
+          return recoveryHandle.app;
+        },
+        execute: async (emitter) => {
+          await disposeRecovery();
+          await configureSessionProxy();
+          const cipher = new ElectronSafeStorageCipher();
+          const host = createPolyQuotaBrokerHost(dataDir, process.env);
+          const runner = new StartupUpgradeRunner(
+            createPolyQuotaUpgradePlan({
+              dataDir,
+              nativeBinding,
+              cipher,
+              host,
+              canSwitchToPrivate: true,
+              activate: async () => {
+                const started = await startRuntime(
+                  (registry) =>
+                    registerElectronServices(registry, {
+                      dataDirectory: dataDir,
+                      nativeBinding: sqliteNativeBindingPath(),
+                      session: appSession,
+                      signal: outgoing.signal,
+                      logger: mainLogger,
+                      credentialsAvailable: false,
+                      openExternal: (url) => shell.openExternal(url),
+                      showWindow: () => mainWindow?.show(),
+                    }),
+                  () => outgoing.abort(),
+                );
+                started.host.capabilities.credentials = await cipher.isAvailable();
+                nativeTheme.themeSource = started.appearance.getPreference().mode;
+                detachAppearance?.();
+                detachAppearance = started.appearance.onChanged((preference) => {
+                  nativeTheme.themeSource = preference.mode;
+                });
+                runtime = started;
+                polyQuotaService = started.application;
+                refreshScheduler = started.scheduler;
+                polling = started.registry.get(Services.polling);
+                started.events.subscribe((event) => {
+                  if (event.type !== "changed" || quitting) return;
+                  applyQuotaChrome();
+                });
+                powerMonitor.on("resume", handleSystemResume);
+                if (!codexCliSmoke) {
+                  createTray();
+                  applyQuotaChrome();
+                }
+                return createHonoApp(started);
+              },
+            }),
+          );
+          return runner.run(emitter);
+        },
       });
-      polyQuotaService = runtime.application;
-      refreshScheduler = runtime.scheduler;
-      polling = runtime.registry.get(Services.polling);
-      const auth = runtime.auth;
+
       protocolAdapter = new ElectronProtocolAdapter(
-        createHonoApp(runtime),
+        startupGate.app,
         new ElectronDynamicResourceService(
           path.dirname(iconResourcePath("polyquota.png")),
           new Map([["product-icon", "polyquota.png"]]),
@@ -413,15 +521,18 @@ if (hasSingleInstanceLock) {
       );
       appSession.protocol.handle(BUSINESS_SCHEME, (request) => protocolAdapter!.handle(request));
       protocolRegistered = true;
-      runtime.events.subscribe((event) => {
-        if (event.type !== "changed" || quitting) return;
-        applyQuotaChrome();
-      });
+      installPageCsp(appSession, devServer ? new URL(devServer).origin : undefined);
+
+      // Start background initialization concurrently with immediate window creation.
+      void startupGate.start();
+
       if (codexCliSmoke) {
+        await startupGate.ready;
+        const auth = runtime!.auth;
         const authResult = await auth.start("codex", "cli-import");
         if (authResult.status !== "completed") throw new Error("Codex CLI import did not complete");
         const account = authResult.account;
-        const outcome = await polling.refresh(account.id);
+        const outcome = await polling!.refresh(account.id);
         if (outcome.status !== "updated") throw new Error("Codex CLI live refresh failed");
         console.log(
           `POLYQUOTA_CODEX_CLI_SMOKE_OK account=${account.maskedIdentifier} plan=${outcome.snapshot.plan} quotas=${outcome.snapshot.groups
@@ -432,11 +543,8 @@ if (hasSingleInstanceLock) {
         app.quit();
         return;
       }
-      powerMonitor.on("resume", handleSystemResume);
-      installPageCsp(appSession, devServer ? new URL(devServer).origin : undefined);
+
       await createWindow();
-      createTray();
-      applyQuotaChrome();
     })
     .catch(async (error: unknown) => {
       const detail = error instanceof Error ? `${error.name}: ${error.message}` : "未知错误";
@@ -470,7 +578,7 @@ app.on("before-quit", (event) => {
       .catch((error: unknown) => {
         console.error(
           "PolyQuota shutdown failed",
-          error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
+          error instanceof Error ? error.message : "unknown error",
         );
       })
       .finally(() => {

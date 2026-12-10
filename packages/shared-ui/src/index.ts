@@ -25,6 +25,7 @@ export * from "./ports/services";
 export * from "./presentation";
 export { default as FormDialog } from "./components/FormDialog.vue";
 export { default as ConfigField } from "./components/ConfigField.vue";
+export { default as BrandGlyph } from "./components/BrandGlyph.vue";
 export { default as ProviderMark } from "./components/ProviderMark.vue";
 export { default as CollapsiblePanel } from "./components/CollapsiblePanel.vue";
 export { default as ActionButton } from "./components/ActionButton.vue";
