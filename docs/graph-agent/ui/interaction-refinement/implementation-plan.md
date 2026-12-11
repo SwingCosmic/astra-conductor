@@ -27,7 +27,7 @@ flowchart LR
 
 ### 阶段 1A：紧凑桌面 Token 与按钮层级
 
-1. 在 [styles.css](../../../../packages/shared-ui/src/styles.css) 引入圆角（`4/6/8/10px`）、控件高度（`28/32/34px`）、表面层级与阴影 CSS 变量，收敛页面内边距、标题字阶、`.provider-mark`、`.account-avatar` 与按钮尺寸，新增 `.accent-action` 次强调按钮与 `.ghost-action` 轻量按钮样式（规范见 [设计第 1.2–1.3 节](./design.md#12-紧凑桌面工具-token-规范)）。
+1. 在 [styles/index.scss](../../../../packages/shared-ui/src/styles/index.scss) 引入圆角（`4/6/8/10px`）、控件高度（`28/32/34px`）、表面层级与阴影 CSS 变量，收敛页面内边距、标题字阶、`.provider-mark`、`.account-avatar` 与按钮尺寸，新增 `.accent-action` 次强调按钮与 `.ghost-action` 轻量按钮样式（规范见 [设计第 1.2–1.3 节](./design.md#12-紧凑桌面工具-token-规范)）。
 2. 同步收敛 [RichSelect.vue](../../../../packages/shared-ui/src/components/RichSelect.vue)、[ConfigField.vue](../../../../packages/shared-ui/src/components/ConfigField.vue)、[SegmentedControl.vue](../../../../packages/shared-ui/src/components/SegmentedControl.vue)、[TagToggleGroup.vue](../../../../packages/shared-ui/src/components/TagToggleGroup.vue) 及 [GraphAgent 样式表](../../../../apps/graph-agent/ui/src/styles/) 的高度与圆角。
 3. 新增通用同行输入组合样式 `.input-with-action` 与单行路径条 `.path-field`（见 [设计第 2.1 节](./design.md#21-凭据管理页同行输入组合消除文本框挤压按钮换行)）。
 

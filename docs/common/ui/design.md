@@ -6,7 +6,7 @@
 
 | 现有入口 | 可直接复用的行为 | 拆分时需处理的耦合 |
 | --- | --- | --- |
-| PolyQuota 的 `App.vue`、`AppSidebar.vue`、`styles.css` | Vue 3 布局、导航、全局反馈、断点、按钮、表单和弹窗 | 侧栏写死页名、品牌与版本。根组件订阅全量业务快照、处理通知并在账号接入后立即刷新用量，这些交给产品装配层。[根组件](../../../apps/polyquota/ui/src/App.vue) · [样式基线](../../../apps/polyquota/ui/src/styles.css) |
+| PolyQuota 的 `App.vue`、`AppSidebar.vue`、`styles.css` | Vue 3 布局、导航、全局反馈、断点、按钮、表单和弹窗 | 侧栏写死页名、品牌与版本。根组件订阅全量业务快照、处理通知并在账号接入后立即刷新用量，这些交给产品装配层。[根组件](../../../apps/polyquota/ui/src/App.vue) · [样式基线](../../../apps/polyquota/ui/src/styles/index.scss) |
 | `ProvidersView.vue`、`AuthModal.vue`、`presentation.ts` | 按 offering 分组、动态目录、设备码、回调、CLI 导入、Key 表单和 pending 会话恢复 | 弹窗直接注入 PolyQuota 服务，视图通过认证方式判断能否刷新。提取供应商图标和交互标签。配额、套餐及用量显示格式保留在 PolyQuota。[接入页](../../../packages/shared-ui/src/providers/ProvidersPage.vue) · [授权弹窗](../../../packages/shared-ui/src/providers/AuthDialog.vue) |
 | PolyQuota 凭据设置、GraphAgent 导入设置 | 组件状态、来源与接收端角色、目录选择、密钥交付或验证、脱敏预览和重试 | 两端已改为同一 Vue 页面调用公共服务分组，宿主返回来源/接收角色和实际操作能力。[存储管理组件](../../../packages/shared-ui/src/credentials/CredentialsPage.vue) · [GraphAgent 入口](../../../apps/graph-agent/ui/src/App.vue) |
 

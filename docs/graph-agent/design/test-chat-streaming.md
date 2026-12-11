@@ -1,6 +1,6 @@
 # GraphAgent 单轮测试对话重构设计
 
-**已接入 GraphAgent Web 与 Electron，组件版本为 OmniChat 0.4.5。** 一次测试只发送当前问题。页面按模型绑定的协议族选择 API 根，再按明细路由选用原生客户端，服务端把请求转到该族的上游入口，页面从原生响应中取出正文与公开思考。正文交给 OmniChat 自带的 Markdown 渲染，思考沿用它的 AI 聊天示例。[交互原型](../ui/test-chat/prototype.html) · [实施批次](../../common/core/provider/ui-three-phase/implementation-plan.md#测试对话与协议重构)
+**已接入 GraphAgent Web 与 Electron，组件版本为 OmniChat 0.4.5。** 一次测试只发送当前问题。页面按模型绑定的协议族选择 API 根，再按明细路由选用原生客户端，服务端把请求转到该族的上游入口，页面从原生响应中取出正文与公开思考。正文交给 OmniChat 自带的 Markdown 渲染，思考沿用它的 AI 聊天示例。[实施批次](../../common/core/provider/ui-three-phase/implementation-plan.md#测试对话与协议重构)
 
 ## 已替换的旧路径
 

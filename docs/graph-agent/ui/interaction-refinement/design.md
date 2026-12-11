@@ -18,7 +18,7 @@
 
 ### 1.2 紧凑桌面工具 Token 规范
 
-在 [共用样式](../../../../packages/shared-ui/src/styles.css) 的 `.app-shell` 下定义唯一视觉 Token 阶梯，[GraphAgent 样式变量](../../../../apps/graph-agent/ui/src/styles/_mixins.scss) 直接引用同一组 CSS 变量，消除重复硬编码。
+在 [共用样式](../../../../packages/shared-ui/src/styles/index.scss) 的 `.app-shell` 下定义唯一视觉 Token 阶梯，[GraphAgent 样式变量](../../../../apps/graph-agent/ui/src/styles/_mixins.scss) 直接引用同一组 CSS 变量，消除重复硬编码。
 
 | 维度 | Token 定义 | 目标值 | 适用范围 |
 | --- | --- | --- | --- |

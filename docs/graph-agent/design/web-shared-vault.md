@@ -186,7 +186,7 @@ flowchart LR
 
 ## 8. 页面
 
-交互原型：[Web 共享目录原型](../ui/web-shared-vault/prototype.html)。原型数据是虚构的 `D:/shared/acme-vault` 与 `graph-agent-demo`。页面路径是 D1 的已有授权接入，没有迁移密钥步骤。
+页面路径是 D1 的已有授权接入，没有迁移密钥步骤。
 
 表单只在 `migrationState == null` 且 `role == "receiver"` 时出现。其中的「选择目录」调用已有的 `selectDirectory`，不新增平台判断。空白实现返回的错误显示在现有状态行。桌面端的导出、导入、迁移和切回内置保持原条件。
 
