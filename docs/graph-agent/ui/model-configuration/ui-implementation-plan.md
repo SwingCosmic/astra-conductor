@@ -1,6 +1,6 @@
 # GraphAgent 模型配置 UI 实施方案
 
-本方案接续供应商与 Core 完成的数据结构改造。交付顺序为 **① 数据结构与接入点 → ② 布局和交互 → ③ 计费支持 → ④ 公共 UI 组件封装**。首轮界面只配置每百万输入、输出 tokens 的基础单价。供应商阶段三的别名与自定义参数转换沿用原计划。[供应商与 Core 数据实施方案](../../../common/core/provider/implementation-plan.md#模型配置改版的数据实施方案)
+本方案接续供应商与 Core 完成的数据结构改造。交付顺序为 **① 数据结构与接入点 → ② 布局和交互 → ③ 计费支持 → ④ 公共 UI 组件封装**。首轮界面只配置每百万输入、输出 tokens 的基础单价。供应商阶段三的别名与自定义参数转换沿用原计划。[供应商与 Core 数据实施方案](../../../common/core/provider/ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案)
 
 ## 2B 界面交付与验证
 
@@ -14,7 +14,7 @@ GraphAgent 的供应商页已接入本地自定义供应商管理。通过模板
 
 ## 第一步的交接条件
 
-协议族改版时，Core 和 GraphAgent 服务按 `providerId / offeringId / accountId / protocolFamily` 提供目录。明细绑定和草稿另带 `protocol`、操作及输入输出组合。UI 使用 GraphAgent 业务库生成的快照和同一套 HTTP/SSE 契约。接入点验收数据包含同一 OpenAI 供应商下的 Codex 订阅与官方 API Key，以及一个含 CN／US 两个 offering 的自定义供应商。每个账号只绑定一个 offering。供应商页维护名称、可选图标和按族共用的认证机制与额外参数，在 offering 下设置族根地址并启用明细端点；账号行维护展示名、启停和凭据动作。指定的 2A 共享测试库从零个自定义供应商开始验收。另用隔离夹具验证待绑定账号的提示。[多 offering 验收](../../../common/core/provider/implementation-plan.md#openai-的两个-offering) · [族目录与明细配置](../../design/business-database.md#协议族绑定与目录迁移)
+协议族改版时，Core 和 GraphAgent 服务按 `providerId / offeringId / accountId / protocolFamily` 提供目录。明细绑定和草稿另带 `protocol`、操作及输入输出组合。UI 使用 GraphAgent 业务库生成的快照和同一套 HTTP/SSE 契约。接入点验收数据包含同一 OpenAI 供应商下的 Codex 订阅与官方 API Key，以及一个含 CN／US 两个 offering 的自定义供应商。每个账号只绑定一个 offering。供应商页维护名称、可选图标和按族共用的认证机制与额外参数，在 offering 下设置族根地址并启用明细端点；账号行维护展示名、启停和凭据动作。指定的 2A 共享测试库从零个自定义供应商开始验收。另用隔离夹具验证待绑定账号的提示。[多 offering 验收](../../../common/core/provider/ui-three-phase/implementation-plan.md#openai-的两个-offering) · [族目录与明细配置](../../design/business-database.md#协议族绑定与目录迁移)
 
 ## 第二步：布局和交互
 
@@ -32,9 +32,9 @@ GraphAgent 的供应商页已接入本地自定义供应商管理。通过模板
 
 ## 第三步：接入计费支持
 
-在 GraphAgent 自定义供应商的 offering 下，分别登记图片生成、图片编辑和其他可配置端点。模型编辑器根据类型、操作和输入输出组合筛选该账号可绑定的端点，持久化配置并验证，不发送媒体请求。[端点配置与绑定验收](../../../common/core/provider/implementation-plan.md#自定义-api-端点与模型绑定)
+在 GraphAgent 自定义供应商的 offering 下，分别登记图片生成、图片编辑和其他可配置端点。模型编辑器根据类型、操作和输入输出组合筛选该账号可绑定的端点，持久化配置并验证，不发送媒体请求。[端点配置与绑定验收](../../../common/core/provider/ui-three-phase/implementation-plan.md#自定义-api-端点与模型绑定)
 
-数据侧价卡与计算契约就绪后，扩展同一价格页，按操作、接入产品和套餐展示可用计量项。现金零价、订阅含量、未知分别显示。输入同一份样例负载，展示所用版本、命中档位或时段、行金额与总价；单轮结果区标明估算或回执来源。[Core 计费实施步骤](../../../common/core/provider/implementation-plan.md#第三步计费数据与计算)
+数据侧价卡与计算契约就绪后，扩展同一价格页，按操作、接入产品和套餐展示可用计量项。现金零价、订阅含量、未知分别显示。输入同一份样例负载，展示所用版本、命中档位或时段、行金额与总价；单轮结果区标明估算或回执来源。[Core 计费实施步骤](../../../common/core/provider/ui-three-phase/implementation-plan.md#第三步计费数据与计算)
 
 - 在基础价格上增加缓存、按次、大小／时长等计量、阶梯与峰谷编辑，提供订阅和超额规则。用带时区的峰谷边界及相同型号的 API／订阅两张价卡回归。
 - 启用价格和套餐筛选，只在同币种、同计量和适用条件下排序。用未知、套餐内及明确零价三个条目验证显示结果。

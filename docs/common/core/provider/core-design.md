@@ -1,13 +1,14 @@
 # 供应商平台 Core 功能详细设计
 
-2026-11-15 · 阶段二已实现账号连接、目录发现、字段合并和标准单轮请求。本文同时保留完整注册表与协议的目标形状，第 8 节的自定义映射列入阶段三。数据文件、操作级能力与系列继承的后续契约见[模型结构](./model-structure.md)。[协议边界](./protocol-design.md) · [总体设计](./design.md) · [接入场景](./connections-and-models.md) · [实施方案](./implementation-plan.md)
+2026-11-15 · 阶段二已实现账号连接、目录发现、字段合并和标准单轮请求。本文同时保留完整注册表与协议的目标形状，第 8 节的自定义映射已随阶段三交付。数据文件、操作级能力与系列继承的后续契约见[模型结构](./model-structure.md)；供应商标识、图标分层与启动数据升级见[供应商标识重构设计](../provider-identity/design.md)，落地模块见第 12 节。[协议边界](./protocol-design.md) · [总体设计](./design.md) · [接入场景](./connections-and-models.md) · [实施方案](./ui-three-phase/implementation-plan.md)
 
 ## 1. 从现有代码扩展
 
 | 代码落点 | 当前实现与后续边界 |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `providers/types.ts`、`catalog.ts`、`registry.ts` | 已校验可选账号、用量、模型目录与推理 facet；接入点可显式声明订阅用量资格，账号的协议与地址由路由解析器确定。 |
-| `providers/<provider>/descriptor.ts`、`bundle.ts`、`contributions.ts` | 已在七个既有供应商之外登记普通 API Key 接入点。固定路由和账号自定义路由均按可执行能力装配。 |
+| `providers/<providerId>/descriptor.ts`、`bundle.ts`、`contributions.ts` | 登记十家内置供应商与十五个接入点，源码目录与 `providerId` 一一对应。固定路由和账号自定义路由均按可执行能力装配。 |
+| `providers/identity-migration.ts`、`startup/` | 规范供应商标识、业务库整库版本与凭据数据级版本、启动门控、备份回滚及 broker 不可写时的拒绝升级（第 12 节）。 |
 | `credential-service.ts`、`credential-vault.ts`、`shared-credential-service.ts` | 在同一个活动凭据后端提供新连接记录的读取与编辑，保留已有 adapter 使用的 `load/saveAccount/refresh`。私有密文和共享 payload 的格式分派收在这里                                                                                 |
 | `services/contracts.ts`、`ports.ts` | 复用 HTTP 与存储端口。GraphAgent 模型服务使用活动业务存储保存账号目录、字段覆盖和测试选择。[模型服务](../../../../apps/graph-agent/src/server/model-service.ts) |
 | `model-catalog/`、`providers/model-*.ts` | `facts.ts` 保存字段与报价的分层合并逻辑（`resolveModelFacts`），`model-discovery.ts` 解析列表，`model-chat.ts` 负责标准编码与发送。版本化预置数据包在 GraphAgent 侧交付（`apps/graph-agent/resources/model-presets/`（manifest 与数据分片分离），按修订导入 SQLite）；自定义映射按阶段三扩展。 |
@@ -38,6 +39,7 @@ Core 消费 `contract/common` 的公开事实与格式校验，保留自身 face
 interface ProviderDescriptor {
   provider: ProviderId;
   displayName: string;
+  iconKey?: string; // 供应商品牌图标键，已实现
   offerings: ProviderOfferingDescriptor[];
   capabilities: ProviderCapability[]; // 已实现
   protocolRoutes: ProtocolRouteDescriptor[]; // 待实施，由接入点引用
@@ -51,7 +53,7 @@ interface ProviderOfferingDescriptor {
   provider: ProviderId;
   displayName: string;
   description?: string;
-  iconKey?: string;
+  iconKey?: string; // 接入点图标键，已实现
   websiteUrl?: string;
   authMethods: ProviderAuthMethodDescriptor[];
   plans: readonly ProviderPlanDescriptor[]; // 接入点级，已实现
@@ -68,17 +70,17 @@ interface ProviderPlanDescriptor {
 }
 ```
 
-上表为目标形状。阶段二在原七个 descriptor 外增加 `compatible-api-key`；能力按实际实现声明，协议路由在 `providers/model-routes.ts` 中解析。`plans` 已随账号持久化 `offeringId` 迁至接入点级（GLM 两个接入点各持一份相同目录，允许独立演进），offering 不再有 `region` 字段。`providers/catalog.ts` 聚合为唯一目录端点并构造期校验：provider id 格式（slug）与重复、offering 归属与 id 格式、offering 内认证方式 id 格式与重复、iconKey 与 sourcePathHint 合法性、capability 取值、接入点内 plan 的 id/multiplier/match 合法性（2026-10 结构侧批次：供应商/认证方式集合改为从注册 descriptors 收集导出，"未知 provider"检查转为结构性校验）。快照经 `PublicProviderDescriptor` 透出 provider/displayName、offerings 全部展示字段（含 iconKey 与 sourcePathHint）与各接入点的 plans（仅 id/displayName——match 键是 core 内部数据层标识，不过 IPC，套餐展示标签由主进程解析固化进 `PublicUsage.planLabel` 下发）；倍率与 `source` 属于运行期评分事实，不进公开目录。
+上表为目标形状。当前目录为[总体设计 §2](./design.md#内置供应商与接入点)所列的十家内置供应商；能力按实际实现声明，协议路由在 `providers/model-routes.ts` 中解析。`plans` 已随账号持久化 `offeringId` 迁至接入点级（`zai` 两个接入点各持一份相同目录，允许独立演进），offering 不再有 `region` 字段。`providers/catalog.ts` 聚合为唯一目录端点并构造期校验：provider id 格式（slug）与重复、offering 归属与 id 格式、offering 内认证方式 id 格式与重复、供应商与接入点的 iconKey 及 sourcePathHint 合法性、capability 取值、接入点内 plan 的 id/multiplier/match 合法性（2026-10 结构侧批次：供应商/认证方式集合改为从注册 descriptors 收集导出，"未知 provider"检查转为结构性校验）。快照经 `PublicProviderDescriptor` 透出 provider/displayName/iconKey、offerings 全部展示字段（含 iconKey 与 sourcePathHint）与各接入点的 plans（仅 id/displayName——match 键是 core 内部数据层标识，不过 IPC，套餐展示标签由主进程解析固化进 `PublicUsage.planLabel` 下发）；倍率与 `source` 属于运行期评分事实，不进公开目录。
 
-`displayName` 与 `description` 是 core 持有的标准表述（语言中立或与产品 UI 语言一致，一份即可）；UI 可以按 `offeringId` 覆盖更适合产品的名称与图标，但不得改变能力或可执行状态，也不得再保存一份供应商事实副本（本地化现阶段不做，归属边界见 §2.5）。
+`displayName` 与 `description` 是 core 持有的标准表述（语言中立或与产品 UI 语言一致，一份即可）；UI 按 `iconKey` 映射图标资产，不保存名称副本，不得改变能力或可执行状态，也不得再保存一份供应商事实副本（本地化现阶段不做，归属边界见 §2.5）。
 
 `plans` 已位于接入点级，按账号保存的 `offeringId` 查表。运行期将上游 `usage.plan` 归一化后匹配 `match`，取得评分倍率；`source` 区分官方公布与一次性推断。目录不在运行期猜测新套餐。服务端将解析的 `planKey` / `planLabel` 固化进公开用量，标签按目录 `displayName` → 上游原始展示名 → 原始标识串回退；未识别档位保留 `planKey: null`。UI 展示结果和未知提示，不另建套餐名称表。
 
-BigModel 与 Z.ai 已由两个 offering 承载。`region` 不再出现在公开 descriptor、认证输入或账号元数据中；GLM 实现内部按 `offeringId` 选择端点。未来协议路由与模型目录继续按接入点扩展，不能恢复 `region` / `presentationId` 的展示猜测。旧问题与迁移结果见[迁移沿革](./migration-history.md#3-当前问题)。
+智谱 / Z.ai（`zai`）的 BigModel 与 Z.ai 已由两个接入点承载。`region` 不再出现在公开 descriptor、认证输入或账号元数据中；`zai` 实现内部按 `offeringId` 选择端点。未来协议路由与模型目录继续按接入点扩展，不能恢复 `region` / `presentationId` 的展示猜测。旧问题与迁移结果见[迁移沿革](./migration-history.md#3-当前问题)。
 
 core 不持有用量标签映射：配额与附加项的展示直接使用上游原生 `displayName`，缺失时经窗口时长等纯展示计算回退到 key 原样；本地化现阶段整体不做，未来若做也归 UI 层（§2.5）。
 
-`iconKey` 由 core 声明键、UI 持有资产映射；二进制图标资产不进入 core。缺失映射时 UI 使用自己的视觉回退，不虚构供应商。
+`iconKey` 由 core 声明键、UI 持有资产映射；二进制图标资产不进入 core。图标分两层：供应商图标 `resolveProviderIcon(descriptor)` 只查询 `descriptor.iconKey`；接入点图标 `resolveOfferingIcon(offering, provider)` 依次查询 `offering.iconKey`、`provider.iconKey`。均未命中时显示名称首字符，不借用其他供应商或子接入点的图标。[解析实现](../../../../packages/shared-ui/src/presentation.ts)
 
 `capabilities` 表示供应商贡献提供的共享能力面，不把每种认证方式或 API 端点混入同一枚举。具体认证方式由 offering 声明，模型与协议支持由后续的 route 和 model descriptor 声明。
 
@@ -167,7 +169,7 @@ interface ProviderAuthFlow {
 
 ### 3.1 构造规则
 
-应用组合根一次性提交全部 `ProviderContribution`。账号和用量 facet 已通过该注册表分派。当前目录和推理 facet 的实现签名仍引用公共模型函数，组合工厂也会按目录能力统一补齐两项；下列构造规则包含尚待落实的模型策略校验。注册项、调用时选择条件和现有公共分支的对应关系见[供应商请求策略的注册与分派](./request-dispatch.md)。
+应用组合根一次性提交全部 `ProviderContribution`。账号和用量 facet 已通过该注册表分派。当前目录和推理 facet 的实现签名仍引用公共模型函数，组合工厂也会按目录能力统一补齐两项；下列构造规则包含尚待落实的模型策略校验。注册项、调用时选择条件和现有公共分支的对应关系见[供应商请求策略的注册与分派](./policy-refactor/design.md)。
 
 注册表构造必须完整校验：
 
@@ -198,7 +200,7 @@ interface ProviderAuthFlow {
 - 模型选择先核对账号归属及 offering，再从端点注册表核对明细路由所属协议族。专用单端点族可在输入时按[默认选择规则](../../contract/common-api.md#专用单端点族的默认选择)解析缺省明细。通用 LLM 始终要求具体端点。随后在该账号的族目录或手工来源中解析 `modelId`，执行前检查端点操作能力与当前 `bindingRevision`。
 - 缺少实现：账号进入 `provider-unavailable` 状态，保留本地数据，禁止刷新和认证；
 - 未知 offering：拒绝新增认证，不按 provider 的第一个 offering 猜测；
-- 未知账号 provider：拒绝执行并保留可诊断错误，不迁移到相似标识。
+- 未知账号 provider：拒绝执行并保留可诊断错误，不迁移到相似标识。旧标识只在启动升级阶段按显式映射表归一（第 12 节），运行期查找一律使用规范标识。
 
 ## 4. 应用组合与绑定
 
@@ -218,23 +220,37 @@ const refreshCoordinator = new RefreshCoordinator(storage, credentialService, pr
 
 同一个 `providerRegistry` 同时交给认证、刷新、模型目录、推理准备、公共快照和诊断服务。不得为每个子系统重新构造供应商表。
 
-当前落地形态（阶段 B 完成）：八家供应商（Codex、GLM、Grok Build、Antigravity、Claude Code、OpenCode Go、GitHub Copilot、Kimi）的 adapter、provisioner、auth-flow 与重置卡兑换协议全部位于 core `providers/<id>/`，各供应商的组合细节收在 `providers/<id>/bundle.ts` 组合工厂并由 `createProviderContributions(services)` 聚合；产品服务端组合根只创建宿主端口（http/browser/callbackServer/storage/vault）并构造唯一 `ProviderRegistry`，无任何按供应商命名的构造与映射。`RefreshCoordinator` 与 `AuthCoordinator` 均从注册表取得对应 facet，重复 provider 或 facet 与能力声明不符在注册表构造期即失败。
+当前落地形态：十家内置供应商的适配器、provisioner、认证流、用量协议与模型策略全部位于 core `providers/<providerId>/`，目录名等于 `providerId`。各供应商的组合细节收在 `providers/<providerId>/bundle.ts` 组合工厂并由 `createProviderContributions(services)` 聚合；产品服务端组合根只创建宿主端口（http/browser/callbackServer/storage/vault）并构造唯一 `ProviderRegistry`，无任何按供应商命名的构造与映射。多接入点供应商在目录内拆分：`openai/` 承载 Codex 订阅与 OpenAI API，`google/` 承载 Antigravity 与 Gemini API，`moonshot/` 承载 Kimi Code 两个订阅接入点与 Kimi API，`zai/` 承载 BigModel 与 Z.ai。`RefreshCoordinator` 与 `AuthCoordinator` 均从注册表取得对应 facet，重复 provider 或 facet 与能力声明不符在注册表构造期即失败。
 
-### 4.2 Codex 绑定
+| 目录 | 接入点与实现文件 |
+| --- | --- |
+| `providers/openai/` | `codex`（`CodexAdapter`、认证流、重置卡兑换）与 `openai-api-key`（仅模型策略） |
+| `providers/anthropic/` | `claude-code`（`ClaudeAdapter`、认证流） |
+| `providers/google/` | `antigravity`（`AntigravityAdapter`、认证流）与 `gemini-api-key`（`geminiModelPolicy`） |
+| `providers/zai/` | `bigmodel-coding-plan`、`zai-coding-plan`（共用 `GlmAdapter`、ZCode 凭据导入、重置卡兑换；按 `offeringId` 选择上游端点） |
+| `providers/xai/` | `grok-build`（`GrokBuildAdapter`、认证流） |
+| `providers/moonshot/` | `kimi-code-cn`、`kimi-code-global`、`kimi-api-key`（`KimiAdapter`、认证流、`regions.ts`） |
+| `providers/deepseek/` | `deepseek-api-key`（`index.ts` 同时持有 descriptor 与 `deepSeekModelPolicy`） |
+| `providers/github/` | `github-copilot`（`CopilotAdapter`、认证流） |
+| `providers/opencode/` | `opencode-go`（`OpencodeGoAdapter`、认证流） |
+| `providers/compatible-api-key/` | 历史兼容模板，仅 descriptor 与通用策略 |
 
-Codex 贡献包含：
+[贡献清单](../../../../packages/core/src/providers/contributions.ts) · [注册表](../../../../packages/core/src/providers/registry.ts)
 
-- `providerId: "codex"`；
-- offering `codex`；
-- 浏览器 OAuth、设备码和 Codex CLI 导入；
-- OAuth 凭据刷新；
-- Codex 用量查询与 `groups + extras` 归一化。
+### 4.2 OpenAI 绑定
 
-现有 `CodexAdapter` 与 `CodexAccountProvisioner` 已由 account / usage facet 组合；认证完成时仍由 provisioner 保存，统一保存归属的后续工作见 §2.4。已经搬运的认证和用量协议解析本身不重写；阶段二已通过独立的模型目录和推理 facet 接入 Codex Responses；完整 codec 与执行器仍由后续推理专项跟进。
+`openai` 贡献包含两个接入点，形态是“订阅 + 按量 API”：
 
-### 4.3 GLM 绑定
+| 接入点 | 能力 | 认证与路由 |
+| --- | --- | --- |
+| `codex` | 账号、订阅用量、模型目录、推理 | 浏览器 OAuth、设备码和 Codex CLI 导入；OAuth 凭据刷新；固定 `https://chatgpt.com/backend-api/codex`，只开放 `openai-responses` |
+| `openai-api-key` | 模型目录、推理 | 项目 API Key；固定 `https://api.openai.com/v1`，开放 `openai-chat` 与 `openai-responses`；声明 `supportsSubscriptionUsage: false` |
 
-GLM 贡献包含一个 `providerId: "glm"` 和两个接入点：`bigmodel-coding-plan`（国内 bigmodel 端点）与 `zai-coding-plan`（国际 z.ai 端点）。两者共享 ZCode 导入与 API Key 认证及同一套账号/用量实现，但上游接口地址不同——它们是两个接入点，不是同一接入的地区变体。端点选择是 GLM 实现内部按 `offeringId` 的私有绑定，不再以 `region` 字段出现在 descriptor、认证输入或账号元数据中；账号持久化 `offeringId` 后，`publicMetadata.region` / `presentationId` 与 UI 的 `accountPresentationId` 恢复逻辑一并删除（阶段 C 第 3、4 条，背景见 §2.2）。阶段二已为两个接入点分别绑定固定的 OpenAI Chat 与 Anthropic Messages 路由，按账号所属接入点解析地址。[GLM 路由](../../../../packages/core/src/providers/model-routes.ts)
+Codex 的用量查询与 `groups + extras` 归一化、订阅共享记录租约与 PolyQuota 刷新资格沿用原实现；订阅经独立的模型目录与推理 facet 接入 Responses。现有 `CodexAdapter` 与 `CodexAccountProvisioner` 已由 account / usage facet 组合；认证完成时仍由 provisioner 保存，统一保存归属的后续工作见 §2.4。两个接入点分别由 `codexModelPolicy` 与 `openAiApiKeyModelPolicy` 提供模型策略，见[策略清单](./policy-refactor/design.md#5-供应商与模板的策略实现清单)。本供应商标识原为 `codex`，[供应商标识重构](../provider-identity/design.md#12-内置供应商重构对照表)后归入 `openai`。
+
+### 4.3 智谱 / Z.ai 绑定
+
+`zai` 贡献包含两个接入点：`bigmodel-coding-plan`（国内 BigModel 端点）与 `zai-coding-plan`（国际 Z.ai 端点）。两者共享 ZCode 导入与 API Key 认证及同一套账号/用量实现（`GlmAdapter`），但上游接口地址不同——它们是两个接入点，不是同一接入的地区变体。端点选择是实现内部按 `offeringId` 的私有绑定，不以 `region` 字段出现在 descriptor、认证输入或账号元数据中；账号持久化 `offeringId` 后，`publicMetadata.region` / `presentationId` 与 UI 的 `accountPresentationId` 恢复逻辑一并删除（阶段 C 第 3、4 条，背景见 §2.2）。两个接入点分别绑定固定的 OpenAI Chat 与 Anthropic Messages 路由，按账号所属接入点解析地址。本供应商标识原为 `glm`，[供应商标识重构](../provider-identity/design.md#12-内置供应商重构对照表)后改为 `zai`，与模型预置的 `vendor` 一致。[路由解析](../../../../packages/core/src/providers/model-routes.ts) · [模型策略](../../../../packages/core/src/providers/zai/model-policy.ts)
 
 ### 4.4 GraphAgent 绑定
 
@@ -260,7 +276,7 @@ Grok Build 与 Antigravity 曾按此原则停留在“预告”状态，如今�
 
 ### 4.6 DeepSeek 内置 API Key 绑定
 
-DeepSeek 的完整详细设计——包括数据驱动的 `routeConfig`、统一账号路由存储 `account.routes.<accountId>`、三条路由的参数与思考映射真值表、非推理/未知型号边界、原生只读校验及预期出站 JSON——见[DeepSeek 详细设计](./request-dispatch.md#4-deepseek-详细设计)。
+DeepSeek 的完整详细设计——包括数据驱动的 `routeConfig`、统一账号路由存储 `account.routes.<accountId>`、三条路由的参数与思考映射真值表、非推理/未知型号边界、原生只读校验及预期出站 JSON——见[DeepSeek 详细设计](./policy-refactor/design.md#4-deepseek-详细设计)。
 
 DeepSeek 按内置普通 API Key 接入，注册 ID 为 `deepseek`，offering 为 `deepseek-api-key`。官方默认地址与用户自建网关地址均复用同一份 `deepSeekModelPolicy`。自定义地址保存在本机 profile，不进入共享凭据（共享凭据仅携带最小 `provider-key+json` v3 的 Key 与修订）；普通 Key 不参与 PolyQuota 订阅用量刷新。
 
@@ -274,29 +290,25 @@ DeepSeek 按内置普通 API Key 接入，注册 ID 为 `deepseek`，offering �
 
 ### 4.7 Kimi 绑定
 
-Kimi 贡献（2026-12-02 接入）包含一个 `providerId: "kimi"` 和三个接入点，形态是 GLM（同一供应商的国内 / 国际两个订阅接入点）与 Codex（订阅 + 按量 API）两种先例的组合：
+Kimi 贡献（2026-12-02 接入）归属 `providerId: "moonshot"`（供应商标识重构前为 `kimi`），包含 `kimi-code-cn`、`kimi-code-global` 两个订阅接入点与 `kimi-api-key` 开放平台接入点。接入点形态、客户端身份边界、用量形态解析、套餐映射、设备标识与 `kimiApiKeyModelPolicy` 的完整绑定设计见[Kimi Code 与 Moonshot 开放平台绑定设计](./moonshot-kimi/design.md)。
 
-| 接入点                  | 能力                     | 认证方式                                                                                     |  说明                                                                                                                                                  |
-| ----------------------- | ------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kimi-code-cn`          | 账号 + 订阅用量          | `api-key`（默认标签页）、`device-code`（声明 `cli-identity` 布尔选项）                       |  Kimi Code 国内版：`api.kimi.com/coding/v1`、`auth.kimi.com`                                                                                           |
-| `kimi-code-global`      | 账号 + 订阅用量          | 同上                                                                                         |  Kimi Code 国际版：`api.kimi.ai/coding/v1`、`auth.kimi.ai`（API 主机见官方模型配置文档；鉴权主机来自第三方观测，待验收确认）                           |
-| `kimi-api-key`          | 模型目录 + 推理          | `api-key`（`connectionKind: "editable-routes"`，经 Key 连接创建账号）                        |  Moonshot 开放平台：`openai-chat` / `openai-responses` 根 `https://api.moonshot.cn/v1`，`anthropic-messages` 根 `https://api.moonshot.cn/anthropic/v1` |
+### 4.8 Google 绑定
 
-地区与 GLM 相同，是 Kimi 实现内部按 `offeringId` 解析端点的私有绑定（`providers/kimi/regions.ts`），不出现在 descriptor、认证输入或账号元数据中。两个订阅接入点本轮只提供账号与用量：供应商虽声明 `model-catalog` / `inference`（由 `kimi-api-key` 承载），但这两个接入点的模型策略不带路由，`resolveModelRoutes` 返回空，不参与目录与推理；Kimi Code 端点上的推理与预置列为后续接入内容。
+`google` 贡献由 Antigravity 与 Gemini API 合并而成，结构与 `openai` 一致：
 
-**客户端身份**是本接入的核心边界。Kimi Code 订阅按官方社区规范“仅限交互式使用、兼容主流编程工具”，同时明确禁止伪造或篡改客户端身份（海外指引注明篡改 User-Agent 可能导致会员权益暂停）。上游 OmniRoute 对授权、刷新与用量请求无条件携带官方 CLI 指纹（`X-Msh-Platform: kimi_code_cli` 与 `kimi-code-cli/<version>`），本项目不沿用：默认以真实身份 `astra-conductor` 发起设备码授权、令牌刷新与 `/usages` 查询（只携带事实性的设备字段）；CLI 指纹改为设备码认证方式上的声明式选项 `cli-identity`，仅当用户显式开启时记录 `publicMetadata.clientIdentity = "kimi-code-cli"`，此后的刷新与用量读取沿用授权时的选择。
+| 接入点 | 能力 | 认证与路由 |
+| --- | --- | --- |
+| `antigravity` | 账号、订阅用量 | 浏览器 OAuth；凭据刷新；用量读取；无模型路由 |
+| `gemini-api-key` | 模型目录、推理 | API Key；`connectionKind: "editable-routes"`，按协议族编辑根地址；开放 `gemini-generate-content`、`gemini-tts`、`gemini-interactions-tts` |
 
-其余绑定事实：
+合并时按 `offeringId` 收口了原先按 `providerId` 索引的内部耦合，新增订阅接入点时沿用同样的约束：
 
-- 用量读取 `GET {apiBaseUrl}/usages` 有两种生产形态，叶子层同时解析：计数形态（`usage` 为周窗口、`limits[]` 为各自独立的滚动窗口，键由窗口时长派生，如 `code_5h` / `code_7d`，`rawAmounts` 为真）与比例池形态（`usages.limit_5h` / `limit_7d` / `limit_month_total` / `limit_month_code`，字段 `used_ratio` + `reset_time`，百分比合成刻度）。同一窗口两种形态并存时，只有计数是真实读数、重置时刻相差不超过 2 秒且计数更耗尽才保留计数，其余以有效比例池为准（来源：CodexBar 线上 issue #3694 / #3754 / #4306 的合并规则）。`limit_month_total` 是与 Kimi 其余功能共享的月度总额度窗口（`month_total`）；`limit_month_code` 只是其中 Kimi Code 的占用，作为附加信息 `month-code-share` 输出。utilization 回退形态同样是百分比合成刻度。加油包（`boosterWallet`）以 extras 输出：`extra-credits` 余额、`extra-usage` 状态、`monthly-used`、`monthly-limit`；上游支付方式等非白名单字段不进入快照。
-- 无额度账号（2026-12-02 真实账号验证）：Free 账号的返回既没有会员等级也没有任何窗口。已连接但无窗口是成功形态，快照的分组为空，由 PolyQuota 卡片在用量区显示“当前订阅暂无额度信息”；返回体只剩未知键时抛出带顶层键名的上游错误（`用量返回形态未识别`），不把形态漂移伪装成无额度。
-- 套餐标识是叶子层映射后的档位名：上游未给出等级（缺省或 `LEVEL_UNSPECIFIED`）时为空串，公开快照不显示套餐标签；适配器在“无等级且无任何窗口”时归为 `free`（官方口径：Kimi Code 仅新套餐 Plus 及以上、旧套餐 Andante 及以上可用，Free 与 Go 不含编程额度；Go 账号是否带等级待验证）。旧档 `Allegro` 等按 `legacy` 保留，新档倍率以 Plus 为基准 1（`go` 0.5、`plus` 1、`pro` 2、`max` 7、`ultra` 14，`published`：官方会员定价页的 Agent 额度倍数相对 Go 为 2 / 4 / 14 / 28，Kimi Code 与会员共享同一额度），详见[套餐目录目标](../2026-10-drift-review/plan-catalog-target.md) 第 9 节。
-- 设备标识：Kimi 按设备签发并在每次刷新旋转令牌，授权与刷新必须复用同一 `deviceId`。稳定标识保存在产品设置库（`provider.kimi.deviceId`），设备名称 / 型号 / 系统版本随授权结果写入 `publicMetadata`；这些键与 `clientIdentity` 一并列入共享凭据的订阅声明（`subscriptionClaims.kimi`），共享模式下刷新同样可用。
-- 账号稳定身份：API Key 账号为 `kimi-code:<region>:<sha256 指纹>`；设备码账号优先取访问令牌 JWT 的 `sub`，缺失时退回 refresh token 指纹（跨重新授权不稳定，属降级形态）。刷新提前量走 `provider-expiry-window`；API Key 账号没有过期与刷新协议，`canUseCurrentCredentials` 恒为真。
-- 开放平台策略 `kimiApiKeyModelPolicy`：K3 系列思考始终开启（拒绝关闭与 `low / high / max` 之外的强度）、推理输出为完整思考内容；采样参数由服务端固定（`temperature` 1.0、`top_p` 0.95、`n` 1、两项 penalty 0），编译请求丢弃所设温度与 top P 并告警，原生代理请求体中的这些字段由 `forbiddenFields` 显式拒绝；Chat Completions 额外禁止 `thinking` 开关字段。Moonshot 的 Messages 端点同样是 Bearer 鉴权，`transformAuthHeaders` 把 `x-api-key` 换成 `Authorization: Bearer`（自定义供应商显式选择鉴权头时尊重其选择）。
-- 模型预置按 vendor `moonshot` 绑定到 `kimi-api-key`：供应商 `displayName` 为 “Moonshot Kimi”，使 `moonshot` 家族的预置（`kimi-k3` / `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed`）经 `matchesVendor` 命中该接入点。
+1. **能力与注册不变量**：`googleDescriptor` 声明账号、用量、模型目录与推理。`AuthCoordinator` 的构造对账跳过声明了 `connectionKind` 的 `gemini-api-key`，只核对 `antigravity` 的浏览器 OAuth。`google` 为 `antigravity` 注册只含 `offeringId` 的占位策略 `antigravityModelPolicy`，满足注册表“声明模型能力的供应商须覆盖每个接入点”的校验；`gemini-api-key` 声明 `supportsSubscriptionUsage: false`，自动排除出 PolyQuota 订阅监控。
+2. **凭据刷新提前量按 `offeringId` 索引**（[credential-reuse-policy.ts](../../../../packages/core/src/providers/credential-reuse-policy.ts)）：策略表以 `offeringId` 为键并显式指定传给 vendored `getRefreshLeadMs` 的上游键名（`antigravity`、`codex`、`claude-code` → `claude`、`grok-build`、`kimi-code-cn` / `kimi-code-global` → `kimi-coding`），供应商标识调整不影响刷新窗口。
+3. **共享凭据订阅声明按 `offeringId` 索引**（[shared-credential-service.ts](../../../../packages/core/src/shared-credential-service.ts)）：`subscriptionClaims` 以 `offeringId` 为键，同一供应商下不同接入点的字段白名单互相隔离。
+4. **模型策略**：`geminiModelPolicy` 提供可编辑的按族路由，并为聊天型号补默认 `reasoningOutputMode`；Gemini 族目录按 `supportedGenerationMethods` 推导型号的操作（[目录发现](./protocol-design.md#2-模型目录)）。
 
-[Kimi 组合工厂](../../../../packages/core/src/providers/kimi/bundle.ts) · [Kimi 适配器](../../../../packages/core/src/providers/kimi/adapter.ts) · [Kimi 策略](../../../../packages/core/src/providers/kimi/model-policy.ts) · [特征测试](../../../../packages/core/test/kimi-adapter.test.ts)
+[Google 组合工厂](../../../../packages/core/src/providers/google/bundle.ts) · [Google 声明](../../../../packages/core/src/providers/google/descriptor.ts) · [Google 模型策略](../../../../packages/core/src/providers/google/model-policy.ts)
 
 ## 5. 连接、记录与并发写入
 
@@ -356,7 +368,7 @@ interface ConnectionRecordStore {
 
 ### 数据放在哪里
 
-GraphAgent 业务库使用产品 SQLite 短事务承载账号、供应商与模型配置，事务提交、回滚与重开行为已在 Electron 与 Node 宿主联调中验证。GraphAgent 正式 Web 的 broker 接入、业务数据恢复和两个入口的 Hono/SSE 联调已随供应商阶段一交付，见[阶段一交付结果](./stage-one-implementation.md)；阶段二的连接与模型持久化随 2B 交付。
+GraphAgent 业务库使用产品 SQLite 短事务承载账号、供应商与模型配置，事务提交、回滚与重开行为已在 Electron 与 Node 宿主联调中验证。GraphAgent 正式 Web 的 broker 接入、业务数据恢复和两个入口的 Hono/SSE 联调已随供应商阶段一交付，见[阶段一交付结果](./ui-three-phase/stage-one-implementation.md)；阶段二的连接与模型持久化随 2B 交付。
 
 **2B 的数据归属。** 2A 的兼容连接使用带 `modelRoutes` 的加密记录。2B 自定义 URL 由本地供应商配置提供，创建账号或重绑时选定 offering。[业务表结构与启动流程](../../../graph-agent/design/business-database.md#业务库启动与验收)
 
@@ -381,7 +393,7 @@ GraphAgent 业务库使用产品 SQLite 短事务承载账号、供应商与模�
 
 管理刷新按后端可见范围、供应商、offering、账号与 `protocolFamily` 解析族绑定并固定 `familyBindingRevision`；目录查询参数、单页解析与候选过滤统一委托给 `ProviderOfferingModelPolicy` 的 `transformCatalogQuery`、`transformCatalogPage` 与 `transformCatalogCandidates` 回调链，写入完整族目录后按明细投影。[发现与分页](../../../../packages/core/src/providers/model-discovery.ts) · [快照仓储](../../../../apps/graph-agent/src/server/model-repository.ts)
 
-原生代理的 `GET /openai/v1/models` 和 `GET /anthropic/v1/models`（均相对产品代理前缀）分别请求对应族的一页。采用该族认证、允许的原生查询项和响应格式，调用方负责续页。GraphAgent 管理目录的刷新独立读取完整列表；Anthropic 用 `has_more`、`last_id` 和 `after_id` 续页，OpenAI 族遵循实际 offering 的列表契约。只在管理投影内提取白名单字段，限制页数与条数，拒绝重复游标或内容冲突的重复 ID。未注册目录能力的协议族允许手工登记。[目录适配依据](./connections-and-models.md#2-从协议目录得到可用模型)
+原生代理的 `GET /openai/v1/models`、`GET /anthropic/v1/models` 和 `GET /gemini/v1beta/models`（均相对产品代理前缀）分别请求对应族的一页。采用该族认证、允许的原生查询项和响应格式，调用方负责续页。GraphAgent 管理目录的刷新独立读取完整列表；Anthropic 用 `has_more`、`last_id` 和 `after_id` 续页，Gemini 用 `nextPageToken` 续页，OpenAI 族遵循实际 offering 的列表契约。只在管理投影内提取白名单字段，限制页数与条数，拒绝重复游标或内容冲突的重复 ID。未注册目录能力的协议族允许手工登记。[目录适配依据](./connections-and-models.md#2-从协议目录得到可用模型)
 
 建议先用产品 SQLite 的两类数据实现仓储端口，内存适配器执行同一组 contract tests。
 
@@ -416,7 +428,7 @@ GraphAgent 业务库使用产品 SQLite 短事务承载账号、供应商与模�
 
 ### 模型配置改版的数据契约
 
-第一步从当前模型级事实升级到按操作、按绑定解析的结构。实现顺序、OpenAI 双接入点验证和计费交接条件见[供应商数据实施方案](./implementation-plan.md#模型配置改版的数据实施方案)。下表说明各层保存什么，以及服务如何对齐同一条数据。
+第一步从当前模型级事实升级到按操作、按绑定解析的结构。实现顺序、OpenAI 双接入点验证和计费交接条件见[供应商数据实施方案](./ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案)。下表说明各层保存什么，以及服务如何对齐同一条数据。
 
 | 对象 | 持久化与校验 |
 | --- | --- |
@@ -429,7 +441,7 @@ GraphAgent 业务库使用产品 SQLite 短事务承载账号、供应商与模�
 
 阶段二在已登记的账号路由上按三种标准协议预览和发送。单轮测试页接入[原生代理](./protocol-design.md#41-单轮试聊使用同协议代理)后直接提交本协议 Body，服务端复用下述绑定与认证步骤。下图的请求编译流程适用于配置预览与由服务端构造请求的执行端口。下列步骤中的规则解析、模板消费和自定义头／Body 属于阶段三验收。[标准协议实现](../../../../packages/core/src/providers/model-chat.ts)
 
-协议族与明细端点拥有原生字段结构。型号映射、厂商字段、强制参数、公开输出与回执由对应贡献的 `ProviderOfferingModelPolicy` 回调提供。预览、旧执行、原生校验和异步回查共用同一绑定策略。见[策略分派设计](./request-dispatch.md)及[请求准备顺序](./protocol-design.md#5-请求参数的转换映射与自定义调整)。
+协议族与明细端点拥有原生字段结构。型号映射、厂商字段、强制参数、公开输出与回执由对应贡献的 `ProviderOfferingModelPolicy` 回调提供。预览、旧执行、原生校验和异步回查共用同一绑定策略。见[策略分派设计](./policy-refactor/design.md)及[请求准备顺序](./protocol-design.md#5-请求参数的转换映射与自定义调整)。
 
 ```mermaid
 flowchart TD
@@ -526,7 +538,7 @@ flowchart TD
 | 目录与参数       | 受控 HTTP 返回不同账号/路由的列表、多页、重复游标、空列表及拒绝授权。令旧响应晚于改址与私有/共享切换，验证缓存隔离与重启行为。覆盖视觉三态、强度子集、缓存读写差价、零价、清除覆盖、同名歧义和手工部署名                                         |
 | 请求准备与执行   | fake HTTP 捕获真实构造的 URL、头和 Body，对照预览的结构与占位符。用前缀、组别名、已消费的强度/上下文、部署头及嵌套对象组合，并覆盖改绑后执行、重定向、取消和错误脱敏。GraphAgent 的独立 Web 与 Electron 共用 Hono 路由验收此流程                 |
 
-交付顺序见[三阶段实施方案](./implementation-plan.md)。Core 离线用例落在 `packages/core/test/`，两个宿主分别验证实际持久化、传输和脱敏投影。协议叶子如需从 OmniRoute 引入，须按既有同步清单固定来源并补基线用例。[供应商抽取基线](../omniroute-manual-extraction-baseline.md)
+交付顺序见[三阶段实施方案](./ui-three-phase/implementation-plan.md)。Core 离线用例落在 `packages/core/test/`，两个宿主分别验证实际持久化、传输和脱敏投影。协议叶子如需从 OmniRoute 引入，须按既有同步清单固定来源并补基线用例。[供应商抽取基线](../omniroute-manual-extraction-baseline.md)
 
 ### 11.2 通用行为测试
 
@@ -537,8 +549,8 @@ flowchart TD
 - 重复 `protocol`、模型引用未知协议或声明能力缺少实现时拒绝；
 - 候选集合中任一项无效时没有部分注册；
 - 未知 offering、provider、account 明确失败；
-- GLM 两个 offering 都解析到同一组账号/用量 facet；
-- Codex 请求不会解析到 GLM facet，反之亦然；
+- `zai` 两个接入点都解析到同一组账号/用量 facet；
+- `openai` 请求不会解析到 `zai` facet，反之亦然；
 - 相同 API 协议的两个 provider route 不会因格式相同而互换账号。
 
 #### Provider contract suite
@@ -589,3 +601,37 @@ UI 测试直接注入 `FakePolyQuotaService`：
 #### 产品宿主边界测试
 
 同一套通用 API 用例覆盖两产品的 Web 与 Electron，核对方法、相对路径、DTO、错误和 SSE 订阅释放。Electron 验证沙箱及宿主桥对系统能力的限制。GraphAgent 另从独立 Node/Web 启动，验证无需 Electron 的 broker 凭据读写及重启恢复，未接入 broker 时凭据操作明确不可用。Electron 私有后端单独验证。PolyQuota 的独立 Web 用例验证开发测试入口。
+
+## 12. 供应商标识归一与启动数据升级
+
+供应商标识重构把 11 个内置供应商、15 个接入点整理为[总体设计 §2](./design.md#内置供应商与接入点)所列的 10 个内置供应商，并为供应商与接入点补齐图标键。本节说明 Core 中的落地模块；标识对照、各产品升级范围与界面规范以[供应商标识重构设计](../provider-identity/design.md)为准。
+
+| 模块 | 职责 |
+| --- | --- |
+| [identity-migration.ts](../../../../packages/core/src/providers/identity-migration.ts) | `LEGACY_PROVIDER_ID_MAP`、`LEGACY_OFFERING_ID_MAP`、`canonicalizeProviderId` / `canonicalizeOfferingId`、当前业务库版本与凭据数据版本常量、`parseCredentialDataVersion` |
+| [data-version-store.ts](../../../../packages/core/src/startup/data-version-store.ts) | 读写 profile 外层 `data-version.json` 的 `businessDataVersion`、`updatedAt` 与 `pendingPrivateCredentialUpgrade`；空 profile 初始化、原子落盘、高版本阻断 |
+| [upgrade-runner.ts](../../../../packages/core/src/startup/upgrade-runner.ts) | `StartupUpgradeRunner` 执行产品提交的 `StartupUpgradePlan`：合并两轨计数、升级前备份与清单校验和、节流上报进度、本地事务原子提交、失败时从备份还原 |
+| [gate-controller.ts](../../../../packages/core/src/startup/gate-controller.ts) · [recovery-app.ts](../../../../packages/core/src/startup/recovery-app.ts) | 可热切换启动门控：启动状态、重试、退出接口与 `startup-upgrade` 事件；业务路由激活前其余 `/api/v1/*` 返回 503 |
+| [shared-credential-upgrader.ts](../../../../packages/core/src/startup/shared-credential-upgrader.ts) | broker 写权限前置检查、按产品识别范围逐条升级共享凭据、运行期接入共享库时的补升与拦截 |
+| [migration-state-upgrader.ts](../../../../packages/core/src/startup/migration-state-upgrader.ts) | `migration-state.json` 的探测与改写、旧 `<provider>.routes.<rev>` 设置键识别、文件原子写入 |
+| [PolyQuota 升级器](../../../../apps/polyquota/src/server/startup/polyquota-upgrader.ts) · [GraphAgent 升级器](../../../../apps/graph-agent/src/server/startup/graph-agent-upgrader.ts) | `createPolyQuotaUpgradePlan` / `createGraphAgentUpgradePlan` 组织本产品的业务库、设置与私有凭据升级步骤 |
+
+```mermaid
+flowchart TD
+  S["进程启动：单实例锁与 profile 独占锁"] --> G["注册可热切换路由，初始挂载启动门控"]
+  G --> W["创建窗口 / 开始 HTTP 监听"]
+  W --> P["后台初始化：代理、安全存储、读 data-version.json、探测凭据版本"]
+  P -->|需要升级且 broker 不可写或本地版本过高| B["blocked：本地零改动"]
+  P -->|初始化异常| F["failed"]
+  P -->|版本已对齐| R["启动业务运行时并切换完整路由"]
+  P -->|存在待升级条目| U["preparing → upgrading：备份、业务库整库升级、凭据逐条升级"]
+  U -->|执行失败并已回滚| F
+  U --> R
+  B -->|重试| P
+  F -->|重试| P
+  R --> V["写回目标版本，推送 completed 或 idle"]
+```
+
+升级器只负责探测与改写本产品的数据；备份、进度、原子提交与回滚由 `StartupUpgradeRunner` 统一执行。凭据数据级版本 `dataVersion` 独立于 broker 并发修订号 `revision` 与容器格式版本 `payloadFormatVersion`：当前产品只升级自己认识且版本落后的凭据并打标，其余记录保留原版本，由另一产品启动时接力升级。
+
+凭据读取在升级未完成时保持可用：`CredentialVault.load()` 接受 `canonicalizeProviderId(envelope.provider)` 与账号 `provider` 一致的旧标识密文，并在具备可用 `cipher` 时写回规范标识与当前数据版本。缺少系统密钥的宿主保留旧密文，由 `pendingPrivateCredentialUpgrade` 标记，下次在桌面端启动时补升。

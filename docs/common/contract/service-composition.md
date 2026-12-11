@@ -206,4 +206,4 @@ app.get("/api/v1/events", (c) => services.eventStream(c.req.raw.signal));
 
 切片组合另验最终类型推断、缺失方法的类型失败、重复成员拒绝、带自身状态的方法绑定，以及共享 transport 只初始化并统一释放一次。最终 Service 文件只保留组合和实例化，功能实现可按切片独立维护。
 
-具体交付顺序与退出条件见[供应商平台实施方案](../core/provider/implementation-plan.md)。阶段一已交付上述 Service、共享 transport 与 `core/http` 子入口；模型方法与模型页仍按后续阶段实施，结果见[阶段一交付结果](../core/provider/stage-one-implementation.md)。
+具体交付顺序与退出条件见[供应商平台实施方案](../core/provider/ui-three-phase/implementation-plan.md)。阶段一已交付上述 Service、共享 transport 与 `core/http` 子入口；模型方法与模型页仍按后续阶段实施，结果见[阶段一交付结果](../core/provider/ui-three-phase/stage-one-implementation.md)。

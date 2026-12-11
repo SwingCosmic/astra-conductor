@@ -1,6 +1,6 @@
 # 模型报价、订阅权益与条件费率
 
-2026-11-15 · 供应商与 Core 的报价结构、算例和迁移规则。布局改版先开放普通输入／输出 token 单价，以下条件价卡、试算和回执归第三步。[数据实施方案](./implementation-plan.md#第三步计费数据与计算) · [UI 实施方案](../../../graph-agent/ui/model-configuration/ui-implementation-plan.md)
+2026-11-15 · 供应商与 Core 的报价结构、算例和迁移规则。布局改版先开放普通输入／输出 token 单价，以下条件价卡、试算和回执归第三步。[数据实施方案](./ui-three-phase/implementation-plan.md#第三步计费数据与计算) · [UI 实施方案](../../../graph-agent/ui/model-configuration/ui-implementation-plan.md)
 
 今天的 `ModelPriceKey` 由输入、输出、缓存读、缓存写四类费用，加币种、单位文本、档位文本与缓存时长组成。它能记录某款模型的每百万 token 价格，但仅凭 `tier` 无法判断门槛看的是输入还是输出、触发后哪些费用变价，也无法表达按张、按秒或每月套餐的计算方式。拟由**当前绑定 × 操作**引用 `rateCardId`。同一模型可以拥有多张有来源、带生效范围的价目表。[现有报价键](../../../../packages/contract/src/common/dto/model.ts) · [现有按键合并逻辑](../../../../packages/core/src/model-catalog/facts.ts)
 

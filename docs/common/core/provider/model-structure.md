@@ -1,8 +1,12 @@
 # 模型目录、预置数据与迁移
 
-目录中的最小可选项是「某个账号绑定的模型在已解析端点上可执行的操作」。同一型号可以有多个操作，同一操作也可以由专用模型、供应商服务或一个封装后的 LLM 实现。模型配置页据此生成筛选项、参数表单和报价视图。
+目录中的最小可选项是某个账号在已解析端点上的一项操作。协议族已有真实连接时，同族明细端点都可以编辑参数；试聊还要求该端点可以执行。同一型号可以有多个操作，同一操作也可以由专用模型、供应商服务或一个封装后的 LLM 实现。模型配置页据此生成筛选项、参数表单和报价视图。
 
-当前 `ProviderOperation` 已含聊天、图像、视频、音乐、向量、重排、语音合成、转写和决策九项。`ModelFacts` 按型号保存一组字段，`ModelParameters` 随测试聊天选择保存。本文以已交付的数据包结构为准；工具绑定与决策输出契约仍属后续设计。[现有 DTO](../../../../packages/contract/src/common/dto/model.ts) · [阶段二范围](./implementation-plan.md)
+`ProviderOperation` 含聊天、图像、视频、音乐、向量、重排、语音合成、转写、决策和图像识别十项；每项对应一种模型类型。`ModelFacts` 按型号在具体端点上的条目逐字段合并，`ModelParameters` 按作用域保存为模型配置的调用参数。类型如何决定选项、型号如何投影到端点，以及结果返回方式、批处理、调用级参数、模态图标、来源标识与「覆盖远端目录」，见[模型类型与选项适用](./model-type-governance/design.md#模型类型与选项适用)。工具绑定与决策输出契约仍属后续设计。[现有 DTO](../../../../packages/contract/src/common/dto/model.ts) · [实施进度](./model-type-governance/implementation-plan.md#模型类型前置与选项治理)
+
+## 模型类型与选项适用
+
+型号类型的证据判定、类型驱动的编辑顺序与各类型的选项适用，以及结果返回方式、批处理、调用级参数、模态图标、来源标识与「覆盖远端目录」，见[模型类型与选项适用设计](./model-type-governance/design.md)；实施进度见[模型类型前置与选项治理](./model-type-governance/implementation-plan.md)。
 
 ## 身份、能力、部署与报价
 
@@ -26,50 +30,60 @@
 
 ## 操作与输入输出
 
-操作描述用途，模态描述 API 收发的语义内容。下表是形状示例，具体型号只声明实测或来源明确的组合。一个音频输入可以供转写、音乐生成或聊天使用，单看模态无法决定操作。
+操作描述用途，模态描述 API 收发的语义内容。每项操作对应一种[模型类型](./model-type-governance/design.md#类型与操作的对应)。下表是形状示例，具体型号只声明实测或来源明确的组合。一个音频输入可以供转写、音乐生成或聊天使用，单看模态无法决定操作。
 
-| `operationId` | 典型输入 → 输出 | 参数和结果形状示例 |
+| `operation` | 典型输入 → 输出 | 参数和结果形状示例 |
 | --- | --- | --- |
 | `chat` 对话／文本生成 | 文本，可附图像等 → 文本 | 支持的采样参数、上下文和输出预算、推理强度；可选工具调用 |
-| `image-generation` 图像生成／编辑 | 文本 → 图像；文本 + 图像 → 图像 | 尺寸、宽高比、质量、张数、可选遮罩；结果为图像资产 |
-| `video-generation` 视频生成 | 文本或文本 + 首帧 → 视频 | 输出时长、分辨率、帧率、是否含音轨；可返回异步任务，完成后取得视频 |
+| `image-generation` 图像生成／编辑 | 文本 → 图像；文本 + 图像 → 图像，可附文本 | 尺寸、宽高比、质量、张数、可选遮罩；结果为图像资产，可同时返回说明文本 |
+| `video-generation` 视频生成 | 文本，可附图像、视频或音频 → 视频，可附音轨 | 输出时长、分辨率、帧率、是否含音轨；可返回异步任务，完成后取得视频 |
 | `music-generation` 音乐生成 | 描述或歌词，可附参考音频 → 音频 | 时长、纯音乐／人声、可用风格、输出格式；按当前模型声明展示 |
 | `embeddings` 向量化 | 文本或图像等 → 向量 | 批量上限、允许维度、编码；结果记录每个输入的索引与向量 |
 | `rerank` 重排序 | 查询文本 + 候选文档 → 相关性分数或有序引用 | 候选数、top K、分数类型；各项可回指原始文档。普通相关性分数不可当作选项概率 |
-| `audio-speech` TTS | 文本 → 音频 | 音色、语速、编码、采样率，结果为语音或音频流 |
+| `audio-speech` TTS | 文本，可附参考音频 → 音频 | 音色、语速、编码、采样率，结果为语音或音频流 |
 | `audio-transcription` ASR | 音频 → 文本 | 语种、时间戳、声道等；带时间戳的片段是文本结果的结构化元数据 |
-| `decision` 决策 | 状态和具体问题，可含候选 → 选择 | 分支 ID、二分类结果或候选 ID 顺序由输出契约约束；可附有来源的分数、概率或置信度 |
+| `image-recognition` 图像识别 | 图像，可附文本提示或约束 → 文本 | OCR、图像数据标注、图像分割、内容识别；经专有 API 接入，结果为文本 |
+| `decision` 决策 | 状态和具体问题，含候选 → 选择 | 分支 ID、二分类结果或候选 ID 顺序由输出契约约束；可附有来源的分数、概率或置信度 |
 
 **双向模态词表。** `text` 文本、`image` 图像、`video` 视频、`audio` 音频、`file` 文件、`choice` 选择。另有 `vector`（向量）和 `scores`（带索引或候选 ID 的数值结果）。同一词表用于输入和输出；`choice` 也可以作为下游能力的输入。语音和音乐通过操作及可选音频子类型区分。文件可声明允许的 MIME、字节上限和页数。图像以 URL 返回、音频通过文件上传，仍属于图像或音频；确实对外接收 PDF 等文档并处理其内容的端点才声明 `file`。JSON、base64、文件 ID 或下载地址属于传输编码。
 
-**组合以一次调用为准。** 每个 `ioProfile` 有稳定的 `id`、`requiredInputs`、`optionalInputs` 和 `outputs`。必需输入同时满足，可选输入可随同提交；若文生图和以图生图是二选一，则分别建 profile。输出列表表示同一结果可交付的模态；可选输出、互斥结果或独立端点用不同 profile。细化约束放在对应 profile 下，如文件类型、候选数量、输入长度或结果编码。一个型号的多个 profile 的输入并集和输出并集只用于展示概览。搜索「音频 → 图像」时，两端必须命中同一可用 profile。[筛选语义](../../../graph-agent/ui/model-configuration/interaction.md#查询语义)
+**组合以一次调用为准。** 每个 `ioProfile` 有稳定的 `kind`、`requiredInputs`、`optionalInputs` 和 `outputs`。必需输入同时满足，可选输入可随同提交。同一型号上某种输入可带可不带时（如生成图像时附参考图），用一个 profile 的 `optionalInputs` 表达；两种组合由不同端点承接时分别建 profile（如图片生成与图片编辑）。输出列表表示同一结果可交付的模态；与主输出一同返回的可选输出（如图像附带的说明文本）登记在[型号的输出模态](./model-type-governance/design.md#各类型的选项适用)上，互斥结果或独立端点用不同 profile。细化约束放在对应 profile 下，如文件类型、候选数量、输入长度或结果编码。一个型号的多个 profile 的输入并集和输出并集只用于展示概览。搜索「音频 → 图像」时，两端必须命中同一可用 profile。[筛选语义](../../../graph-agent/ui/model-configuration/interaction.md#查询语义)
 
 **事实、可调项和本地默认值。** `facts` 存已知规格或硬上限。`parameterTemplateRef` 指向数据包内按操作登记的参数模板，声明值类型、单位、范围和枚举；`parameters` 保存该操作的建议默认值，用户可逐项覆盖。例如「最长可生成 30 秒」是视频能力事实，「本次生成 8 秒」是请求参数，「每生成 1 秒」是计费单位。三项各有来源，变更一项不会自动改写另外两项。对不适用的字段隐藏控件；适用但资料缺失的字段显示「未知」。
 
 ### 思考参数与可见输出
 
-模型的 `reasoningMode`、`effortLevels` 与 `defaultEffort` 是能力事实。`reasoningOutputMode` 标明该型号在此绑定上公开内容的最高等级，取 `full`、`summary`、`activity-only`、`none` 或 `unknown`。有全文的绑定若也报告摘要，按原生字段分别识别。`ModelParameters` 在现有 `effort` 旁增加两个布尔配置，按同一部署与操作保存，账号覆盖继续优先于继承值。[当前模型 DTO](../../../../packages/contract/src/common/dto/model.ts)
+模型的 `reasoningMode`、`effortLevels`、`defaultEffort` 与 `reasoningOutputMode` 都是能力事实。`reasoningOutputMode` 是型号在此绑定上的 CoT 输出类型，取 `full`、`summary`、`activity-only`、`none` 或 `unknown`，由型号与协议端点决定：请求无法把只公开摘要的型号改成全文，也无法让不公开思考内容的型号公开。它只能作为事实更正并保留来源，没有对应的调用参数。有全文的绑定若也报告摘要，按原生字段分别识别。`ModelParameters` 的思考配置只有 `thinkingEnabled` 与 `effort`，按同一部署与操作保存，账号覆盖继续优先于继承值。[当前模型 DTO](../../../../packages/contract/src/common/dto/model.ts)
 
 | 模型参数 | 默认值 | 生效规则 |
 | --- | --- | --- |
-| `thinkingEnabled`（支持思考） | `true` | 控制本模型配置是否启用思考相关参数。开启后按已核实的能力提供子项。模型明确不支持时有效值为关闭；能力未知时允许沿用协议默认，保留「待核实」标记。 |
+| `thinkingEnabled`（启用思考） | `true` | 控制本模型配置是否启用思考相关参数。开启后按已核实的能力提供子项。模型明确不支持时有效值为关闭；能力未知时允许沿用协议默认，保留「待核实」标记。 |
 | `effort`（思考强度） | `null`，协议默认 | 仅在前置开关开启、绑定允许该强度时生效。关闭前置开关后有效值为 `null`，包括供应商的强度默认注入及映射规则均须跳过。 |
-| `returnFullReasoning`（返回完整思考内容） | `false` | 仅在前置开关开启且绑定声明公开全文时可开启。按顺序返回接口公开的全部思考文本。只能提供摘要的绑定显示其可用的摘要能力，预览和保存须明确指出不支持全文。 |
 
-旧记录缺少两个新字段时，先按原作用域解析本层及继承配置，再使用上述默认值，保留已保存的合法强度。关闭前置开关时，保存结果归一为 `effort: null`、`returnFullReasoning: false`；只修改本作用域，保留上层模型默认。预览与执行共用该归一规则。对于提供原生禁用设置的型号，适配器按该型号约定发出禁用值；强制推理或无法控制内部推理的型号只关闭本地参数与思考展示，预览说明其上游行为。
+`ModelParameters` 不含 `returnFullReasoning`。读取旧配置时忽略该键，已有行无需改写。试聊在启用思考且 `reasoningOutputMode` 为 `full` 或 `unknown` 时展示思考全文；为 `summary` 时只展示标为摘要的内容。
+
+旧记录缺少 `thinkingEnabled` 时，先按原作用域解析本层及继承配置，再使用默认值，保留已保存的合法强度。关闭前置开关时，保存结果归一为 `effort: null`；只修改本作用域，保留上层模型默认。预览与执行共用该归一规则。对于提供原生禁用设置的型号，适配器按该型号约定发出禁用值；强制推理或无法控制内部推理的型号只关闭本地参数与思考展示，预览说明其上游行为。
+
+| `reasoningOutputMode` | 请求与可见结果 |
+| --- | --- |
+| `full` | 接口公开全部思考文本。启用思考时界面按到达顺序展示全文 |
+| `summary` | 适配器按型号的原生字段请求公开摘要，界面把摘要明确标为摘要；预览与保存指出该绑定不提供全文 |
+| `activity-only` | 只显示原生阶段，不展示思考文本 |
+| `none` | 不展示思考内容 |
+| `unknown` | 标为「待核实」，试聊按原生响应识别实际公开的等级 |
 
 | 实际绑定 | 请求与可见结果 |
 | --- | --- |
-| DeepSeek 等支持全文的 OpenAI 兼容 Chat 端点 | 适配器按型号组装原生思考模式及强度。DeepSeek 的 `reasoning_content` 是响应字段；全文开启时，JSON 取 `choices[0].message.reasoning_content`，流式按到达顺序拼接 `choices[0].delta.reasoning_content`。[DeepSeek 思考模式](https://api-docs.deepseek.com/guides/thinking_mode/) |
-| DeepSeek 的 Responses 端点 | 此供应商的 Responses 方言以 `response.reasoning_text.delta` 和 `response.reasoning_text.done` 公开思考文本。开启全文时按原生输出项累积增量，done 携带的全文只补齐尚未展示的后缀。其 `reasoning.summary` 参数虽能被接收，当前接口不会为此生成摘要。[DeepSeek Responses 兼容说明](https://api-docs.deepseek.com/guides/responses_api/) |
-| Anthropic Messages | JSON 取公开的 `thinking` 块，流式按 block index 收集 `thinking_delta.thinking`。返回内容的语义取决于供应商与型号。明确公开全文的兼容绑定可启用全文；官方仅提供摘要的型号按相应模式请求 `thinking.display: "summarized"`，在界面标为摘要。`signature` 与 `redacted_thinking` 留作原生续写状态。[Claude 思考输出](https://platform.claude.com/docs/en/build-with-claude/thinking) |
-| OpenAI 官方 Responses | 支持摘要的型号通过 `reasoning.summary` 请求公开摘要。绑定标记为仅摘要时，全文选项不可用；`reasoning.encrypted_content` 和推理 token 计数不进入可见文本。[OpenAI Reasoning summaries](https://developers.openai.com/api/docs/guides/reasoning#reasoning-summaries) |
+| DeepSeek 等公开全文的 OpenAI 兼容 Chat 端点 | 适配器按型号组装原生思考模式及强度。DeepSeek 的 `reasoning_content` 是响应字段，不需要作为请求开关发送：JSON 取 `choices[0].message.reasoning_content`，流式按到达顺序拼接 `choices[0].delta.reasoning_content`。[DeepSeek 思考模式](https://api-docs.deepseek.com/guides/thinking_mode/) |
+| DeepSeek 的 Responses 端点 | 此供应商的 Responses 方言以 `response.reasoning_text.delta` 和 `response.reasoning_text.done` 公开思考文本，按原生输出项累积增量，done 携带的全文只补齐尚未展示的后缀。其 `reasoning.summary` 参数虽能被接收，当前接口不会为此生成摘要。[DeepSeek Responses 兼容说明](https://api-docs.deepseek.com/guides/responses_api/) |
+| Anthropic Messages | JSON 取公开的 `thinking` 块，流式按 block index 收集 `thinking_delta.thinking`。返回内容的语义取决于供应商与型号：明确公开全文的兼容绑定按全文读取；只提供摘要的型号按其模式请求 `thinking.display: "summarized"`，在界面标为摘要。`signature` 与 `redacted_thinking` 留作原生续写状态。[Claude 思考输出](https://platform.claude.com/docs/en/build-with-claude/thinking) |
+| OpenAI 官方 Responses | 支持摘要的型号通过 `reasoning.summary` 请求公开摘要。绑定标记为仅摘要时不提供全文；`reasoning.encrypted_content` 和推理 token 计数不进入可见文本。[OpenAI Reasoning summaries](https://developers.openai.com/api/docs/guides/reasoning#reasoning-summaries) |
 
-`returnFullReasoning` 是本地模型参数。供应商提供原生输出模式选择时，准备请求按已登记的字段选取全文、公开摘要或省略文本；具体取值以该型号支持的模式为准。DeepSeek Chat 在思考模式下直接返回 `reasoning_content`，无需把 `reasoning_content` 作为请求开关发送。全文关闭且思考开启时，页面仍可显示原生阶段与明确标识的公开摘要。上游会自行返回全文的接口，试聊读取器跳过全文字段。模型代理照原协议透传响应，UI 根据该次调用固定的配置选择展示内容。
+出站请求不提供 CoT 输出类型的选择。准备请求只按 `reasoningOutputMode` 为该型号准备它公开内容所需的原生字段，取值以该型号支持的模式为准。启用思考时，页面展示该型号公开的内容：全文、明确标识的摘要或原生阶段。模型代理照原协议透传响应，UI 按该次调用固定的 `thinkingEnabled` 与绑定的 `reasoningOutputMode` 选择展示内容。上游实际公开的等级与事实不符时，试聊结束后提示更正该事实，不在请求或读取阶段截断内容。
 
 ## 一个预置的完整路径
 
-以下为虚构的音乐生成预置和已经发现的部署投影，用来说明文件间的引用、模板与实际调用的区别。示例的 `schemaVersion: 2` 是当前数据版本。可下载的数据包包含公共预置、参数模板及有来源的价目表，产品存储持有账号专属观测、覆盖与绑定。账号绑定留在产品存储，工具与报价的完整样例分别见各自专题。
+以下为虚构的音乐生成预置和已经发现的部署投影，用来说明文件间的引用、模板与实际调用的区别。示例的 `schemaVersion: 2` 是当前数据版本；`maxOutputDurationSeconds` 是[待补充的常见配置](./model-type-governance/design.md#待补充的常见配置)中的事实键。可下载的数据包包含公共预置、参数模板及有来源的价目表，产品存储持有账号专属观测、覆盖与绑定。账号绑定留在产品存储，工具与报价的完整样例分别见各自专题。
 
 ```json
 {
@@ -83,7 +97,7 @@
       "presets": [
         {
           "key": "example/studio-music-small",
-          "vendorId": "example",
+          "vendor": "example",
           "family": "Studio Music",
           "series": "studio-music",
           "modelId": "studio-music-small",
@@ -93,12 +107,12 @@
           "sourceRef": "fixture-spec",
           "capabilities": [
             {
-              "operationId": "music-generation",
+              "operation": "music-generation",
               "ioProfiles": [
-                {"id": "compose", "requiredInputs": ["text"], "optionalInputs": [], "outputs": ["audio"]},
-                {"id": "remix", "requiredInputs": ["text", "audio"], "optionalInputs": [], "outputs": ["audio"]}
+                {"kind": "compose", "requiredInputs": ["text"], "optionalInputs": [], "outputs": ["audio"]},
+                {"kind": "remix", "requiredInputs": ["text", "audio"], "optionalInputs": [], "outputs": ["audio"]}
               ],
-              "facts": {"operations": ["music-generation"], "maxOutputTokens": 30},
+              "facts": {"operations": ["music-generation"], "maxOutputDurationSeconds": 30},
               "parameters": {"durationSeconds": 8, "format": "wav"},
               "parameterTemplateRef": "music-generation",
               "rateCardRefs": [{"rateCardId": "example-relay/media-api/music-standard", "revision": "example-r1", "planKey": "default"}]
@@ -149,7 +163,7 @@
 ## 目录发现与模型初始化
 
 1. **导入保留多种操作。** OpenRouter 的模型列表省略 `output_modalities` 时默认只返回文本输出。从已登记的 OpenRouter 适配器拉取完整清单用 `output_modalities=all`，并将上游的 `speech`、`transcription`、`embeddings`、`decisions` 等规范化成操作及真实输出。其他服务按自己的列表接口和分页规则处理。保留上游原值、来源和版本，未知扩展可展示为「未归类」。[OpenRouter Models](https://openrouter.ai/docs/guides/overview/models)
-2. **文本模型的初始类型。** 已有的文本型号、原三种聊天协议后续重新发现或手工登记的部署，写入默认类型「标准文本生成 LLM」及 `operationId: chat`。保留新观测的具体能力来源；只有扁平模态时仍标明组合待核实。
+2. **型号的类型按证据判定。** 用户确认、远端目录声明与精确预置共同决定型号的类型，没有证据的型号保持「待核实」。聊天协议下重新发现或手工登记的部署不再默认写入文本生成模型；输入模态、工具调用与推理能力各自以预置、远端或用户登记的值为准。见[型号的类型如何确定](./model-type-governance/design.md#型号的类型如何确定)。
 
    2B 从 profile 业务库读取目录、覆盖和测试选择。空库使用随包预置，已建库沿用保存的配置；凭据切换时重新核实账号身份。[业务库启动与验收](../../../graph-agent/design/business-database.md#业务库启动与验收)
 
@@ -158,7 +172,7 @@
 
 ## 首批家族证据
 
-下表是 2026-11-15 核查的七组原厂家族样本，用于验证身份、来源及字段继承。另按聊天、生图、视频、音乐、向量、重排、TTS、ASR、决策九项操作建立能力覆盖矩阵。同一家族可以跨多项操作，新增决策或生成媒体的型号也能独立归档。一个数据包可以并列多个代际、尺寸及快照，并为历史型号保留修订和退役状态。目录发现仍决定当前账号可见的上游 ID。
+下表是 2026-11-15 核查的七组原厂家族样本，用于验证身份、来源及字段继承。另按聊天、生图、视频、音乐、向量、重排、TTS、ASR、决策九项操作建立能力覆盖矩阵，图像识别操作随类型新增后一并纳入。同一家族可以跨多项操作，新增决策或生成媒体的型号也能独立归档。一个数据包可以并列多个代际、尺寸及快照，并为历史型号保留修订和退役状态。目录发现仍决定当前账号可见的上游 ID。
 
 | 家族 · 作者 | 首批可核对的型号/变种 | 容量、模态与能力样本 | 首方依据 |
 | --- | --- | --- | --- |
@@ -177,8 +191,8 @@
 GraphAgent 的随包资源为目录 `apps/graph-agent/resources/model-presets/`，默认经 `model_state.active_pack = "$bundled"` 直接从打包资源读取并做进程内缓存，不再复制写入 SQLite `model_packs`；本地导入和在线更新使用相同的 UTF-8 JSON 包并存入 `model_packs`（支持回滚至 `$bundled`）。目录内数据与校验信息分离：
 
 - `manifest.json` 单独承载 `schemaVersion`、`revision`（内容版本）与 `files`（每个分片的相对路径和 SHA-256），不含任何模型数据。
-- `parameters/operations.json` 存放模型类型限定的参数模板：每种 operation 一份默认模板（`id` 等于操作名），限定该类型可选参数及取值范围——例如聊天模板不提供图像尺寸字段。
-- `parameters/families.json` 存放厂商/家族限定的参数模板变体（如 `image.gpt-image-1` 的尺寸与画质枚举），变体模板在 UI 中按家族选择性地替换默认模板。
+- `parameters/operations.json` 存放模型类型限定的参数模板：每种模型类型一份默认模板（`id` 等于该类型的操作名），只包含该类型适用的参数键及取值范围——例如聊天模板不提供图像尺寸字段。
+- `parameters/families.json` 存放厂商/家族限定的参数模板变体（如 `image.gpt-image-1` 的尺寸与画质枚举）。预置能力通过 `parameterTemplateRef` 引用变体时使用变体，其余型号使用该类型的默认模板。
 - `families/<vendor>.json` 按模型家族陈列模型数据：`presets`（含 `operation`、`ioProfiles`、`facts`、`parameters`、`parameterTemplateRef`、`rateCardRefs`）、`sources`（`sourceRef` 指向的资料）与该家族的价卡。
 
 装配与校验：装载时按清单逐片读取，分片物理文件只含 `{presets?, templates?, sources?, rateCards?}`（模板分片物理上无 `presets` 键，装配补空槽），对 `{presets, templates?, sources?, rateCards?}` 的紧凑 `JSON.stringify` UTF-8 字节计算摘要并与清单比对，再走与导入包相同的 `validateModelPack`。清单与实际分片一一对应。每个操作用 `parameterTemplateRef` 引用包内模板，型号用 `sourceRef` 引用资料。限于具体渠道的价卡用 ID、修订和套餐键绑定，保存与试算时校验供应商及 offering。宿主从 `GRAPH_AGENT_MODEL_PACK_URL` 读取管理员指定的更新地址（单文件 JSON 包，导入/更新通道格式不变），完整校验后在 SQLite 中切换活动版本。[随包预置目录](../../../../apps/graph-agent/resources/model-presets/manifest.json) · [模型配置表](../../../graph-agent/design/business-database.md#模型配置表)
@@ -234,7 +248,7 @@ GraphAgent 的随包资源为目录 `apps/graph-agent/resources/model-presets/`�
           },
           "capabilities": [{
             "operation": "chat",
-            "ioProfiles": [{"id": "message", "requiredInputs": ["text"], "optionalInputs": ["image"], "outputs": ["text"]}],
+            "ioProfiles": [{"kind": "message", "requiredInputs": ["text"], "optionalInputs": ["image"], "outputs": ["text"]}],
             "facts": {"contextWindow": 1047576, "maxOutputTokens": 32768},
             "parameters": {},
             "parameterTemplateRef": "chat"
@@ -249,7 +263,7 @@ GraphAgent 的随包资源为目录 `apps/graph-agent/resources/model-presets/`�
 ## 同代变种如何套用参数
 
 1. **识别模型身份。** 已核实的原厂身份与精确 ID（含显式登记的快照）唯一命中时选精确项。自建网关允许用户将部署手工关联到具体变种或系列。型号页、已验证的元数据或数据包内受限的同代同模态匹配规则能确定厂商及系列时，可自动给出系列建议。只有 `gpt` 前缀、重复命中或无法确认网关来源时，在表单提供候选供用户确认。关联只影响参数来源，请求照用原账号、路由和完整上游模型 ID。
-2. **逐字段选值。** 从高到低依次查账号显式覆盖 → 内置供应商同一接入点和协议的显式公共覆盖 → 当前账号路由的明确事实 → 精确型号预置 → 同厂商、同代、同模态系列允许继承的主型号字段 → 未知。自定义供应商省略公共覆盖层。只有明确保存到公共作用域的值跨账号生效。某个账号返回的价格、模型可见性与远端事实继续标明观察账号。一次完整解析使用同一数据包修订。
+2. **逐字段选值。** 从高到低依次查账号显式覆盖 → 内置供应商同一接入点和协议的显式公共覆盖 → 当前账号路由的明确事实 → 精确型号预置 → 供应商策略按接入点给出的默认值 → 同厂商、同代、同模态系列允许继承的主型号字段 → 未知。自定义供应商省略公共覆盖层。字段经[覆盖远端目录](./model-type-governance/design.md#覆盖远端目录)改取预置值时（`operations` 除外），精确型号预置排到当前账号路由的明确事实之前。只有明确保存到公共作用域的值跨账号生效。某个账号返回的价格、模型可见性与远端事实继续标明观察账号。一次完整解析使用同一数据包修订。
 3. **限定可继承字段。** 各系列用字段白名单表达共同能力，经核实的共同文本输出、推理模式、工具支持或容量等可进入系列基线。默认不从邻近型号推算价格、数值上限、推理强度列表、默认预算、视觉/音频能力、部署特性或长上下文权限。输入/输出/缓存单价保留完整计价条件。字段缺失、明确不支持、未知价格与已知零价各自保留独立表示。硬上限和可调用性由当前路由、凭据授权、协议实现及供应商约束再次校验。
 4. **就地调整。** 一个尚无精确预置的第三方部署经管理员确认属于 GPT‑4.1 mini 文本系列后，当该 profile 的系列规则允许继承推理模式时，表单在「推理模式」显示「无 · 继承自 GPT‑4.1」。网关给出的输出上限 8,192 显示为该路由事实。用户把已有配置的输出预算调为 4,096，另一个账号仍可有自己的限额。清除覆盖恢复当前下层值。新数据包增加该变种时，显示从系列转为精确值的变化，并保留已有微调。用户可继续沿用手工关联或改为自动匹配。
 
@@ -264,3 +278,28 @@ GraphAgent 的随包资源为目录 `apps/graph-agent/resources/model-presets/`�
 | 未登记的同系列变种、某账号的远端值及两层用户覆盖同时存在 | 表单显示每项当前生效的值及来源，依次清除账号覆盖、公共覆盖会恢复对应的远端或预置值。换账号只显示该账号可见目录和授权。 |
 | 信息缺失、零价、不同计价档位或新变种独有的音频能力 | 未知数值保留空值，零价可见。同代缺少价格或音频证据时保持待核实。一个报价覆盖只影响同一计价键。 |
 | 目录包缺文件、引用失效、匹配冲突或部分请求失败 | 更新失败指明具体文件和字段。上次有效版本和已保存覆盖仍可使用。回滚后可以重现旧修订的参数来源。 |
+| OpenAI API 目录含预置只声明图像生成的型号（`gpt-image-2.5-sunburst`）与未收录的型号 | 图像型号显示为「图像生成模型」，出现在该族的图像生成与图像编辑端点上，参数可编辑，试聊停用。Chat 与 Responses 的条目中没有该型号，能力页不显示工具调用「支持」。未收录的型号显示「待核实」，选择类型后才能调用 |
+| Gemini 族目录中只声明 `generateContent` 的语音型号 | 条目类型为语音合成模型，主输出为音频且不可更改，能力页没有工具调用、结构化输出、推理与缓存选项 |
+| 给待核实型号选择类型，或更改已有型号的类型 | 端点候选随类型变化；原类型分组下已保存的覆盖不再生效；向不适用的字段提交修改时返回字段级错误，草稿保留 |
+| 打开存有 `text-llm` 行与聊天分组覆盖的旧业务库 | 型号显示「文本生成模型」，原有覆盖、价卡引用与测试选择保持有效 |
+| 图像生成、语音合成或视频生成型号带可选输入（图生图、音色克隆、参考视频），或同时返回图像与文本 | 模态图标组显示对应的可选输入与可选输出，类型保持不变；保存只影响该型号 |
+| 不接受文本输入的图生图型号 | 取消文本主输入并勾选图像后，输入图标组只显示图像，且为主输入；主输出仍为图像，不可更改 |
+| 目录中有返回任务标识的图像或视频型号，与同一端点下同步返回的型号并存 | 两者的 `asyncMode` 分别显示为进度查询与同步，异步型号的试调用显示进度；`asyncMode` 不出现在调用参数与请求预览中 |
+| 型号登记了并发上限、RPM 或 TPM | 派发按绑定读取限额并排队超出部分；请求预览中没有这些参数 |
+| 型号的 `batchSupported` 为「支持」 | 能力页显示「支持」并带来源，调用参数与请求预览中没有该项。操作匹配时，调用端点包含该协议族已登记的隐藏批处理端点；OpenAI 聊天型号包含 `openai-batch` |
+| 只做识别的型号 | 显示为「图像识别模型」，主输入为图像，主输出为文本且不可更改；该型号不出现在聊天等通用协议的端点下 |
+| 旧配置里保存过 `returnFullReasoning` 的模型 | 仍能读取与保存，调用参数与请求预览中没有该项；`reasoningOutputMode` 为 `full` 且启用思考时试聊展示全文，为 `summary` 时只展示标为摘要的内容 |
+| 输入模态只含文本与视频的型号，以及输入模态未知的型号 | 前者的 `vision` 显示「支持」，后者显示「未知」 |
+| 同一页签内有账号覆盖、型号预置与远端目录三种来源的字段 | 三者的边框与来源标签依次为橙色、主色与默认色；点击标签弹出「设为未知」「重置」，没有本层覆盖的字段「重置」置灰 |
+| 供应商默认改过某个字段，分别在「全部账号」范围与指定账号下查看 | 前者该字段为橙色，标签为「供应商默认」；后者为默认边框，标签仍为「供应商默认」 |
+| 自动匹配到预置的型号，以及手动指定参考型号的型号 | 两者来自预置的字段都是主色；精确命中的标为「型号预置」，经系列继承得到的标为「系列参考」 |
+| 对有本层覆盖的字段选择「重置」 | 字段当场显示下层取值，字段名后出现橙色星号，标签不变；保存后显示下层的来历与对应颜色，星号消失，本层覆盖消失 |
+| 依次查看由类型固定、未保存、两种范围的覆盖、预置、远端目录、供应商策略与未知的字段 | 颜色与标签和判定表逐行一致；切换编辑范围后，供应商默认的字段在「全部账号」范围为橙色，在指定账号下为默认边框 |
+| 主输出、取预置值的「支持的操作」，以及推理模式为「无」时的 CoT 输出类型 | 三者都是禁用的输入框，边框为偏灰后的来源颜色：主输出为默认边框，标签「类型固定」；「支持的操作」为偏灰后的主色，标签「型号预置」；CoT 输出类型按判定表着色。来源标签保持原色，点击后「设为未知」置灰，没有本层覆盖时「重置」置灰 |
+| 旧版本在「支持的操作」上保存过覆盖的型号 | 存续期间型号的类型以该覆盖为准，「支持的操作」为橙色，「重置」可用；重置并保存后覆盖消失，型号按证据重新判定，「支持的操作」按新的来历着色与标注 |
+| 中转站目录把某型号的上下文登记为 128K，预置为 1M。点击「覆盖远端目录」并确认 | 点击后先弹出确认，列出将改用的字段与前后取值。确认后上下文显示 1M，标签为「型号预置」；只有远端目录提供的字段仍标「远端目录」；报价不变，型号类型不变 |
+| 对取预置值的字段选择「重置」；对远端目录没有提供取值的预置字段选择「重置」 | 前者保存后改回远端目录的取值并标「远端目录」，其余字段不变；后者「重置」置灰，取值不变 |
+| 对已退回的字段再次「重置」，然后再点一次「覆盖远端目录」并确认 | 再次「重置」没有任何变化；按钮把该字段与其余已退回的字段一并重新改为取预置值，确认框列出这些字段 |
+| 覆盖若干字段并把其中一字段重置后，把参考型号换成别的再换回来，每次都保存 | 换回后这些字段回到初始状态：按默认顺序取值，远端目录有取值的字段标「远端目录」，之前的覆盖与逐字段重置都不保留 |
+| 在「全部账号」范围更换参考型号 | 自选了参考型号的账号保留各自的覆盖状态；没有自选的账号随「全部账号」一并回到初始状态 |
+| 没有预置、远端或用户取值的型号 | 由供应商策略补出的字段标为「供应商策略」，使用默认边框 |

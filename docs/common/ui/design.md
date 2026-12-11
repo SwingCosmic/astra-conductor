@@ -1,6 +1,6 @@
 # PolyQuota 与 GraphAgent 共用 UI、组件和项目结构详细设计
 
-2026-11-15 · 阶段一已交付共用壳、供应商页和凭据页。阶段二已交付普通 Key、多协议地址及 GraphAgent 基础模型页。改版所需的组件归属见[模型配置公共表单](#模型配置所需的公共表单)，交付顺序见[GraphAgent UI 实施方案](../../graph-agent/ui/model-configuration/ui-implementation-plan.md)。本文细化共用页面、交互和渲染端接线。包边界、产品启动形式与业务请求路径遵循[项目架构](../../architecture.md)。GraphAgent 注册模型配置页，PolyQuota 注册用量页。[三阶段实施方案](../core/provider/implementation-plan.md) · [Core 详细设计](../core/provider/core-design.md) · [GraphAgent 前端契约](../../graph-agent/design/frontend-contract.md) · [PolyQuota 前端契约](../../polyquota/frontend-contract.md) · [Service 与传输组合](../contract/service-composition.md)
+2026-11-15 · 阶段一已交付共用壳、供应商页和凭据页。阶段二已交付普通 Key、多协议地址及 GraphAgent 基础模型页。改版所需的组件归属见[模型配置公共表单](#模型配置所需的公共表单)，交付顺序见[GraphAgent UI 实施方案](../../graph-agent/ui/model-configuration/ui-implementation-plan.md)。本文细化共用页面、交互和渲染端接线。包边界、产品启动形式与业务请求路径遵循[项目架构](../../architecture.md)。GraphAgent 注册模型配置页，PolyQuota 注册用量页。[三阶段实施方案](../core/provider/ui-three-phase/implementation-plan.md) · [Core 详细设计](../core/provider/core-design.md) · [GraphAgent 前端契约](../../graph-agent/design/frontend-contract.md) · [PolyQuota 前端契约](../../polyquota/frontend-contract.md) · [Service 与传输组合](../contract/service-composition.md)
 
 ## 1. 从现有入口拆什么
 
@@ -75,7 +75,7 @@ provideCredentialService(service.credentials);
 
 **会话与秘密。** 浏览器回调与设备码使用现有开始/查询/完成/取消协议。首次拆分保留 PolyQuota 现行的 `polyquota.auth.<offeringId>` 会话索引以便页面刷新恢复，GraphAgent 使用独立前缀。只暂存 session ID。显式关闭取消未完成授权，页面重载按宿主状态恢复，忽略旧弹窗的迟到结果。Key 输入在提交后清空。换 Key 时空输入默认表示保留，移除需独立明确操作。迁移密钥仅出现在既有的专用交付或验证界面，确认、取消或退出时释放。预览、通知、常规快照、错误、URL 和日志均不携带秘密。
 
-两端同时接入同一供应商时，以宿主创建的会话和回调地址归属核对结果。Codex 的回调端口固定为 1455，Grok Build 固定为 56122。第二个宿主遇到占用应报告原因，允许用户稍后重试或选择已声明的其他方式。保留首个宿主的会话与注册的 redirect URI，测试另一个产品无法完成或取消该会话。[Codex 回调](../../../packages/core/src/providers/codex/auth-flow.ts) · [Grok Build 回调](../../../packages/core/src/providers/grok-build/auth-flow.ts)
+两端同时接入同一供应商时，以宿主创建的会话和回调地址归属核对结果。Codex 的回调端口固定为 1455，Grok Build 固定为 56122。第二个宿主遇到占用应报告原因，允许用户稍后重试或选择已声明的其他方式。保留首个宿主的会话与注册的 redirect URI，测试另一个产品无法完成或取消该会话。[Codex 回调](../../../packages/core/src/providers/openai/auth-flow.ts) · [Grok Build 回调](../../../packages/core/src/providers/xai/auth-flow.ts)
 
 ## 5. 页面接线与运行边界
 
@@ -104,7 +104,7 @@ GraphAgent Web 页面呈现 broker 未接入、连接中、可用、断连和权
 | 阶段二 · 普通 Key、模型配置与测试对话 | 从共用页创建普通 Key 并编辑各协议地址，通过 GraphAgent 选择模型发送单个问题。按 [GraphAgent 前端契约](../../graph-agent/design/frontend-contract.md)用 Core 的真实脱敏投影和契约样本验证 HTTP 方法与路径、路由 ID、目录修订、字段来源、操作能力、模型选择和预览的字段错误。旧 DTO 继续可读。模拟服务离线、实例变化、请求乱序与 SSE 重连，验证页面重读和订阅释放 |
 | 阶段三 · 自定义映射与联调 | 从已有连接进入模型页验证别名与自定义参数转换。GraphAgent Electron 验证私有与共享模式；Web 使用具备对应权限的既有 broker 授权验证账号新增、替换、删除、重启恢复及模型目录、参数覆盖和映射预览，未接入或失联不发供应商请求。PolyQuota 管理页可以读回且用量请求数为零。存储切换按宿主支持范围验收，升级用例按凭据专项执行。[双向凭据实施与验收](../core/credential-sharing/implementation-plan.md#双向导出与存储切换) |
 
-阶段一已完成工作区迁移与共用页面接线，正式入口、隔离存储和最终验证结果见[阶段一交付结果](../core/provider/stage-one-implementation.md)。真实供应商账号授权与完整共享写权限的验收边界在该记录单独列明。
+阶段一已完成工作区迁移与共用页面接线，正式入口、隔离存储和最终验证结果见[阶段一交付结果](../core/provider/ui-three-phase/stage-one-implementation.md)。真实供应商账号授权与完整共享写权限的验收边界在该记录单独列明。
 
 ## 模型配置所需的公共表单
 

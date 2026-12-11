@@ -334,8 +334,8 @@ P_card = Σ (p_g × w_g) / Σ w_g
 - 扩展 [`packages/core/src/providers/types.ts`](../../packages/core/src/providers/types.ts)：在 `ProviderOfferingDescriptor` 增加 `excludedUsageGroups?: readonly string[]`，在 `ProviderPlanDescriptor` 增加 `groupMultipliers?: Readonly<Record<string, number>>`。
 - 扩展 [`packages/core/src/providers/catalog.ts`](../../packages/core/src/providers/catalog.ts)：补充 `excludedUsageGroups` 与 `groupMultipliers` 校验规则，导出 `isUsageGroupExcluded` 与 `groupMultiplier`；确认 `toPublicProviderDescriptor` 不外泄权重表。
 - 更新多分组与排除分组的供应商描述文件：
-  - [`packages/core/src/providers/claude/descriptor.ts`](../../packages/core/src/providers/claude/descriptor.ts)：声明 `excludedUsageGroups: ["model-limits"]`。
-  - [`packages/core/src/providers/antigravity/descriptor.ts`](../../packages/core/src/providers/antigravity/descriptor.ts)：声明 `excludedUsageGroups: ["other_models"]`，为 `pro`、`plus`、`free`、`starter`、`lite` 配置 `claude_and_gpt_models: 0.1`，为 `ultra-5x`、`ultra` 配置 `claude_and_gpt_models: 1`（`gemini_models` 沿用对应档位 `multiplier`）。
+  - [`packages/core/src/providers/anthropic/descriptor.ts`](../../packages/core/src/providers/anthropic/descriptor.ts)：声明 `excludedUsageGroups: ["model-limits"]`。
+  - [`packages/core/src/providers/google/descriptor.ts`](../../packages/core/src/providers/google/descriptor.ts)：声明 `excludedUsageGroups: ["other_models"]`，为 `pro`、`plus`、`free`、`starter`、`lite` 配置 `claude_and_gpt_models: 0.1`，为 `ultra-5x`、`ultra` 配置 `claude_and_gpt_models: 1`（`gemini_models` 沿用对应档位 `multiplier`）。
 
 **验收：**
 
@@ -349,7 +349,7 @@ P_card = Σ (p_g × w_g) / Σ w_g
 - 改造 [`packages/core/src/composite-remaining.ts`](../../packages/core/src/composite-remaining.ts)：
   - `computeCompositeRemaining` 改为按启用账号的非排除分组逐组调用窗口族推导与折算，按 `groupMultiplier` 生成独立计分单元并分别加权汇总 `S_5h` / `S_weekly`；`scoredAccountCount` 保持账号粒度统计。
   - 新增并导出 `computeAccountOverallRemaining(snapshot, offeringId)`，实现第 5.4 节的单卡分组加权平均算法。
-- 更新 [`packages/core/src/public-api.ts`](../../packages/core/src/public-api.ts)：`toPublicUsage(snapshot, offeringId)` 统一使用 `computeAccountOverallRemaining` 计算 `PublicUsage.overallRemainingPercentage`；核对 [`packages/core/src/providers/antigravity/adapter.ts`](../../packages/core/src/providers/antigravity/adapter.ts) 与其他适配器落库值与该口径一致。
+- 更新 [`packages/core/src/public-api.ts`](../../packages/core/src/public-api.ts)：`toPublicUsage(snapshot, offeringId)` 统一使用 `computeAccountOverallRemaining` 计算 `PublicUsage.overallRemainingPercentage`；核对 [`packages/core/src/providers/google/adapter.ts`](../../packages/core/src/providers/google/adapter.ts) 与其他适配器落库值与该口径一致。
 
 **验收：**
 

@@ -1,6 +1,6 @@
 # PolyQuota 前端服务契约
 
-2026-11-08 · 本文只定义 PolyQuota 产品 Service、用量快照与产品事件。产品 Service 与下述组合门面已落地，当前 API 位于 [contract/polyquota](../../packages/contract/src/polyquota/service.ts)；供应商页的模型相关扩展已随[供应商阶段 2B](../common/core/provider/implementation-plan.md)交付。
+2026-11-08 · 本文只定义 PolyQuota 产品 Service、用量快照与产品事件。产品 Service 与下述组合门面已落地，当前 API 位于 [contract/polyquota](../../packages/contract/src/polyquota/service.ts)；供应商页的模型相关扩展已随[供应商阶段 2B](../common/core/provider/ui-three-phase/implementation-plan.md)交付。
 
 公共管理、DTO、错误与事件遵循[公共契约](../common/contract/common-api.md)，共享传输与客户端组合遵循[Service 组合设计](../common/contract/service-composition.md)，包迁移见[契约包设计](../common/contract/design.md#5-从现有契约迁移)。
 
@@ -62,4 +62,4 @@ interface PolyQuotaSnapshot {
 
 ## 4. 产品验收
 
-正式 Electron 与开发 Web 使用同一组产品 Service 样本，验证快照一致性、订阅刷新、额度兑换对账、设置保存和普通 Key 的用量排除。页面经 provide/inject 注入 `IPolyQuotaService`，演示与测试使用 `EmptyPolyQuotaService`；公共分组和产品订阅复用共享传输的验收见契约专项。实现现状见[运行与通信说明](./runtime-and-communication-review.md)，交付顺序见[供应商实施方案](../common/core/provider/implementation-plan.md)。
+正式 Electron 与开发 Web 使用同一组产品 Service 样本，验证快照一致性、订阅刷新、额度兑换对账、设置保存和普通 Key 的用量排除。页面经 provide/inject 注入 `IPolyQuotaService`，演示与测试使用 `EmptyPolyQuotaService`；公共分组和产品订阅复用共享传输的验收见契约专项。实现现状见[运行与通信说明](./runtime-and-communication-review.md)，交付顺序见[供应商实施方案](../common/core/provider/ui-three-phase/implementation-plan.md)。

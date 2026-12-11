@@ -1,6 +1,6 @@
 # GraphAgent 单轮测试对话重构设计
 
-**已接入 GraphAgent Web 与 Electron，组件版本为 OmniChat 0.4.5。** 一次测试只发送当前问题。页面按模型绑定的协议族选择 API 根，再按明细路由选用原生客户端，服务端把请求转到该族的上游入口，页面从原生响应中取出正文与公开思考。正文交给 OmniChat 自带的 Markdown 渲染，思考沿用它的 AI 聊天示例。[交互原型](../ui/test-chat/prototype.html) · [实施批次](../../common/core/provider/implementation-plan.md#测试对话与协议重构)
+**已接入 GraphAgent Web 与 Electron，组件版本为 OmniChat 0.4.5。** 一次测试只发送当前问题。页面按模型绑定的协议族选择 API 根，再按明细路由选用原生客户端，服务端把请求转到该族的上游入口，页面从原生响应中取出正文与公开思考。正文交给 OmniChat 自带的 Markdown 渲染，思考沿用它的 AI 聊天示例。[交互原型](../ui/test-chat/prototype.html) · [实施批次](../../common/core/provider/ui-three-phase/implementation-plan.md#测试对话与协议重构)
 
 ## 已替换的旧路径
 
@@ -65,14 +65,14 @@ sequenceDiagram
 
 ## 从原生响应更新 OmniChat
 
-页面客户端按已绑定的协议和型号读取原生响应。`thinkingEnabled=false` 时只更新回答；开启后可以展示真实的阶段和明确标识的摘要，`returnFullReasoning=true` 且该绑定公开全文时才把全文片段交给思考节点。全文开关关闭时，上游仍随原协议送来的全文不进入页面消息状态。用户的展示选择不会改变代理响应字节。[模型配置与可见输出](../../common/core/provider/model-structure.md#思考参数与可见输出)
+页面客户端按已绑定的协议和型号读取原生响应。`thinkingEnabled=false` 时只更新回答。启用思考且 `reasoningOutputMode` 为全文或未知时，把思考全文交给思考节点；为摘要时只展示标为摘要的内容；为阶段信号时只展示原生阶段。上游仍随原协议送来的全文，在摘要模式下不进入页面的全文状态。展示选择不改变代理响应字节。[模型配置与可见输出](../../common/core/provider/model-structure.md#思考参数与可见输出)
 
 下表区分原生文本的来源。
 
 | 协议 | 正文与公开思考如何到达气泡 | 如何判定结束 |
 | --- | --- | --- |
-| Chat Completions | `choices[0].delta.content` 进入正文。开启全文时逐段拼接 `delta.reasoning_content`；其他命名仅按绑定明确声明的可见字段读取。 | 记录 `finish_reason`，继续读尾部 usage 和 `[DONE]`。 |
-| Responses | `response.output_text.delta` 进入正文，`response.reasoning_summary_text.delta` 标识摘要。DeepSeek Responses 的 `response.reasoning_text.delta` 在绑定支持全文且用户开启时展示。同一项的 done／最终快照只补缺失后缀，只有终态全文时显示一次。 | `response.completed`、`response.incomplete`、`response.failed` 及 `error` 分别处理。 |
+| Chat Completions | `choices[0].delta.content` 进入正文。启用思考且模式为全文或未知时，逐段拼接 `delta.reasoning_content`；为摘要时不把这份全文送入思考节点。其他命名仅按绑定明确声明的可见字段读取。 | 记录 `finish_reason`，继续读尾部 usage 和 `[DONE]`。 |
+| Responses | `response.output_text.delta` 进入正文，`response.reasoning_summary_text.delta` 标识摘要。DeepSeek Responses 的 `response.reasoning_text.delta` 在启用思考且模式为全文或未知时展示。同一项的 done／最终快照只补缺失后缀，只有终态全文时显示一次。 | `response.completed`、`response.incomplete`、`response.failed` 及 `error` 分别处理。 |
 | Anthropic Messages | 按原生 content block index 配对。`text_delta` 进入正文，`thinking_delta.thinking` 按该型号声明的全文或摘要语义进入活动，block stop 结束对应活动。 | `message_delta` 提供停止原因和计量，`message_stop` 完成本轮。 |
 
 整包 JSON 走同一套消息段。Chat 取 `choices[0].message.content` 和 offering 明确公开的思考字段；Responses 按 `output` 顺序读取消息的 `content[]` 中 `type: "output_text"` 块的 `text` 及 reasoning 项的 `summary[].text`；绑定公开全文时可按厂商声明读取 reasoning 项的原生全文文本块；Messages 按 `content[]` 顺序读取 `text` 块的 `text` 和公开 `thinking` 块的 `thinking`。页面一次提交这些段并封口。

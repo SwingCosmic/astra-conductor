@@ -1,6 +1,6 @@
 # GraphAgent 前端服务契约
 
-公共管理、模型配置与单轮测试聊天已接入同一产品门面。本文只定义 GraphAgent 的产品 Service、模型页投影、命令与事件。双向凭据操作与迁移状态由两款产品共用 [contract/common 凭据契约](../../../packages/contract/src/common/dto/credential-sharing.ts)；模型配置按[三阶段实施方案](../../common/core/provider/implementation-plan.md)阶段二、三交付，聊天与任务 API 随 [02 消息聊天](./02_conversation-and-messaging.md)和 [03 执行层](./03_agent-loop-dispatch-and-execution.md)另行细化。
+公共管理、模型配置与单轮测试聊天已接入同一产品门面。本文只定义 GraphAgent 的产品 Service、模型页投影、命令与事件。双向凭据操作与迁移状态由两款产品共用 [contract/common 凭据契约](../../../packages/contract/src/common/dto/credential-sharing.ts)；模型配置按[三阶段实施方案](../../common/core/provider/ui-three-phase/implementation-plan.md)阶段二、三交付，聊天与任务 API 随 [02 消息聊天](./02_conversation-and-messaging.md)和 [03 执行层](./03_agent-loop-dispatch-and-execution.md)另行细化。
 
 ## 1. 契约归属与入口
 
@@ -44,7 +44,7 @@ interface IGraphAgentService extends ICommonProductService, IGraphAgentModelServ
 
 ## 3. GraphAgent 模型页的读取 DTO
 
-本节及第 4 节随 2B 交付同步更新：多操作目录、跨账号共享默认、一次提交整份草稿和独立价卡均已进入公开投影，下列接口与 [contract/graph-agent](../../../packages/contract/src/graph-agent/models.ts) 一致。[数据契约与验收](../../common/core/provider/implementation-plan.md#模型配置改版的数据实施方案) · [UI 交付顺序](../ui/model-configuration/ui-implementation-plan.md)
+本节及第 4 节随 2B 交付同步更新：多操作目录、跨账号共享默认、一次提交整份草稿和独立价卡均已进入公开投影，下列接口与 [contract/graph-agent](../../../packages/contract/src/graph-agent/models.ts) 一致。[数据契约与验收](../../common/core/provider/ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案) · [UI 交付顺序](../ui/model-configuration/ui-implementation-plan.md)
 
 以下投影在[公共模型事实](../../common/contract/common-api.md#2-模型基础事实)上附加字段来源、目录状态、本地修订和选择，公共类型直接从 `contract/common` 导入。
 
@@ -217,7 +217,7 @@ interface ModelParameters {
 }
 ```
 
-**思考配置。** 在 2B `ModelParameters` 中增加 `thinkingEnabled: boolean` 和 `returnFullReasoning: boolean`。新快照回传确定值；读取旧配置或接收缺少新字段的旧命令时保留已有配置，尚无值时分别取 `true`、`false`。旧客户端修改其他字段不得清空这两个设置。前置开关关闭时，服务端把有效 `effort` 归一为 `null`，全文归一为 `false`。前置开启时再按实际部署校验强度和公开全文能力。保存、预览和试聊使用同一解析规则，预览使用草稿，执行使用已保存的修订。输出能力事实 `reasoningOutputMode` 随绑定投影给 UI，且保留来源。[思考参数与可见输出](../../common/core/provider/model-structure.md#思考参数与可见输出)
+**思考配置。** `ModelParameters` 的思考参数是 `thinkingEnabled`（默认 `true`）与 `effort`（默认 `null`）。读取旧配置时忽略已删除的 `returnFullReasoning`。前置开关关闭时，服务端把有效 `effort` 归一为 `null`。保存、预览和试聊使用同一解析规则，预览使用草稿，执行使用已保存的修订。`reasoningOutputMode` 随绑定投影给 UI，并保留来源。启用思考且该事实为全文或未知时试聊展示全文；为摘要时只展示摘要。[思考参数与可见输出](../../common/core/provider/model-structure.md#思考参数与可见输出)
 
 目录读取状态与模型能力三态分别表达。`ready` 且远端条目为空是一次成功的空列表；`not-loaded` 表示没有成功目录；`unavailable` 表示当前不能发现。刷新失败但有同绑定的成功缓存时保持 `ready`，并设置 `stale` 和 `lastRefreshError`。未完成的分页不发布为新目录。没有列表接口时仍可展示手工条目；手工登记与预置关联仅补充模型配置，实际调用资格仍取决于账号授权与可执行推理实现。
 
@@ -337,7 +337,7 @@ interface ModelRequestPreview {
 
 `savedSelection` 只保存配置页选择与参数，不授权 Agent 执行或改写进行中的任务；模板和任务的模型策略由 01/03 另行校验、绑定，前端不创建 `ModelLease` 或执行句柄。
 
-预览以已登记的选择、操作和参数运行 Core 固定 4 步管道的 Step 1–3，使用固定虚构消息返回允许展示的结构和 `<redacted>` 秘密占位。页面不能提交任意 URL、消息、Header 或待代发 Body；预览零供应商请求，本地自定义供应商与内置路由免读凭据，严格输出 `ModelRequestPreview` 声明字段。规则经自定义供应商配置维护，实际执行仅由受信任运行时调用。预览展示实际上游模型 ID、`consumedParameters` 与 `ruleSources`。[请求策略与 4 步管道](../../common/core/provider/request-dispatch.md#3-固定-4-步请求准备与执行管道)
+预览以已登记的选择、操作和参数运行 Core 固定 4 步管道的 Step 1–3，使用固定虚构消息返回允许展示的结构和 `<redacted>` 秘密占位。页面不能提交任意 URL、消息、Header 或待代发 Body；预览零供应商请求，本地自定义供应商与内置路由免读凭据，严格输出 `ModelRequestPreview` 声明字段。规则经自定义供应商配置维护，实际执行仅由受信任运行时调用。预览展示实际上游模型 ID、`consumedParameters` 与 `ruleSources`。[请求策略与 4 步管道](../../common/core/provider/policy-refactor/design.md#3-固定-4-步请求准备与执行管道)
 
 ### 单轮测试聊天
 
@@ -363,7 +363,7 @@ type GraphReadyEvent = ReadyEvent<CommonViewScope | "graph-agent.models">;
 
 ## 7. 实施与验收
 
-交付顺序见[供应商实施方案](../../common/core/provider/implementation-plan.md)，公共 Service、传输与凭据回归按对应专项验证。本产品重点覆盖：
+交付顺序见[供应商实施方案](../../common/core/provider/ui-three-phase/implementation-plan.md)，公共 Service、传输与凭据回归按对应专项验证。本产品重点覆盖：
 
 - `FakeGraphAgentService` 可直接注入模型页，每个产品方法与第 4 节路由、DTO、成功/错误结果一一对应。
 - 空目录、无列表、能力未知、零价、清除覆盖、同名模型隔离、预置歧义和已保存选择缺失均可正确显示。

@@ -1,12 +1,12 @@
 # 供应商接入、模型目录与双产品共用界面
 
-阶段二已实现普通 Key、按明细路由保存的协议地址、目录发现、手工登记和标准协议调用；2B 补充按模型类型的自定义端点配置、条件计费与共用表单组件。第 1、2 节同时说明按协议族管理连接与目录的实现。第 3 节描述供应商阶段三的请求映射。[项目架构](../../../architecture.md) · [Core 详细设计](./core-design.md) · [实施计划](./implementation-plan.md)
+阶段二已实现普通 Key、按明细路由保存的协议地址、目录发现、手工登记和标准协议调用；2B 补充按模型类型的自定义端点配置、条件计费与共用表单组件。第 1、2 节同时说明按协议族管理连接与目录的实现。第 3 节描述供应商阶段三的请求映射。[项目架构](../../../architecture.md) · [Core 详细设计](./core-design.md) · [实施计划](./ui-three-phase/implementation-plan.md)
 
 ## 1. 一个账号可绑定多个协议地址
 
 GraphAgent 提供「通用兼容接口」和「New API 中转站」两种自定义模板。后者为各接入点保存独立站址，支持添加账号前浏览站点模型广场，以及绑定 Key 后按协议刷新可见目录。[New API 中转站模板](./new-api-template.md)
 
-供应商注册表继续保存内置实现。新增一个通用兼容接入点，复用 `api-key` 认证。2A 用户为每次接入填写名称、Key 和至少一条协议路由。2B 改为先在 GraphAgent 配置自定义供应商和各 offering 的端点，再把账号绑定到一个 offering。同一中转站的两把 Key 各有独立 `accountId` 与模型权限。现有 GLM Coding Plan 等订阅接入保留自己的 `offeringId` 和认证流程。
+供应商注册表继续保存内置实现，目录见[总体设计 §2](./design.md#内置供应商与接入点)。新增一个通用兼容接入点，复用 `api-key` 认证。2A 用户为每次接入填写名称、Key 和至少一条协议路由。2B 改为先在 GraphAgent 配置自定义供应商和各 offering 的端点，再把账号绑定到一个 offering。同一中转站的两把 Key 各有独立 `accountId` 与模型权限。现有 BigModel / Z.ai Coding Plan 等订阅接入保留自己的 `offeringId` 和认证流程。
 
 | 数据 | 标识和归属 | 编辑或使用规则 |
 | --- | --- | --- |
@@ -67,21 +67,24 @@ Core 按接入点声明和账号适用性计算“可查询订阅用量”，供
 
 ## 2. 从协议目录得到可用模型
 
-现有管理目录按族绑定合并刷新任务与快照，按明细端点投影使用资格。`discoverRouteModels` 和 `projectFamilyModels` 仍直接处理私有目录和模板差异；迁移后，刷新与读缓存共用该绑定登记的目录策略。[现有发现实现](../../../../packages/core/src/providers/model-discovery.ts) · [宿主刷新](../../../../apps/graph-agent/src/server/model-service.ts) · [分派设计](./request-dispatch.md)
+现有管理目录按族绑定合并刷新任务与快照，按明细端点投影使用资格。`discoverRouteModels` 和 `projectFamilyModels` 仍直接处理私有目录和模板差异；迁移后，刷新与读缓存共用该绑定登记的目录策略。[现有发现实现](../../../../packages/core/src/providers/model-discovery.ts) · [宿主刷新](../../../../apps/graph-agent/src/server/model-service.ts) · [分派设计](./policy-refactor/design.md)
 
 | 目录来源 | 适配规则 |
 | --- | --- |
 | OpenAI 族 | 原生 `GET .../proxy/openai/v1/models` 返回该族绑定上游的一页原生响应。标准 OpenAI 列表按 `object: "list"` 与 `data[].id` 读取。Codex、Grok Build 等接入点的私有目录在管理刷新中沿用已登记的解析器、身份头和查询参数。只有绑定也支持标准列表时才开放这个原生 GET。标准列表未提供的模态、操作与价格保持未知。[OpenAI Docs · List models](https://developers.openai.com/api/reference/resources/models/methods/list) |
 | Anthropic 族 | 原生 `GET .../proxy/anthropic/v1/models` 使用本族认证与协议版本，传递允许的分页参数及原生 `data`、`first_id`、`last_id`、`has_more`。内部完整刷新按 `has_more`、`last_id` 构造下一页的 `after_id`。[Claude API · List Models](https://platform.claude.com/docs/en/api/models/list) |
+| Gemini 族 | 原生 `GET .../proxy/gemini/v1beta/models` 使用 `x-goog-api-key`，以 `nextPageToken` 续页。管理刷新读取 `models[]`，把 `inputTokenLimit` / `outputTokenLimit` 写入输入与输出上限，并按 `supportedGenerationMethods` 推导型号的操作：`generateContent` 对应 `chat`（名称含 `tts` 段的型号对应 `audio-speech`），`embedContent` / `batchEmbedContents` 对应 `embeddings`，`predict` 且名称含 `imagen` 的型号对应 `image-generation`。[列表解析](../../../../packages/core/src/providers/model-discovery.ts) |
 | 无列表或部署名不同 | 用户可以录入精确的上游模型 ID 或部署名，标记来源为手工。发现成功后按完整 ID 对齐，保留用户覆盖和来源 |
 
 族级列表通过调用方所选的具体账号及路径中的协议族取得授权，宿主从账号读出 provider 和 offering，可以先取目录再选择聊天模型。原生 GET 仅转发请求的一页，完整刷新则由目录服务处理分页和模型事实解析。缓存按可见性范围、provider、offering、账号、`protocolFamily` 和 `familyBindingRevision` 隔离，在途刷新还限定在同一活动上下文。Chat 与 Responses 对同一有效 OpenAI 绑定的并发刷新只产生一轮上游分页；另一个账号或 Anthropic 族独立查询。同族各明细共用候选模型 ID，执行资格仍逐个核对明细路由、操作与能力。无列表的族可按明细端点手工登记，Suno Music、Doubao Video 等扩展也只开放实际声明的发现能力。
+
+OpenAI 与 Anthropic 的标准列表只返回型号 ID 和少量属性，不说明用途；Gemini 列表与 New API 站点会声明部分型号支持的调用方式。族目录中的型号按自身的操作证据决定可投影的明细端点，没有证据的型号以待核实条目展示。协议族已有真实连接时，同族明细端点都可编辑参数；连接里保存的协议决定实际上游路由和试聊能否执行。规则见[型号的类型如何确定](./model-type-governance/design.md#型号的类型如何确定)。
 
 完整刷新成功才替换快照，失败保留原时点，切换绑定后丢弃迟到结果。模型能力与价格继续按用户覆盖、明确的绑定事实、精确预置、未知逐字段合并，界面显示来源。[发现与刷新](./core-design.md#发现与刷新) · [参数事实与合并规则](./core-design.md#参数事实与合并规则)
 
 ## 3. 中转站请求映射
 
-GraphAgent 在自定义接入点的聊天端点下提供「模型别名与请求规则」编辑能力，在 Core 的固定 4 步链式请求管道（Step 2 与 Step 3）中执行声明式规则，保存时按供应商、offering、协议、操作和模型集合校验，调用时再核实账号绑定。配置预览与实际发送共用同一套 `applyPolicyChain` 解析。仅使用 `modelTemplate` 动态拼接上游型号时要求填写 `targets` 白名单；纯静态 `aliases` 允许省略 `targets`。协议字段编码、供应商策略回调链和用户规则的执行顺序及冲突处理见[请求参数的转换、映射与自定义调整](./protocol-design.md#5-请求参数的转换映射与自定义调整)；校验规则见[数据结构、预置资源与校验规则](./request-dispatch.md#7-数据结构预置资源与校验规则)。
+GraphAgent 在自定义接入点的聊天端点下提供「模型别名与请求规则」编辑能力，在 Core 的固定 4 步链式请求管道（Step 2 与 Step 3）中执行声明式规则，保存时按供应商、offering、协议、操作和模型集合校验，调用时再核实账号绑定。配置预览与实际发送共用同一套 `applyPolicyChain` 解析。仅使用 `modelTemplate` 动态拼接上游型号时要求填写 `targets` 白名单；纯静态 `aliases` 允许省略 `targets`。协议字段编码、供应商策略回调链和用户规则的执行顺序及冲突处理见[请求参数的转换、映射与自定义调整](./protocol-design.md#5-请求参数的转换映射与自定义调整)；校验规则见[数据结构、预置资源与校验规则](./policy-refactor/design.md#7-数据结构预置资源与校验规则)。
 
 下面是一个虚构的网关规则。规则只作用于所选端点。族级公共 Body、端点扩展和 `byModel` 中精确型号的扩展按此顺序合并。`defaults` 可为尚未配置的参数提供默认值。用户为网关的 `atlas-pro` 和 `atlas-mini` 系列登记了可用变体，包括 `vendor/atlas-pro-high-128k`。上下文选项 `131072` 对应该网关的 `128k` 标签。
 

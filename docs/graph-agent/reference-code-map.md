@@ -89,7 +89,7 @@ browser use 首版改选按需安装的 Chrome DevTools MCP：复用产品 Elect
 
 ## 单轮试聊的原生代理与展示
 
-六个参考项目中与同构链式策略回调、生成/原生校验分离及调用生命周期相关的取舍另见[请求管道的扩展点取舍与出站契约](../common/core/provider/request-hooks.md#1-为何收敛为同构链式回调设计取舍)。
+六个参考项目中与同构链式策略回调、生成/原生校验分离及调用生命周期相关的取舍另见[请求管道的扩展点取舍与出站契约](../common/core/provider/policy-refactor/request-hooks.md#1-为何收敛为同构链式回调设计取舍)。
 
 下表按主仓库登记的六个 gitlink 核对与本阶段直接相关的实现。服务端参考原生转发、响应生命周期和计量，前端的组件接线以产品所用 OmniChat 的 AI 示例为准。[单轮测试对话设计](./design/test-chat-streaming.md)
 

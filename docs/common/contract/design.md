@@ -64,7 +64,7 @@ HTTP 方法、逻辑相对路径、请求/响应、错误与事件由同一操�
 
 ## 5. 从现有契约迁移
 
-阶段一已将旧 `packages/polyquota-contract` 与 GraphAgent 导入契约归并到 `packages/contract`。旧契约包及临时客户端转发已移除，Core 仅依赖公共子入口；两个产品服务导出公共分组与各自已交付的方法。迁移保留既有 DTO 行为，模型操作在阶段二交付。[阶段一交付结果](../core/provider/stage-one-implementation.md)
+阶段一已将旧 `packages/polyquota-contract` 与 GraphAgent 导入契约归并到 `packages/contract`。旧契约包及临时客户端转发已移除，Core 仅依赖公共子入口；两个产品服务导出公共分组与各自已交付的方法。迁移保留既有 DTO 行为，模型操作在阶段二交付。[阶段一交付结果](../core/provider/ui-three-phase/stage-one-implementation.md)
 
 原 Core 详细设计中的公共类型迁移按以下顺序在本专项维护：
 
@@ -77,6 +77,6 @@ HTTP 方法、逻辑相对路径、请求/响应、错误与事件由同一操�
 
 ## 6. 交付与验收
 
-包迁移与 Service 接线仍由[供应商平台三阶段实施方案](../core/provider/implementation-plan.md)统一安排，本目录不另建重复排期。阶段一归位契约与既有操作；阶段二交付模型 DTO、校验器和 handler；阶段三接入产品页面与正式入口联调。
+包迁移与 Service 接线仍由[供应商平台三阶段实施方案](../core/provider/ui-three-phase/implementation-plan.md)统一安排，本目录不另建重复排期。阶段一归位契约与既有操作；阶段二交付模型 DTO、校验器和 handler；阶段三接入产品页面与正式入口联调。
 
 验证包括浏览器/Node 双侧构建、公共入口不反向依赖产品、契约产物不含 Core/Node/Electron 实现、旧入口移除后无残留转发，以及同组样本通过格式校验器、Hono handler 和产品 Service。方法到 HTTP 路径、空结果、公开错误、事件 scope、握手重连、未知扩展和旧修订冲突都须保持一致。UI 组件验收和 Core 业务用例分别回到所属文档。

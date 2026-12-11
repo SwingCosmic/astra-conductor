@@ -1,6 +1,6 @@
 # 凭据共享恢复交付结果
 
-2026-11-08 · 已完成。用户已确认 PolyQuota 与 GraphAgent 的共享状态正常。对应[供应商阶段一](../provider/implementation-plan.md)与[凭据共享设计](./design.md)。
+2026-11-08 · 已完成。用户已确认 PolyQuota 与 GraphAgent 的共享状态正常。对应[供应商阶段一](../provider/ui-three-phase/implementation-plan.md)与[凭据共享设计](./design.md)。
 
 ## 最终行为
 

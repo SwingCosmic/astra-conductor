@@ -2,7 +2,7 @@
 
 供应商阶段二已打通凭据与地址、模型发现与保存、参数覆盖和单轮对话。改版依次交付数据结构、布局与交互、计费支持、公共 UI 组件。两份实施方案分别维护工作项与验收。
 
-- [供应商与 Core 数据实施方案](../../../common/core/provider/implementation-plan.md#模型配置改版的数据实施方案)负责数据包、SQLite 建库与重开、作用域、OpenAI 多 offering 和计费契约。
+- [供应商与 Core 数据实施方案](../../../common/core/provider/ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案)负责数据包、SQLite 建库与重开、作用域、OpenAI 多 offering 和计费契约。
 - [GraphAgent 模型配置 UI 实施方案](./ui-implementation-plan.md)负责入口、编辑器、基础 token 单价、后续计费交互与最后的公共组件封装。
 
 ## 2A 基线与 2B 改版范围
@@ -15,7 +15,7 @@
 | 多类型模型与工具 | 公共类型已列出七种操作。现有模型事实只有一组输入和输出，测试聊天从已保存的绑定发送当前问题，返回文本，不保存问答历史。[公共模型 DTO](../../../../packages/contract/src/common/dto/model.ts) · [聊天服务](../../../../apps/graph-agent/src/server/chat-service.ts) | 增加音乐和决策类型，同一操作分别描述可接受的输入输出组合。模型执行、托管工具和独立服务按具体适配器开放。 |
 | 报价与费用 | 现有输入、输出、缓存读、缓存写四种价格记录有十进制金额、币种、单位及可选档位和时长。测试聊天响应只有 `text`。[价格类型](../../../../packages/contract/src/common/dto/model.ts) · [聊天响应](../../../../packages/contract/src/graph-agent/chat.ts) | 可计算的阶梯和峰谷、媒体计量、API 与订阅价卡、单次费用回执及会话汇总都属于后续工作。 |
 
-阶段二已有实机记录覆盖 DeepSeek 普通 Key、共享 Codex 和 GLM。DeepSeek 的 Anthropic 目录曾返回 404，手工登记后对话成功，改版必须保留这条路径。Grok Build 在阶段二当时的授权已失效，由离线协议夹具覆盖；其真实调用已随七家真实账号授权验收补齐。[阶段二实机记录](../../../common/core/provider/implementation-plan.md#本阶段实现与实机验证) · [目录与并发测试](../../../../apps/graph-agent/test/server.test.ts)
+阶段二已有实机记录覆盖 DeepSeek 普通 Key、共享 Codex 和 GLM。DeepSeek 的 Anthropic 目录曾返回 404，手工登记后对话成功，改版必须保留这条路径。Grok Build 在阶段二当时的授权已失效，由离线协议夹具覆盖；其真实调用已随七家真实账号授权验收补齐。[阶段二实机记录](../../../common/core/provider/ui-three-phase/implementation-plan.md#本阶段实现与实机验证) · [目录与并发测试](../../../../apps/graph-agent/test/server.test.ts)
 
 ## 详细设计与依据
 

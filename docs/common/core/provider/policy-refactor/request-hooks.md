@@ -1,6 +1,6 @@
 # 请求管道的扩展点取舍与出站契约
 
-**状态：已落地。** 本文记录为何不在 Core 中构建多阶段 Hook 总线，而是将供应商能力抽离为同构的 `(current, context) => next` 普通回调并通过 `applyPolicyChain` / `applyAsyncPolicyChain` 显式链式调用，同时定义一次模型/目录调用从准备到出站尝试、认证重试、计量、取消与收尾的执行契约。[策略接口、链式示例与命名规范](./request-dispatch.md) · [2026-11 专项重构实施与完成状态](../2026-11-provider-policy-refactor.md)
+**状态：已落地。** 本文记录为何不在 Core 中构建多阶段 Hook 总线，而是将供应商能力抽离为同构的 `(current, context) => next` 普通回调并通过 `applyPolicyChain` / `applyAsyncPolicyChain` 显式链式调用，同时定义一次模型/目录调用从准备到出站尝试、认证重试、计量、取消与收尾的执行契约。[策略接口、链式示例与命名规范](./design.md) · [2026-11 专项重构实施与完成状态](./implementation-plan.md)
 
 ## 1. 为何收敛为同构链式回调（设计取舍）
 
@@ -14,12 +14,12 @@
 
 | 参考项目与提交 | 源码机制 | 本项目的明确取舍 |
 | --- | --- | --- |
-| OmniRoute · `3ee283bb94` | 执行器注册表按绑定取实现，错误准入直接终止。[执行器注册表](../../../../references/omniroute/open-sse/executors/registry.ts#L40-L63) | **采用**“启动校验 + 按绑定解析策略”；**不采用**优先级阻塞插件链。 |
-| New API · `669d774976` | 生成路径在参数覆盖后应用供应商最终调整，透传路径只做只读检查。[Responses 调用顺序](../../../../references/new-api/relay/responses_request.go#L48-L97) | **采用**“生成路径编码 + 原生路径只读校验”共享同一 `RequestPlan.constraints`；**不采用**通用请求插件计划器。 |
-| OpenClaw · `47a026ea3f` | 供应商分别提供推理输出模式、额外参数与传输参数。[供应商契约](../../../../references/openclaw/src/plugins/provider-plugin.types.ts#L289-L332) | **采用**扁平、同构的可选变换回调（`transformModelFacts`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders`）；**不采用**动态流包装器嵌套。 |
-| Hermes Agent · `6a6766fb89` | 区分对话轮、模型调用与网络出站尝试。[供应商接口](../../../../references/hermes-agent/providers/base.py#L95-L132) | **采用**“调用级准备一次、尝试级授权每次”的边界划分；对话轮上下文留归 GraphAgent 未来 Loop，不提前塞入 Core 钩子。 |
-| DeepSeek Harness · `477b4f4205` | 请求准备阶段固定版本快照；上游响应成功后确认效果并消费 SSE。[适配器接收](../../../../references/deepseek-harness/packages/llm/llm-deepseek/src/adapter.ts#L133-L149) | **采用**“调用开始固定策略与绑定修订、仅在开流前允许认证重试”；**不采用**运行时动态扩展注册表。 |
-| ZCode · `29628c9acd` | 合并模型参数补丁时检测路径冲突。[路径冲突](../../../../references/zcode/packages/model-option-map/src/merge-patch.ts#L13-L57) | **采用**显式顺序链式变换加顶层保留键检查；**不采用**通用 JSON Pointer 所有权引擎。 |
+| OmniRoute · `3ee283bb94` | 执行器注册表按绑定取实现，错误准入直接终止。[执行器注册表](../../../../../references/omniroute/open-sse/executors/registry.ts#L40-L63) | **采用**“启动校验 + 按绑定解析策略”；**不采用**优先级阻塞插件链。 |
+| New API · `669d774976` | 生成路径在参数覆盖后应用供应商最终调整，透传路径只做只读检查。[Responses 调用顺序](../../../../../references/new-api/relay/responses_request.go#L48-L97) | **采用**“生成路径编码 + 原生路径只读校验”共享同一 `RequestPlan.constraints`；**不采用**通用请求插件计划器。 |
+| OpenClaw · `47a026ea3f` | 供应商分别提供推理输出模式、额外参数与传输参数。[供应商契约](../../../../../references/openclaw/src/plugins/provider-plugin.types.ts#L289-L332) | **采用**扁平、同构的可选变换回调（`transformModelFacts`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders`）；**不采用**动态流包装器嵌套。 |
+| Hermes Agent · `6a6766fb89` | 区分对话轮、模型调用与网络出站尝试。[供应商接口](../../../../../references/hermes-agent/providers/base.py#L95-L132) | **采用**“调用级准备一次、尝试级授权每次”的边界划分；对话轮上下文留归 GraphAgent 未来 Loop，不提前塞入 Core 钩子。 |
+| DeepSeek Harness · `477b4f4205` | 请求准备阶段固定版本快照；上游响应成功后确认效果并消费 SSE。[适配器接收](../../../../../references/deepseek-harness/packages/llm/llm-deepseek/src/adapter.ts#L133-L149) | **采用**“调用开始固定策略与绑定修订、仅在开流前允许认证重试”；**不采用**运行时动态扩展注册表。 |
+| ZCode · `29628c9acd` | 合并模型参数补丁时检测路径冲突。[路径冲突](../../../../../references/zcode/packages/model-option-map/src/merge-patch.ts#L13-L57) | **采用**显式顺序链式变换加顶层保留键检查；**不采用**通用 JSON Pointer 所有权引擎。 |
 
 未来若新增视频异步任务提交/轮询或地区签名中转站，按需在对应协议族执行器中显式新增步骤或扩展 `transformAuthHeaders` 的只读上下文（如传入请求摘要与时间戳），不为此预埋空壳通用阶段。
 

@@ -23,18 +23,24 @@
 
 ## 供应商平台
 
+平台现状设计按主题维护在 `core/provider/` 根目录；独立需求各自建专项目录，目录内主设计为 `design.md`、主实施方案为 `implementation-plan.md`。
+
 - [主设计：供应商平台总体边界](./core/provider/design.md)
 - [供应商接入、模型目录与请求映射](./core/provider/connections-and-models.md)
 - [New API 中转站模板、站点目录与 Key 权限](./core/provider/new-api-template.md)
 - [Core 功能详细设计](./core/provider/core-design.md)
 - [协议、模型与推理端口详细设计](./core/provider/protocol-design.md)
-- [供应商模型与请求策略分派设计](./core/provider/request-dispatch.md)
-- [请求管道的扩展点取舍与出站契约](./core/provider/request-hooks.md)
 - [模型目录、预置数据与迁移](./core/provider/model-structure.md)
 - [模型报价、订阅权益与条件费率](./core/provider/model-pricing.md)
-- [三阶段实施方案](./core/provider/implementation-plan.md)
-- [阶段一结构、共用 UI 与正式宿主交付结果](./core/provider/stage-one-implementation.md)
 - [参考取舍与 A–G 迁移沿革](./core/provider/migration-history.md)
+
+需求专项：
+
+- [供应商平台与双产品 UI 三阶段](./core/provider/ui-three-phase/design.md)（已交付）：[设计沉淀索引](./core/provider/ui-three-phase/design.md) · [实施方案](./core/provider/ui-three-phase/implementation-plan.md) · [阶段一交付结果](./core/provider/ui-three-phase/stage-one-implementation.md)
+- [2026-11 供应商请求策略拆分与命名重构](./core/provider/policy-refactor/design.md)（已落地）：[策略分派设计](./core/provider/policy-refactor/design.md) · [扩展点取舍与出站契约](./core/provider/policy-refactor/request-hooks.md) · [实施方案](./core/provider/policy-refactor/implementation-plan.md)
+- [Kimi Code 与 Moonshot 开放平台接入](./core/provider/moonshot-kimi/design.md)：[绑定设计](./core/provider/moonshot-kimi/design.md) · [实施方案](./core/provider/moonshot-kimi/implementation-plan.md)
+- [模型类型前置与选项治理](./core/provider/model-type-governance/design.md)（进行中）：[类型与选项适用设计](./core/provider/model-type-governance/design.md) · [实施方案](./core/provider/model-type-governance/implementation-plan.md)
+- [供应商标识重构、图标分层与启动数据升级](./core/provider-identity/design.md)：[设计](./core/provider-identity/design.md) · [实施方案](./core/provider-identity/implementation-plan.md)
 
 ## 凭据共享
 
@@ -59,8 +65,8 @@
 - [OmniRoute 手工抽取基线](./core/omniroute-manual-extraction-baseline.md)
 - [OmniRoute 同步工具形态设计](./core/omniroute-sync-tool-design.md)
 - [2026-10 供应商档位漂移与包结构排查](./core/2026-10-drift-review/README.md)
-- [2026-11 供应商请求策略拆分与命名重构](./core/2026-11-provider-policy-refactor.md)
-- [供应商标识重构、图标分层与启动数据升级设计](./core/provider-identity/design.md) · [实施方案](./core/provider-identity/implementation-plan.md)
+
+供应商接入与标识类专项见上文「供应商平台 · 需求专项」。
 
 各实施记录中的包名对应当时的工作区，当前目录与迁移目标见[架构迁移对照](../architecture.md#5-从当前仓库迁移)。
 

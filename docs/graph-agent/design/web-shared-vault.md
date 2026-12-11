@@ -4,7 +4,7 @@
 | --- | --- |
 | 状态 | 已实施 |
 | 读者 | 实现 GraphAgent Node 宿主、凭据页和公共凭据路由的人 |
-| 关联 | [项目架构](../../architecture.md)、[阶段一交付结果](../../common/core/provider/stage-one-implementation.md)、[启动说明](../../../apps/graph-agent/README.md)、[凭据页](../../../packages/shared-ui/src/credentials/CredentialsPage.vue) |
+| 关联 | [项目架构](../../architecture.md)、[阶段一交付结果](../../common/core/provider/ui-three-phase/stage-one-implementation.md)、[启动说明](../../../apps/graph-agent/README.md)、[凭据页](../../../packages/shared-ui/src/credentials/CredentialsPage.vue) |
 
 `start:web` 保持 `node dist/platform/node/main.js`。变更在 Node 宿主决定 broker 绑定的方式，以及凭据页选择共享目录的方式。
 
@@ -230,6 +230,6 @@ flowchart LR
 实现时修改这些句子，并链到本文：
 
 - [架构](../../architecture.md)中 GraphAgent 独立 Web 的凭据来源：补上「未设置成对 broker 环境变量时，使用 profile 中已记住的共享目录和客户端身份；成对的环境变量只覆盖本次进程」。
-- [阶段一交付结果](../../common/core/provider/stage-one-implementation.md)里关于 `GRAPH_AGENT_BROKER_VAULT` 与 `GRAPH_AGENT_BROKER_CLIENT_ID` 的句子：环境变量改为本次覆盖，授权仍必须事先存在于该 profile。
+- [阶段一交付结果](../../common/core/provider/ui-three-phase/stage-one-implementation.md)里关于 `GRAPH_AGENT_BROKER_VAULT` 与 `GRAPH_AGENT_BROKER_CLIENT_ID` 的句子：环境变量改为本次覆盖，授权仍必须事先存在于该 profile。
 - [GraphAgent 启动说明](../../../apps/graph-agent/README.md)的 Web 段落：写明凭据页可以选择并记住目录。
 - [共用 UI 设计](../../common/ui/design.md)中 GraphAgent Web 的未接入说明：补上目录选择与 `adopt` 的入口条件。

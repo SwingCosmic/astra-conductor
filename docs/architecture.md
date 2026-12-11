@@ -65,7 +65,7 @@ flowchart LR
 - `IPolyQuotaService` 组合公共管理接口（`.providers`、`.credentials`）与 PolyQuota 用量接口；`IGraphAgentService` 组合相同公共管理接口与 GraphAgent 模型及后续业务接口。
 - 公共与产品专属客户端复用单一 `IServiceTransport`（负责 fetch、SSE 握手、重连、错误转换与取消），客户端内部按业务切片组合并由产品契约接口校验。详见[产品 Service 与传输组合设计](./common/contract/service-composition.md)。
 - **GraphAgent 原生协议代理**：Web 与 Electron 共用同一 Hono 应用，按协议族提供原生代理入口（OpenAI `/models`、Chat Completions、Responses 与 Anthropic `/models`、Messages），Core 负责解析所选账号的认证与公共附加参数。详见[协议与推理端口设计](./common/core/provider/protocol-design.md#41-单轮试聊使用同协议代理)。
-- **供应商策略依赖方向**：公共请求入口依赖 Core 能力接口，各供应商策略由组合根统一注册；公共模型、认证、传输、计量和界面代码不直接按厂商分支。详见[供应商请求策略设计](./common/core/provider/request-dispatch.md)。
+- **供应商策略依赖方向**：公共请求入口依赖 Core 能力接口，各供应商策略由组合根统一注册；公共模型、认证、传输、计量和界面代码不直接按厂商分支。详见[供应商请求策略设计](./common/core/provider/policy-refactor/design.md)。
 
 ### 2.2 公共与专属 Hono 子应用
 
@@ -81,6 +81,17 @@ Core 主入口保持无框架依赖；可选子入口 `@astra-conductor/core/htt
 | GraphAgent · Electron | 正式桌面交付 | 加载同一 GraphAgent 前端与 Hono 应用，支持系统私有加密存储或接入 broker，业务契约与 Web 保持一致 |
 
 GraphAgent 的桌面端与独立 Web 默认共用同一个本机 profile；切换入口前先退出当前进程，并行运行时指定独立 profile。Web 侧共享目录与绑定规则见[Web 共享目录记忆](./graph-agent/design/web-shared-vault.md)。
+
+**启动门控。** 两款产品的桌面与 Web 宿主采用窗口优先启动。Electron 在出窗前只执行单实例锁、profile 独占锁、CSP 与可热切换的协议处理器注册；Node/Web 先挂载启动门控并监听 HTTP 端口。代理配置、安全存储检测、业务库打开、broker 验签、数据版本探测与升级在窗口显示后异步执行，业务路由在运行时就绪后原子切换。
+
+| 关注点 | 归属 |
+| --- | --- |
+| 升级编排、备份回滚、启动门控中间件、共享凭据升级 | `packages/core`（`src/startup/` 与 `src/providers/identity-migration.ts`），两产品共用 |
+| 本产品业务库、设置与私有凭据的升级步骤 | 各产品 `src/server/startup/` 的升级器 |
+| 首屏 Splash、升级进度、阻断与失败态 | `packages/shared-ui` 的 `StartupGate`；主题与首屏数据加载统一放在其 `prepare` 阶段 |
+| 业务数据版本 | profile 外层 `data-version.json` 的 `businessDataVersion` 控制业务库整库升级；每条凭据的 `dataVersion` 控制凭据逐条升级 |
+
+采用该形态的原因是首屏不再等待代理、SQLite 迁移与 broker 校验。对两产品的影响：业务接口在运行时激活前统一返回 503；需要升级而共享 broker 不可写、或本地数据版本高于当前客户端时，宿主拒绝升级并保持本地数据零改动，直至用户恢复写权限、切回内置存储（仅桌面端）或退出。设计见[窗口优先启动与启动门控架构](./common/core/provider-identity/design.md#43-窗口优先启动与启动门控架构)。
 
 ## 4. 新功能落点与变更规则
 
@@ -101,6 +112,7 @@ GraphAgent 的桌面端与独立 Web 默认共用同一个本机 profile；切�
 | PolyQuota 服务端与宿主平铺代码 | `src/server` 承载 Hono、用量与轮询；`src/platform` 承载 Electron、Node 与存储适配 |
 | GraphAgent 原 Electron 最小导入壳 | `src/server` 组合公共 Hono 与产品服务；`src/platform/node` 与 `src/platform/electron` 提供同源服务 |
 | 原各产品独立管理接口 | 统一 `/api/v1/providers`、认证/账号/凭据公共路径与 `/api/v1/events` |
+| 旧内置供应商标识 `codex`、`glm`、`kimi`、`grok-build`、`claude`、`antigravity` / `gemini`、`github-copilot`、`opencode-go` | 规范 `providerId`：`openai`、`zai`、`moonshot`、`xai`、`anthropic`、`google`、`github`、`opencode`；`packages/core/src/providers/<providerId>/` 与之一一对应，存量数据由启动升级改写。见[迁移沿革 · 阶段 H](./common/core/provider/migration-history.md#阶段-h供应商标识归一与启动数据升级) |
 
 ### GraphAgent 业务数据库
 

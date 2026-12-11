@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 范围 | `packages/core/src/providers/` 供应商与接入点标识整理、双层图标体系、GraphAgent 模型管理选择器对齐，以及 PolyQuota / GraphAgent 窗口优先启动（Window-First Splash）、业务库整库升级与凭据数据级版本化升级 |
-| 架构依据 | [项目架构](../../../architecture.md) · [供应商平台总体设计](../provider/design.md) · [Core 详细设计](../provider/core-design.md) · [请求策略分派](../provider/request-dispatch.md) |
+| 架构依据 | [项目架构](../../../architecture.md) · [供应商平台总体设计](../provider/design.md) · [Core 详细设计](../provider/core-design.md) · [请求策略分派](../provider/policy-refactor/design.md) |
 | 配套文档 | [分批实施方案与验收清单](./implementation-plan.md)|
 
 ## 1. 供应商与接入点标识规范
@@ -50,7 +50,7 @@ flowchart LR
 1. **`google` 能力与注册不变量**：`googleDescriptor` 声明 `capabilities: ["account", "usage", "model-catalog", "inference"]`。`AuthCoordinator` 构造对账自动跳过声明了 `connectionKind` 的 `gemini-api-key`，仅核对 `antigravity` 的 `browser-oauth`。`google` 为 `antigravity` 注册空占位 `antigravityModelPolicy`（`{ offeringId: "antigravity" }`），满足 `ProviderRegistry` 对声明模型能力的供应商须覆盖每个 offering 的校验；`usage.fetchUsage` 校验 `account.offeringId === "antigravity"`，`gemini-api-key` 声明 `supportsSubscriptionUsage: false` 自动排除出 PolyQuota 订阅监控。
 2. **凭据提前刷新策略按 `offeringId` 索引**（[credential-reuse-policy.ts](../../../../packages/core/src/providers/credential-reuse-policy.ts)）：将 `policies` 从按 `providerId` 改为按 `offeringId` 索引，并显式指定传给 vendored `getRefreshLeadMs(vendorKey, metadata)` 的上游键名（`antigravity -> "antigravity"`、`codex -> "codex"`、`claude-code -> "claude"`、`grok-build -> "grok-build"`、`kimi-code-cn` / `kimi-code-global` -> `"kimi-coding"`），避免因 `providerId` 改为 `google` / `openai` / `anthropic` 导致刷新窗口错配，并修复 `kimi` 原先未命中 `"kimi-coding"` 的问题。
 3. **共享凭据订阅声明白名单按 `offeringId` 索引**（[shared-credential-service.ts](../../../../packages/core/src/shared-credential-service.ts)）：`subscriptionClaims` 改由 `offeringId` 索引（`codex`、`claude-code`、`antigravity`、`grok-build`、`github-copilot`、`bigmodel-coding-plan`、`zai-coding-plan`、`opencode-go`、`kimi-code-cn`、`kimi-code-global`），同一供应商下新增其他订阅接入点时字段白名单互相隔离。
-4. **设备标识设置键保持不变**（[moonshot/adapter.ts](../../../../packages/core/src/providers/kimi/adapter.ts)）：`provider.kimi.deviceId` 针对编程产品 Kimi Code，目录迁至 `moonshot/` 后继续沿用原设置键名 `provider.kimi.deviceId`，不做键名迁移。
+4. **设备标识设置键保持不变**（[moonshot/adapter.ts](../../../../packages/core/src/providers/moonshot/adapter.ts)）：`provider.kimi.deviceId` 针对编程产品 Kimi Code，目录迁至 `moonshot/` 后继续沿用原设置键名 `provider.kimi.deviceId`，不做键名迁移。
 5. **模型预置厂商匹配与随包价卡更新**：
    - [model-resolution.ts](../../../../apps/graph-agent/src/server/model-resolution.ts) 中 `matchesVendor` 以 `selection.providerId.toLowerCase() === vendor.toLowerCase()` 为主匹配路径，7 个模型原厂（`openai`、`anthropic`、`google`、`zai`、`xai`、`moonshot`、`deepseek`）全部直接精确命中，移除依赖 `displayName` 英文分词拼接的隐式约束。
    - 更新随包预置 [openai.json](../../../../apps/graph-agent/resources/model-presets/families/openai.json) 中 `rateCards[0].scope.providerId`（`"codex"` → `"openai"`），并运行 `node scripts/refresh-model-presets-manifest.mjs` 刷新 `manifest.json` 摘要。

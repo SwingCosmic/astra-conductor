@@ -1,6 +1,6 @@
 # GraphAgent 业务数据库表结构
 
-**阶段 2B 实现。** 每个 GraphAgent profile 使用一座 `graph-agent.sqlite3`。本次定义账号、自定义供应商和模型配置。以后创建的会话、消息和请求等业务数据也进入该库，按 `workspace_id` 隔离，其表结构及关联留到对应功能设计。2B 的单轮试聊仍然关闭即丢弃。[项目架构](../../architecture.md#graphagent-业务数据库) · [2B 实施步骤](../../common/core/provider/implementation-plan.md#模型配置改版的数据实施方案)
+**阶段 2B 实现。** 每个 GraphAgent profile 使用一座 `graph-agent.sqlite3`。本次定义账号、自定义供应商和模型配置。以后创建的会话、消息和请求等业务数据也进入该库，按 `workspace_id` 隔离，其表结构及关联留到对应功能设计。2B 的单轮试聊仍然关闭即丢弃。[项目架构](../../architecture.md#graphagent-业务数据库) · [2B 实施步骤](../../common/core/provider/ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案)
 
 ## 建表依据
 
@@ -39,7 +39,7 @@ GraphAgent 新建的私有凭据文件只保存账号 ID、供应商 ID、账号
 | --- | --- | --- |
 | `model_packs` | `revision` 主键，`schema_version, digest, content_json` | 仅保存用户手动导入或在线更新的预置包，含型号、精确 ID、操作、输入输出组合、模板、来源及随包报价；随应用打包的默认预置直接从资源目录 `resources/model-presets/` 读取（manifest.json 携带修订与逐片哈希），不再复制写入数据库。导入失败保留原包。 |
 | `model_catalogs` | `visibility_ref, provider_id, offering_id, account_id, protocol_family_id, family_binding_revision` 联合主键，另存 `retrieved_at, catalog_revision, entries_json`。`account_id` 引用账号，级联删除。 | 一行是当前账号在一个获准协议族上的完整目录快照。条目含原始模型 ID 和供应商实际返回的资料。完整成功后替换，`[]` 是合法空目录，失败保留原值。目录可见性须按当前凭据来源与绑定修订判定，不沿用旧记录。 |
-| `model_configs` | `id` 主键，`provider_id, offering_id, route_id, upstream_model_id, account_id, account_identity, model_type, config_json`。非空 `account_id` 引用账号，`account_identity` 记录该账号覆盖所属的已核验身份。 | 账号行存该模型的手工登记／确认、预置关联和用户修改。公共行仅用于内置 offering 的模型默认值，`account_id IS NULL`。同一模型在生成和编辑端点各有一行。单纯浏览远端目录不写用户覆盖；选中或编辑时可创建只有身份的账号行。 |
+| `model_configs` | `id` 主键，`provider_id, offering_id, route_id, upstream_model_id, account_id, account_identity, model_type, config_json`。非空 `account_id` 引用账号，`account_identity` 记录该账号覆盖所属的已核验身份。`model_type` 写入该行端点的类型；用户确认的类型在 `config_json.modelType`。 | 账号行存该模型的手工登记／确认、预置关联和用户修改。公共行仅用于内置 offering 的模型默认值，`account_id IS NULL`。同一模型在生成和编辑端点各有一行。目录读取按型号证据投影，不按 `model_type` 列把同族型号都标成端点类型。单纯浏览远端目录不写用户覆盖；选中或编辑时可创建只有身份的账号行。 |
 | `model_state` | 固定单行，`settings_revision, active_pack, previous_pack, selected_config_id, operation_id, profile_id, binding_revision`。`active_pack`/`previous_pack` 使用 `$bundled` 指向随包资源或引用用户导入包修订，选择引用 `model_configs`。 | 空库默认指向 `$bundled`（直接读取打包资源）且未选模型。选择只指向具体账号、操作及其输入输出组合；不复制预算、价格或其他参数。启用及回滚包在事务内更新引用。目录刷新使用自己的修订，草稿保存与更改测试选择使用 `settings_revision` 做并发检查。 |
 
 除可空的 `account_id` 外，两个唯一索引的组成列均为 `NOT NULL`。公共默认和账号覆盖各有一个唯一索引。用部分索引处理 SQLite 唯一约束中 NULL 可重复的情况。内置公共范围的写入仍须有当前可取样的账号；自定义供应商只允许账号级模型配置。
@@ -66,7 +66,7 @@ erDiagram
     model_rate_cards |o..o{ model_configs : "价卡引用（经 config_json）"
 ```
 
-`config_json` 只保存本层显式数据。不同操作及输入输出组合按稳定 ID 分组，字段保留来源与修订。手工确认绑定到当前可见来源和路由修订，不能给另一个账号或重新绑定的路由授予调用资格。草稿只提交修改的字段，服务读取当前行、应用补丁、校验完整候选，在同一事务中写回并更新配置修订。参数和价目支持三种状态，例如输出预算缺键时继承下层，显式 `null` 时显示未知，金额字符串 `"0"` 表示已知零价。恢复继承只删除指定键，保留同一行的其他操作、来源及价格。[字段取值顺序](../../common/core/provider/implementation-plan.md#模型配置改版的数据实施方案)
+`config_json` 只保存本层显式数据。不同操作及输入输出组合按稳定 ID 分组，字段保留来源与修订。手工确认绑定到当前可见来源和路由修订，不能给另一个账号或重新绑定的路由授予调用资格。草稿只提交修改的字段，服务读取当前行、应用补丁、校验完整候选，在同一事务中写回并更新配置修订。参数和价目支持三种状态，例如输出预算缺键时继承下层，显式 `null` 时显示未知，金额字符串 `"0"` 表示已知零价。恢复继承只删除指定键，保留同一行的其他操作、来源及价格。[字段取值顺序](../../common/core/provider/ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案)
 
 例如，下面是一条账号行中 `config_json` 的请求参数片段。`maxOutputTokens` 在调用参数内表示输出预算，模型事实中的同名字段表示硬上限。此行只覆盖聊天预算。操作键由操作 ID 和 profile ID 序列化生成，示例省略修订、时间戳和未覆盖的字段。
 
@@ -80,7 +80,7 @@ erDiagram
 }
 ```
 
-若内置 offering 的公共行给 `chat` 设置输出预算 2,048，账号 B 的行只需上面的覆盖。B 保存后下一轮发送读到 1,024，已经出站的请求继续使用开始时的 2,048。远端目录返回空列表时，B 的配置和测试选择仍可回读，执行资格须按当前绑定重新验证。第一步现有三种聊天协议的模型统一按「标准文本生成大语言模型」和 `chat` 登记。第三步可使用其他模型类型与匹配的协议端点。[非文本端点验收](../../common/core/provider/implementation-plan.md#自定义-api-端点与模型绑定)
+若内置 offering 的公共行给 `chat` 设置输出预算 2,048，账号 B 的行只需上面的覆盖。B 保存后下一轮发送读到 1,024，已经出站的请求继续使用开始时的 2,048。远端目录返回空列表时，B 的配置和测试选择仍可回读，执行资格须按当前绑定重新验证。第一步现有三种聊天协议的模型统一按「标准文本生成大语言模型」和 `chat` 登记。第三步可使用其他模型类型与匹配的协议端点。[非文本端点验收](../../common/core/provider/ui-three-phase/implementation-plan.md#自定义-api-端点与模型绑定)
 
 ## 第三步的价卡
 

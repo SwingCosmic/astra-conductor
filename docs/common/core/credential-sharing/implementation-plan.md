@@ -29,7 +29,7 @@
 
 - **B2** 两端可互换角色。导出与导入分别提交 `export-ready` 和 `import-ready`，继续使用内置存储。任一端可自行接入 broker；首次共享业务读取成功后才提交 `shared`。共享记录的新增、替换和删除受 broker 授权、修订和记录许可约束。
 - **B3** 准备回退将获准快照加密写入内置库并回读，提交 `private-ready`。用户随后切换，内置业务验证与 `private` 提交成功后才清理旧代次的密钥与授权。重入使用当前迁移密钥，读取共享最新修订。
-- 两个开发 profile 已完成转换，PolyQuota 和 GraphAgent 均确认可正常刷新和获取数据。操作恢复及故障验收见[本端状态机](./state-machine.md)。普通 Key、多协议路由和模型目录编辑页面的交付范围见[供应商实施方案](../provider/implementation-plan.md)。
+- 两个开发 profile 已完成转换，PolyQuota 和 GraphAgent 均确认可正常刷新和获取数据。操作恢复及故障验收见[本端状态机](./state-machine.md)。普通 Key、多协议路由和模型目录编辑页面的交付范围见[供应商实施方案](../provider/ui-three-phase/implementation-plan.md)。
 
 ### B4 独立发布与生产下载
 

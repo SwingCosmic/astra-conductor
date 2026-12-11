@@ -51,7 +51,7 @@ model-presets/
 
 ### template(parameters/\*.json 的 `templates[]`)
 
-`{id, operation, fields}`,`fields` 的每个规则为 `{type, minimum?, maximum?, choices?, unit?}` 且 `type` 必须与参数字段的契约类型一致;`operation === "chat"` 的模板自动补 `thinkingEnabled / returnFullReasoning` 布尔规则。默认模板 `id` 必须等于 `operation`(校验器强制九种 operation 各有一份);家族变体 id 用点号命名空间(如 `image.gpt-image-1`)。
+`{id, operation, fields}`，`fields` 的每个规则为 `{type, minimum?, maximum?, choices?, unit?}` 且 `type` 必须与参数字段的契约类型一致。读取模板时，每个操作补 `maxConcurrency`、`rpm`；按 token 计量的操作再补 `tpm`。`chat` 另补 `thinkingEnabled`、`topK`、`stopSequences`；`audio-speech` 另补 `speed`、`language`；`audio-transcription` 另补 `language`、`timestampGranularities`。默认模板 `id` 必须等于 `operation`（校验器要求每种 operation 各有一份，含 `image-recognition`）；家族变体 id 用点号命名空间（如 `image.gpt-image-1`）。
 
 ### sources 与 rateCards
 

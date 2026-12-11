@@ -297,7 +297,7 @@ API 按业务对象和实际操作命名，不照搬狭义 RESTful 的资源增�
 | 产品设置 / 系统状态 | `POST /api/v1/polyquota/settings/save`、`GET /api/v1/polyquota/system-status` |
 | 桌面窗口 / 通知回执 | `POST /api/v1/host/window/show`、`POST /api/v1/notifications/:notificationId/acknowledge` |
 
-业务响应统一使用 `ServiceResult`；void 在线上为 `null`，输入拒绝额外字段。秘密仅经本次专用请求传递，查询、事件和错误不回显。两产品通过同一 Core 公共服务与公开错误投影保留权限和共享状态语义。[阶段一交付结果](../provider/stage-one-implementation.md)
+业务响应统一使用 `ServiceResult`；void 在线上为 `null`，输入拒绝额外字段。秘密仅经本次专用请求传递，查询、事件和错误不回显。两产品通过同一 Core 公共服务与公开错误投影保留权限和共享状态语义。[阶段一交付结果](../provider/ui-three-phase/stage-one-implementation.md)
 
 ### 8.3 操作参数与校验
 
@@ -333,7 +333,7 @@ Content-Type: application/json
 | Electron 内部协议 | `polyquota-app://app/api/v1/polyquota/accounts/account-1/refresh` |
 | 进程内 Hono | `app.request("/api/v1/polyquota/accounts/account-1/refresh", { method: "POST" })` |
 
-适配器保留 query、method、headers、body、取消信号及响应流。`polyquota-app://resources/<resourceId>` 仍由独立资源服务处理，不进入 Hono，也不回退为任意 renderer 文件读取。正式入口的当前验证结果见[阶段一交付结果](../provider/stage-one-implementation.md)。
+适配器保留 query、method、headers、body、取消信号及响应流。`polyquota-app://resources/<resourceId>` 仍由独立资源服务处理，不进入 Hono，也不回退为任意 renderer 文件读取。正式入口的当前验证结果见[阶段一交付结果](../provider/ui-three-phase/stage-one-implementation.md)。
 
 ## 9. 内部协议与页面边界
 

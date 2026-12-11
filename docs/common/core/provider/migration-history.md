@@ -1,6 +1,6 @@
 # 供应商平台参考取舍与迁移沿革
 
-2026-11-07 · 本文保留原总体设计中的参考架构分析、旧问题清单和 A–G 演进记录，便于追溯决策。当前边界见[总体设计](./design.md)，后续工作按[三阶段实施方案](./implementation-plan.md)推进；历史阶段不等于当前计划的阶段编号。
+2026-11-07 · 本文保留原总体设计中的参考架构分析、旧问题清单和 A–G 演进记录，便于追溯决策。当前边界见[总体设计](./design.md)，后续工作按[三阶段实施方案](./ui-three-phase/implementation-plan.md)推进；历史阶段不等于当前计划的阶段编号。文中出现的 `codex`、`glm`、`kimi` 等供应商标识对应当时取值，现行标识见[阶段 H](#阶段-h供应商标识归一与启动数据升级)。
 
 ## 1. OmniRoute 原始架构与当前搬运基线
 
@@ -117,7 +117,7 @@ OmniRoute 并不存在一个包办所有职责的 `ProviderAdapter`。它的完�
 
 ### 阶段 E：扩展接入与模型目录，固定推理骨架
 
-GraphAgent 最小宿主已经运行。普通 API Key、多协议地址、模型发现与预置、请求映射及页面归属见[供应商接入与模型目录设计](./connections-and-models.md)。工作区结构调整与 UI 抽离在同一阶段先后完成，Core 改造、双端页面适配与联调按[三阶段实施方案](./implementation-plan.md)推进。凭据 SDK 合包由[凭据共享专项](../credential-sharing/implementation-plan.md)安排。以下完整推理契约供后续接入业务执行时使用。
+GraphAgent 最小宿主已经运行。普通 API Key、多协议地址、模型发现与预置、请求映射及页面归属见[供应商接入与模型目录设计](./connections-and-models.md)。工作区结构调整与 UI 抽离在同一阶段先后完成，Core 改造、双端页面适配与联调按[三阶段实施方案](./ui-three-phase/implementation-plan.md)推进。凭据 SDK 合包由[凭据共享专项](../credential-sharing/implementation-plan.md)安排。以下完整推理契约供后续接入业务执行时使用。
 
 1. 实现 `ApiProtocol`、`ProtocolRouteDescriptor`、`ModelDescriptor` 和 `ProviderRouteSelection` schema；
 2. 建立 codec registry、规范请求 envelope 与最小 `ModelStreamEvent` 分类；
@@ -140,6 +140,23 @@ GraphAgent 最小宿主已经运行。普通 API Key、多协议地址、模型�
 选择一个同时具有账号/用量和至少一种推理 route 的供应商，用固定夹具完成其声明能力的协议与绑定测试，再进行最小真实烟测。通过既有通用协调器、Hono API、GraphAgent provider 基础类型和页面组件即可接入时，完成本阶段。
 
 进展（2026-10-14）：以 GitHub Copilot 验证账号/用量侧接入无需修改协调器、Hono API 或页面组件；同期完成用量包含性闸门 `includedQuotas` 与原始量展示标记 `rawAmounts`，避免未包含配额被渲染为耗尽并区分真实用量与百分比合成值。
+
+### 阶段 H：供应商标识归一与启动数据升级
+
+`providerId` 改为表示渠道提供方组织或模型开发商，同一提供方名下的订阅与按量 API 接入点归入同一供应商，Core 源码目录与 `providerId` 一一对应；供应商与接入点各自声明图标键。存量业务库与凭据在启动时按两条版本轨道升级，宿主改为窗口优先启动。
+
+| 重构前 `providerId` | 现行 `providerId` · 源码目录 | 保留不变的实现细节 |
+| --- | --- | --- |
+| `codex` | `openai`（`codex` + `openai-api-key`） | `CodexAdapter`、`~/.codex/auth.json` 导入提示 |
+| `claude` | `anthropic`（接入点改名 `claude-code`） | `ClaudeAdapter` |
+| `antigravity`、`gemini` | `google`（`antigravity` + `gemini-api-key`） | `AntigravityAdapter` |
+| `glm` | `zai`（`bigmodel-coding-plan` + `zai-coding-plan`） | `GlmAdapter` |
+| `grok-build` | `xai`（`grok-build`） | `GrokBuildAdapter` |
+| `kimi` | `moonshot`（`kimi-code-cn` + `kimi-code-global` + `kimi-api-key`） | `KimiAdapter`、设置键 `provider.kimi.deviceId` |
+| `github-copilot` | `github`（`github-copilot`） | `CopilotAdapter` |
+| `opencode-go` | `opencode`（`opencode-go`） | `OpencodeGoAdapter` |
+
+`deepseek` 与 `compatible-api-key` 的标识不变。当前目录见[总体设计 §2](./design.md#内置供应商与接入点)，Core 落地模块见[Core 详细设计第 12 节](./core-design.md#12-供应商标识归一与启动数据升级)；对照表、各产品升级范围与验收清单见[供应商标识重构设计](../provider-identity/design.md)与[实施方案](../provider-identity/implementation-plan.md)。
 
 ## 5. 重置额度迁移动机
 

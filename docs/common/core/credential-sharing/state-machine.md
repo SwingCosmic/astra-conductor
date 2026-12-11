@@ -105,7 +105,7 @@ B1/B2 期间，本端业务继续使用内置存储，导出只短暂排空写�
 
 ## 4. 验收
 
-双端闭环在独立 profile 和真实 broker 上交换角色验证。双向及并发迁移的结果见[实施方案](./implementation-plan.md#双端验收矩阵)。下表列出回归判据。每步同时断言页面文案与按钮、持久绑定与钥槽、实际业务读取来源、写屏障和 broker 回执。原供应商阶段一的 26 项共享闭环与 10 项重新导出专项作为旧行为基线，新增目标以下列判据为准。[阶段一交付结果](../provider/stage-one-implementation.md) · [取消导出恢复记录](./cancelled-export-recovery.md)
+双端闭环在独立 profile 和真实 broker 上交换角色验证。双向及并发迁移的结果见[实施方案](./implementation-plan.md#双端验收矩阵)。下表列出回归判据。每步同时断言页面文案与按钮、持久绑定与钥槽、实际业务读取来源、写屏障和 broker 回执。原供应商阶段一的 26 项共享闭环与 10 项重新导出专项作为旧行为基线，新增目标以下列判据为准。[阶段一交付结果](../provider/ui-three-phase/stage-one-implementation.md) · [取消导出恢复记录](./cancelled-export-recovery.md)
 
 | 场景 | 可观察的通过条件 |
 | --- | --- |

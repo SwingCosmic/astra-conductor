@@ -322,12 +322,20 @@ interface ModelFacts {
   effortLevels: string[] | null;
   defaultEffort: string | null;
   unsupportedParameters: string[] | null;
+  asyncMode: "sync" | "poll" | "notify";
+  batchSupported: CapabilityState;
+  maxOutputDurationSeconds: number | null;
+  maxInputCharacters: number | null;
+  maxInputDurationSeconds: number | null;
+  maxBatchSize: number | null;
+  maxDimensions: number | null;
+  maxCandidates: number | null;
 }
 ```
 
 模型限额、模态、可执行操作和不支持参数未知时保留 `null`，已知空数组才表示明确为空。能力使用显式三态，结构化输出另外区分 JSON 与 schema，工具调用与并行工具调用也分别表达。`reasoningMode`、可选强度 `effortLevels` 和 `defaultEffort` 是三个独立字段，各有来源和覆盖；缺少强度事实不能清空其他层明确给出的模式或默认值。合并后服务端检查默认强度是否属于有效枚举以及模式是否允许该强度，矛盾状态给字段诊断，不能默默扩充强度集合。
 
-模型配置另有 `thinkingEnabled`（默认 `true`）、`effort`（默认 `null`）与 `returnFullReasoning`（默认 `false`）。前置开关决定后两项是否生效。`reasoningOutputMode` 是有来源的能力事实，区分全文、摘要、阶段信号、无可见内容和未知。试聊固定本次配置与能力，按目标端点实际能公开的等级解释结果。[读取旧配置与请求行为](../core/provider/model-structure.md#思考参数与可见输出)
+模型配置的思考参数是 `thinkingEnabled`（默认 `true`）与 `effort`（默认 `null`）。前置开关决定 `effort` 是否生效。`reasoningOutputMode` 是有来源的能力事实，区分全文、摘要、阶段信号、无可见内容和未知。试聊在启用思考且该事实为全文或未知时展示全文，为摘要时只展示摘要。`ModelParameters` 不含 `returnFullReasoning`；读取旧配置时忽略该键。[读取旧配置与请求行为](../core/provider/model-structure.md#思考参数与可见输出)
 
 用户覆盖是参数事实输入，不授予新的服务端能力或权限。即使覆盖后的模型声明支持某个操作，选择、预览与执行仍校验路由声明、对应 facet、账号授权和协议 codec；缺少实现时不能只凭用户字段启用调用。
 
