@@ -94,7 +94,6 @@ function modelFacts(row: Record<string, unknown>): Partial<ModelFacts> {
   if (inputs?.length) facts.inputModalities = inputs;
   if (outputs?.length) facts.outputModalities = outputs;
   const caps = labels(row.capabilities) ?? [];
-  if (inputs?.includes("image") || caps.includes("vision")) facts.vision = "supported";
   if (caps.includes("function_calling") || caps.includes("tools")) facts.toolCalling = "supported";
   if (caps.includes("json_mode")) facts.structuredOutput = "json";
   return facts;

@@ -144,10 +144,11 @@
 }
 
 .catalog-item-head {
-  @include flex-row(6px, space-between, center, nowrap);
+  @include flex-row(6px, flex-start, center, nowrap);
 }
 
 .catalog-item-badges {
+  margin-left: auto;
   @include flex-row(4px, flex-end, center, nowrap);
   flex-shrink: 0;
 }
@@ -175,4 +176,8 @@
   .catalog-list {
     max-height: 260px;
   }
+}
+
+.manual-register-form .required-mark {
+  color: var(--status-danger-fg);
 }

@@ -553,8 +553,10 @@ describe("ordinary API key connections", () => {
     const models = await discoverRouteModels(http, account, envelope, route);
     expect(models[0]).toMatchObject({
       modelId: "model-a",
-      facts: { maxOutputTokens: 42, vision: "unsupported", effortLevels: ["high"] },
+      facts: { maxOutputTokens: 42, effortLevels: ["high"] },
     });
+    // 视觉输入由输入模态派生，远端发现不再单独写入该字段。
+    expect(models[0]!.facts).not.toHaveProperty("vision");
     expect(models[1].prices[0]).toMatchObject({ amount: "0", durationSeconds: null });
     const urls = http.fetch.mock.calls.map(([url]) => String(url));
     expect(urls[1]).toBe("https://relay.example/claude/v1/models?after_id=A+%2F+1");

@@ -1,3 +1,4 @@
+import { familyNames, modelDisplayName } from "../model-family.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
@@ -36,10 +37,30 @@ export interface ValidatedPack {
   presets: PackPreset[];
   byKey: Map<string, PackPreset>;
   byExactId: Map<string, PackPreset[]>;
+  familyNames: ReadonlyMap<string, string>;
   templates: Map<string, ModelParameterTemplate>;
   rates: Map<string, RateCard>;
   digest: string;
 }
+/** Longest unambiguous model ID. A numeric component and its dotted version are indivisible. */
+export function matchPreset(index: ValidatedPack["byExactId"], id: string) {
+  for (let end = Math.min(id.length, 256); end > 0; end--) {
+    if (/\d/.test(id[end - 1]!) && /^(?:\d|\.\d)/.test(id.slice(end, end + 2))) continue;
+    if (id[end - 1] === "." && /\d/.test(id[end] ?? "")) continue;
+    const candidates = index.get(id.slice(0, end));
+    if (candidates?.length) return candidates.length === 1 ? candidates[0] : undefined;
+  }
+  return undefined;
+}
+
+export interface PresetSnapshot {
+  preset: PackPreset;
+  series?: { facts: Partial<ModelFacts>; revision: string; checkedAt: string | null };
+  template: ModelParameterTemplate;
+  cards: RateCard[];
+  applied: { facts: string[]; parameters: string[]; prices: string[]; ratePlans: string[] };
+}
+
 function invalid(field: string): never {
   throw new AppError("validation", "模型预置包字段无效：" + field);
 }
@@ -99,6 +120,7 @@ const operations: ProviderOperation[] = [
   "video-generation",
   "embeddings",
   "music-generation",
+  "image-recognition",
   "decision",
 ];
 function capability(raw: unknown): PresetCapability {
@@ -126,7 +148,6 @@ function capability(raw: unknown): PresetCapability {
       "contextWindow",
       "maxOutputTokens",
       "thinkingEnabled",
-      "returnFullReasoning",
       "effort",
       "temperature",
       "topP",
@@ -138,6 +159,13 @@ function capability(raw: unknown): PresetCapability {
       "durationSeconds",
       "dimensions",
       "topK",
+      "stopSequences",
+      "speed",
+      "language",
+      "timestampGranularities",
+      "maxConcurrency",
+      "rpm",
+      "tpm",
     ],
     "parameters",
   ) as Partial<ModelParameters>;
@@ -245,6 +273,7 @@ function preset(raw: unknown, revision: string): PackPreset {
     if (!/^https?:\/\//.test(referenceUrl) || !fields.length) invalid("inherit");
     inherit = { presetKey: text(rule.presetKey, "inherit.presetKey"), fields, referenceUrl };
   }
+  const modelId = text(p.modelId, "modelId");
   return {
     sourceRef: text(p.sourceRef, "sourceRef"),
     inherit,
@@ -252,8 +281,11 @@ function preset(raw: unknown, revision: string): PackPreset {
     vendor: text(p.vendor, "vendor"),
     family: text(p.family, "family"),
     series: text(p.series, "series"),
-    modelId: text(p.modelId, "modelId"),
-    displayName: text(p.displayName, "displayName"),
+    modelId,
+    displayName:
+      p.displayName == null || (typeof p.displayName === "string" && !p.displayName.trim())
+        ? modelId
+        : text(p.displayName, "displayName"),
     checkedAt,
     referenceUrl,
     revision,
@@ -462,7 +494,9 @@ export function validateModelPack(raw: unknown): ValidatedPack {
   }
   const document: ModelPack = { schemaVersion: 2, revision, manifest, files };
   const byExactId = new Map<string, PackPreset[]>();
+  const names = familyNames(presets);
   for (const p of presets) {
+    if (p.displayName === p.modelId) p.displayName = modelDisplayName(p.modelId, names);
     const list = byExactId.get(p.modelId) ?? [];
     list.push(p);
     byExactId.set(p.modelId, list);
@@ -472,6 +506,7 @@ export function validateModelPack(raw: unknown): ValidatedPack {
     presets,
     byKey: new Map(presets.map((p) => [p.key, p])),
     byExactId,
+    familyNames: names,
     templates: new Map(templates.map((t) => [t.id, t])),
     rates: new Map(rates.map((r) => [JSON.stringify([r.rateCardId, r.revision]), r])),
     digest: digest(document),

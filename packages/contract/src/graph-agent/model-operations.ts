@@ -2,6 +2,8 @@ import {
   apiOperation,
   resolveEndpointProtocol,
   protocolFamilies,
+  modelTypeDescriptors,
+  operationForModelType,
   parseAccountId,
   parseCommandContext,
   type CommandContext,
@@ -30,6 +32,7 @@ import type {
   GraphModelSnapshot,
   ModelFieldChange,
   ModelPriceChange,
+  ModelEntryView,
   ModelRequestPreview,
   PreviewModelRequest,
   RefreshCatalogRequest,
@@ -57,29 +60,35 @@ function enumValue<T extends string>(value: unknown, values: readonly T[], path:
   if (typeof value !== "string" || !values.includes(value as T)) return fail(path);
   return value as T;
 }
-const operations = [
-  "chat",
-  "embeddings",
-  "rerank",
-  "image-generation",
-  "video-generation",
-  "audio-speech",
-  "audio-transcription",
-  "music-generation",
-  "decision",
-] as const;
+const operations = modelTypeDescriptors.map((item) => item.operation);
+const modelTypes = modelTypeDescriptors.map((item) => item.modelType);
 export function parseModelParameters(input: unknown): ModelParameters {
   const row = object(input, "parameters");
+  delete row.returnFullReasoning;
   exact(
     row,
     [
       "thinkingEnabled",
-      "returnFullReasoning",
       "effort",
       "contextWindow",
       "maxOutputTokens",
       "temperature",
       "topP",
+      "maxConcurrency",
+      "rpm",
+      "tpm",
+      "stopSequences",
+      "speed",
+      "language",
+      "timestampGranularities",
+      "size",
+      "quality",
+      "count",
+      "voice",
+      "format",
+      "durationSeconds",
+      "dimensions",
+      "topK",
     ],
     "parameters",
   );
@@ -94,19 +103,43 @@ export function parseModelParameters(input: unknown): ModelParameters {
     )
       fail(key);
   }
-  for (const key of ["thinkingEnabled", "returnFullReasoning"]) {
-    if (row[key] !== undefined && typeof row[key] !== "boolean") fail(key);
-  }
+  if (row.thinkingEnabled !== undefined && typeof row.thinkingEnabled !== "boolean")
+    fail("thinkingEnabled");
+  if (
+    row.speed != null &&
+    (typeof row.speed !== "number" || !Number.isFinite(row.speed) || row.speed <= 0)
+  )
+    fail("speed");
   return {
     ...(typeof row.thinkingEnabled === "boolean" && { thinkingEnabled: row.thinkingEnabled }),
-    ...(typeof row.returnFullReasoning === "boolean" && {
-      returnFullReasoning: row.returnFullReasoning,
-    }),
     effort: row.effort === null ? null : label(row.effort, "effort", 64),
     contextWindow: count(row.contextWindow, "contextWindow"),
     maxOutputTokens: count(row.maxOutputTokens, "maxOutputTokens"),
     ...(row.temperature != null ? { temperature: Number(row.temperature) } : {}),
     ...(row.topP != null ? { topP: Number(row.topP) } : {}),
+    ...(row.speed != null ? { speed: Number(row.speed) } : {}),
+    ...(row.maxConcurrency != null
+      ? { maxConcurrency: count(row.maxConcurrency, "maxConcurrency") }
+      : {}),
+    ...(row.rpm != null ? { rpm: count(row.rpm, "rpm") } : {}),
+    ...(row.tpm != null ? { tpm: count(row.tpm, "tpm") } : {}),
+    ...(row.stopSequences != null
+      ? { stopSequences: label(row.stopSequences, "stopSequences", 512) }
+      : {}),
+    ...(row.language != null ? { language: label(row.language, "language", 64) } : {}),
+    ...(row.timestampGranularities != null
+      ? { timestampGranularities: label(row.timestampGranularities, "timestampGranularities", 64) }
+      : {}),
+    ...(row.size != null ? { size: label(row.size, "size", 128) } : {}),
+    ...(row.quality != null ? { quality: label(row.quality, "quality", 128) } : {}),
+    ...(row.voice != null ? { voice: label(row.voice, "voice", 128) } : {}),
+    ...(row.format != null ? { format: label(row.format, "format", 128) } : {}),
+    ...(row.count != null ? { count: count(row.count, "count") } : {}),
+    ...(row.durationSeconds != null
+      ? { durationSeconds: count(row.durationSeconds, "durationSeconds") }
+      : {}),
+    ...(row.dimensions != null ? { dimensions: count(row.dimensions, "dimensions") } : {}),
+    ...(row.topK != null ? { topK: count(row.topK, "topK") } : {}),
   };
 }
 function selection(input: unknown): ModelSelection {
@@ -144,7 +177,17 @@ export function modelFactValue(
     case "contextWindow":
     case "maxInputTokens":
     case "maxOutputTokens":
+    case "maxOutputDurationSeconds":
+    case "maxInputCharacters":
+    case "maxInputDurationSeconds":
+    case "maxBatchSize":
+    case "maxDimensions":
+    case "maxCandidates":
       return count(value, field);
+    case "asyncMode":
+      return enumValue(value, ["sync", "poll", "notify"], field);
+    case "batchSupported":
+      return enumValue(value, ["supported", "unsupported", "unknown"], field);
     case "operations":
     case "effortLevels":
     case "inputModalities":
@@ -194,6 +237,14 @@ const modelFactFields = {
   effortLevels: 1,
   defaultEffort: 1,
   unsupportedParameters: 1,
+  asyncMode: 1,
+  batchSupported: 1,
+  maxOutputDurationSeconds: 1,
+  maxInputCharacters: 1,
+  maxInputDurationSeconds: 1,
+  maxBatchSize: 1,
+  maxDimensions: 1,
+  maxCandidates: 1,
 } as const satisfies Record<keyof ModelFacts, 1>;
 
 function change(input: unknown): ModelFieldChange {
@@ -235,26 +286,34 @@ function price(input: unknown): ModelPriceChange {
   return { operation, key, amount };
 }
 
+function parseModelType(value: unknown, path: string): ModelType {
+  return enumValue(value, modelTypes, path);
+}
 function optionalDraftBindingFields(row: Record<string, unknown>) {
+  const modelType =
+    row.modelType === undefined ? undefined : parseModelType(row.modelType, "modelType");
+  const operation =
+    row.operation === undefined ? undefined : enumValue(row.operation, operations, "operation");
+  if (modelType && operation && operation !== operationForModelType(modelType)) fail("operation");
   return {
-    ...(row.operation !== undefined && {
-      operation: enumValue(row.operation, operations, "operation"),
-    }),
+    ...(operation !== undefined && { operation }),
     ...(row.ioProfile !== undefined && { ioProfile: label(row.ioProfile, "ioProfile") }),
-    ...(row.modelType !== undefined && {
-      modelType: label(row.modelType, "modelType", 64) as ModelType,
-    }),
+    ...(modelType !== undefined && { modelType }),
   };
 }
 function optionalManualBindingFields(row: Record<string, unknown>) {
+  const modelType =
+    row.modelType === undefined ? undefined : parseModelType(row.modelType, "modelType");
+  const modelOperation =
+    row.modelOperation === undefined
+      ? undefined
+      : enumValue(row.modelOperation, operations, "modelOperation");
+  if (modelType && modelOperation && modelOperation !== operationForModelType(modelType))
+    fail("modelOperation");
   return {
-    ...(row.modelOperation !== undefined && {
-      modelOperation: enumValue(row.modelOperation, operations, "modelOperation"),
-    }),
+    ...(modelOperation !== undefined && { modelOperation }),
     ...(row.ioProfile !== undefined && { ioProfile: label(row.ioProfile, "ioProfile") }),
-    ...(row.modelType !== undefined && {
-      modelType: label(row.modelType, "modelType", 64) as ModelType,
-    }),
+    ...(modelType !== undefined && { modelType }),
   };
 }
 function parameterChange(input: unknown): ModelParameterChange {
@@ -265,7 +324,6 @@ function parameterChange(input: unknown): ModelParameterChange {
       "contextWindow",
       "maxOutputTokens",
       "thinkingEnabled",
-      "returnFullReasoning",
       "effort",
       "temperature",
       "topP",
@@ -277,6 +335,13 @@ function parameterChange(input: unknown): ModelParameterChange {
       "durationSeconds",
       "dimensions",
       "topK",
+      "stopSequences",
+      "speed",
+      "language",
+      "timestampGranularities",
+      "maxConcurrency",
+      "rpm",
+      "tpm",
     ] as const,
     "parameters.field",
   );
@@ -287,18 +352,34 @@ function parameterChange(input: unknown): ModelParameterChange {
     "parameterChanges",
   );
   if (operation === "clear") return { field, operation };
-  if (field === "thinkingEnabled" || field === "returnFullReasoning") {
+  if (field === "thinkingEnabled") {
     if (typeof row.value !== "boolean") return fail(field);
     return { field, operation, value: row.value };
   }
   if (row.value === null) return { field, operation, value: null };
-  if (field === "size" || field === "quality" || field === "voice" || field === "format")
+  if (
+    field === "size" ||
+    field === "quality" ||
+    field === "voice" ||
+    field === "format" ||
+    field === "language" ||
+    field === "timestampGranularities"
+  )
     return { field, operation, value: label(row.value, field, 128) };
+  if (field === "stopSequences") return { field, operation, value: label(row.value, field, 512) };
+  if (field === "speed") {
+    if (typeof row.value !== "number" || !Number.isFinite(row.value) || row.value <= 0)
+      return fail(field);
+    return { field, operation, value: row.value };
+  }
   if (
     field === "count" ||
     field === "dimensions" ||
     field === "topK" ||
-    field === "durationSeconds"
+    field === "durationSeconds" ||
+    field === "maxConcurrency" ||
+    field === "rpm" ||
+    field === "tpm"
   )
     return { field, operation, value: count(row.value, field) };
   const params = parseModelParameters({
@@ -351,6 +432,8 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
     "rateCard",
     "ratePlanKey",
     "expectedPackRevision",
+    "applyPresetOverRemote",
+    "presetOverRemote",
   ],
   (row) => ({
     ...bound(row),
@@ -383,6 +466,17 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
       rateCard:
         row.rateCard === null ? null : (object(row.rateCard, "rateCard") as unknown as RateCard),
     }),
+    ...(row.applyPresetOverRemote !== undefined && {
+      applyPresetOverRemote: row.applyPresetOverRemote === true,
+    }),
+    ...(row.presetOverRemote !== undefined && {
+      presetOverRemote: boundedArray(
+        row.presetOverRemote,
+        (item) => label(item, "presetOverRemote", 64),
+        (item) => item,
+        "presetOverRemote",
+      ),
+    }),
   }),
 );
 export const graphModelOperations = {
@@ -396,6 +490,15 @@ export const graphModelOperations = {
       workload: object(row.workload, "workload") as unknown as BillingWorkload,
     }),
   ),
+  previewModelDraft: {
+    ...apiOperation<ModelCommandInput<SaveModelDraftRequest>, ModelEntryView>(
+      "POST",
+      root + "draft/preview",
+      { body: (input) => input },
+    ),
+    routePath: root + "draft/preview",
+    parseInput: draftOperation.parseInput,
+  },
   saveModelDraft: draftOperation,
   changeModelPack: command<ChangeModelPackRequest, GraphModelSnapshot>(
     "packs/change",

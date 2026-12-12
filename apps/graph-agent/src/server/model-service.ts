@@ -4,6 +4,9 @@ import {
   modelEndpointDescriptor,
   modelEndpointDescriptors,
   protocolFamilyDescriptors,
+  factRole,
+  operationForModelType,
+  parameterApplies,
   type EndpointProtocol,
   type FamilyCatalogView,
   type FamilyEndpointSummary,
@@ -18,6 +21,9 @@ import {
   type CommandContext,
   type ModelEntryView,
   type ModelCatalogView,
+  type ModelType,
+  type ModelFacts,
+  type ModelParameters,
   type GraphModelSnapshot,
   type GraphModelChangeReason,
   type PublicError,
@@ -34,6 +40,11 @@ import {
   type ModelRequestPreview,
   type TestChatRequest,
 } from "@astra-conductor/contract/graph-agent";
+import {
+  ContractValidationError,
+  modelModalities,
+  primaryModalities,
+} from "@astra-conductor/contract/common";
 import {
   AppError,
   compileModelRequestPlan,
@@ -80,6 +91,8 @@ import {
   projectEntry,
   extractEntryFacts,
   basicCardRows,
+  snapshotPreset,
+  appliedPresetFields,
   validateParameters,
   priceKey,
   priceUnit,
@@ -112,12 +125,16 @@ function assertCompatible(
   ep: ModelEndpointDescriptor,
   input: { modelType?: string; operation?: string; ioProfile?: string },
 ) {
-  if (
-    (input.modelType !== undefined && input.modelType !== ep.modelType) ||
-    (input.operation !== undefined && input.operation !== ep.operation) ||
-    (input.ioProfile !== undefined && input.ioProfile !== ep.ioProfile)
-  )
-    throw new AppError("validation", "模型类型、操作和输入输出组合必须匹配所选端点");
+  if (input.modelType !== undefined && input.modelType !== ep.modelType)
+    throw new ContractValidationError("模型类型与所选端点不匹配", "modelType");
+  if (input.operation !== undefined && input.operation !== ep.operation)
+    throw new ContractValidationError("操作与模型类型不一致", "operation");
+  if (input.ioProfile !== undefined && input.ioProfile !== ep.ioProfile)
+    throw new ContractValidationError("输入输出组合与所选端点不一致", "ioProfile");
+}
+function projectsOnto(entry: ModelEntryView, ep: ModelEndpointDescriptor) {
+  if (!entry.modelTypes.length) return true;
+  return entry.modelTypes.some((type) => operationForModelType(type) === ep.operation);
 }
 function available(action: ActionAvailability) {
   if (action.state !== "enabled")
@@ -125,6 +142,19 @@ function available(action: ActionAvailability) {
       "capability-unavailable",
       action.state === "disabled" ? action.reason : "当前操作不可用",
     );
+}
+/** 操作分组里没有任何已保存的配置时为空，保存后整组删除。 */
+function emptyGroup(group: ModelConfigDocument["operations"][string]): boolean {
+  return (
+    !group.presetKey &&
+    !group.presetOverRemote?.length &&
+    !group.cardRefs &&
+    !group.planPrices &&
+    !group.ratePlanKey &&
+    !group.prices.length &&
+    !Object.keys(group.facts).length &&
+    !Object.keys(group.parameters).length
+  );
 }
 function identity(account: Account) {
   return createHash("sha256")
@@ -344,15 +374,39 @@ export class GraphModelService {
       throw new AppError("stale-binding", "模型连接已变更");
     return found;
   }
+  /** 协议族已有任一端点时，同族其余明细端点共用族地址，供编辑参数。执行能力仍只看已适配的路由。 */
+  private catalogRoutes(account: Account): ModelRouteSummary[] {
+    const policy = this.getPolicy(account.provider, account.offeringId) ?? undefined;
+    const routes = resolveModelRoutes(account, undefined, this.options.connectionProviders, policy);
+    const present = new Set(routes.map((route) => route.protocol));
+    const peers = new Map<ProtocolFamily, ModelRouteSummary>();
+    for (const route of routes) {
+      const family = route.protocolFamily ?? endpoint(route.protocol).protocolFamily;
+      if (route.familyBindingRevision && !peers.has(family)) peers.set(family, route);
+    }
+    const siblings = modelEndpointDescriptors.flatMap((descriptor) => {
+      if (present.has(descriptor.protocol)) return [];
+      const peer = peers.get(descriptor.protocolFamily);
+      if (!peer?.familyBindingRevision) return [];
+      return [
+        {
+          protocol: descriptor.protocol,
+          protocolFamily: descriptor.protocolFamily,
+          familyBindingRevision: peer.familyBindingRevision,
+          familyCatalog: peer.familyCatalog,
+          bindingRevision: createHash("sha256")
+            .update(
+              JSON.stringify(["family-endpoint", descriptor.protocol, peer.familyBindingRevision]),
+            )
+            .digest("hex"),
+        },
+      ];
+    });
+    return [...routes, ...siblings];
+  }
   private boundAccount(input: RouteBindingRequest) {
     const account = this.visibleAccount(input);
-    const policy = this.getPolicy(account.provider, account.offeringId) ?? undefined;
-    const route = resolveModelRoutes(
-      account,
-      undefined,
-      this.options.connectionProviders,
-      policy,
-    ).find((r) => r.protocol === input.protocol);
+    const route = this.catalogRoutes(account).find((item) => item.protocol === input.protocol);
     if (!route || route.bindingRevision !== input.expectedBindingRevision)
       throw new AppError("stale-binding", "模型连接已变更，请重新选择");
     return account;
@@ -373,7 +427,7 @@ export class GraphModelService {
   }
   private catalogRoute(account: Account, ep: ModelEndpointDescriptor, binding: string) {
     const policy = this.getPolicy(account.provider, account.offeringId) ?? undefined;
-    return resolveModelRoutes(account, undefined, this.options.connectionProviders, policy).find(
+    return this.catalogRoutes(account).find(
       (r) => r.protocol === ep.protocol && r.bindingRevision === binding,
     );
   }
@@ -435,6 +489,14 @@ export class GraphModelService {
       ep,
       pCtx.policy,
     );
+    const configs = {
+      account: this.repo
+        .listForOffering(account.provider, account.offeringId, account.id)
+        .filter((row) => row.accountIdentity === identity(account)),
+      offering: isPublicOffering(account.provider)
+        ? this.repo.listForOffering(account.provider, account.offeringId, null)
+        : [],
+    };
     return projectEntry(
       this.repo,
       s,
@@ -449,6 +511,7 @@ export class GraphModelService {
       catalog,
       undefined,
       pCtx,
+      pub ? { ...configs, account: [] } : configs,
     );
   }
   private validateSelection(context: CommandContext, s: ModelSelection, binding: string) {
@@ -474,7 +537,7 @@ export class GraphModelService {
     ep: ModelEndpointDescriptor,
     route: ModelRouteSummary,
     state: ModelState,
-  ): ModelCatalogView {
+  ) {
     const source = this.access(account);
     const binding = route.bindingRevision;
     const canDiscover = this.canDiscover(account, ep, route);
@@ -490,6 +553,14 @@ export class GraphModelService {
     const local = this.repo
       .list(account.provider, account.offeringId, ep.protocol, account.id)
       .filter((r) => r.accountIdentity === identity(account));
+    const configs = {
+      account: this.repo
+        .listForOffering(account.provider, account.offeringId, account.id)
+        .filter((row) => row.accountIdentity === identity(account)),
+      offering: isPublicOffering(account.provider)
+        ? this.repo.listForOffering(account.provider, account.offeringId, null)
+        : [],
+    };
     const overrides = new Map(local.map((r) => [r.modelId, r])),
       defaults = new Map(common.map((r) => [r.modelId, r])),
       remote = new Map(catalog?.entries.map((r) => [r.modelId, r]));
@@ -517,9 +588,29 @@ export class GraphModelService {
           catalog,
           state,
           pCtx,
+          pub ? { ...configs, account: [] } : configs,
         ),
       );
-    return {
+    const accountEntries = entries(false);
+    const publicEntries = isPublicOffering(account.provider) ? entries(true) : [];
+    const withheldOf = (list: ModelEntryView[], isPublic: boolean) =>
+      list
+        .filter((entry) => !projectsOnto(entry, ep))
+        .map((entry) => ({
+          providerId: account.provider,
+          offeringId: account.offeringId,
+          accountId: account.id,
+          protocolFamily: ep.protocolFamily,
+          modelId: entry.selection.modelId,
+          displayName: entry.displayName,
+          presence: entry.presence,
+          modelTypes: entry.modelTypes,
+          typeSource: entry.typeSource,
+          typeSourceLabel: entry.typeSourceLabel,
+          inferredOperations: entry.modelTypes.map((type) => operationForModelType(type)),
+          isPublic,
+        }));
+    const view: ModelCatalogView = {
       accountDisplayName: resolveAccountDisplay(
         account,
         isLocalKeyAccount(account, (id) => this.options.registry.findOffering(id)),
@@ -549,13 +640,31 @@ export class GraphModelService {
         : canDiscover
           ? source
           : disabled("该协议族通过手工登记模型"),
-      entries: entries(false),
-      publicEntries: isPublicOffering(account.provider) ? entries(true) : [],
+      entries: accountEntries.filter((entry) => projectsOnto(entry, ep)),
+      publicEntries: publicEntries.filter((entry) => projectsOnto(entry, ep)),
+    };
+    return {
+      withheld: [...withheldOf(accountEntries, false), ...withheldOf(publicEntries, true)],
+      view,
     };
   }
   private buildFamilyCatalogs(
     catalogs: ModelCatalogView[],
     savedSelection: GraphModelSnapshot["savedSelection"],
+    withheld: Array<{
+      providerId: string;
+      offeringId: string;
+      accountId: string;
+      protocolFamily: ProtocolFamily;
+      modelId: string;
+      displayName: string;
+      presence: FamilyModelItem["presence"];
+      modelTypes: ModelType[];
+      typeSource: FamilyModelItem["typeSource"];
+      typeSourceLabel: string;
+      inferredOperations: ProviderOperation[];
+      isPublic: boolean;
+    }> = [],
   ): FamilyCatalogView[] {
     const groups = new Map<string, ModelCatalogView[]>();
     for (const catalog of catalogs) {
@@ -598,7 +707,9 @@ export class GraphModelService {
           availableProtocols: EndpointProtocol[];
           configuredProtocols: EndpointProtocol[];
           inferredOperations: Set<ProviderOperation>;
-          explicitOperations: Set<ProviderOperation>;
+          modelTypes: ModelType[];
+          typeSource: FamilyModelItem["typeSource"];
+          typeSourceLabel: string;
         }
       >();
       for (const catalog of group) {
@@ -612,8 +723,12 @@ export class GraphModelService {
               hasManual: false,
               availableProtocols: [],
               configuredProtocols: [],
-              inferredOperations: new Set(),
-              explicitOperations: new Set(),
+              inferredOperations: new Set(
+                entry.modelTypes.map((type) => operationForModelType(type)),
+              ),
+              modelTypes: entry.modelTypes,
+              typeSource: entry.typeSource,
+              typeSourceLabel: entry.typeSourceLabel,
             };
             byModel.set(id, item);
           } else if (item.displayName === id && entry.displayName !== id) {
@@ -625,7 +740,12 @@ export class GraphModelService {
           if (entry.presence === "manual" || entry.presence === "remote-and-manual") {
             item.hasManual = true;
           }
-          if (!item.availableProtocols.includes(catalog.protocol)) {
+          const hiddenEndpoint = endpoint(catalog.protocol).hidden === true;
+          const batchReady = entry.fields.batchSupported.value === "supported";
+          if (
+            (!hiddenEndpoint || batchReady) &&
+            !item.availableProtocols.includes(catalog.protocol)
+          ) {
             item.availableProtocols.push(catalog.protocol);
           }
           if (
@@ -634,11 +754,13 @@ export class GraphModelService {
           ) {
             item.configuredProtocols.push(catalog.protocol);
           }
-          const declaredOps = entry.fields.operations.value;
-          if (declaredOps?.length) {
-            for (const op of declaredOps) item.explicitOperations.add(op);
-          } else {
-            item.inferredOperations.add(entry.operation);
+          if (!item.modelTypes.length && entry.modelTypes.length) {
+            item.modelTypes = entry.modelTypes;
+            item.typeSource = entry.typeSource;
+            item.typeSourceLabel = entry.typeSourceLabel;
+            item.inferredOperations = new Set(
+              entry.modelTypes.map((type) => operationForModelType(type)),
+            );
           }
         }
       }
@@ -654,9 +776,7 @@ export class GraphModelService {
                 : item.hasManual
                   ? "manual"
                   : "missing";
-          const operations = item.explicitOperations.size
-            ? [...item.explicitOperations]
-            : [...item.inferredOperations];
+          const operations = [...item.inferredOperations];
           const isSavedTestModel = Boolean(
             savedSelection &&
               savedSelection.selection.accountId === first.accountId &&
@@ -671,11 +791,47 @@ export class GraphModelService {
             availableProtocols: item.availableProtocols,
             configuredProtocols: item.configuredProtocols,
             inferredOperations: operations,
+            modelTypes: item.modelTypes,
+            typeSource: item.typeSource,
+            typeSourceLabel: item.typeSourceLabel,
             isSavedTestModel,
           };
         });
     };
 
+    const withUnmatched = (
+      list: FamilyModelItem[],
+      isPublic: boolean,
+      first: ModelCatalogView,
+      protocolFamily: ProtocolFamily,
+    ) => {
+      const seen = new Set(list.map((item) => item.modelId));
+      for (const item of withheld) {
+        if (
+          item.isPublic !== isPublic ||
+          seen.has(item.modelId) ||
+          item.providerId !== first.providerId ||
+          item.offeringId !== first.offeringId ||
+          item.accountId !== first.accountId ||
+          item.protocolFamily !== protocolFamily
+        )
+          continue;
+        seen.add(item.modelId);
+        list.push({
+          modelId: item.modelId,
+          displayName: item.displayName,
+          presence: item.presence,
+          availableProtocols: [],
+          configuredProtocols: [],
+          inferredOperations: item.inferredOperations,
+          modelTypes: item.modelTypes,
+          typeSource: item.typeSource,
+          typeSourceLabel: item.typeSourceLabel,
+          isSavedTestModel: false,
+        });
+      }
+      return list.sort((a, b) => a.modelId.localeCompare(b.modelId));
+    };
     const result: FamilyCatalogView[] = [];
     for (const group of groups.values()) {
       const first = group[0];
@@ -690,6 +846,7 @@ export class GraphModelService {
           operation: ep.operation,
           bindingRevision: catalog.bindingRevision,
           register: catalog.register,
+          ...(ep.hidden ? { hidden: true } : {}),
         };
       });
       const catalogState =
@@ -712,8 +869,18 @@ export class GraphModelService {
         lastRefreshError: group.find((c) => c.lastRefreshError)?.lastRefreshError ?? null,
         refresh,
         endpoints,
-        models: aggregateModels(group, (c) => c.entries),
-        publicModels: aggregateModels(group, (c) => c.publicEntries),
+        models: withUnmatched(
+          aggregateModels(group, (c) => c.entries),
+          false,
+          first,
+          protocolFamily,
+        ),
+        publicModels: withUnmatched(
+          aggregateModels(group, (c) => c.publicEntries),
+          true,
+          first,
+          protocolFamily,
+        ),
       });
     }
     return result;
@@ -723,18 +890,15 @@ export class GraphModelService {
       backend = this.options.providers.getBackend(),
       visible = this.options.visible(),
       state = this.repo.state();
-    const catalogs = this.options.storage.accounts
+    const bundles = this.options.storage.accounts
       .list()
       .filter((a) => visible?.has(a.id) ?? true)
       .sort((a, b) => a.id.localeCompare(b.id))
       .flatMap((a) =>
-        resolveModelRoutes(
-          a,
-          undefined,
-          this.options.connectionProviders,
-          this.getPolicy(a.provider, a.offeringId) ?? undefined,
-        ).map((r) => this.catalogView(a, endpoint(r.protocol), r, state)),
+        this.catalogRoutes(a).map((r) => this.catalogView(a, endpoint(r.protocol), r, state)),
       );
+    const catalogs = bundles.map((bundle) => bundle.view);
+    const withheld = bundles.flatMap((bundle) => bundle.withheld);
     for (const group of this.repo.publicRoutes()) {
       if (
         catalogs.some(
@@ -767,6 +931,25 @@ export class GraphModelService {
             pCtx,
           ),
         );
+      const visiblePublic = publicEntries.filter((entry) => projectsOnto(entry, ep));
+      withheld.push(
+        ...publicEntries
+          .filter((entry) => !projectsOnto(entry, ep))
+          .map((entry) => ({
+            providerId: group.providerId,
+            offeringId: group.offeringId,
+            accountId: "",
+            protocolFamily: ep.protocolFamily,
+            modelId: entry.selection.modelId,
+            displayName: entry.displayName,
+            presence: entry.presence,
+            modelTypes: entry.modelTypes,
+            typeSource: entry.typeSource,
+            typeSourceLabel: entry.typeSourceLabel,
+            inferredOperations: entry.modelTypes.map((type) => operationForModelType(type)),
+            isPublic: true,
+          })),
+      );
       catalogs.push({
         ...group,
         accountDisplayName: "无可用账号",
@@ -778,7 +961,7 @@ export class GraphModelService {
         register: action,
         refresh: action,
         entries: [],
-        publicEntries,
+        publicEntries: visiblePublic,
       });
     }
     const chosen = this.repo.byId(state.selectedId);
@@ -846,7 +1029,7 @@ export class GraphModelService {
           }),
         ),
       catalogs,
-      familyCatalogs: this.buildFamilyCatalogs(catalogs, savedSelection),
+      familyCatalogs: this.buildFamilyCatalogs(catalogs, savedSelection, withheld),
       savedSelection,
     };
   }
@@ -983,7 +1166,12 @@ export class GraphModelService {
   }
   private mutate(
     input: SaveModelDraftRequest | EditManualModelRequest,
-    apply: (doc: ModelConfigDocument, ep: ModelEndpointDescriptor, account: Account) => void,
+    apply: (
+      doc: ModelConfigDocument,
+      ep: ModelEndpointDescriptor,
+      account: Account,
+      before: ModelEntryView,
+    ) => void,
     pub = false,
     allowNew = false,
     notify = true,
@@ -997,31 +1185,146 @@ export class GraphModelService {
     this.repo.edit(input.expectedSettingsRevision, () => {
       const before = this.resolve(input.selection, account, input.expectedBindingRevision, pub),
         record = this.repo.get(key);
-      if (!allowNew && before.presence === "missing" && !record && !pub)
+      // A type change can target a different endpoint of the same registered family.
+      const changingType = "modelType" in input && input.modelType !== undefined;
+      const knownInFamily =
+        changingType &&
+        before.presence === "missing" &&
+        !record &&
+        this.catalogRoutes(account).some((route) => {
+          const candidate = endpoint(route.protocol);
+          if (candidate.protocolFamily !== ep.protocolFamily) return false;
+          const other = this.resolve(
+            { ...input.selection, protocol: route.protocol },
+            account,
+            route.bindingRevision,
+            pub,
+          );
+          return other.presence !== "missing";
+        });
+      if (!knownInFamily && !allowNew && before.presence === "missing" && !record && !pub)
         throw new AppError("not-found", "请先登记或发现模型");
-      if (pub && !record && before.presence === "missing")
+      if (!knownInFamily && pub && !record && before.presence === "missing")
         throw new AppError("not-found", "请在取样账号的当前目录中选择模型");
       const doc = record?.document ?? { operations: {} };
-      apply(doc, ep, account);
+      apply(doc, ep, account, before);
       this.repo.save(key, pub ? null : identity(account), ep.modelType, doc);
       const after = this.resolve(input.selection, account, input.expectedBindingRevision, pub);
       validateParameters(after, after.parameters);
+      const snapshot = doc.operations[scopeKey(ep.operation, ep.ioProfile)]?.presetSnapshot;
+      if (snapshot && notify && "changes" in input) {
+        snapshot.applied = appliedPresetFields(after, snapshot);
+        this.repo.save(key, pub ? null : identity(account), ep.modelType, doc);
+      }
     });
     if (notify) this.changed("model-settings");
-    return this.getSnapshot();
+  }
+  previewModelDraft(input: SaveModelDraftRequest) {
+    this.settings(input);
+    const account = this.validateSelection(input, input.selection, input.expectedBindingRevision);
+    return this.repo.simulate(() => {
+      this.applyDraft(input, false);
+      return this.resolve(
+        input.selection,
+        account,
+        input.expectedBindingRevision,
+        input.scope === "offering",
+      );
+    });
   }
   saveModelDraft(input: SaveModelDraftRequest) {
-    return this.applyDraft(input, true);
+    this.applyDraft(input, true);
+    return this.getSnapshot();
   }
   private applyDraft(input: SaveModelDraftRequest, notify: boolean) {
-    return this.mutate(
+    this.mutate(
       input,
-      (doc, ep, account) => {
+      (doc, ep, account, before) => {
         assertCompatible(ep, {
           modelType: input.modelType,
           operation: input.operation,
           ioProfile: input.ioProfile,
         });
+        const type = input.modelType ?? ep.modelType;
+        for (const change of input.changes) {
+          if (
+            change.operation === "set" &&
+            (change.field === "inputModalities" || change.field === "outputModalities")
+          ) {
+            const values = change.value;
+            if (
+              !values?.length ||
+              new Set(values).size !== values.length ||
+              values.some((value) => !modelModalities.some((item) => item === value))
+            )
+              throw new ContractValidationError("请至少选择一种有效模态，且不能重复", change.field);
+            if (change.field === "outputModalities" && values[0] !== primaryModalities(type).output)
+              throw new ContractValidationError("主输出由模型类型决定", change.field);
+          }
+          if (change.field === "operations" && change.operation === "set")
+            throw new ContractValidationError("支持的操作由模型类型决定", "operations");
+          if (change.field === "vision")
+            throw new ContractValidationError("视觉输入由输入模态派生", "vision");
+          if (factRole(type, change.field) === "hidden")
+            throw new ContractValidationError("当前模型类型不适用该字段", change.field);
+          if (
+            change.operation === "set" &&
+            change.field === "asyncMode" &&
+            ep.result === "task" &&
+            change.value !== "poll"
+          )
+            throw new ContractValidationError("任务端点的结果返回方式固定为进度查询", "asyncMode");
+        }
+        for (const change of input.parameterChanges) {
+          if (!parameterApplies(type, change.field))
+            throw new ContractValidationError("当前模型类型不适用该参数", change.field);
+        }
+        for (const change of input.priceChanges)
+          if (type !== "text-llm" && change.key.kind.startsWith("cache-"))
+            throw new ContractValidationError("当前模型类型不适用缓存报价", "priceChanges");
+        if (
+          input.modelType &&
+          (before.modelTypes.length !== 1 || before.modelTypes[0] !== input.modelType)
+        ) {
+          doc.modelType = input.modelType;
+          // Confirmations are shared by model id within this family. Leave each endpoint's parameter groups intact.
+          const accountId = input.scope === "offering" ? null : account.id;
+          for (const row of this.repo.listForOffering(
+            account.provider,
+            account.offeringId,
+            accountId,
+          )) {
+            if (
+              row.modelId !== input.selection.modelId ||
+              row.protocol === ep.protocol ||
+              endpoint(row.protocol).protocolFamily !== ep.protocolFamily ||
+              (accountId && row.accountIdentity !== identity(account)) ||
+              !row.document.modelType
+            )
+              continue;
+            // Keep the registration reachable when its old endpoint stops displaying the model.
+            const binding = row.document.manualBinding;
+            if (
+              accountId &&
+              binding &&
+              row.document.displayName &&
+              !doc.manualBinding &&
+              binding.visibilityRef === this.options.visibilityRef() &&
+              this.catalogRoute(account, endpoint(row.protocol), binding.revision)
+            ) {
+              doc.displayName = row.document.displayName;
+              doc.manualBinding = {
+                visibilityRef: binding.visibilityRef,
+                revision: input.expectedBindingRevision,
+              };
+              delete row.document.displayName;
+              delete row.document.manualBinding;
+            }
+            // Only the new endpoint needs to hold the confirmation.
+            delete row.document.modelType;
+            this.repo.save(row, row.accountIdentity, row.modelType, row.document);
+          }
+        }
         if (input.expectedPackRevision && input.expectedPackRevision !== this.repo.state().active)
           settingsConflict();
         const key = scopeKey(ep.operation, ep.ioProfile),
@@ -1054,16 +1357,43 @@ export class GraphModelService {
         for (const c of input.priceChanges)
           mark("price:" + plan + ":" + priceKey(c.key), c.operation);
         for (const c of input.parameterChanges) mark("parameter:" + c.field, c.operation);
-        if (input.presetKey !== undefined) {
-          if (input.presetKey === null) delete layer.presetKey;
-          else {
-            const preset = this.repo.activePack().byKey.get(input.presetKey);
-            if (!preset?.capabilities.some((c) => c.operation === ep.operation))
-              throw new AppError("validation", "该预置不支持所选端点操作");
-            layer.presetKey = input.presetKey;
+        const pack = this.repo.activePack();
+        const inheritedGroup =
+          input.scope === "account" && before.offeringOverrides.presetKey
+            ? this.repo.get(this.configKey(input.selection, account.offeringId, true))?.document
+                .operations[key]
+            : undefined;
+        const target = input.presetKey === undefined ? before.presetKey : input.presetKey;
+        if (target === null) {
+          delete layer.presetKey;
+          delete layer.presetSnapshot;
+          if (input.presetKey === null) delete layer.presetOverRemote;
+        } else if (target && (notify || input.presetKey !== undefined)) {
+          // Reuse the selected baseline across ordinary edits, even after a pack replacement.
+          const previous = layer.presetSnapshot ?? inheritedGroup?.presetSnapshot;
+          const preset = pack.byKey.get(target);
+          const snapshot =
+            previous?.preset.key === target
+              ? previous
+              : preset && snapshotPreset(preset, ep.operation, pack);
+          if (snapshot) {
+            layer.presetKey = target;
+            layer.presetSnapshot = snapshot;
+            if (target === before.presetKey) layer.presetOverRemote ??= before.presetOverRemote;
+          } else if (input.presetKey) {
+            throw new AppError("validation", "该预置不支持所选端点操作");
           }
         }
         for (const c of input.changes) {
+          if (c.field === "operations" && c.operation === "clear") {
+            // 旧版本可在多个操作分组下分别保存「支持的操作」，清除时整行一起删除。
+            for (const [groupKey, group] of Object.entries(doc.operations)) {
+              delete group.facts.operations;
+              if (group.stamps) delete group.stamps["fact:operations"];
+              if (group !== layer && emptyGroup(group)) delete doc.operations[groupKey];
+            }
+            continue;
+          }
           if (c.operation === "clear") delete layer.facts[c.field];
           else Object.assign(layer.facts, { [c.field]: c.value });
         }
@@ -1076,9 +1406,51 @@ export class GraphModelService {
           if (c.operation === "clear") delete layer.parameters[c.field];
           else Object.assign(layer.parameters, { [c.field]: c.value });
         }
-        if (layer.parameters.thinkingEnabled === false) {
-          layer.parameters.effort = null;
-          layer.parameters.returnFullReasoning = false;
+        if (layer.parameters.thinkingEnabled === false) layer.parameters.effort = null;
+        delete (layer.parameters as { returnFullReasoning?: boolean }).returnFullReasoning;
+        const presetChanged = input.presetKey !== undefined && before.presetKey !== input.presetKey;
+        if (presetChanged && (input.applyPresetOverRemote || input.presetOverRemote))
+          throw new AppError("validation", "更换参考型号的保存不能同时提交覆盖远端目录");
+        if (presetChanged) {
+          delete layer.presetOverRemote;
+          if (input.scope === "offering") {
+            for (const row of this.repo.listAccountConfigs(
+              account.provider,
+              account.offeringId,
+              input.selection.modelId,
+            )) {
+              const group = row.document.operations[key];
+              if (!group || group.presetKey || !group.presetOverRemote) continue;
+              delete group.presetOverRemote;
+              if (emptyGroup(group)) delete row.document.operations[key];
+              this.repo.save(
+                {
+                  providerId: row.providerId,
+                  offeringId: row.offeringId,
+                  protocol: row.protocol,
+                  modelId: row.modelId,
+                  accountId: row.accountId,
+                },
+                row.accountIdentity,
+                row.modelType,
+                row.document,
+              );
+            }
+          }
+        } else if (input.presetOverRemote) {
+          layer.presetOverRemote = [
+            ...new Set(input.presetOverRemote.filter((field) => field !== "operations")),
+          ];
+        } else if (input.applyPresetOverRemote && before.presetKey) {
+          const chosen = new Set(before.presetOverRemote);
+          for (const field of Object.keys(before.presetOverRemoteOptions)) {
+            if (
+              !Object.hasOwn(before.accountOverrides.facts, field) &&
+              !Object.hasOwn(before.offeringOverrides.facts, field)
+            )
+              chosen.add(field);
+          }
+          layer.presetOverRemote = [...chosen];
         }
         if (input.ratePlanKey !== undefined) {
           if (["__proto__", "constructor", "prototype"].includes(input.ratePlanKey))
@@ -1130,16 +1502,7 @@ export class GraphModelService {
         }
         layer.revision = stamp.revision;
         layer.updatedAt = stamp.updatedAt;
-        if (
-          !layer.presetKey &&
-          !layer.cardRefs &&
-          !layer.planPrices &&
-          !layer.ratePlanKey &&
-          !layer.prices.length &&
-          !Object.keys(layer.facts).length &&
-          !Object.keys(layer.parameters).length
-        )
-          delete doc.operations[key];
+        if (emptyGroup(layer)) delete doc.operations[key];
       },
       input.scope === "offering",
       false,
@@ -1147,12 +1510,14 @@ export class GraphModelService {
     );
   }
   editManualModel(input: EditManualModelRequest) {
-    return this.mutate(
+    this.mutate(
       input,
       (doc, ep) => {
         if (input.change.operation === "remove") {
           delete doc.displayName;
           delete doc.manualBinding;
+          // 登记时写入的类型确认随登记一起撤回，型号回到按证据判定类型。
+          delete doc.modelType;
         } else {
           assertCompatible(ep, {
             modelType: input.change.modelType,
@@ -1160,6 +1525,7 @@ export class GraphModelService {
             ioProfile: input.change.ioProfile,
           });
           doc.displayName = input.change.displayName;
+          doc.modelType = input.change.modelType ?? ep.modelType;
           doc.manualBinding = {
             visibilityRef: this.options.visibilityRef(),
             revision: input.expectedBindingRevision,
@@ -1169,6 +1535,7 @@ export class GraphModelService {
       false,
       true,
     );
+    return this.getSnapshot();
   }
   editModelOverrides(input: EditModelOverrideRequest) {
     return this.saveModelDraft({ ...input, scope: "account", parameterChanges: [] });
@@ -1385,13 +1752,8 @@ export class GraphModelService {
           thinkingEnabled:
             entry.fields.reasoningMode.value !== "none" &&
             (input.parameters.thinkingEnabled ?? entry.parameters.thinkingEnabled ?? true),
-          returnFullReasoning:
-            input.parameters.returnFullReasoning ?? entry.parameters.returnFullReasoning ?? false,
         };
-    if (!parameters.thinkingEnabled) {
-      parameters.effort = null;
-      parameters.returnFullReasoning = false;
-    }
+    if (!parameters.thinkingEnabled) parameters.effort = null;
     if (input.operation !== "chat")
       throw new AppError("capability-unavailable", "媒体端点仅支持配置");
     validateParameters(entry, parameters);

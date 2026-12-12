@@ -7,7 +7,6 @@ import {
 } from "@astra-conductor/contract/graph-agent";
 const parameterTypes: Record<keyof ModelParameters, ModelParameterRule["type"]> = {
   thinkingEnabled: "boolean",
-  returnFullReasoning: "boolean",
   contextWindow: "integer",
   maxOutputTokens: "integer",
   effort: "string",
@@ -21,6 +20,13 @@ const parameterTypes: Record<keyof ModelParameters, ModelParameterRule["type"]> 
   durationSeconds: "integer",
   dimensions: "integer",
   topK: "integer",
+  stopSequences: "string",
+  speed: "number",
+  language: "string",
+  timestampGranularities: "string",
+  maxConcurrency: "integer",
+  rpm: "integer",
+  tpm: "integer",
 };
 function invalid(field: string): never {
   throw new ContractValidationError("参数模板或取值无效：" + field, field);
@@ -111,9 +117,27 @@ export function readTemplate(
     }
     fields[field] = rule;
   }
+  fields.maxConcurrency ??= { type: "integer", minimum: 1 };
+  fields.rpm ??= { type: "integer", minimum: 1 };
+  if (
+    d.operation === "chat" ||
+    d.operation === "embeddings" ||
+    d.operation === "rerank" ||
+    d.operation === "decision"
+  )
+    fields.tpm ??= { type: "integer", minimum: 1 };
   if (d.operation === "chat") {
     fields.thinkingEnabled ??= { type: "boolean" };
-    fields.returnFullReasoning ??= { type: "boolean" };
+    fields.topK ??= { type: "integer", minimum: 1 };
+    fields.stopSequences ??= { type: "string" };
+  }
+  if (d.operation === "audio-speech") {
+    fields.speed ??= { type: "number", minimum: 0.25, maximum: 4 };
+    fields.language ??= { type: "string" };
+  }
+  if (d.operation === "audio-transcription") {
+    fields.language ??= { type: "string" };
+    fields.timestampGranularities ??= { type: "string" };
   }
   return { id: d.id, operation: d.operation as ProviderOperation, fields };
 }

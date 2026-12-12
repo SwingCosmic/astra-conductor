@@ -207,14 +207,17 @@ describe("shared UI icons and form controls", () => {
         label: "最大输出",
         unit: "tokens",
         source: "当前账号覆盖",
+        tone: "local",
         resettable: true,
       },
       slots: { default: '<input type="number" value="32768" />' },
     });
     expect(wrapper.get("label > span").text()).toBe("最大输出");
     expect(wrapper.get(".config-field-unit").text()).toBe("tokens");
-    expect(wrapper.get(".config-source-badge").classes()).toContain("is-override");
+    expect(wrapper.get(".config-source-badge").classes()).toContain("is-local");
     await wrapper.get("button").trigger("click");
+    expect(wrapper.get(".dropdown-item").attributes("disabled")).toBeDefined();
+    await wrapper.findAll(".dropdown-item")[1]!.trigger("click");
     expect(wrapper.emitted("reset")).toHaveLength(1);
     wrapper.unmount();
   });

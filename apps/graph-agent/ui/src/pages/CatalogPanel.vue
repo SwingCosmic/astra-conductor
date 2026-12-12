@@ -4,10 +4,20 @@ import {
   ActionButton,
   AppIcon,
   CollapsiblePanel,
+  ModalityIcons,
+  ModelTypeIcon,
+  getModalityMeta,
+  getModelTypeMeta,
+  ConfigField,
   RichSelect,
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
-import { modelEndpointDescriptors, type EndpointProtocol } from "@astra-conductor/contract/common";
+import {
+  modelEndpointDescriptors,
+  modelTypeDescriptor,
+  type EndpointProtocol,
+  type ModelType,
+} from "@astra-conductor/contract/common";
 import type {
   CatalogQuote,
   FamilyCatalogView,
@@ -23,8 +33,6 @@ import {
   endpointLabel,
   evidenceFilterLabels,
   modalityLabels,
-  operationLabels,
-  operationShortLabels,
   presenceLabels,
   protocolFamilyLabel,
   typeLabels,
@@ -50,7 +58,7 @@ const service = inject(graphServiceKey)!;
 
 const search = ref(""),
   protocolFilter = ref<EndpointProtocol | "">(""),
-  operation = ref(""),
+  typeFilter = ref(""),
   input = ref(""),
   output = ref("");
 const currency = ref("USD"),
@@ -96,6 +104,7 @@ const allEntries = computed(() =>
 
 const model = ref(props.initialModel ?? "");
 const activeProtocol = ref<EndpointProtocol | "">(props.initialProtocol ?? "");
+const candidate = ref<ModelEntryView>();
 const editor = ref<InstanceType<typeof ModelFactsPanel>>();
 
 const selectedModel = computed(() => models.value.find((m) => m.modelId === model.value));
@@ -120,13 +129,13 @@ function resolveDefaultProtocol(
   if (activeProtocol.value && item.availableProtocols.includes(activeProtocol.value)) {
     return activeProtocol.value;
   }
-  return item.availableProtocols[0] ?? props.familyCatalog.endpoints[0]?.protocol ?? "";
+  return item.availableProtocols[0] ?? "";
 }
 
 watch(
   [selectedModel, () => props.initialProtocol],
   ([item, preferred]) => {
-    if (!item) return;
+    if (!item || candidate.value) return;
     if (!activeProtocol.value || !item.availableProtocols.includes(activeProtocol.value)) {
       activeProtocol.value = resolveDefaultProtocol(item, preferred);
     }
@@ -138,6 +147,7 @@ watch(
   () => [props.initialModel, props.initialProtocol] as const,
   ([nextModel, nextProtocol]) => {
     if (nextModel) {
+      candidate.value = undefined;
       model.value = nextModel;
       const item = models.value.find((m) => m.modelId === nextModel);
       if (item) {
@@ -149,27 +159,32 @@ watch(
   },
 );
 
+const switching = ref(false);
 const activeCatalog = computed(() =>
   activeProtocol.value ? catalogByProtocol.value.get(activeProtocol.value) : undefined,
 );
 
-const entry = computed(() =>
-  model.value && activeProtocol.value
-    ? entriesByModel.value.get(model.value)?.get(activeProtocol.value)
-    : undefined,
+const entry = computed(
+  () =>
+    candidate.value ??
+    (model.value && activeProtocol.value
+      ? entriesByModel.value.get(model.value)?.get(activeProtocol.value)
+      : undefined),
 );
 
 const endpointTabs = computed<ModelEndpointTab[]>(() => {
   const item = selectedModel.value;
   if (!item) return [];
   const saved = props.snapshot.savedSelection?.selection;
-  const orderedProtocols: EndpointProtocol[] = [];
-  for (const ep of props.familyCatalog.endpoints) {
-    if (item.availableProtocols.includes(ep.protocol)) orderedProtocols.push(ep.protocol);
-  }
-  for (const protocol of item.availableProtocols) {
-    if (!orderedProtocols.includes(protocol)) orderedProtocols.push(protocol);
-  }
+  const orderedProtocols = props.familyCatalog.endpoints
+    .filter(
+      (ep) =>
+        ep.modelType === entry.value?.modelType &&
+        (!ep.hidden ||
+          item.availableProtocols.includes(ep.protocol) ||
+          entry.value?.fields.batchSupported.value === "supported"),
+    )
+    .map((ep) => ep.protocol);
   return orderedProtocols.map((protocol) => {
     const summary = props.familyCatalog.endpoints.find((e) => e.protocol === protocol);
     return {
@@ -197,19 +212,10 @@ async function mayLeave() {
 }
 defineExpose({ mayLeave });
 
-const registerProtocol = ref<EndpointProtocol | "">(
-  props.familyCatalog.endpoints[0]?.protocol ?? "",
+const mediaType = ref<ModelType>(
+  props.familyCatalog.endpoints.find((ep) => !ep.hidden)?.modelType ?? "text-llm",
 );
-watch(
-  () => props.familyCatalog.endpoints,
-  (endpoints) => {
-    if (!endpoints.some((e) => e.protocol === registerProtocol.value)) {
-      registerProtocol.value = endpoints[0]?.protocol ?? "";
-    }
-  },
-  { immediate: true },
-);
-
+const registerProtocol = ref<EndpointProtocol | "">("");
 const registerEndpoint = computed(() =>
   modelEndpointDescriptors.find((d) => d.protocol === registerProtocol.value),
 );
@@ -217,20 +223,11 @@ const registerCatalog = computed(() =>
   registerProtocol.value ? catalogByProtocol.value.get(registerProtocol.value) : undefined,
 );
 
-const mediaType = ref(registerEndpoint.value?.modelType),
-  manualId = ref(""),
+const manualId = ref(""),
   manualName = ref(""),
   error = ref(""),
   refreshBusy = ref(false),
   manualBusy = ref(false);
-
-watch(
-  registerEndpoint,
-  (ep) => {
-    mediaType.value = ep?.modelType;
-  },
-  { immediate: true },
-);
 
 const compatible = computed(() => mediaType.value === registerEndpoint.value?.modelType);
 
@@ -238,32 +235,45 @@ const plans = computed(() => [
   ...new Set(allEntries.value.flatMap((e) => Object.keys(e.rateCards))),
 ]);
 
+const listedEndpoints = computed(() => props.familyCatalog.endpoints.filter((ep) => !ep.hidden));
+
 const endpointFilterOptions = computed<RichSelectOption[]>(() => [
   { value: "", label: "全部端点" },
-  ...props.familyCatalog.endpoints.map((ep) => ({
+  ...listedEndpoints.value.map((ep) => ({
     value: ep.protocol,
     label: ep.label,
   })),
 ]);
 
 const registerEndpointOptions = computed<RichSelectOption[]>(() =>
-  props.familyCatalog.endpoints.map((ep) => ({
-    value: ep.protocol,
-    label: ep.label,
-  })),
+  listedEndpoints.value
+    .filter((ep) => ep.modelType === mediaType.value)
+    .map((ep) => ({
+      value: ep.protocol,
+      label: ep.label,
+    })),
 );
 
-const operationOptions: RichSelectOption[] = [
-  { value: "", label: "全部" },
-  ...Object.entries(operationLabels).map(([value, label]) => ({ value, label })),
-];
+watch(
+  registerEndpointOptions,
+  (options) => {
+    if (!options.some((o) => o.value === registerProtocol.value))
+      registerProtocol.value = (options[0]?.value as EndpointProtocol) ?? "";
+  },
+  { immediate: true },
+);
+const manualDescriptor = computed(() => modelTypeDescriptor(mediaType.value));
 const capabilityOptions: RichSelectOption[] = [
   { value: "", label: "全部" },
   ...Object.entries(capabilityFilterLabels).map(([value, label]) => ({ value, label })),
 ];
 const modalityOptions: RichSelectOption[] = [
   { value: "", label: "全部" },
-  ...Object.entries(modalityLabels).map(([value, label]) => ({ value, label })),
+  ...Object.entries(modalityLabels).map(([value, label]) => ({
+    value,
+    label,
+    iconName: getModalityMeta(value)?.icon,
+  })),
 ];
 const evidenceOptions: RichSelectOption[] = [
   { value: "", label: "全部" },
@@ -276,7 +286,14 @@ const accessOptions: RichSelectOption[] = [
 const mediaTypeOptions: RichSelectOption[] = Object.entries(typeLabels).map(([value, label]) => ({
   value,
   label,
+  iconName: getModelTypeMeta(value)?.icon,
 }));
+const typeOptions = computed(() =>
+  mediaTypeOptions.map((o) => ({
+    ...o,
+    disabled: !listedEndpoints.value.some((ep) => ep.modelType === o.value),
+  })),
+);
 const planOptions = computed<RichSelectOption[]>(() => [
   { value: "", label: "当前方案" },
   ...plans.value.map((p) => ({ value: p, label: p })),
@@ -294,7 +311,7 @@ const activeFilterCount = computed(
   () =>
     [
       protocolFilter.value,
-      operation.value,
+      typeFilter.value,
       input.value,
       output.value,
       capability.value,
@@ -307,7 +324,7 @@ const activeFilterCount = computed(
 
 function clearFilters() {
   protocolFilter.value = "";
-  operation.value = "";
+  typeFilter.value = "";
   input.value = "";
   output.value = "";
   capability.value = "";
@@ -368,6 +385,7 @@ watch([conditions, meter, currency], () => {
 
 function entryMatchesFilters(e: ModelEntryView) {
   return (
+    (!typeFilter.value || e.modelType === typeFilter.value) &&
     (!access.value || entryQuotes(e).length > 0) &&
     (!plan.value || !!e.rateCards[plan.value]) &&
     (!capability.value ||
@@ -377,17 +395,17 @@ function entryMatchesFilters(e: ModelEntryView) {
           ? e.fields.toolCalling.value === "supported"
           : e.fields.structuredOutput.value === "schema" ||
             e.fields.structuredOutput.value === "json")) &&
-    (!operation.value || e.operation === operation.value) &&
     ((!input.value && !output.value) ||
-      e.ioProfiles.some(
-        (p) =>
-          (!input.value ||
-            (requiredInput.value
-              ? p.requiredInputs
-              : [...p.requiredInputs, ...p.optionalInputs]
-            ).includes(input.value)) &&
-          (!output.value || p.outputs.includes(output.value)),
-      ))
+      (e.modelTypes.length > 0 &&
+        e.ioProfiles.some(
+          (p) =>
+            (!input.value ||
+              (requiredInput.value
+                ? p.requiredInputs
+                : [...p.requiredInputs, ...p.optionalInputs]
+              ).includes(input.value)) &&
+            (!output.value || p.outputs.includes(output.value)),
+        )))
   );
 }
 
@@ -409,7 +427,7 @@ function modelPrice(item: FamilyModelItem) {
 
 const filtered = computed(() => {
   const hasEntryFilter = Boolean(
-    operation.value ||
+    typeFilter.value ||
       capability.value ||
       input.value ||
       output.value ||
@@ -429,19 +447,13 @@ const filtered = computed(() => {
     if (evidence.value && !item.presence.includes(evidence.value)) {
       return false;
     }
+    if (typeFilter.value && !item.modelTypes.includes(typeFilter.value as ModelType)) return false;
     if (!hasEntryFilter) return true;
     const scopedEntries = modelEntries(item);
     if (scopedEntries.length > 0) {
       return scopedEntries.some(entryMatchesFilters);
     }
-    return (
-      !capability.value &&
-      !input.value &&
-      !output.value &&
-      !plan.value &&
-      !access.value &&
-      (!operation.value || item.inferredOperations.includes(operation.value as never))
-    );
+    return !capability.value && !input.value && !output.value && !plan.value && !access.value;
   });
   if (meter.value) {
     rows = rows.filter((item) => {
@@ -461,6 +473,7 @@ const filtered = computed(() => {
 async function choose(id: string) {
   if (id === model.value) return;
   if (!(await mayLeave())) return;
+  candidate.value = undefined;
   model.value = id;
   const item = models.value.find((m) => m.modelId === id);
   if (item) {
@@ -468,21 +481,109 @@ async function choose(id: string) {
   }
 }
 
+function cancelType() {
+  candidate.value = undefined;
+  if (selectedModel.value) activeProtocol.value = resolveDefaultProtocol(selectedModel.value);
+}
+async function chooseType(type: ModelType, protocol?: EndpointProtocol) {
+  const item = selectedModel.value;
+  if (!protocol && entry.value?.modelType === type && entry.value.typeSource !== "unverified")
+    return;
+  const target = props.familyCatalog.endpoints.find(
+    (ep) => ep.modelType === type && (protocol ? ep.protocol === protocol : !ep.hidden),
+  );
+  if (!target || !item || switching.value || !((await editor.value?.maySwitchType()) ?? true))
+    return;
+  const existing = entriesByModel.value.get(item.modelId)?.get(target.protocol);
+  if (existing && item.modelTypes.includes(type)) {
+    candidate.value = undefined;
+    activeProtocol.value = target.protocol;
+    return;
+  }
+  const cat = catalogByProtocol.value.get(target.protocol);
+  if (!cat) return;
+  switching.value = true;
+  error.value = "";
+  const snapshot = props.snapshot;
+  try {
+    const result = await service.previewModelDraft({
+      instanceId: snapshot.stamp.instanceId,
+      contextId: snapshot.backend.contextId,
+      scope: props.scope,
+      expectedBindingRevision: cat.bindingRevision,
+      expectedSettingsRevision: snapshot.settingsRevision,
+      selection: {
+        accountId: cat.accountId,
+        providerId: cat.providerId,
+        protocol: target.protocol,
+        modelId: item.modelId,
+      },
+      modelType: type,
+      changes: [],
+      parameterChanges: [],
+      priceChanges: [],
+    });
+    if (
+      model.value !== item.modelId ||
+      snapshot.settingsRevision !== props.snapshot.settingsRevision
+    )
+      return;
+    if (!result.ok) {
+      error.value = result.error.message;
+      return;
+    }
+    const savedOperations = entry.value?.fields.operations;
+    candidate.value = {
+      ...result.value,
+      fields: {
+        ...result.value.fields,
+        operations: { ...result.value.fields.operations, source: savedOperations?.source ?? null },
+      },
+      displayName: item.displayName,
+      typeSource: item.typeSource,
+      typeSourceLabel: item.typeSourceLabel,
+    };
+    activeProtocol.value = target.protocol;
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : "无法加载目标端点";
+  } finally {
+    switching.value = false;
+  }
+}
 async function chooseProtocol(protocol: EndpointProtocol) {
-  if (protocol === activeProtocol.value) return;
-  if (!(await mayLeave())) return;
-  activeProtocol.value = protocol;
+  if (protocol === activeProtocol.value || !entry.value) return;
+  await chooseType(entry.value.modelType, protocol);
 }
 
 const frozen = computed(
   () => props.scope === "offering" && props.familyCatalog.refresh.state !== "enabled",
 );
 
-function itemOperationsLabel(item: FamilyModelItem) {
-  const labels = item.inferredOperations.map(
-    (op) => operationShortLabels[op] ?? operationLabels[op] ?? op,
-  );
-  return labels.length ? labels.join(" / ") : "通用";
+function itemTypeLabel(item: FamilyModelItem) {
+  if (!item.modelTypes.length) return "待核实";
+  return item.modelTypes.map((type) => typeLabels[type] ?? type).join(" / ");
+}
+
+function itemModalities(item: FamilyModelItem) {
+  // 待核实的型号没有模态证据，端点类型给出的默认值不代表型号的输入输出。
+  if (!item.modelTypes.length) return { inputs: [], outputs: [], unknown: true };
+  const entry = modelEntries(item)[0];
+  if (entry?.fields.inputModalities.value || entry?.fields.outputModalities.value) {
+    return {
+      inputs: entry.fields.inputModalities.value ?? [],
+      outputs: entry.fields.outputModalities.value ?? [],
+      primaryInput: entry.fields.inputModalities.value?.[0],
+      primaryOutput: entry.fields.outputModalities.value?.[0],
+      unknown: false,
+    };
+  }
+  const inputs = [
+    ...new Set(item.modelTypes.map((type) => modelTypeDescriptor(type).primaryInput)),
+  ];
+  const outputs = [
+    ...new Set(item.modelTypes.map((type) => modelTypeDescriptor(type).primaryOutput)),
+  ];
+  return { inputs, outputs, primaryInput: inputs[0], primaryOutput: outputs[0], unknown: false };
 }
 
 async function refreshDirectory() {
@@ -547,7 +648,7 @@ async function mutateManual(action: "upsert" | "remove") {
           ? {
               operation: "upsert",
               displayName: manualName.value.trim() || selected,
-              modelType: mediaType.value,
+              modelType: mediaType.value ?? registerEndpoint.value?.modelType ?? "text-llm",
               modelOperation: targetEndpoint?.operation,
               ioProfile: targetEndpoint?.ioProfile,
             }
@@ -555,6 +656,7 @@ async function mutateManual(action: "upsert" | "remove") {
     });
     if (!r.ok) throw Error(r.error.message);
     if (action === "upsert") {
+      candidate.value = undefined;
       model.value = selected;
       activeProtocol.value = targetCatalog.protocol;
       manualId.value = "";
@@ -598,8 +700,8 @@ async function mutateManual(action: "upsert" | "remove") {
       <p class="setting-hint catalog-status-line">
         {{ protocolFamilyLabel(familyCatalog.protocolFamily) }} ·
         {{ familyCatalog.accountDisplayName || "无可用取样账号"
-        }}<template v-if="familyCatalog.endpoints.length > 1">
-          · {{ familyCatalog.endpoints.length }} 个端点</template
+        }}<template v-if="listedEndpoints.length > 1">
+          · {{ listedEndpoints.length }} 个端点</template
         ><template v-if="familyCatalog.catalog.state === 'ready'">
           · {{ familyCatalog.catalog.stale ? "上次成功" : "更新于" }}
           {{ new Date(familyCatalog.catalog.fetchedAt).toLocaleString() }}</template
@@ -653,7 +755,12 @@ async function mutateManual(action: "upsert" | "remove") {
               :options="endpointFilterOptions"
               @select="protocolFilter = $event as EndpointProtocol | ''"
             />
-            <RichSelect v-model="operation" size="sm" label="用途" :options="operationOptions" />
+            <RichSelect
+              v-model="typeFilter"
+              size="sm"
+              label="模型类型"
+              :options="[{ value: '', label: '全部' }, ...mediaTypeOptions]"
+            />
             <RichSelect v-model="capability" size="sm" label="能力" :options="capabilityOptions" />
             <RichSelect v-model="input" size="sm" label="输入" :options="modalityOptions" />
             <RichSelect v-model="output" size="sm" label="输出" :options="modalityOptions" />
@@ -691,6 +798,7 @@ async function mutateManual(action: "upsert" | "remove") {
           <button :aria-pressed="item.modelId === model" @click="choose(item.modelId)">
             <span class="catalog-item-head">
               <strong>{{ item.displayName }}</strong>
+              <ModelTypeIcon :model-types="item.modelTypes" />
               <span class="catalog-item-badges">
                 <span v-if="item.configuredProtocols.length" class="mini-badge">已配置</span>
                 <span v-if="item.isSavedTestModel" class="mini-badge is-brand">测试中</span>
@@ -698,8 +806,10 @@ async function mutateManual(action: "upsert" | "remove") {
             </span>
             <small v-if="item.displayName !== item.modelId">{{ item.modelId }}</small>
             <span class="catalog-item-meta">
-              {{ itemOperationsLabel(item) }} · {{ presenceLabels[item.presence] ?? item.presence
-              }}<template v-if="familyCatalog.endpoints.length > 1">
+              {{ itemTypeLabel(item) }} · {{ presenceLabels[item.presence] ?? item.presence
+              }}<template v-if="!item.availableProtocols.length && item.modelTypes.length">
+                · 无可用端点</template
+              ><template v-else-if="familyCatalog.endpoints.length > 1">
                 · {{ item.availableProtocols.length }} 个端点</template
               >
             </span>
@@ -726,35 +836,34 @@ async function mutateManual(action: "upsert" | "remove") {
         </template>
         <form class="manual-register-form" @submit.prevent="mutateManual('upsert')">
           <RichSelect
-            v-if="familyCatalog.endpoints.length > 1"
-            :model-value="registerProtocol"
+            required
+            :model-value="mediaType"
             size="sm"
-            label="目标端点"
-            :options="registerEndpointOptions"
-            @select="registerProtocol = $event as EndpointProtocol"
+            label="模型类型"
+            :options="typeOptions"
+            @select="mediaType = $event as ModelType"
+          />
+          <ModalityIcons
+            :inputs="[manualDescriptor.primaryInput]"
+            :outputs="[manualDescriptor.primaryOutput]"
+            size="sm"
           />
           <label class="graph-field">
-            上游模型 ID
+            <span>上游模型 ID<span class="required-mark" aria-hidden="true"> *</span></span>
             <input v-model.trim="manualId" required placeholder="例如：gpt-4.1-mini" />
           </label>
           <label class="graph-field">
             显示名称
             <input v-model.trim="manualName" placeholder="留空默认使用模型 ID" />
           </label>
-          <CollapsiblePanel
-            class="nested-filter"
-            variant="inline"
-            :title="'模型类型（默认 ' + (typeLabels[mediaType ?? ''] ?? '当前端点类型') + '）'"
-          >
-            <div class="nested-filter-body">
-              <RichSelect
-                :model-value="mediaType ?? ''"
-                label="模型类型"
-                :options="mediaTypeOptions"
-                @select="mediaType = $event as typeof mediaType"
-              />
-            </div>
-          </CollapsiblePanel>
+          <RichSelect
+            required
+            :model-value="registerProtocol"
+            size="sm"
+            label="目标端点"
+            :options="registerEndpointOptions"
+            @select="registerProtocol = $event as EndpointProtocol"
+          />
           <span v-if="!compatible" class="setting-hint">所选类型与目标端点不匹配。</span>
           <ActionButton
             type="submit"
@@ -788,8 +897,15 @@ async function mutateManual(action: "upsert" | "remove") {
       :scope="scope"
       :breadcrumb="editorBreadcrumb"
       :endpoint-options="endpointTabs"
+      :type-options="typeOptions"
+      :type-draft="!!candidate && !selectedModel?.modelTypes.includes(entry.modelType)"
+      :projected="!!candidate"
+      :switching="switching"
+      @select-type="chooseType"
+      @cancel-type="cancelType"
+      @saved="candidate = undefined"
       :readonly="frozen"
-      :removable="entry.presence.includes('manual') && scope === 'account'"
+      :removable="!candidate && entry.presence.includes('manual') && scope === 'account'"
       :remove-busy="manualBusy"
       @reload="emit('reload')"
       @chat="emit('chat')"
@@ -797,6 +913,74 @@ async function mutateManual(action: "upsert" | "remove") {
       @pick-account="emit('pickAccount', activeCatalog.accountId, model, activeCatalog.protocol)"
       @remove-manual="mutateManual('remove')"
     />
+    <section v-else-if="selectedModel" class="graph-card graph-editor">
+      <header class="editor-header">
+        <div class="editor-header-copy">
+          <p v-if="breadcrumb" class="editor-breadcrumb">{{ breadcrumb }}</p>
+          <div class="editor-title-row">
+            <h2>{{ selectedModel.displayName }}</h2>
+          </div>
+          <div class="editor-subtitle-row">
+            <code
+              v-if="selectedModel.displayName !== selectedModel.modelId"
+              class="model-id-code"
+              >{{ selectedModel.modelId }}</code
+            >
+            <span class="subtle-tag">{{ itemTypeLabel(selectedModel) }}</span>
+            <span class="subtle-tag">{{ selectedModel.typeSourceLabel }}</span>
+            <ModalityIcons
+              :inputs="itemModalities(selectedModel).inputs"
+              :outputs="itemModalities(selectedModel).outputs"
+              :primary-input="itemModalities(selectedModel).primaryInput"
+              :primary-output="itemModalities(selectedModel).primaryOutput"
+              :unknown="itemModalities(selectedModel).unknown"
+            />
+          </div>
+        </div>
+      </header>
+      <ConfigField
+        class="editor-type"
+        required
+        label="模型类型"
+        :source="selectedModel.typeSourceLabel"
+        :tone="
+          selectedModel.typeSource === 'preset' || selectedModel.typeSource === 'series'
+            ? 'preset'
+            : 'neutral'
+        "
+      >
+        <RichSelect
+          required
+          :model-value="selectedModel.modelTypes[0] ?? ''"
+          :options="typeOptions"
+          :disabled="frozen || switching"
+          @select="chooseType($event as ModelType)"
+        />
+      </ConfigField>
+      <div v-if="selectedModel.modelTypes.length" class="editor-two-col">
+        <ConfigField label="主输入" source="类型默认" tone="neutral" disabled
+          ><input
+            disabled
+            :value="
+              itemModalities(selectedModel)
+                .inputs.map((v) => modalityLabels[v])
+                .join('、')
+            "
+        /></ConfigField>
+        <ConfigField label="主输出" source="类型固定" tone="neutral" disabled
+          ><input
+            disabled
+            :value="
+              itemModalities(selectedModel)
+                .outputs.map((v) => modalityLabels[v])
+                .join('、')
+            "
+        /></ConfigField>
+      </div>
+      <p class="editor-unmatched-note">
+        该接入点未配置对应端点。此型号保留在目录中，当前不能调用。
+      </p>
+    </section>
     <div v-else class="graph-card editor-empty-state">
       <AppIcon name="models" :size="28" class="empty-icon" />
       <p>从左侧选择一个模型查看和编辑配置</p>

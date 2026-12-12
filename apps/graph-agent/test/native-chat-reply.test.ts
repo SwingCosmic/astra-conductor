@@ -7,7 +7,7 @@ import {
 import { appendDelta, finishContent } from "../ui/src/pages/chat-content.js";
 import type { MessageSegment } from "@lovekicher/omnichat/types/types/message.js";
 
-const full: ReasoningDisplay = { thinkingEnabled: true, returnFullReasoning: true, mode: "full" };
+const full: ReasoningDisplay = { thinkingEnabled: true, mode: "full" };
 const signal = new AbortController().signal;
 const frame = (data: unknown) =>
   "data: " + (typeof data === "string" ? data : JSON.stringify(data)) + "\r\n\r\n";
@@ -121,7 +121,7 @@ describe("native test chat replies", () => {
           { type: "message", content: [{ type: "output_text", text: "正文" }] },
         ],
       }),
-      { ...full, returnFullReasoning: false },
+      { ...full, mode: "summary" },
       b.receive,
       signal,
     );
@@ -151,12 +151,13 @@ describe("native test chat replies", () => {
           { type: "content_block_start", index: 1, content_block: { type: "text", text: "正文" } },
           { type: "message_stop" },
         ),
-        { ...full, thinkingEnabled, returnFullReasoning: false },
+        { thinkingEnabled, mode: thinkingEnabled ? "full" : "none" },
         b.receive,
         signal,
       );
       expect(b.segments.length).toBe(thinkingEnabled ? 2 : 1);
-      expect(JSON.stringify(b.segments)).not.toMatch(/hiddenFull|opaque/);
+      if (thinkingEnabled) expect(JSON.stringify(b.segments)).toContain("hiddenFull");
+      expect(JSON.stringify(b.segments)).not.toMatch(/opaque/);
     }
   });
   it("keeps partial content across early EOF, cancellation and JSON-only endpoints", async () => {
@@ -183,7 +184,7 @@ describe("native test chat replies", () => {
         ],
         stop_reason: "end_turn",
       }),
-      { ...full, returnFullReasoning: false, mode: "summary" },
+      { ...full, mode: "summary" },
       a.receive,
       signal,
     );

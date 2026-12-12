@@ -229,7 +229,6 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
       effort: "high",
       contextWindow: null,
       thinkingEnabled: true,
-      returnFullReasoning: true,
     };
 
     // 1. Thinking enabled (with effort=high, returnFullReasoning=true)
@@ -433,7 +432,7 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
       account,
       routeFor("openai-chat"),
       "deepseek-flash",
-      { ...baseParams, returnFullReasoning: false },
+      baseParams,
       undefined,
       { policy: deepSeekModelPolicy, facts: { reasoningMode: "unknown" } },
     );
@@ -838,12 +837,11 @@ describe("Fictional provider policy end-to-end with zero core changes", () => {
         effort: "high",
         contextWindow: null,
         thinkingEnabled: true,
-        returnFullReasoning: true,
       },
     );
     expect(base.thinkingActive).toBe(false);
     expect(base.parameters.effort).toBeNull();
-    expect(base.parameters.returnFullReasoning).toBe(false);
+    expect(base.parameters).not.toHaveProperty("returnFullReasoning");
     expect(applyPolicyChain(1, {}, [(v) => v + 1, undefined, (v) => v * 3])).toBe(6);
     expect(
       await applyAsyncPolicyChain("a", {}, [async (v) => v + "b", undefined, (v) => v + "c"]),

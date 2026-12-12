@@ -2,6 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import type {
   EndpointProtocol,
+  FieldSource,
   ProtocolFamily,
   ProviderManagementSnapshot,
   PublicAccount,
@@ -16,9 +17,12 @@ import type {
   ModelEntryView,
   ModelFieldValues,
   RefreshCatalogRequest,
+  SaveModelDraftRequest,
 } from "@astra-conductor/contract/graph-agent";
 import { modelEndpointDescriptor } from "@astra-conductor/contract/common";
 import ModelsPage from "../src/pages/ModelsPage.vue";
+import CatalogPanel from "../src/pages/CatalogPanel.vue";
+import ModelFactsPanel from "../src/pages/ModelFactsPanel.vue";
 import { graphServiceKey } from "../src/services/graph-agent-service";
 
 const fail = <T>(): Promise<ServiceResult<T>> =>
@@ -47,6 +51,14 @@ function createFieldValues(overrides: Partial<ModelFieldValues> = {}): ModelFiel
     effortLevels: unknown(null),
     defaultEffort: unknown(null),
     unsupportedParameters: unknown(null),
+    asyncMode: unknown("sync"),
+    batchSupported: unknown("unknown"),
+    maxOutputDurationSeconds: unknown(null),
+    maxInputCharacters: unknown(null),
+    maxInputDurationSeconds: unknown(null),
+    maxBatchSize: unknown(null),
+    maxDimensions: unknown(null),
+    maxCandidates: unknown(null),
     ...overrides,
   };
 }
@@ -87,6 +99,11 @@ function createEntry(params: {
           },
         },
     modelType: ep.modelType,
+    modelTypes: [ep.modelType],
+    typeSource: "remote",
+    typeSourceLabel: "远端目录",
+    presetOverRemote: [],
+    presetOverRemoteOptions: {},
     operation: ep.operation,
     ioProfile: ep.ioProfile,
     ioProfiles: [
@@ -430,6 +447,9 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
               availableProtocols: ["openai-chat", "openai-responses", "openai-images-generations"],
               configuredProtocols: ["openai-chat"],
               inferredOperations: ["chat"],
+              modelTypes: ["text-llm"],
+              typeSource: "preset",
+              typeSourceLabel: "型号预置",
               isSavedTestModel: false,
             },
             {
@@ -439,6 +459,9 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
               availableProtocols: ["openai-images-generations"],
               configuredProtocols: [],
               inferredOperations: ["image-generation"],
+              modelTypes: ["image"],
+              typeSource: "preset",
+              typeSourceLabel: "型号预置",
               isSavedTestModel: false,
             },
           ],
@@ -503,13 +526,12 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     expect(modelButtons[0]!.text()).toContain("GPT-4.1");
     expect(modelButtons[1]!.text()).toContain("GPT Image 1");
 
-    // 3. 点击 GPT-4.1 后右侧编辑器顶部显示 3 个调用端点切换按钮
+    // 3. 点击 GPT-4.1 后右侧编辑器顶部只显示文本生成的两个端点
     await modelButtons[0]!.trigger("click");
     const endpointChips = wrapper.findAll(".endpoint-chip");
     expect(endpointChips.map((b) => b.text().trim())).toEqual([
       "OpenAI Chat Completions",
       "OpenAI Responses",
-      "OpenAI 图片生成",
     ]);
     expect(endpointChips[0]!.attributes("aria-pressed")).toBe("true");
     // OpenAI Chat 上存在配置覆盖圆点
@@ -544,10 +566,10 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     await wrapper.get(".catalog-filters .link-action").trigger("click");
     expect(wrapper.findAll(".catalog-list li button")).toHaveLength(2);
 
-    // 4. 修改一个字段，尝试切到 OpenAI 图片生成 -> 触发 mayLeave 保护对话框
+    // 4. 修改一个字段，尝试切到 Responses -> 触发 mayLeave 保护对话框
     const maxOutInput = wrapper.get('[data-field="maxOutputTokens"] input');
     await maxOutInput.setValue("4096");
-    await endpointChips[2]!.trigger("click");
+    await endpointChips[1]!.trigger("click");
     expect(wrapper.text()).toContain("离开前保存模型配置？");
 
     // 点击「继续编辑」保留在 openai-chat
@@ -555,13 +577,17 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     await continueBtn.trigger("click");
     expect(wrapper.findAll(".endpoint-chip")[0]!.attributes("aria-pressed")).toBe("true");
 
-    // 再次切换并选择「放弃修改」-> 切换到 OpenAI 图片生成，渲染图片参数与价卡页签
-    await wrapper.findAll(".endpoint-chip")[2]!.trigger("click");
+    // 再次切换并选择「放弃修改」-> 切换到 Responses，然后选择图片生成型号
+    await wrapper.findAll(".endpoint-chip")[1]!.trigger("click");
     const discardBtn = wrapper.findAll("button").find((b) => b.text().trim() === "放弃修改")!;
     await discardBtn.trigger("click");
     await flushPromises();
 
-    expect(wrapper.findAll(".endpoint-chip")[2]!.attributes("aria-pressed")).toBe("true");
+    expect(wrapper.findAll(".endpoint-chip")[1]!.attributes("aria-pressed")).toBe("true");
+    await modelButtons[1]!.trigger("click");
+    expect(wrapper.get(".catalog-list .model-type-badge").attributes("aria-label")).toBe(
+      "文本生成模型",
+    );
     const paramTab = wrapper
       .findAll(".editor-tabs button")
       .find((b) => b.text().includes("调用参数"))!;
@@ -669,6 +695,9 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
           availableProtocols: ["openai-chat"],
           configuredProtocols: [],
           inferredOperations: ["chat"],
+          modelTypes: ["text-llm"],
+          typeSource: "preset",
+          typeSourceLabel: "型号预置",
           isSavedTestModel: false,
         },
       ],
@@ -696,6 +725,9 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
           availableProtocols: ["anthropic-messages"],
           configuredProtocols: [],
           inferredOperations: ["chat"],
+          modelTypes: ["text-llm"],
+          typeSource: "preset",
+          typeSourceLabel: "型号预置",
           isSavedTestModel: false,
         },
       ],
@@ -791,6 +823,77 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     expect(refreshSpy).toHaveBeenCalledOnce();
     expect(wrapper.get(".catalog-list").text()).toContain("GPT-4.1");
 
+    wrapper.unmount();
+  });
+
+  it("shows the selected image model when the account has no matching endpoint", async () => {
+    const acc = createAccount();
+    const chat = createEndpointCatalog({
+      providerId: acc.provider,
+      offeringId: acc.offeringId,
+      accountId: acc.id,
+      accountDisplayName: acc.displayName,
+      protocol: "openai-chat",
+      bindingRevision: "bind-chat",
+      state: {
+        state: "ready",
+        catalogRevision: "cat",
+        fetchedAt: "2026-12-11T00:00:00Z",
+        stale: false,
+      },
+      entries: [],
+    });
+    const family = createFamilyCatalog({
+      providerId: acc.provider,
+      offeringId: acc.offeringId,
+      accountId: acc.id,
+      accountDisplayName: acc.displayName,
+      protocolFamily: "openai",
+      state: chat.catalog,
+      endpointCatalogs: [chat],
+      models: [
+        {
+          modelId: "gpt-image-2.5-sunburst",
+          displayName: "gpt-image-2.5-sunburst",
+          presence: "remote",
+          availableProtocols: [],
+          configuredProtocols: [],
+          inferredOperations: ["image-generation"],
+          modelTypes: ["image"],
+          typeSource: "preset",
+          typeSourceLabel: "型号预置",
+          isSavedTestModel: false,
+        },
+      ],
+    });
+    const snapshot = createModelSnapshot([chat], [family]);
+    const wrapper = mount(CatalogPanel, {
+      props: {
+        snapshot,
+        familyCatalog: family,
+        endpointCatalogs: [chat],
+        scope: "account",
+      },
+      global: {
+        provide: {
+          [graphServiceKey as symbol]: {
+            refreshCatalog: vi.fn(fail),
+            editManualModel: vi.fn(fail),
+          },
+        },
+      },
+    });
+    expect(wrapper.text()).toContain("从左侧选择一个模型查看和编辑配置");
+    // 目录行不展示模态图标，图标组只在编辑器标题区。
+    expect(wrapper.find(".catalog-list .modality-icons").exists()).toBe(false);
+    await wrapper.get(".catalog-list li button").trigger("click");
+    expect(wrapper.text()).not.toContain("从左侧选择一个模型查看和编辑配置");
+    expect(wrapper.text()).toContain("gpt-image-2.5-sunburst");
+    expect(wrapper.text()).toContain("图像生成模型");
+    expect(wrapper.get(".editor-unmatched-note").text()).toContain("该接入点未配置对应端点");
+    expect(wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label")).toBe(
+      "输入：文本（主输入）；输出：图像（主输出）",
+    );
     wrapper.unmount();
   });
 
@@ -1163,6 +1266,767 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     await flushPromises();
     expect(getSelect("接入点").find(".rich-select-trigger .rich-select-icon").exists()).toBe(true);
 
+    wrapper.unmount();
+  });
+});
+
+describe("ModelFactsPanel read-only operations and remote catalog override (Phase 1)", () => {
+  const source = {
+    remote: (revision: string): FieldSource => ({
+      kind: "remote",
+      revision,
+      checkedAt: null,
+      referenceUrl: null,
+    }),
+    preset: (): FieldSource => ({
+      kind: "preset",
+      revision: "pack-1",
+      checkedAt: "2026-11-15",
+      referenceUrl: null,
+    }),
+    policy: (): FieldSource => ({
+      kind: "policy",
+      revision: "provider-profile-v1",
+      checkedAt: null,
+      referenceUrl: null,
+    }),
+    user: (scope: "account" | "offering"): FieldSource => ({
+      kind: "user",
+      scope,
+      revision: "model-type",
+      checkedAt: null,
+      referenceUrl: null,
+    }),
+  };
+  const chatEntry = (modelId = "gpt-4.1-mini") =>
+    createEntry({ providerId: "openai", accountId: "acc-1", protocol: "openai-chat", modelId });
+  const clickButton = async (wrapper: ReturnType<typeof mount>, text: string) => {
+    const button = wrapper.findAll("button").find((b) => b.text().trim() === text);
+    expect(button, `button "${text}"`).toBeDefined();
+    await button!.trigger("click");
+    await flushPromises();
+  };
+  const openPanel = async (wrapper: ReturnType<typeof mount>, title: string) => {
+    const trigger = wrapper.findAll(".collapsible-trigger").find((b) => b.text().includes(title));
+    expect(trigger, `panel "${title}"`).toBeDefined();
+    await trigger!.trigger("click");
+  };
+  const digits = (text: string) => text.replace(/\D/g, "");
+
+  function mountEditor(
+    entry: ModelEntryView,
+    options: { presets?: GraphModelSnapshot["presets"]; scope?: "account" | "offering" } = {},
+  ) {
+    const catalog = createEndpointCatalog({
+      providerId: entry.selection.providerId,
+      offeringId: "openai-api-key",
+      accountId: entry.selection.accountId,
+      accountDisplayName: "Self",
+      protocol: entry.selection.protocol,
+      familyBindingRevision: "frev-openai",
+      bindingRevision: "brev-chat",
+      state: {
+        state: "ready",
+        catalogRevision: "cat-1",
+        fetchedAt: "2026-12-11T00:00:00Z",
+        stale: false,
+      },
+      entries: [entry],
+    });
+    const snapshot: GraphModelSnapshot = {
+      ...createModelSnapshot([catalog], []),
+      presets: options.presets ?? [],
+    };
+    const saveModelDraft = vi.fn(async (_draft: SaveModelDraftRequest) => ({
+      ok: true as const,
+      value: snapshot,
+    }));
+    const previewModelDraft = vi.fn(
+      async (_draft: SaveModelDraftRequest): Promise<ServiceResult<ModelEntryView>> => ({
+        ok: true,
+        value: {
+          ...entry,
+          fields: createFieldValues({ operations: { value: null, source: null } }),
+        },
+      }),
+    );
+    const service = {
+      saveModelDraft,
+      previewModelDraft,
+      saveModelSelection: vi.fn(fail),
+      previewRequest: vi.fn(fail),
+    } as unknown as IGraphAgentService;
+    const wrapper = mount(ModelFactsPanel, {
+      props: { snapshot, entry, catalog, scope: options.scope ?? "account", readonly: false },
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+    return { wrapper, saveModelDraft, previewModelDraft };
+  }
+
+  const reference = [
+    {
+      key: "openai/gpt-4.1-mini",
+      vendor: "openai",
+      modelId: "gpt-4.1-mini",
+      displayName: "gpt-4.1-mini",
+      revision: "pack-1",
+      referenceUrl: null,
+      checkedAt: "2026-11-15",
+      family: "GPT-4.1",
+      series: "gpt-4.1",
+      operations: ["chat" as const],
+    },
+  ];
+
+  async function chooseReference(wrapper: ReturnType<typeof mount>, key: string) {
+    await wrapper.get(".preset-bar .rich-select-trigger").trigger("click");
+    await wrapper.get(`.preset-bar [data-value="${key}"]`).trigger("click");
+    await flushPromises();
+  }
+
+  it("puts the upstream family first without changing the order within groups or the catalog", async () => {
+    const presets = ["GPT", "GLM", "Claude", "GLM"].map((family, i) => ({
+      ...reference[0]!,
+      family,
+      modelId: family.toLowerCase() + "-" + i,
+      key: "preset-" + i,
+    }));
+    const { wrapper } = mountEditor(chatEntry("glm-5.3-flashx-legal"), { presets });
+    await wrapper.get(".preset-bar .rich-select-trigger").trigger("click");
+    expect(
+      wrapper.findAll(".preset-bar [data-value]").map((row) => row.attributes("data-value")),
+    ).toEqual(["", "preset-1", "preset-3", "preset-0", "preset-2"]);
+    expect(presets.map((item) => item.key)).toEqual([
+      "preset-0",
+      "preset-1",
+      "preset-2",
+      "preset-3",
+    ]);
+    await wrapper.get('.preset-bar input[type="search"]').setValue("glm-3");
+    expect(
+      wrapper.findAll(".preset-bar [data-value]").map((row) => row.attributes("data-value")),
+    ).toEqual(["preset-3"]);
+    wrapper.unmount();
+  });
+
+  it("requires confirmation only for a provisional prefix match", async () => {
+    const entry = chatEntry("gpt-4.1-mini-legal");
+    entry.presetKey = reference[0]!.key;
+    entry.presetPrefixMatch = true;
+    const { wrapper, saveModelDraft } = mountEditor(entry, { presets: reference });
+    expect(wrapper.find(".preset-bar .config-dirty").exists()).toBe(true);
+    expect(wrapper.get(".footer-status").text()).toContain("已更改 1 项");
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft.mock.calls[0]![0].presetKey).toBe(entry.presetKey);
+    wrapper.unmount();
+    const saved = mountEditor({ ...entry, presetPrefixMatch: false }, { presets: reference });
+    expect(saved.wrapper.find(".preset-bar .config-dirty").exists()).toBe(false);
+    saved.wrapper.unmount();
+  });
+
+  it("shows the new preset before saving while preserving local edits across tabs", async () => {
+    const entry = chatEntry("custom");
+    const { wrapper, saveModelDraft, previewModelDraft } = mountEditor(entry, {
+      presets: reference,
+    });
+    const key = reference[0]!.key;
+    const projected: ModelEntryView = {
+      ...entry,
+      presetKey: key,
+      fields: createFieldValues({
+        contextWindow: { value: 1047576, source: source.preset() },
+        maxInputTokens: { value: 1000000, source: source.preset() },
+        inputModalities: { value: ["text", "image"], source: source.preset() },
+      }),
+      parameters: { ...entry.parameters, temperature: 0.4 },
+      parameterSources: { temperature: "preset" },
+      prices: [
+        {
+          key: {
+            kind: "input",
+            unit: "1M tokens",
+            currency: "USD",
+            durationSeconds: null,
+            tier: null,
+          },
+          amount: { value: "2", source: source.preset() },
+        },
+      ],
+    };
+    previewModelDraft.mockResolvedValueOnce({ ok: true, value: projected });
+    const input = (field: string) => wrapper.get<HTMLInputElement>(`[data-field="${field}"] input`);
+    const checkEdit = (key: string) => {
+      const row = wrapper.get(`[data-field="${key}"]`);
+      expect(row.get(".config-source-badge.is-local").text()).toBe("用户覆盖");
+      expect(row.find(".config-dirty").exists()).toBe(true);
+    };
+    await input("maxInputTokens").setValue("4096");
+    checkEdit("maxInputTokens");
+    await clickButton(wrapper, "调用参数");
+    await input("maxOutputTokens").setValue("1024");
+    await clickButton(wrapper, "能力与限制");
+    await chooseReference(wrapper, key);
+    expect(input("contextWindow").element.value).toBe("1047576");
+    expect(input("maxInputTokens").element.value).toBe("4096");
+    expect(wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label")).toContain(
+      "图像（可选）",
+    );
+    expect(wrapper.get('[data-field="contextWindow"] .config-source-badge').text()).toBe(
+      "型号预置",
+    );
+    expect(saveModelDraft).not.toHaveBeenCalled();
+    await clickButton(wrapper, "调用参数");
+    expect(input("temperature").element.value).toBe("0.4");
+    expect(input("maxOutputTokens").element.value).toBe("1024");
+    checkEdit("maxOutputTokens");
+    await clickButton(wrapper, "价格");
+    expect(input("input").element.value).toBe("2");
+    await input("input").setValue("3");
+    checkEdit("input");
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft.mock.calls[0]![0]).toMatchObject({
+      presetKey: key,
+      changes: [{ field: "maxInputTokens", operation: "set", value: 4096 }],
+      parameterChanges: [{ field: "maxOutputTokens", operation: "set", value: 1024 }],
+      priceChanges: [expect.objectContaining({ operation: "set", amount: "3" })],
+    });
+    wrapper.unmount();
+  });
+
+  it("recalculates pending resets for the new preset and automatic matching", async () => {
+    const entry = chatEntry("custom");
+    entry.accountOverrides.facts.contextWindow = 2048;
+    entry.fields.contextWindow = { value: 2048, source: source.user("account") };
+    const { wrapper, previewModelDraft } = mountEditor(entry, { presets: reference });
+    previewModelDraft.mockImplementation(async (request) => {
+      const cleared = request.changes.some(
+        (c) => c.field === "contextWindow" && c.operation === "clear",
+      );
+      return {
+        ok: true,
+        value: {
+          ...entry,
+          presetKey: request.presetKey ?? null,
+          fields: {
+            ...entry.fields,
+            contextWindow: cleared
+              ? { value: request.presetKey ? 1047576 : 8192, source: source.preset() }
+              : entry.fields.contextWindow,
+          },
+        },
+      };
+    });
+    const field = wrapper.get('[data-field="contextWindow"]');
+    const reset = async () => {
+      await field.get(".dropdown-text-trigger").trigger("click");
+      await clickButton(wrapper, "重置");
+    };
+    await reset();
+    expect(field.get(".config-source-badge.is-preset").text()).toBe("型号预置");
+    expect(field.find(".config-dirty").exists()).toBe(true);
+    expect(field.get<HTMLInputElement>("input").element.value).toBe("8192");
+    await chooseReference(wrapper, reference[0]!.key);
+    expect(field.get<HTMLInputElement>("input").element.value).toBe("1047576");
+    await chooseReference(wrapper, "");
+    expect(field.get<HTMLInputElement>("input").element.value).toBe("8192");
+    await reset();
+    expect(field.get<HTMLInputElement>("input").element.value).toBe("2048");
+    wrapper.unmount();
+  });
+
+  it("keeps the current draft if matching fails and restores the original defaults on discard", async () => {
+    const entry = chatEntry("custom");
+    const { wrapper, previewModelDraft } = mountEditor(entry, { presets: reference });
+    const key = reference[0]!.key;
+    const context = () =>
+      wrapper.get<HTMLInputElement>('[data-field="contextWindow"] input').element.value;
+    previewModelDraft
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          ...entry,
+          presetKey: key,
+          fields: createFieldValues({ contextWindow: { value: 999, source: source.preset() } }),
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "validation", message: "预览失败", retryable: false },
+      });
+    await chooseReference(wrapper, key);
+    expect(context()).toBe("999");
+    await chooseReference(wrapper, "");
+    expect(wrapper.get('[role="alert"]').text()).toContain("预览失败");
+    expect(context()).toBe("999");
+    expect(wrapper.get(".preset-bar .rich-select-trigger").text()).toContain("gpt-4.1-mini");
+    await clickButton(wrapper, "放弃草稿");
+    expect(context()).toBe("128000");
+    wrapper.unmount();
+  });
+
+  it("ignores modality whitespace and distinguishes required fields from pending changes", async () => {
+    const { wrapper } = mountEditor(chatEntry());
+    for (const key of ["inputModalities", "outputModalities"]) {
+      const field = wrapper.get(`[data-field="${key}"]`);
+      expect(field.find("label").exists()).toBe(false);
+      expect(field.get(".config-required").text()).toBe("*");
+      await field.get(".modality-icons").trigger("click");
+      await field.get(".modality-side").trigger("click");
+      expect(field.find(".config-dirty").exists()).toBe(false);
+    }
+    await wrapper
+      .get('[data-field="inputModalities"] [aria-label="输入：音频（未选）"]')
+      .trigger("click");
+    expect(wrapper.get('[data-field="inputModalities"] .config-dirty').text()).toBe("");
+    expect(wrapper.get('[data-field="inputModalities"] .config-required').text()).toBe("*");
+    expect(wrapper.find('[data-field="contextWindow"] .config-required').exists()).toBe(false);
+    wrapper.unmount();
+  });
+  it("edits support using a checkbox and restores the mixed state through the source menu", async () => {
+    const { wrapper, saveModelDraft } = mountEditor(chatEntry());
+    const field = wrapper.get('[data-field="batchSupported"]');
+    const control = field.get<HTMLInputElement>('input[type="checkbox"]');
+    expect(control.element.indeterminate).toBe(true);
+    expect(field.find(".rich-select").exists()).toBe(false);
+    await control.setValue(true);
+    expect(control.element.indeterminate).toBe(false);
+    expect(field.text()).toContain("支持");
+    await control.setValue(false);
+    expect(field.text()).toContain("不支持");
+    expect(field.find(".dropdown-text-trigger svg").exists()).toBe(true);
+    await field.get(".dropdown-text-trigger").trigger("click");
+    await clickButton(wrapper, "设为未知");
+    expect(control.element.indeterminate).toBe(true);
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft.mock.calls[0]![0].changes).toEqual([
+      { field: "batchSupported", operation: "set", value: "unknown" },
+    ]);
+    wrapper.unmount();
+  });
+
+  it("locks speech output, supports optional audio and enforces a nonempty input", async () => {
+    const entry = createEntry({
+      providerId: "openai",
+      accountId: "acc-1",
+      protocol: "openai-audio-speech",
+      modelId: "speech",
+    });
+    entry.fields.outputModalities.value = ["audio"];
+    const { wrapper, saveModelDraft } = mountEditor(entry);
+    for (const key of ["toolCalling", "structuredOutput", "reasoningMode", "promptCacheRead"])
+      expect(wrapper.find(`[data-field="${key}"]`).exists()).toBe(false);
+    expect(wrapper.get('[data-field="primaryOutput"] input').attributes("disabled")).toBeDefined();
+    expect(wrapper.get('[aria-label="输出：音频（主输出）"]').element.tagName).toBe("SPAN");
+    const group = wrapper.get('[data-field="inputModalities"]');
+    await group.get('[aria-label="输入：文本（主输入）"]').trigger("click");
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft).not.toHaveBeenCalled();
+    expect(wrapper.get('[role="alert"]').text()).toContain("至少保留一项");
+    await group.get('[aria-label="输入：文本（未选）"]').trigger("click");
+    await group.get('[aria-label="输入：音频（未选）"]').trigger("click");
+    expect(wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label")).toContain(
+      "音频（可选）",
+    );
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft.mock.calls[0]![0].changes).toEqual([
+      { field: "inputModalities", operation: "set", value: ["text", "audio"] },
+    ]);
+    wrapper.unmount();
+  });
+  it("applies image meters and template and edits asynchronous delivery separately", async () => {
+    const entry = createEntry({
+      providerId: "openai",
+      accountId: "acc-1",
+      protocol: "openai-images-generations",
+      modelId: "image",
+    });
+    entry.fields.inputModalities.value = ["text", "image"];
+    entry.fields.outputModalities.value = ["image", "text"];
+    entry.parameterTemplate.fields.format = { type: "string" };
+    const { wrapper } = mountEditor(entry);
+    expect(wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label")).toBe(
+      "输入：文本（主输入）、图像（可选）；输出：图像（主输出）、文本（可选）",
+    );
+    await wrapper
+      .get('[data-field="inputModalities"] [aria-label="输入：文本（主输入）"]')
+      .trigger("click");
+    expect(wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label")).toContain(
+      "输入：图像（主输入）",
+    );
+    await openPanel(wrapper, "高级限制与参数约束");
+    await wrapper.get('[data-field="asyncMode"] .rich-select-trigger').trigger("click");
+    await wrapper.get('[data-value="poll"]').trigger("click");
+    expect(wrapper.get(".editor-subtitle-row").text()).toContain("异步 · 进度查询");
+    await clickButton(wrapper, "调用参数");
+    expect(wrapper.text()).toContain("输出格式");
+    expect(wrapper.find('[data-field="tpm"]').exists()).toBe(false);
+    expect(wrapper.find('[data-field="rpm"]').exists()).toBe(true);
+    expect(wrapper.find('[data-field="asyncMode"]').exists()).toBe(false);
+    await clickButton(wrapper, "价格");
+    expect(wrapper.text()).toContain("输出单价 / 张");
+    expect(wrapper.text()).not.toContain("缓存读取单价");
+    wrapper.unmount();
+  });
+  it("colors offering values relative to the scope and keeps disabled fields resettable", async () => {
+    const entry = chatEntry();
+    entry.offeringOverrides.facts = {
+      toolCalling: "unsupported",
+      parallelToolCalling: "supported",
+    };
+    entry.fields.toolCalling = { value: "unsupported", source: source.user("offering") };
+    for (const scope of ["account", "offering"] as const) {
+      const { wrapper } = mountEditor(entry, { scope });
+      const badge = wrapper.get('[data-field="toolCalling"] .config-source-badge');
+      expect(badge.text()).toBe(scope === "offering" ? "用户覆盖" : "供应商默认");
+      expect(badge.classes()).toContain(scope === "offering" ? "is-local" : "is-neutral");
+      await openPanel(wrapper, "高级限制与参数约束");
+      const field = wrapper.get('[data-field="parallelToolCalling"]');
+      expect(field.get("input").attributes("disabled")).toBeDefined();
+      await field.get(".dropdown-text-trigger").trigger("click");
+      const options = field.findAll('[role="menuitem"]');
+      expect(options[0]!.attributes("disabled")).toBeDefined();
+      expect(options[1]!.attributes("disabled") !== undefined).toBe(scope === "account");
+      wrapper.unmount();
+    }
+  });
+
+  it("shows supported operations as read-only values that follow the model type", async () => {
+    const entry: ModelEntryView = {
+      ...chatEntry(),
+      fields: createFieldValues({
+        operations: { value: ["chat"], source: source.remote("cat-1") },
+      }),
+    };
+    const { wrapper } = mountEditor(entry);
+    await openPanel(wrapper, "高级限制与参数约束");
+    const row = wrapper.get('[data-field="operations"]');
+    expect(row.findAll(".tag-toggle-chip")).toHaveLength(0);
+    expect(row.text()).not.toContain("设为未知");
+    expect(row.text()).not.toContain("恢复继承");
+    expect((row.get(".readonly-value").element as HTMLInputElement).value).toBe("对话与文本生成");
+    expect(row.get(".config-source-badge").text()).toBe("远端目录");
+    expect(row.text()).toContain("支持的操作跟随模型类型，不能直接修改");
+    wrapper.unmount();
+  });
+
+  it("clears a legacy operations override through reset so the type returns to evidence", async () => {
+    const base = chatEntry("gpt-image-1");
+    const entry: ModelEntryView = {
+      ...base,
+      accountOverrides: { ...base.accountOverrides, facts: { operations: ["image-generation"] } },
+      fields: createFieldValues({
+        operations: { value: ["image-generation"], source: source.user("account") },
+      }),
+    };
+    const { wrapper, saveModelDraft } = mountEditor(entry);
+    await openPanel(wrapper, "高级限制与参数约束");
+    const row = wrapper.get('[data-field="operations"]');
+    expect((row.get(".readonly-value").element as HTMLInputElement).value).toBe("图像生成与编辑");
+    expect(row.get(".config-source-badge").text()).toBe("用户覆盖");
+    expect(row.text()).toContain("旧版本在此保存过「支持的操作」");
+    await row.get(".dropdown-text-trigger").trigger("click");
+    await clickButton(wrapper, "重置");
+    expect(row.get(".config-dirty").attributes("aria-label")).toBe("未保存");
+    expect((row.get(".readonly-value").element as HTMLInputElement).value).toBe("未知");
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft).toHaveBeenCalledOnce();
+    expect(saveModelDraft.mock.calls[0]![0]).toMatchObject({
+      scope: "account",
+      changes: [{ field: "operations", operation: "clear" }],
+      parameterChanges: [],
+      priceChanges: [],
+    });
+    wrapper.unmount();
+  });
+
+  it("labels provider-policy values as inherited and leaves the control border untouched", async () => {
+    const entry: ModelEntryView = {
+      ...chatEntry(),
+      fields: createFieldValues({
+        reasoningOutputMode: { value: "summary", source: source.policy() },
+      }),
+    };
+    const { wrapper } = mountEditor(entry);
+    await openPanel(wrapper, "推理能力配置");
+    const field = wrapper.get('[data-field="reasoningOutputMode"]');
+    const badge = field.get(".config-source-badge");
+    expect(badge.text()).toBe("供应商策略");
+    expect(badge.classes()).toContain("is-neutral");
+    expect(field.find(".config-reset-link").exists()).toBe(false);
+    expect(field.get(".rich-select-trigger").classes()).toEqual(["rich-select-trigger"]);
+    wrapper.unmount();
+  });
+
+  it("overrides the remote catalog with preset values only after confirmation", async () => {
+    const entry: ModelEntryView = {
+      ...chatEntry(),
+      presetKey: "openai/gpt-4.1-mini",
+      routeFacts: { contextWindow: 1200, inputModalities: ["text"] },
+      presetOverRemoteOptions: { contextWindow: 1047576, inputModalities: ["text", "image"] },
+      fields: createFieldValues({
+        contextWindow: { value: 1200, source: source.remote("cat-1") },
+        inputModalities: { value: ["text"], source: source.remote("cat-1") },
+      }),
+    };
+    const { wrapper, saveModelDraft } = mountEditor(entry, { presets: reference });
+    const trigger = wrapper.get(".preset-over-remote");
+    expect(trigger.attributes("disabled")).toBeUndefined();
+    await trigger.trigger("click");
+    const dialog = wrapper.get("dialog");
+    expect(dialog.text()).toContain("参考型号 gpt-4.1-mini");
+    const rows = dialog
+      .findAll("tbody tr")
+      .map((row) => row.findAll("td").map((cell) => cell.text()));
+    expect(rows.map((row) => row[0])).toEqual(["上下文窗口", "输入模态"]);
+    expect(digits(rows[0]![1]!)).toBe("1200");
+    expect(digits(rows[0]![2]!)).toBe("1047576");
+    expect(rows[1]!.slice(1)).toEqual(["文本", "文本、图像"]);
+    expect(dialog.text()).toContain("本操作没有整体回退");
+    await clickButton(wrapper, "确认覆盖");
+    expect(saveModelDraft).toHaveBeenCalledOnce();
+    const draft = saveModelDraft.mock.calls[0]![0];
+    expect(draft).toMatchObject({
+      scope: "account",
+      changes: [],
+      parameterChanges: [],
+      priceChanges: [],
+      expectedPackRevision: "pack-1",
+      applyPresetOverRemote: true,
+    });
+    expect(draft).not.toHaveProperty("presetKey");
+    expect(draft).not.toHaveProperty("presetOverRemote");
+    expect(wrapper.find("dialog").exists()).toBe(false);
+    expect(wrapper.get(".footer-status").text()).toContain("已改用型号预置的取值");
+    wrapper.unmount();
+  });
+
+  it("keeps the override action unavailable without candidates or with unsaved edits", async () => {
+    const entry: ModelEntryView = {
+      ...chatEntry(),
+      presetKey: "openai/gpt-4.1-mini",
+      routeFacts: { contextWindow: 1200 },
+      presetOverRemoteOptions: { contextWindow: 1047576, inputModalities: ["text", "image"] },
+      // contextWindow 已取预置值，inputModalities 已被本层覆盖，没有可改用的字段。
+      presetOverRemote: ["contextWindow"],
+      accountOverrides: {
+        facts: { inputModalities: ["text", "audio"] },
+        prices: [],
+        parameters: {},
+      },
+      fields: createFieldValues({
+        contextWindow: { value: 1047576, source: source.preset() },
+        inputModalities: { value: ["text", "audio"], source: source.user("account") },
+      }),
+    };
+    const { wrapper } = mountEditor(entry, { presets: reference });
+    const trigger = wrapper.get(".preset-over-remote");
+    expect(trigger.attributes("disabled")).toBeDefined();
+    expect(trigger.attributes("title")).toBe("没有预置与远端目录同时提供取值的字段");
+    wrapper.unmount();
+
+    const fresh: ModelEntryView = {
+      ...chatEntry(),
+      presetKey: "openai/gpt-4.1-mini",
+      routeFacts: { contextWindow: 1200 },
+      presetOverRemoteOptions: { contextWindow: 1047576 },
+      fields: createFieldValues({ contextWindow: { value: 1200, source: source.remote("cat-1") } }),
+    };
+    const editable = mountEditor(fresh, { presets: reference });
+    await editable.wrapper.get('[data-field="maxOutputTokens"] input').setValue("4096");
+    expect(editable.wrapper.get(".preset-over-remote").attributes("disabled")).toBeDefined();
+    expect(editable.wrapper.get(".preset-over-remote").attributes("title")).toBe(
+      "请先保存或放弃未保存的修改",
+    );
+    editable.wrapper.unmount();
+  });
+
+  it("resets one overridden field back to the remote value and leaves the others recorded", async () => {
+    const entry: ModelEntryView = {
+      ...chatEntry(),
+      presetKey: "openai/gpt-4.1-mini",
+      presetOverRemote: ["contextWindow", "maxOutputTokens", "toolCalling"],
+      presetOverRemoteOptions: { contextWindow: 1047576, maxOutputTokens: 32768 },
+      // toolCalling 取预置值，但远端目录没有它的取值，不能重置。
+      routeFacts: { contextWindow: 1200, maxOutputTokens: 8192 },
+      fields: createFieldValues({
+        contextWindow: { value: 1047576, source: source.preset() },
+        maxOutputTokens: { value: 32768, source: source.preset() },
+        toolCalling: { value: "supported", source: source.preset() },
+      }),
+    };
+    const { wrapper, saveModelDraft } = mountEditor(entry, { presets: reference });
+    const contextWindow = wrapper.get('[data-field="contextWindow"]');
+    expect(contextWindow.get(".config-source-badge").text()).toBe("型号预置");
+    expect(wrapper.find('[data-field="maxOutputTokens"] .dropdown-text-trigger').exists()).toBe(
+      true,
+    );
+    expect(wrapper.find('[data-field="toolCalling"] .link-action').exists()).toBe(false);
+    await contextWindow.get(".dropdown-text-trigger").trigger("click");
+    await clickButton(wrapper, "重置");
+    expect(wrapper.get(".footer-status").text()).toContain("已更改 1 项");
+    expect(contextWindow.get(".config-source-badge").text()).toBe("远端目录");
+    expect((contextWindow.get("input").element as HTMLInputElement).value).toBe("1200");
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft).toHaveBeenCalledOnce();
+    expect(saveModelDraft.mock.calls[0]![0]).toMatchObject({
+      presetOverRemote: ["maxOutputTokens", "toolCalling"],
+      changes: [],
+    });
+    wrapper.unmount();
+  });
+
+  it("drops an unsaved edit on reset and leaves a saved override until the reset is saved", async () => {
+    const entry: ModelEntryView = {
+      ...chatEntry(),
+      accountOverrides: {
+        facts: { toolCalling: "unsupported" },
+        prices: [],
+        parameters: {},
+      },
+      fields: createFieldValues({
+        toolCalling: { value: "unsupported", source: source.user("account") },
+      }),
+    };
+    const { wrapper, saveModelDraft } = mountEditor(entry);
+    // 没有已保存的覆盖：重置直接放弃本次修改，回到保存前的取值。
+    await wrapper.get('[data-field="maxOutputTokens"] input').setValue("4096");
+    expect(wrapper.get(".footer-status").text()).toContain("已更改 1 项");
+    await wrapper.get('[data-field="maxOutputTokens"] .dropdown-text-trigger').trigger("click");
+    await clickButton(wrapper, "重置");
+    expect(wrapper.get(".footer-status").text()).toContain("当前无未保存更改");
+    expect(
+      (wrapper.get('[data-field="maxOutputTokens"] input').element as HTMLInputElement).value,
+    ).toBe("16384");
+    expect(saveModelDraft).not.toHaveBeenCalled();
+    // 有已保存的覆盖：重置生成待保存的清除，保存后覆盖消失。
+    const toolCalling = wrapper.get('[data-field="toolCalling"]');
+    expect(toolCalling.get(".config-source-badge").text()).toBe("用户覆盖");
+    await toolCalling.get(".dropdown-text-trigger").trigger("click");
+    await clickButton(wrapper, "重置");
+    expect(toolCalling.get(".config-source-badge").text()).toBe("未知");
+    expect(toolCalling.find(".config-dirty").exists()).toBe(true);
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft.mock.calls[0]![0]).toMatchObject({
+      changes: [{ field: "toolCalling", operation: "clear" }],
+    });
+    wrapper.unmount();
+  });
+
+  it("keeps catalog rows free of modality icons and marks unverified models in the editor header", async () => {
+    const acc = createAccount();
+    const base = createEntry({
+      providerId: acc.provider,
+      accountId: acc.id,
+      protocol: "openai-chat",
+      modelId: "unverified-model",
+    });
+    const entry: ModelEntryView = {
+      ...base,
+      modelTypes: [],
+      typeSource: "unverified",
+      typeSourceLabel: "待核实",
+    };
+    const chat = createEndpointCatalog({
+      providerId: acc.provider,
+      offeringId: acc.offeringId,
+      accountId: acc.id,
+      accountDisplayName: acc.displayName,
+      protocol: "openai-chat",
+      bindingRevision: "brev-chat",
+      state: {
+        state: "ready",
+        catalogRevision: "cat",
+        fetchedAt: "2026-12-11T00:00:00Z",
+        stale: false,
+      },
+      entries: [entry],
+    });
+    const family = createFamilyCatalog({
+      providerId: acc.provider,
+      offeringId: acc.offeringId,
+      accountId: acc.id,
+      accountDisplayName: acc.displayName,
+      protocolFamily: "openai",
+      state: chat.catalog,
+      endpointCatalogs: [chat],
+      models: [
+        {
+          modelId: "unverified-model",
+          displayName: "unverified-model",
+          presence: "remote",
+          availableProtocols: ["openai-chat"],
+          configuredProtocols: [],
+          inferredOperations: [],
+          modelTypes: [],
+          typeSource: "unverified",
+          typeSourceLabel: "待核实",
+          isSavedTestModel: false,
+        },
+      ],
+    });
+    const previewModelDraft = vi.fn(async () => ({ ok: true, value: base }));
+    const saveModelDraft = vi.fn(async () => ({
+      ok: false,
+      error: {
+        code: "validation",
+        message: "不适用",
+        fields: [{ path: "toolCalling", message: "类型不适用" }],
+      },
+    }));
+    const wrapper = mount(CatalogPanel, {
+      props: {
+        snapshot: createModelSnapshot([chat], [family]),
+        familyCatalog: family,
+        endpointCatalogs: [chat],
+        scope: "account",
+      },
+      global: {
+        provide: {
+          [graphServiceKey as symbol]: {
+            previewModelDraft,
+            saveModelDraft,
+            refreshCatalog: vi.fn(fail),
+            editManualModel: vi.fn(fail),
+          },
+        },
+      },
+    });
+    const item = wrapper.get(".catalog-list li button");
+    expect(item.text()).toContain("待核实");
+    expect(item.find(".modality-icons").exists()).toBe(false);
+    await item.trigger("click");
+    const subtitle = wrapper.get(".editor-subtitle-row");
+    expect(subtitle.text()).toContain("待核实");
+    // 待核实的型号显示问号，不显示端点类型给出的默认模态。
+    expect(subtitle.get(".modality-icons").attributes("aria-label")).toBe("模态待核实");
+    expect(subtitle.get(".modality-badge.is-unknown").attributes("aria-label")).toBe("模态待核实");
+    expect(subtitle.findAll('[aria-label^="输入："]')).toHaveLength(0);
+    expect(subtitle.findAll('[aria-label^="输出："]')).toHaveLength(0);
+    expect(item.get(".model-type-badge").attributes("aria-label")).toBe("待核实");
+    expect(wrapper.find(".editor-tabs").exists()).toBe(false);
+    await wrapper.get(".editor-type .rich-select-trigger").trigger("click");
+    await wrapper.get('[data-value="text-llm"]').trigger("click");
+    await flushPromises();
+    expect(previewModelDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ modelType: "text-llm" }),
+    );
+    expect(wrapper.get(".editor-type .config-source-badge").text()).toBe("用户覆盖");
+    await wrapper.get('[data-field="toolCalling"] .dropdown-text-trigger').trigger("click");
+    await clickButton(wrapper, "设为未知");
+    expect(wrapper.get('[data-field="toolCalling"] .config-source-badge.is-local').text()).toBe(
+      "用户覆盖",
+    );
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modelType: "text-llm",
+        changes: [{ field: "toolCalling", operation: "set", value: "unknown" }],
+      }),
+    );
+    expect(wrapper.get('[role="alert"]').text()).toContain("类型不适用");
+    expect(wrapper.find('[data-field="toolCalling"] .config-dirty').exists()).toBe(true);
+    await clickButton(wrapper, "放弃草稿");
+    expect(wrapper.find(".editor-tabs").exists()).toBe(false);
     wrapper.unmount();
   });
 });

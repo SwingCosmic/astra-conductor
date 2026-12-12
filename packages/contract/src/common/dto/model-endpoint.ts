@@ -7,10 +7,132 @@ export type ModelType =
   | "video"
   | "tts"
   | "asr"
+  | "image-recognition"
   | "embedding"
   | "rerank"
   | "music"
   | "decision";
+
+export type ModelModality =
+  | "text"
+  | "image"
+  | "audio"
+  | "video"
+  | "file"
+  | "choice"
+  | "vector"
+  | "scores";
+
+/** 每种模型类型一行。界面分类、筛选和登记都读这张表。 */
+export interface ModelTypeDescriptor {
+  modelType: ModelType;
+  label: string;
+  operation: ProviderOperation;
+  operationLabel: string;
+  primaryInput: ModelModality;
+  primaryOutput: ModelModality;
+}
+
+export const modelTypeDescriptors: readonly ModelTypeDescriptor[] = [
+  {
+    modelType: "text-llm",
+    label: "文本生成模型",
+    operation: "chat",
+    operationLabel: "对话与文本生成",
+    primaryInput: "text",
+    primaryOutput: "text",
+  },
+  {
+    modelType: "image",
+    label: "图像生成模型",
+    operation: "image-generation",
+    operationLabel: "图像生成与编辑",
+    primaryInput: "text",
+    primaryOutput: "image",
+  },
+  {
+    modelType: "video",
+    label: "视频生成模型",
+    operation: "video-generation",
+    operationLabel: "视频生成",
+    primaryInput: "text",
+    primaryOutput: "video",
+  },
+  {
+    modelType: "music",
+    label: "音乐生成模型",
+    operation: "music-generation",
+    operationLabel: "音乐生成",
+    primaryInput: "text",
+    primaryOutput: "audio",
+  },
+  {
+    modelType: "tts",
+    label: "语音合成模型",
+    operation: "audio-speech",
+    operationLabel: "语音合成",
+    primaryInput: "text",
+    primaryOutput: "audio",
+  },
+  {
+    modelType: "asr",
+    label: "语音转写模型",
+    operation: "audio-transcription",
+    operationLabel: "语音转写",
+    primaryInput: "audio",
+    primaryOutput: "text",
+  },
+  {
+    modelType: "image-recognition",
+    label: "图像识别模型",
+    operation: "image-recognition",
+    operationLabel: "图像识别",
+    primaryInput: "image",
+    primaryOutput: "text",
+  },
+  {
+    modelType: "embedding",
+    label: "嵌入模型",
+    operation: "embeddings",
+    operationLabel: "向量嵌入",
+    primaryInput: "text",
+    primaryOutput: "vector",
+  },
+  {
+    modelType: "rerank",
+    label: "重排模型",
+    operation: "rerank",
+    operationLabel: "重排序",
+    primaryInput: "text",
+    primaryOutput: "scores",
+  },
+  {
+    modelType: "decision",
+    label: "决策模型",
+    operation: "decision",
+    operationLabel: "决策",
+    primaryInput: "text",
+    primaryOutput: "choice",
+  },
+];
+
+const typeByOperation = new Map(modelTypeDescriptors.map((item) => [item.operation, item]));
+
+export function modelTypeDescriptor(modelType: ModelType): ModelTypeDescriptor {
+  const found = modelTypeDescriptors.find((item) => item.modelType === modelType);
+  if (!found) throw Error("Unknown model type");
+  return found;
+}
+
+export function modelTypeForOperation(operation: ProviderOperation): ModelType {
+  const found = typeByOperation.get(operation);
+  if (!found) throw Error("Unknown model operation");
+  return found.modelType;
+}
+
+export function operationForModelType(modelType: ModelType): ProviderOperation {
+  return modelTypeDescriptor(modelType).operation;
+}
 export const endpointProtocols = [
   "openai-chat",
   "openai-responses",
@@ -24,6 +146,7 @@ export const endpointProtocols = [
   "openai-audio-speech",
   "openai-audio-transcriptions",
   "openai-embeddings",
+  "openai-batch",
   "cohere-rerank",
 ] as const;
 export type EndpointProtocol = (typeof endpointProtocols)[number];
@@ -42,6 +165,7 @@ const routeFamilies: Record<EndpointProtocol, ProtocolFamily> = {
   "openai-audio-speech": "openai",
   "openai-audio-transcriptions": "openai",
   "openai-embeddings": "openai",
+  "openai-batch": "openai",
   "cohere-rerank": "cohere",
 };
 export interface ProtocolFamilyDescriptor {
@@ -128,11 +252,13 @@ export interface ModelEndpointDescriptor {
   result: "text" | "image" | "audio" | "task" | "vector" | "scores";
   canDiscover: boolean;
   chatExecutable: boolean;
+  /** 不出现在连接配置和默认端点清单中。仅批处理标记为支持的型号可选用。 */
+  hidden?: boolean;
 }
 function endpoint(
   protocol: EndpointProtocol,
   label: string,
-  modelType: ModelType,
+  _declaredType: ModelType,
   operation: ProviderOperation,
   ioProfile: string,
   relativePath: string,
@@ -141,12 +267,13 @@ function endpoint(
   outputs: string[],
   result: ModelEndpointDescriptor["result"],
   authentication: ModelEndpointDescriptor["authentication"] = "bearer",
+  hidden = false,
 ): ModelEndpointDescriptor {
   return {
     protocol,
     protocolFamily: routeFamilies[protocol],
     label,
-    modelType,
+    modelType: modelTypeForOperation(operation),
     operation,
     ioProfile,
     requiredInputs,
@@ -167,7 +294,8 @@ function endpoint(
     authentication,
     result,
     canDiscover: protocolFamilyDescriptors[routeFamilies[protocol]].supportsCatalog,
-    chatExecutable: operation === "chat",
+    chatExecutable: operation === "chat" && !hidden,
+    ...(hidden ? { hidden: true } : {}),
   };
 }
 // Each path is relative to an API root including its version prefix.
@@ -319,6 +447,20 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
     [],
     ["vector"],
     "vector",
+  ),
+  endpoint(
+    "openai-batch",
+    "OpenAI Batch",
+    "text-llm",
+    "chat",
+    "batch",
+    "batches",
+    ["text"],
+    [],
+    ["text"],
+    "task",
+    "bearer",
+    true,
   ),
   endpoint(
     "cohere-rerank",

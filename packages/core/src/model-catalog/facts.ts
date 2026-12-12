@@ -24,6 +24,14 @@ export const unknownModelFacts: ModelFacts = {
   effortLevels: null,
   defaultEffort: null,
   unsupportedParameters: null,
+  asyncMode: "sync",
+  batchSupported: "unknown",
+  maxOutputDurationSeconds: null,
+  maxInputCharacters: null,
+  maxInputDurationSeconds: null,
+  maxBatchSize: null,
+  maxDimensions: null,
+  maxCandidates: null,
 };
 export function priceIdentity(key: ModelPriceKey): string {
   return JSON.stringify([key.kind, key.currency, key.unit, key.tier, key.durationSeconds]);

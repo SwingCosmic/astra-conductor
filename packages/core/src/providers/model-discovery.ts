@@ -118,14 +118,9 @@ function parseModel(value: unknown, family: ProtocolFamily): DiscoveredModel {
   }
   const input = labels(m.input_modalities);
   const output = labels(m.output_modalities);
-  if (input) {
-    facts.inputModalities = input;
-    facts.vision = input.includes("image") ? "supported" : "unsupported";
-  }
+  if (input) facts.inputModalities = input;
   if (output) facts.outputModalities = output;
   const caps = record(m.capabilities);
-  const vision = record(caps.image_input).supported;
-  if (typeof vision === "boolean") facts.vision = vision ? "supported" : "unsupported";
   const structured = record(caps.structured_outputs).supported;
   if (typeof structured === "boolean") {
     facts.structuredOutput = structured ? "schema" : "unsupported";

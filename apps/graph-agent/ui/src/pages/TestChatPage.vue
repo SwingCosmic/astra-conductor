@@ -164,7 +164,6 @@ const operations: MessageOperations = {
     const display = {
       thinkingEnabled:
         saved.parameters.thinkingEnabled !== false && entry?.fields.reasoningMode.value !== "none",
-      returnFullReasoning: saved.parameters.returnFullReasoning === true,
       mode: entry?.fields.reasoningOutputMode?.value ?? ("unknown" as const),
     };
     async function receive() {

@@ -26,6 +26,7 @@ export function createModelRoutes({ models, track }: GraphServices): Hono {
   register(ops.selectPreset, (i) => models.selectPreset(i));
   register(ops.editModelOverrides, (i) => models.editModelOverrides(i));
   register(ops.saveModelSelection, (i) => models.saveModelSelection(i));
+  register(ops.previewModelDraft, (i) => models.previewModelDraft(i));
   register(ops.previewRequest, (i) => models.previewRequest(i));
   return app;
 }

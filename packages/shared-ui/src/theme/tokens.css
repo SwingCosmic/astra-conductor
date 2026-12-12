@@ -56,7 +56,7 @@
   --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
 
-  /* 状态语义（浅色默认，与 default-light 对齐） */
+  /* 状态语义（浅色默认） */
   --status-success: #16a34a;
   --status-success-fg: #117a43;
   --status-success-bg: #e8f8ef;
@@ -82,6 +82,39 @@
   --status-neutral-fg: #526071;
   --status-neutral-bg: #f1f5f9;
   --status-neutral-border: #dde3ec;
+
+  /* 通用辅助色（浅色默认，WCAG 2.1 AA >= 4.5:1） */
+  --aux-blue-fg: #1d4ed8;
+  --aux-blue-bg: #dbeafe;
+  --aux-blue-border: #93c5fd;
+
+  --aux-green-fg: #157438;
+  --aux-green-bg: #dcfce7;
+  --aux-green-border: #86efac;
+
+  --aux-purple-fg: #6d28d9;
+  --aux-purple-bg: #ede9fe;
+  --aux-purple-border: #c4b5fd;
+
+  --aux-orange-fg: #b83d0b;
+  --aux-orange-bg: #ffedd5;
+  --aux-orange-border: #fdba74;
+
+  --aux-pink-fg: #be185d;
+  --aux-pink-bg: #fce7f3;
+  --aux-pink-border: #f472b6;
+
+  --aux-cyan-fg: #0c6b85;
+  --aux-cyan-bg: #cffafe;
+  --aux-cyan-border: #67e8f9;
+
+  --aux-indigo-fg: #4338ca;
+  --aux-indigo-bg: #e0e7ff;
+  --aux-indigo-border: #a5b4fc;
+
+  --aux-amber-fg: #945a05;
+  --aux-amber-bg: #fef3c7;
+  --aux-amber-border: #fcd34d;
 
   /* 控件轨道（浅色默认） */
   --track-bg: #e5e9f0;
@@ -113,51 +146,6 @@
 /* 浅色极性通用基线 */
 :root[data-color-scheme="light"] {
   color-scheme: light;
-
-  --surface-overlay: rgba(255, 255, 255, 0.96);
-  --surface-backdrop: rgba(23, 32, 51, 0.6);
-  --surface-icon-plate: var(--surface);
-  --text-on-brand: #ffffff;
-  --brand-border: color-mix(in srgb, var(--brand-accent) 45%, transparent);
-  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 16%, transparent);
-
-  --status-success: #16a34a;
-  --status-success-fg: #117a43;
-  --status-success-bg: #e8f8ef;
-  --status-success-border: #86d9af;
-
-  --status-warning: #d97706;
-  --status-warning-fg: #a64d08;
-  --status-warning-bg: #fff4e0;
-  --status-warning-border: #f5c26b;
-
-  --status-danger: #dc2626;
-  --status-danger-fg: #c4231c;
-  --status-danger-bg: #fef2f2;
-  --status-danger-border: #fecaca;
-  --status-danger-emphasis: #991b1b;
-
-  --status-info: #2563eb;
-  --status-info-fg: #1858c8;
-  --status-info-bg: #eff6ff;
-  --status-info-border: #bfdbfe;
-
-  --status-neutral: #8592a3;
-  --status-neutral-fg: #526071;
-  --status-neutral-bg: #f1f5f9;
-  --status-neutral-border: #dde3ec;
-
-  --track-bg: #e5e9f0;
-  --switch-track: #cbd5e1;
-  --switch-thumb: #ffffff;
-  --control-disabled-bg: #bac1cd;
-
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-card-hover: 0 4px 12px rgba(15, 23, 42, 0.08);
-  --shadow-popover: 0 10px 28px rgba(15, 23, 42, 0.12);
-  --shadow-modal: 0 22px 60px rgba(15, 23, 42, 0.33);
-  --shadow-toast: 0 8px 24px rgba(100, 116, 139, 0.14);
-  --shadow-knob: 0 1px 2px rgba(15, 23, 42, 0.14);
 }
 
 /* 深色极性通用基线 */
@@ -196,6 +184,39 @@
   --status-neutral-fg: #a6a8b0;
   --status-neutral-bg: #2e2e33;
   --status-neutral-border: #44454d;
+
+  /* 通用辅助色（深色） */
+  --aux-blue-fg: #68afff;
+  --aux-blue-bg: #172d4d;
+  --aux-blue-border: #2f5d96;
+
+  --aux-green-fg: #4ade80;
+  --aux-green-bg: #133022;
+  --aux-green-border: #256644;
+
+  --aux-purple-fg: #c084fc;
+  --aux-purple-bg: #2b1d45;
+  --aux-purple-border: #553885;
+
+  --aux-orange-fg: #fb923c;
+  --aux-orange-bg: #3a2112;
+  --aux-orange-border: #734121;
+
+  --aux-pink-fg: #ff80bc;
+  --aux-pink-bg: #471932;
+  --aux-pink-border: #db5797;
+
+  --aux-cyan-fg: #22d3ee;
+  --aux-cyan-bg: #11313c;
+  --aux-cyan-border: #1f6175;
+
+  --aux-indigo-fg: #8b95ff;
+  --aux-indigo-bg: #1f254d;
+  --aux-indigo-border: #3f4a8f;
+
+  --aux-amber-fg: #facc15;
+  --aux-amber-bg: #362b10;
+  --aux-amber-border: #6e561e;
 
   --track-bg: #3a3d42;
   --switch-track: #4b5058;

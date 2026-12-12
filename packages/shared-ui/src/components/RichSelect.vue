@@ -10,6 +10,7 @@ export interface RichSelectOption {
   value: string;
   label: string;
   subtitle?: string;
+  searchText?: string;
   tag?: string;
   tagTone?: "neutral" | "brand" | "blue" | "green" | "amber";
   icon?: string | IconAssetMeta | null;
@@ -23,6 +24,7 @@ const props = withDefaults(
     modelValue: string;
     options: readonly RichSelectOption[];
     label?: string;
+    required?: boolean;
     ariaLabel?: string;
     placeholder?: string;
     disabledPlaceholder?: string;
@@ -101,6 +103,7 @@ const filtered = computed(() => {
     (item) =>
       item.label.toLowerCase().includes(term) ||
       item.subtitle?.toLowerCase().includes(term) ||
+      item.searchText?.toLowerCase().includes(term) ||
       item.tag?.toLowerCase().includes(term),
   );
 });
@@ -237,12 +240,15 @@ onBeforeUnmount(() => {
     class="rich-select"
     :class="[`rich-select--${size}`, { 'is-open': open, 'is-disabled': disabled }]"
   >
-    <span v-if="label" :id="labelId" class="rich-select-label">{{ label }}</span>
+    <span v-if="label" :id="labelId" class="rich-select-label"
+      >{{ label }}<span v-if="required" class="select-required" aria-hidden="true"> *</span></span
+    >
     <button
       ref="trigger"
       type="button"
       class="rich-select-trigger"
       role="combobox"
+      :aria-required="required || undefined"
       :disabled="disabled"
       :aria-expanded="open"
       :aria-controls="listboxId"
@@ -360,6 +366,9 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.select-required {
+  color: var(--status-danger-fg);
+}
 .rich-select {
   position: relative;
   display: grid;

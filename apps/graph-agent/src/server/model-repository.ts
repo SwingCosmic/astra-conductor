@@ -7,7 +7,12 @@ import type {
   RateCard,
 } from "@astra-conductor/contract/graph-agent";
 import { AppError, type DiscoveredModel } from "@astra-conductor/core/internal";
-import { bundledModelPack, validateModelPack, type ValidatedPack } from "./model-pack.js";
+import {
+  bundledModelPack,
+  validateModelPack,
+  type ValidatedPack,
+  type PresetSnapshot,
+} from "./model-pack.js";
 
 export const modelSchema = `
 CREATE TABLE model_packs (revision TEXT PRIMARY KEY, schema_version INTEGER NOT NULL, digest TEXT NOT NULL, content_json TEXT NOT NULL);
@@ -41,12 +46,15 @@ export interface ConfigKey {
 }
 export interface ModelConfigDocument {
   displayName?: string;
+  /** 用户确认的模型类型。缺省时按远端目录与预置判定。 */
+  modelType?: ModelType;
   manualBinding?: { visibilityRef: string; revision: string };
   operations: Record<
     string,
     Omit<ModelOverrides, "rateCard"> & {
       updatedAt: string;
       revision: string;
+      presetSnapshot?: PresetSnapshot;
       stamps?: Record<string, { revision: string; updatedAt: string }>;
       cardRefs?: Record<string, [string, string]>;
       planPrices?: Record<string, ModelOverrides["prices"]>;
@@ -219,6 +227,25 @@ export class GraphModelRepository {
       | ConfigRecord
       | undefined;
     return row && config(row);
+  }
+  listForOffering(providerId: string, offeringId: string, accountId: string | null): ConfigRow[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT ${columns} FROM model_configs WHERE provider_id=? AND offering_id=? AND account_id IS ?`,
+        )
+        .all(providerId, offeringId, accountId) as ConfigRecord[]
+    ).map(config);
+  }
+  /** 某型号在各账号下的全部配置行，跨协议端点。 */
+  listAccountConfigs(providerId: string, offeringId: string, modelId: string): ConfigRow[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT ${columns} FROM model_configs WHERE provider_id=? AND offering_id=? AND upstream_model_id=? AND account_id IS NOT NULL`,
+        )
+        .all(providerId, offeringId, modelId) as ConfigRecord[]
+    ).map(config);
   }
   list(
     providerId: string,

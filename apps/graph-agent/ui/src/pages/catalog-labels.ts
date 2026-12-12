@@ -1,5 +1,6 @@
 import {
   modelEndpointDescriptors,
+  modelTypeDescriptors,
   protocolFamilyDescriptors,
 } from "@astra-conductor/contract/common";
 import type { ModelFacts, ModelParameters } from "@astra-conductor/contract/graph-agent";
@@ -14,29 +15,13 @@ export function protocolFamilyLabel(family: string): string {
   );
 }
 
-export const operationLabels: Record<string, string> = {
-  chat: "对话与文本生成",
-  "image-generation": "图片生成与编辑",
-  "video-generation": "视频生成",
-  "music-generation": "音乐生成",
-  "audio-speech": "语音合成",
-  "audio-transcription": "语音转写",
-  embeddings: "向量嵌入",
-  rerank: "重排序",
-  decision: "决策",
-};
+export const operationLabels: Record<string, string> = Object.fromEntries(
+  modelTypeDescriptors.map((item) => [item.operation, item.operationLabel]),
+);
 
-export const operationShortLabels: Record<string, string> = {
-  chat: "对话",
-  "image-generation": "图像",
-  "video-generation": "视频",
-  "music-generation": "音乐",
-  "audio-speech": "语音合成",
-  "audio-transcription": "语音转写",
-  embeddings: "嵌入",
-  rerank: "重排",
-  decision: "决策",
-};
+export const typeLabels: Record<string, string> = Object.fromEntries(
+  modelTypeDescriptors.map((item) => [item.modelType, item.label]),
+);
 
 export const modalityLabels: Record<string, string> = {
   text: "文本",
@@ -47,18 +32,6 @@ export const modalityLabels: Record<string, string> = {
   vector: "向量",
   scores: "分数",
   choice: "选择",
-};
-
-export const typeLabels: Record<string, string> = {
-  "text-llm": "标准文本生成大语言模型",
-  image: "图像模型",
-  video: "视频模型",
-  music: "音乐模型",
-  tts: "语音合成模型",
-  asr: "语音转写模型",
-  embedding: "嵌入模型",
-  rerank: "重排模型",
-  decision: "决策模型",
 };
 
 export const factLabels: Record<keyof ModelFacts, string> = {
@@ -79,9 +52,20 @@ export const factLabels: Record<keyof ModelFacts, string> = {
   effortLevels: "可选推理强度",
   defaultEffort: "默认推理强度",
   unsupportedParameters: "不支持的参数",
+  asyncMode: "结果返回方式",
+  batchSupported: "批处理支持",
+  maxOutputDurationSeconds: "最长输出时长",
+  maxInputCharacters: "最大输入字符",
+  maxInputDurationSeconds: "最长输入时长",
+  maxBatchSize: "批量上限",
+  maxDimensions: "最大维度",
+  maxCandidates: "候选数上限",
 };
 
 export const valueLabels: Record<string, string> = {
+  sync: "同步返回",
+  poll: "进度查询",
+  notify: "完成通知",
   full: "全文",
   summary: "摘要",
   "activity-only": "仅阶段",
@@ -107,9 +91,15 @@ export const parameterLabels: Partial<Record<keyof ModelParameters, string>> = {
   contextWindow: "上下文预算（tokens）",
   temperature: "温度（temperature）",
   topP: "Top P",
-  thinkingEnabled: "支持思考",
-  returnFullReasoning: "返回完整思考内容",
+  thinkingEnabled: "启用思考",
   effort: "推理强度",
+  maxConcurrency: "并发上限",
+  rpm: "每分钟请求数（RPM）",
+  tpm: "每分钟 Token（TPM）",
+  stopSequences: "停止序列",
+  speed: "语速",
+  language: "语种",
+  timestampGranularities: "时间戳粒度",
   size: "尺寸",
   quality: "质量",
   count: "生成数量",
@@ -121,15 +111,7 @@ export const parameterLabels: Partial<Record<keyof ModelParameters, string>> = {
 };
 
 export const paramKeys: Record<string, (keyof ModelParameters)[]> = {
-  chat: [
-    "thinkingEnabled",
-    "returnFullReasoning",
-    "maxOutputTokens",
-    "contextWindow",
-    "effort",
-    "temperature",
-    "topP",
-  ],
+  chat: ["thinkingEnabled", "maxOutputTokens", "contextWindow", "effort", "temperature", "topP"],
   "image-generation": ["size", "quality", "count", "format"],
   "video-generation": ["size", "quality", "durationSeconds", "format"],
   "audio-speech": ["voice", "format"],
@@ -144,24 +126,20 @@ export const factSourceLabels: Record<string, string> = {
   default: "默认",
   remote: "远端目录",
   preset: "型号预置",
+  policy: "供应商策略",
+  type: "类型固定",
   user: "用户覆盖",
   series: "系列参考",
-  account: "当前账号覆盖",
-  offering: "供应商默认",
   clear: "恢复继承",
   unknown: "未知",
 };
 
 export const parameterSourceLabels: Record<string, string> = {
-  account: "当前账号覆盖",
-  offering: "供应商默认",
   preset: "型号建议",
   default: "协议默认",
 };
 
 export const priceSourceLabels: Record<string, string> = {
-  account: "当前账号覆盖",
-  offering: "供应商默认",
   preset: "预置报价",
   remote: "远端报价",
   unknown: "未知",
@@ -208,12 +186,6 @@ export const priceFieldLabels: Record<BasicPriceKind, string> = {
   "cache-write": "缓存写入单价 / 每 1,000,000 tokens",
 };
 
-export const triStateOptions = [
-  { value: "supported", label: "支持" },
-  { value: "unsupported", label: "不支持" },
-  { value: "unknown", label: "未知" },
-] as const;
-
 export const capabilityFilterLabels: Record<string, string> = {
   call: "可试聊",
   tool: "工具调用",
@@ -230,13 +202,6 @@ export const accessFilterLabels: Record<string, string> = {
   api: "API 按量",
   subscription: "订阅",
 };
-
-export function sourceBadgeClass(label: string, isDirty = false): string {
-  if (isDirty) return "is-dirty";
-  if (label.includes("覆盖")) return "is-override";
-  if (label.includes("供应商默认")) return "is-offering";
-  return "is-neutral";
-}
 
 export function authTagTone(method?: string): "brand" | "blue" | "green" | "amber" | "neutral" {
   switch (method) {

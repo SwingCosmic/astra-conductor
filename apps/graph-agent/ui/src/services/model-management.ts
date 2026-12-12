@@ -19,6 +19,7 @@ export const withGraphModels = defineServiceSlice(
     "selectPreset",
     "editModelOverrides",
     "saveModelSelection",
+    "previewModelDraft",
     "previewRequest",
     "testChat",
     "nativeChat",
@@ -44,6 +45,8 @@ export const withGraphModels = defineServiceSlice(
         this.transport.request(graphModelOperations.editModelOverrides, input);
       saveModelSelection: IGraphAgentService["saveModelSelection"] = (input) =>
         this.transport.request(graphModelOperations.saveModelSelection, input);
+      previewModelDraft: IGraphAgentService["previewModelDraft"] = (input) =>
+        this.transport.request(graphModelOperations.previewModelDraft, input);
       previewRequest: IGraphAgentService["previewRequest"] = (input) =>
         this.transport.request(graphModelOperations.previewRequest, input);
       getChatCharge: IGraphAgentService["getChatCharge"] = (i) =>

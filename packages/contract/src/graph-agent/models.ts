@@ -38,6 +38,9 @@ export type ModelCommandInput<T> = {
 };
 export interface IGraphAgentModelService {
   estimateModelCost(input: EstimateModelCostRequest): Promise<ServiceResult<BillingEstimate>>;
+  previewModelDraft(
+    input: ModelCommandInput<SaveModelDraftRequest>,
+  ): Promise<ServiceResult<ModelEntryView>>;
   saveModelDraft(
     input: ModelCommandInput<SaveModelDraftRequest>,
   ): Promise<ServiceResult<GraphModelSnapshot>>;
@@ -62,11 +65,15 @@ export interface IGraphAgentModelService {
   ): Promise<ServiceResult<ModelRequestPreview>>;
 }
 
+export type ModelTypeSource = "user" | "remote" | "preset" | "series" | "unverified";
+
 export interface ModelOverrides {
   facts: Partial<ModelFacts>;
   prices: Array<ModelPriceKey & { amount: string | null }>;
   parameters: Partial<ModelParameters>;
   presetKey?: string;
+  /** 取预置值、排在远端目录之前的事实字段。未记录时沿用上一作用域。 */
+  presetOverRemote?: string[];
   rateCard?: RateCard;
   ratePlanKey?: string;
   rateCards?: Record<string, RateCard>;
@@ -121,10 +128,21 @@ export interface ModelEntryView {
   rateCards: Record<string, RateCard>;
   quotes: CatalogQuote[];
   routeFacts: Partial<ModelFacts>;
+  /** 型号在当前证据下的全部类型。空数组表示待核实。 */
+  modelTypes: ModelType[];
+  typeSource: ModelTypeSource;
+  typeSourceLabel: string;
+  /** 当前作用域生效的「覆盖远端目录」字段。 */
+  presetOverRemote: string[];
+  /** 可改为取预置值的字段及其预置取值：预置与远端目录同时给出取值，不含 operations。 */
+  presetOverRemoteOptions: Partial<ModelFacts>;
   selection: ModelSelection;
   displayName: string;
   presence: "remote" | "manual" | "remote-and-manual" | "missing";
   presetKey: string | null;
+  /** A suffix variant needs explicit confirmation before it becomes a saved reference. */
+  presetPrefixMatch?: boolean;
+  presetDisplayName?: string;
   fields: ModelFieldValues;
   prices: ModelPriceField[];
   referencePrices: ModelPrice[];
@@ -171,6 +189,8 @@ export interface FamilyEndpointSummary {
   operation: ProviderOperation;
   bindingRevision: string;
   register: ActionAvailability;
+  /** 批处理端点。默认不出现在调用端点清单中。 */
+  hidden?: boolean;
 }
 
 export interface FamilyModelItem {
@@ -181,8 +201,11 @@ export interface FamilyModelItem {
   /** 该模型在当前接入点下匹配或已配置覆盖的明细端点列表 */
   availableProtocols: EndpointProtocol[];
   configuredProtocols: EndpointProtocol[];
-  /** 若远端或预置已声明，可直接用于目录筛选 */
+  /** 若远端或预置已声明，可直接用于目录筛选。取值与 modelTypes 对应的操作一致。 */
   inferredOperations: ProviderOperation[];
+  modelTypes: ModelType[];
+  typeSource: ModelTypeSource;
+  typeSourceLabel: string;
   isSavedTestModel: boolean;
 }
 
@@ -290,7 +313,12 @@ export interface SaveModelDraftRequest extends EditModelOverrideRequest {
   presetKey?: string | null;
   operation?: ProviderOperation;
   ioProfile?: string;
+  /** 与当前类型不同时表示更改类型。省略时不改已确认的类型。 */
   modelType?: ModelType;
+  /** 确认后由服务端计算并保存「覆盖远端目录」字段。 */
+  applyPresetOverRemote?: boolean;
+  /** 替换本层的覆盖字段列表，用于逐字段重置回远端目录。 */
+  presetOverRemote?: string[];
   rateCard?: RateCard | null;
   ratePlanKey?: string;
   expectedPackRevision?: string;

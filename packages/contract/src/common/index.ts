@@ -29,4 +29,5 @@ export {
   isStartupUpgradePhase,
 } from "./validation/request.js";
 export * from "./dto/model.js";
+export * from "./dto/model-applicability.js";
 export * from "./dto/rate-card.js";

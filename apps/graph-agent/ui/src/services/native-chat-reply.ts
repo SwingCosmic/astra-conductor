@@ -3,7 +3,6 @@ import { readEventStream } from "@astra-conductor/shared-ui/services";
 
 export interface ReasoningDisplay {
   thinkingEnabled: boolean;
-  returnFullReasoning: boolean;
   mode: "none" | "full" | "summary" | "activity-only" | "unknown";
 }
 export interface ReplyDelta {
@@ -49,7 +48,8 @@ export async function readNativeReply(
     const problem = row(await response.json().catch(() => null));
     throw new Error(str(row(problem.error).message) || "模型服务返回 HTTP " + response.status);
   }
-  const full = display.returnFullReasoning && display.mode === "full";
+  const showText =
+    display.thinkingEnabled && (display.mode === "full" || display.mode === "unknown");
   const thinking = display.thinkingEnabled && display.mode !== "none";
   const parts = new Map<string, string>();
   const usage: TestChatUsage = {};
@@ -100,7 +100,7 @@ export async function readNativeReply(
     if (!choice) return;
     const m = row(snapshot ? choice.message : choice.delta);
     if (typeof m.reasoning_content === "string" && m.reasoning_content.length)
-      chatPart("reasoning", full ? m.reasoning_content : "");
+      chatPart("reasoning", showText ? m.reasoning_content : "");
     const content =
       typeof m.content === "string"
         ? m.content
@@ -119,7 +119,7 @@ export async function readNativeReply(
       part(
         "block-" + i,
         "reasoning",
-        display.mode === "summary" || full ? block.thinking : "",
+        display.mode === "summary" || showText ? block.thinking : "",
         snapshot,
         done,
       );
@@ -163,7 +163,8 @@ export async function readNativeReply(
         if (b.type === "summary_text") thought(i, "summary-" + j, b.text, true, done);
       });
       content.forEach((b, j) => {
-        if (b.type === "reasoning_text") thought(i, "thought-" + j, full ? b.text : "", true, done);
+        if (b.type === "reasoning_text")
+          thought(i, "thought-" + j, showText ? b.text : "", true, done);
       });
     }
     if (item.type === "message" && (!item.role || item.role === "assistant")) {
@@ -188,7 +189,7 @@ export async function readNativeReply(
     if (/^response\.reasoning_summary_text\.(delta|done)$/.test(type))
       thought(i, "summary-" + index(data.summary_index), value, done, done);
     if (/^response\.reasoning_text\.(delta|done)$/.test(type))
-      thought(i, "thought-" + j, full ? value : "", done, done);
+      thought(i, "thought-" + j, showText ? value : "", done, done);
     if (type === "response.failed") throw new Error("模型生成失败");
     if (type === "response.completed" || type === "response.incomplete") {
       const terminal = row(data.response);

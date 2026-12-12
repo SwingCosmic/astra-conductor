@@ -20,6 +20,7 @@ export type ProviderOperation =
   | "audio-speech"
   | "audio-transcription"
   | "music-generation"
+  | "image-recognition"
   | "decision";
 
 export type CapabilityState = "supported" | "unsupported" | "unknown";
@@ -54,6 +55,15 @@ export interface ModelFacts {
   effortLevels: string[] | null;
   defaultEffort: string | null;
   unsupportedParameters: string[] | null;
+  /** 缺省为 sync。端点结果形态为 task 时有效值固定为 poll。 */
+  asyncMode: "sync" | "poll" | "notify";
+  batchSupported: CapabilityState;
+  maxOutputDurationSeconds: number | null;
+  maxInputCharacters: number | null;
+  maxInputDurationSeconds: number | null;
+  maxBatchSize: number | null;
+  maxDimensions: number | null;
+  maxCandidates: number | null;
 }
 export interface ProviderRouteSelection {
   providerId: string;
@@ -75,7 +85,6 @@ export function resolveProviderRouteSelection(input: ProviderRouteSelectionInput
 
 export interface ModelParameters {
   thinkingEnabled?: boolean;
-  returnFullReasoning?: boolean;
   size?: string | null;
   quality?: string | null;
   count?: number | null;
@@ -84,6 +93,13 @@ export interface ModelParameters {
   durationSeconds?: number | null;
   dimensions?: number | null;
   topK?: number | null;
+  stopSequences?: string | null;
+  speed?: number | null;
+  language?: string | null;
+  timestampGranularities?: string | null;
+  maxConcurrency?: number | null;
+  rpm?: number | null;
+  tpm?: number | null;
   temperature?: number | null;
   topP?: number | null;
   effort: string | null;
@@ -92,7 +108,7 @@ export interface ModelParameters {
 }
 
 export interface FieldSource {
-  kind: "remote" | "preset" | "user";
+  kind: "remote" | "preset" | "user" | "policy" | "type";
   scope?: "account" | "offering" | "series";
   revision: string;
   referenceUrl: string | null;

@@ -6,6 +6,17 @@ export { default as AuthDialog } from "./providers/AuthDialog.vue";
 export { default as CredentialsPage } from "./credentials/CredentialsPage.vue";
 export { default as ChevronIcon } from "./components/ChevronIcon.vue";
 export { default as AppIcon } from "./components/AppIcon.vue";
+export { default as ModalityIcons } from "./components/ModalityIcons.vue";
+export { default as ModelTypeIcon } from "./components/ModelTypeIcon.vue";
+export {
+  MODALITY_META,
+  MODALITY_ORDER,
+  MODEL_TYPE_META,
+  MODEL_TYPE_ORDER,
+  getModalityMeta,
+  getModelTypeMeta,
+} from "./components/modality-meta";
+export type { ModalityVisualMeta, ModelTypeVisualMeta } from "./components/modality-meta";
 export {
   getIcon,
   iconRegistry,

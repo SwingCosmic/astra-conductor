@@ -17,6 +17,7 @@ const props = withDefaults(
     items: readonly DropdownMenuItem[];
     align?: "left" | "right";
     ariaLabel?: string;
+    triggerLabel?: string;
     disabled?: boolean;
     loading?: boolean;
   }>(),
@@ -210,7 +211,7 @@ onBeforeUnmount(() => {
       <button
         ref="trigger"
         type="button"
-        class="icon-action-btn dropdown-trigger"
+        :class="triggerLabel ? 'dropdown-text-trigger' : 'icon-action-btn dropdown-trigger'"
         :aria-label="ariaLabel"
         :title="ariaLabel"
         :disabled="disabled || loading"
@@ -222,6 +223,10 @@ onBeforeUnmount(() => {
         @keydown="onTriggerKeydown"
       >
         <AppIcon v-if="loading" name="loader" :size="14" class="is-spinning" />
+        <template v-else-if="triggerLabel">
+          <span>{{ triggerLabel }}</span>
+          <AppIcon name="chevron-down" :size="12" aria-hidden="true" />
+        </template>
         <AppIcon v-else name="more" :size="15" />
       </button>
     </slot>

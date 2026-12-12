@@ -311,7 +311,6 @@ export function buildBaseRequestPlan(
         ...modelParameters,
         thinkingEnabled: false,
         effort: null,
-        returnFullReasoning: false,
       }
     : { ...modelParameters };
   return {
