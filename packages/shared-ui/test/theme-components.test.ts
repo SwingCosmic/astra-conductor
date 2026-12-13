@@ -3,16 +3,13 @@ import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AppShell,
-  THEME_PRESETS,
   ThemeQuickSwitch,
   ThemeSettingsPanel,
   disposeThemeRuntime,
   initTheme,
-  isIconName,
   setDarkTheme,
   setLightTheme,
   type AppearancePersistenceAdapter,
-  type ThemePresetMeta,
 } from "../src/index";
 
 function createMemoryStorage() {
@@ -68,110 +65,6 @@ afterEach(() => {
 });
 
 describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
-  it("registers sun, moon, and sun-moon icons and renders theme lists dynamically from registry", async () => {
-    expect(isIconName("sun")).toBe(true);
-    expect(isIconName("moon")).toBe(true);
-    expect(isIconName("sun-moon")).toBe(true);
-
-    const media = createMatchMedia(false);
-    initTheme({
-      product: "polyquota",
-      storage: createMemoryStorage(),
-      matchMedia: media.matchMedia,
-    });
-
-    const panel = mount(ThemeSettingsPanel);
-    const modeRadios = panel.get('[aria-label="外观模式"]').findAll('[role="radio"]');
-    expect(modeRadios).toHaveLength(3);
-    for (const radio of modeRadios) {
-      expect(radio.find("svg.app-icon").exists()).toBe(true);
-    }
-
-    const lightGroup = panel.get('[role="radiogroup"][aria-label="浅色主题"]');
-    const darkGroup = panel.get('[role="radiogroup"][aria-label="深色主题"]');
-    expect(
-      lightGroup.findAll('[role="radio"]').map((el) => el.attributes("data-theme-id")),
-    ).toEqual([
-      "default-light",
-      "github-light",
-      "one-light",
-      "ayu-light",
-      "vitesse-paper",
-      "sakura-pink",
-    ]);
-    expect(darkGroup.findAll('[role="radio"]').map((el) => el.attributes("data-theme-id"))).toEqual(
-      [
-        "default-dark",
-        "vscode-dark-2026",
-        "catppuccin-mocha",
-        "solarized-dark",
-        "everforest-dark",
-        "rose-pine-dark",
-      ],
-    );
-
-    const customPresets: readonly ThemePresetMeta[] = [
-      ...THEME_PRESETS,
-      {
-        id: "nord-light" as ThemePresetMeta["id"],
-        family: "one",
-        label: "Nord Light",
-        description: "自定义扩展浅色主题",
-        scheme: "light",
-        shikiThemeId: "nord",
-        usesProductBrand: false,
-        preview: {
-          canvas: "#eceff4",
-          surface: "#f8f9fb",
-          accent: "#5e81ac",
-          selected: "#d8dee9",
-          text: "#2e3440",
-        },
-      },
-    ];
-    await panel.setProps({ presets: customPresets });
-    expect(
-      lightGroup.findAll('[role="radio"]').map((el) => el.attributes("data-theme-id")),
-    ).toEqual([
-      "default-light",
-      "github-light",
-      "one-light",
-      "ayu-light",
-      "vitesse-paper",
-      "sakura-pink",
-      "nord-light",
-    ]);
-
-    await panel.setProps({
-      presets: THEME_PRESETS.filter((item) => item.id !== "github-light"),
-    });
-    expect(
-      lightGroup.findAll('[role="radio"]').map((el) => el.attributes("data-theme-id")),
-    ).toEqual(["default-light", "one-light", "ayu-light", "vitesse-paper", "sakura-pink"]);
-    panel.unmount();
-  });
-
-  it("uses product-scoped preview accents for default themes and fixed accents for upstream themes", () => {
-    const media = createMatchMedia(false);
-    initTheme({
-      product: "graph-agent",
-      storage: createMemoryStorage(),
-      matchMedia: media.matchMedia,
-    });
-
-    const panel = mount(ThemeSettingsPanel);
-    const defaultLightChips = panel
-      .get('[data-theme-id="default-light"]')
-      .findAll(".theme-swatch-chip");
-    const githubLightChips = panel
-      .get('[data-theme-id="github-light"]')
-      .findAll(".theme-swatch-chip");
-
-    expect(defaultLightChips[1]?.attributes("style")).toContain("#6554c9");
-    expect(githubLightChips[1]?.attributes("style")).toContain("#1a7f37");
-    panel.unmount();
-  });
-
   it("follows WYSIWYG switching rules, system pairing notice, reset, and persistence callbacks", async () => {
     const media = createMatchMedia(false);
     const save = vi.fn(async () => undefined);

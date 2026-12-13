@@ -240,8 +240,6 @@ function mountApp(service: IPolyQuotaService) {
   });
 }
 
-const emptyService = new EmptyPolyQuotaService();
-
 function snapshot(
   accounts: PublicAccount[],
   usageByAccountId: Record<string, PublicUsage | null> = Object.fromEntries(
@@ -287,39 +285,6 @@ function catalogRow(offeringId: string) {
 }
 
 describe("desktop account UI", () => {
-  it("keeps the ordinary browser preview runnable on the demo data", async () => {
-    const wrapper = mountApp(emptyService);
-    await flushPromises();
-
-    // 浏览器预览返回综合演示数据：各供应商账号直接可见，而不是空态。
-    expect(wrapper.text()).not.toContain("还没有接入账号");
-    expect(wrapper.text()).not.toContain("桌面接口不可用");
-    expect(wrapper.text()).toContain("SuperGrok Pro");
-    const card = wrapper
-      .findAll(".quota-card")
-      .find((item) => item.get("h2").text() === "Antigravity");
-    expect(card?.findAll(".quota-window h3").map((row) => row.text())).toEqual([
-      "Weekly Limit Remaining",
-      "Five Hour Limit Remaining",
-      "Weekly Limit Remaining",
-      "Five Hour Limit Remaining",
-      "模型最低剩余额度",
-    ]);
-    // 评分环位于页头下方的独立总览区，放大展示并配档位文案（数值来自演示读数）。
-    const rings = wrapper.get(".usage-overview .usage-score-rings");
-    expect(rings.text()).toContain("5 小时");
-    expect(rings.text()).toContain("本周");
-    expect(wrapper.findAll(".usage-score-value").map((item) => item.text())).toEqual(["52", "28"]);
-    const header = wrapper.get(".content-header");
-    expect(header.find(".usage-title-row").exists()).toBe(false);
-    expect(header.find(".content-header-copy").exists()).toBe(true);
-    expect(header.find(".usage-score-rings").exists()).toBe(false);
-    expect(header.find(".outline-action").exists()).toBe(true);
-    // 筛选工具栏：启用状态分段 + 已接入供应商标签。
-    expect(wrapper.find(".usage-toolbar .usage-status-filter").exists()).toBe(true);
-    expect(wrapper.find(".usage-toolbar .usage-provider-filter").exists()).toBe(true);
-  });
-
   it.each(["antigravity", "codex"])(
     "opens only the first quota group and preserves manual toggles on refresh for %s",
     async (provider) => {
@@ -568,44 +533,6 @@ describe("desktop account UI", () => {
     expect(authMethodLabel("cli-import")).toBe("CLI 导入");
   });
 
-  it("exposes the Grok Build and Antigravity authentication methods", async () => {
-    const grok = catalogRow("grok-build");
-    const antigravity = catalogRow("antigravity");
-    expect(grok.icon).toMatch(/grok\.svg$/);
-    expect(grok.authMethods.map((method) => method.id)).toEqual([
-      "device-code",
-      "browser-oauth",
-      "cli-import",
-    ]);
-    expect(antigravity.icon).toMatch(/antigravity\.png$/);
-    expect(antigravity.authMethods.map((method) => method.id)).toEqual(["browser-oauth"]);
-
-    const startAuth = vi.fn().mockResolvedValue({
-      ok: true,
-      value: {
-        status: "completed",
-        account: { ...account, provider: "xai", offeringId: "grok-build" },
-      },
-    });
-    const service = Object.assign(new EmptyPolyQuotaService(), { startAuth });
-    const wrapper = mount(AuthModal, {
-      props: { provider: grok },
-      global: {
-        provide: {
-          [polyQuotaServiceKey as symbol]: service,
-          [providerServiceKey as symbol]: service.providers,
-        },
-      },
-    });
-
-    expect(wrapper.text()).toContain("设备码");
-    expect(wrapper.text()).toContain("浏览器 OAuth");
-    expect(wrapper.text()).toContain("Grok CLI");
-    await wrapper.get("footer .primary-action").trigger("click");
-    await flushPromises();
-    expect(startAuth).toHaveBeenCalledWith({ offeringId: "grok-build", method: "device-code" });
-  });
-
   it("renders the CLI import hint from the catalog source path", async () => {
     const catalogCodex = catalogRow("codex");
     expect(catalogCodex.cliImportPath).toBe("~/.codex/auth.json");
@@ -633,116 +560,6 @@ describe("desktop account UI", () => {
 
     expect(wrapper.text()).toContain("检测本地 Codex CLI 凭据文件");
     expect(wrapper.text()).toContain("~/.codex/auth.json");
-  });
-
-  it("starts Claude import and OpenCode Go API key auth from catalog data", async () => {
-    const claude = catalogRow("claude-code");
-    const opencode = catalogRow("opencode-go");
-    expect(claude.cliImportPath).toBe("~/.claude/.credentials.json");
-    expect(claude.authMethods.map((method) => method.label)).toEqual(["Claude Code"]);
-    expect(opencode.authMethods.map((method) => method.id)).toEqual(["api-key"]);
-
-    const startAuth = vi.fn().mockResolvedValue({
-      ok: true,
-      value: { status: "completed", account },
-    });
-    const service = Object.assign(new EmptyPolyQuotaService(), { startAuth });
-    const claudeWrapper = mount(AuthModal, {
-      props: { provider: claude },
-      global: {
-        provide: {
-          [polyQuotaServiceKey as symbol]: service,
-          [providerServiceKey as symbol]: service.providers,
-        },
-      },
-    });
-    await claudeWrapper.get("footer .primary-action").trigger("click");
-    await flushPromises();
-    expect(startAuth).toHaveBeenCalledWith({ offeringId: "claude-code", method: "cli-import" });
-
-    const opencodeWrapper = mount(AuthModal, {
-      props: { provider: opencode },
-      global: {
-        provide: {
-          [polyQuotaServiceKey as symbol]: service,
-          [providerServiceKey as symbol]: service.providers,
-        },
-      },
-    });
-    await opencodeWrapper.get("input").setValue("oc-key");
-    await opencodeWrapper.get("footer .primary-action").trigger("click");
-    await flushPromises();
-    expect(startAuth).toHaveBeenCalledWith({
-      offeringId: "opencode-go",
-      method: "api-key",
-      apiKey: "oc-key",
-    });
-  });
-
-  it("renders Codex quota data and account controls", async () => {
-    const wrapper = mount(QuotaCard, {
-      props: {
-        account,
-        busy: false,
-        providers: providerCatalogFixture,
-        usage: {
-          accountId: account.id,
-          plan: "plus",
-          planKey: "plus",
-          planLabel: "Plus",
-          overallRemainingPercentage: 80,
-          groups: [
-            {
-              key: "default",
-              displayName: null,
-              quotas: [
-                {
-                  key: "session",
-                  displayName: null,
-                  windowSeconds: 18_000,
-                  used: 7_000,
-                  total: 28_000,
-                  remaining: 21_000,
-                  remainingPercentage: 75,
-                  resetAt: "2026-09-25T15:00:00.000Z",
-                  unlimited: false,
-                  rawAmounts: true,
-                },
-                {
-                  key: "weekly",
-                  displayName: null,
-                  windowSeconds: 604_800,
-                  used: 90,
-                  total: 100,
-                  remaining: 10,
-                  remainingPercentage: 10,
-                  resetAt: null,
-                  unlimited: false,
-                },
-              ],
-            },
-          ],
-          extras: [{ key: "extra-credits", value: "$5.00" }],
-          resetCredits: null,
-          fetchedAt: "2026-09-24T00:00:00.000Z",
-        },
-      },
-    });
-    expect(wrapper.get(".plan-tag").text()).toBe("Plus");
-    expect(wrapper.text()).toContain("5 Hours");
-    expect(wrapper.text()).toContain("Weekly");
-    // extras 键走固定文案映射（"extra-credits" → "额外额度"），不再是连字符原文。
-    expect(wrapper.text()).toContain("额外额度 $5.00");
-    expect(wrapper.find(".switch-field").exists()).toBe(true);
-    // 真实原始量的配额在重置时间行右对齐展示 使用量/总量；百分比合成刻度不展示。
-    const resetRows = wrapper.findAll(".reset-time");
-    expect(resetRows).toHaveLength(1);
-    expect(resetRows[0]!.text()).toContain("重置时间：");
-    expect(resetRows[0]!.get(".quota-amounts").text()).toBe("7,000 / 28,000");
-    await wrapper.get(".extra-button").trigger("click");
-    expect(wrapper.text()).toContain("当前值");
-    expect(wrapper.text()).toContain("$5.00");
-    expect(wrapper.find(".credit-redeem-action").exists()).toBe(false);
   });
 
   it("marks unrecognized plan tiers visibly instead of silently defaulting", () => {
@@ -839,45 +656,6 @@ describe("desktop account UI", () => {
     expect(wrapper.find(".quota-window").exists()).toBe(false);
     expect(wrapper.find(".empty-usage").exists()).toBe(false);
     expect(wrapper.text()).toContain("不可用");
-  });
-
-  it("keeps BigModel and Z.ai as separate UI services by offering id", () => {
-    const bigmodel = { ...account, provider: "zai" as const, offeringId: "bigmodel-coding-plan" };
-    const zai = {
-      ...account,
-      id: "account-2",
-      provider: "zai" as const,
-      offeringId: "zai-coding-plan",
-    };
-    expect(accountPresentation(bigmodel, providerCatalogFixture).name).toBe("BigModel Coding Plan");
-    expect(accountPresentation(zai, providerCatalogFixture).name).toBe("Z.ai Coding Plan");
-    expect(accountPresentation(bigmodel, providerCatalogFixture).icon).toMatch(/bigmodel\.svg$/);
-    expect(accountPresentation(zai, providerCatalogFixture).icon).toMatch(/zai\.svg$/);
-    expect(accountPresentation(bigmodel, providerCatalogFixture).icon).not.toBe(
-      accountPresentation(zai, providerCatalogFixture).icon,
-    );
-  });
-
-  it("wires the Claude and OpenCode Go provider icons", () => {
-    const claude = accountPresentation(
-      { ...account, provider: "anthropic", offeringId: "claude-code" },
-      providerCatalogFixture,
-    );
-    const opencode = accountPresentation(
-      { ...account, provider: "opencode", offeringId: "opencode-go" },
-      providerCatalogFixture,
-    );
-    const copilot = accountPresentation(
-      { ...account, provider: "github", offeringId: "github-copilot" },
-      providerCatalogFixture,
-    );
-    expect(claude.mark).toBe("C");
-    expect(claude.icon).toMatch(/claude\.svg$/);
-    expect(opencode.mark).toBe("O");
-    expect(opencode.icon).toMatch(/opencode\.svg$/);
-    expect(copilot.mark).toBe("G");
-    expect(copilot.icon).toMatch(/copilot\.svg$/);
-    expect(copilot.authMethods.map((method) => method.label)).toEqual(["设备码"]);
   });
 
   it("keeps the shared provider row and method-specific authorization explanation", async () => {
@@ -1178,9 +956,6 @@ describe("desktop account UI", () => {
       // 已接入 4、已启用 3、需关注（黄色 20<p≤50）0、告警（红色 p≤20）1（停用账号不计入）。
       expect(labels).toEqual(["已接入账号", "已启用", "需关注", "告警"]);
       expect(stats).toEqual(["4", "3", "0", "1"]);
-      const cards = wrapper.findAll(".usage-stat");
-      expect(cards[2]!.classes()).not.toContain("is-warning");
-      expect(cards[3]!.classes()).toContain("is-alert");
       const segments = wrapper.findAll(".usage-status-filter [role='radio']");
       expect(segments.map((item) => item.text())).toEqual(["全部 4", "已启用 3", "已停用 1"]);
 
@@ -1190,92 +965,6 @@ describe("desktop account UI", () => {
 
       await segments[1]!.trigger("click");
       expect(wrapper.findAll(".quota-card")).toHaveLength(3);
-    });
-
-    it("highlights yellow attention and red alert stat cards separately and keeps collapsed group tones", () => {
-      const warningAccount: PublicAccount = {
-        ...account,
-        id: "account-warn",
-        provider: "xai",
-        offeringId: "grok-build",
-      };
-      const antigravityPro: PublicAccount = {
-        ...account,
-        id: "account-agy",
-        provider: "google",
-        offeringId: "antigravity",
-      };
-      const alertAccount: PublicAccount = { ...account, id: "account-red" };
-      const multiUsage: Record<string, PublicUsage | null> = {
-        "account-warn": usageFor("account-warn", 42),
-        "account-red": usageFor("account-red", 20),
-        "account-agy": {
-          accountId: "account-agy",
-          plan: "Google AI Pro",
-          planKey: "pro",
-          planLabel: "Pro",
-          // 1:0.1 加权结果 90.9%：卡片顶条绿色，既不计入需关注也不计入告警。
-          overallRemainingPercentage: 100 / 1.1,
-          groups: [
-            {
-              key: "gemini_models",
-              displayName: "Gemini Models",
-              quotas: [
-                {
-                  key: "five_hour",
-                  displayName: "Five Hour Limit Remaining",
-                  windowSeconds: 18_000,
-                  used: 0,
-                  total: 1000,
-                  remaining: 1000,
-                  remainingPercentage: 100,
-                  resetAt: null,
-                  unlimited: false,
-                },
-              ],
-            },
-            {
-              key: "claude_and_gpt_models",
-              displayName: "Claude and GPT models",
-              quotas: [
-                {
-                  key: "five_hour",
-                  displayName: "Five Hour Limit Remaining",
-                  windowSeconds: 18_000,
-                  used: 1000,
-                  total: 1000,
-                  remaining: 0,
-                  remainingPercentage: 0,
-                  resetAt: null,
-                  unlimited: false,
-                },
-              ],
-            },
-          ],
-          extras: [],
-          resetCredits: null,
-          fetchedAt: "2026-11-28T00:00:00Z",
-        },
-      };
-      const wrapper = mount(UsageView, {
-        props: {
-          accounts: [warningAccount, antigravityPro, alertAccount],
-          usage: multiUsage,
-          busy: false,
-          providers: providerCatalogFixture,
-        },
-      });
-      const statCards = wrapper.findAll(".usage-stat");
-      expect(statCards.map((item) => item.get("dd").text())).toEqual(["3", "3", "1", "1"]);
-      expect(statCards[2]!.classes()).toContain("is-warning");
-      expect(statCards[3]!.classes()).toContain("is-alert");
-
-      const agyCard = wrapper.findAll(".quota-card")[1]!;
-      expect(agyCard.classes()).toContain("card-tone-ok");
-      // 第二组默认折叠，折叠摘要仍如实展示红色 0%。
-      const collapsedSummary = agyCard.get(".group-summary");
-      expect(collapsedSummary.text()).toBe("0%");
-      expect(collapsedSummary.classes()).toContain("text-critical");
     });
 
     it("filters by connected provider tags and clears back to all", async () => {

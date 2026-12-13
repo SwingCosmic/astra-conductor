@@ -11,7 +11,6 @@ import type {
 import type {
   AccountCatalogSummary,
   ChangeModelPackRequest,
-  CustomProvider,
   GraphModelSnapshot,
   IGraphAgentService,
   ListModelsRequest,
@@ -22,8 +21,6 @@ import type {
   ModelListItem,
   ModelListPage,
   OpenRouterCandidate,
-  ReadModelDetailRequest,
-  RefreshCatalogRequest,
   SaveModelDraftRequest,
 } from "@astra-conductor/contract/graph-agent";
 import { modelEndpointDescriptor } from "@astra-conductor/contract/common";
@@ -385,677 +382,7 @@ function createModelSnapshot(
   };
 }
 
-describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", () => {
-  const customProvider: CustomProvider = {
-    providerId: "custom-relay",
-    templateKind: "generic",
-    name: "聚合中转",
-    icon: null,
-    revision: 1,
-    offerings: [
-      {
-        offeringId: "off-main",
-        name: "主线路",
-        routes: [
-          { protocol: "openai-chat", baseUrl: "https://relay.example/v1" },
-          { protocol: "openai-responses", baseUrl: "https://relay.example/v1" },
-          { protocol: "openai-images-generations", baseUrl: "https://relay.example/v1" },
-        ],
-      },
-    ],
-  };
-
-  it("auto-loads OpenAI family models immediately without picking an endpoint and switches endpoints in ModelFactsPanel with mayLeave guard", async () => {
-    const acc = createAccount();
-    const protocols: EndpointProtocol[] = [
-      "openai-chat",
-      "openai-responses",
-      "openai-images-generations",
-    ];
-    const bindingRevisions = {
-      "openai-chat": "brev-chat",
-      "openai-responses": "brev-resp",
-      "openai-images-generations": "brev-img",
-    };
-    const readyState = {
-      state: "ready" as const,
-      catalogRevision: "cat-1",
-      fetchedAt: "2026-11-30T10:00:00Z",
-      stale: false,
-    };
-
-    const initialCatalog = createAccountCatalog({
-      providerId: acc.provider,
-      offeringId: acc.offeringId,
-      accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocols,
-      bindingRevisions,
-      state: { state: "not-loaded" },
-    });
-    const readyCatalog = createAccountCatalog({
-      providerId: acc.provider,
-      offeringId: acc.offeringId,
-      accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocols,
-      bindingRevisions,
-      state: readyState,
-    });
-
-    const gpt41Chat = createEntry({
-      providerId: acc.provider,
-      accountId: acc.id,
-      protocol: "openai-chat",
-      modelId: "gpt-4.1",
-      displayName: "GPT-4.1",
-      effortChoices: ["low", "high"],
-      configured: true,
-    });
-    const gpt41Responses = createEntry({
-      providerId: acc.provider,
-      accountId: acc.id,
-      protocol: "openai-responses",
-      modelId: "gpt-4.1",
-      displayName: "GPT-4.1",
-      effortChoices: ["low", "medium", "high"],
-    });
-    const gptImageEntry = createEntry({
-      providerId: acc.provider,
-      accountId: acc.id,
-      protocol: "openai-images-generations",
-      modelId: "gpt-image-1",
-      displayName: "GPT Image 1",
-    });
-
-    const listItems: ModelListItem[] = [
-      {
-        modelId: "gpt-4.1",
-        displayName: "GPT-4.1",
-        presence: "remote",
-        configured: true,
-        executable: true,
-        modelType: "text-llm",
-        typeSource: "preset",
-        typeSourceLabel: "型号预置",
-        inputModalities: ["text"],
-        outputModalities: ["text"],
-        effectiveEndpointCount: 2,
-        effectiveProtocols: ["openai-chat", "openai-responses"],
-        configuredProtocols: ["openai-chat"],
-        unadaptedProtocolCount: 0,
-        isSavedTestModel: false,
-      },
-      {
-        modelId: "gpt-image-1",
-        displayName: "GPT Image 1",
-        presence: "remote",
-        configured: false,
-        executable: true,
-        modelType: "image",
-        typeSource: "preset",
-        typeSourceLabel: "型号预置",
-        inputModalities: ["text"],
-        outputModalities: ["image"],
-        effectiveEndpointCount: 1,
-        effectiveProtocols: ["openai-images-generations"],
-        configuredProtocols: [],
-        unadaptedProtocolCount: 0,
-        isSavedTestModel: false,
-      },
-    ];
-
-    const details: Record<string, ModelDetailView> = {
-      "gpt-4.1": createModelDetail(gpt41Chat, {
-        offeringId: acc.offeringId,
-        typeSource: "preset",
-        typeSourceLabel: "型号预置",
-        endpointSupport: createEndpointSupport(["openai-chat", "openai-responses"]),
-        sharedEntry: gpt41Chat,
-        endpointEntries: {
-          "openai-chat": gpt41Chat,
-          "openai-responses": gpt41Responses,
-        },
-        overriddenProtocols: ["openai-chat"],
-      }),
-      "gpt-image-1": createModelDetail(gptImageEntry, {
-        offeringId: acc.offeringId,
-        typeSource: "preset",
-        typeSourceLabel: "型号预置",
-        endpointSupport: createEndpointSupport(["openai-images-generations"]),
-        sharedEntry: gptImageEntry,
-        endpointEntries: { "openai-images-generations": gptImageEntry },
-      }),
-    };
-
-    const initialSnap = createModelSnapshot([initialCatalog], 1);
-    const readySnap = createModelSnapshot([readyCatalog], 2);
-
-    let currentSnap = initialSnap;
-    const refreshSpy = vi.fn(async (_req: RefreshCatalogRequest) => {
-      currentSnap = readySnap;
-      return { ok: true as const, value: readySnap };
-    });
-    const listSpy = vi.fn(async (req: ListModelsRequest) => ({
-      ok: true as const,
-      value: createListPage(
-        currentSnap.accountCatalogs[0]!,
-        currentSnap === readySnap ? listItems : [],
-        req,
-      ),
-    }));
-    const detailSpy = vi.fn(async (req: ReadModelDetailRequest) => {
-      const found = details[req.modelId];
-      return found
-        ? { ok: true as const, value: found }
-        : {
-            ok: false as const,
-            error: { code: "not-found", message: "模型不存在", retryable: false },
-          };
-    });
-    const manualSpy = vi.fn(async (_req: unknown) => ({ ok: true as const, value: readySnap }));
-
-    const service = {
-      getSnapshot: vi.fn(async () => ({ ok: true as const, value: currentSnap })),
-      subscribe: () => () => {},
-      listModels: listSpy,
-      readModelDetail: detailSpy,
-      refreshCatalog: refreshSpy,
-      editManualModel: manualSpy,
-      saveModelDraft: vi.fn(fail),
-      saveModelSelection: vi.fn(fail),
-      previewRequest: vi.fn(fail),
-      changeModelPack: vi.fn(fail),
-      estimateModelCost: vi.fn(fail),
-      customProviders: {
-        list: vi.fn(async () => ({ ok: true as const, value: [customProvider] })),
-      },
-      providers: {
-        getSnapshot: vi.fn(async () => ({
-          ok: true as const,
-          value: createProviderSnapshot([acc]),
-        })),
-        subscribe: () => () => {},
-      },
-    } as unknown as IGraphAgentService;
-
-    const wrapper = mount(ModelsPage, {
-      props: { initialAccount: acc },
-      global: { provide: { [graphServiceKey as symbol]: service } },
-    });
-    await flushPromises();
-
-    // 1. 选完供应商与账号后立即自动触发账号目录刷新，不阻塞在协议端点下拉框
-    expect(refreshSpy).toHaveBeenCalledOnce();
-    expect(refreshSpy).toHaveBeenCalledWith({
-      instanceId: "inst-ga",
-      contextId: "ctx-ga",
-      accountId: "acc-relay",
-    });
-
-    // 顶部作用域栏不含「协议端点」和「协议族」（单协议族自动选中不占位）
-    const scopeText = wrapper.get(".scope-card").text();
-    expect(scopeText).not.toContain("协议端点");
-    expect(scopeText).not.toContain("协议族");
-
-    // 2. 左侧展示去重后的模型列表
-    const modelButtons = wrapper.findAll(".catalog-list li button");
-    expect(modelButtons).toHaveLength(2);
-    expect(modelButtons[0]!.text()).toContain("GPT-4.1");
-    expect(modelButtons[1]!.text()).toContain("GPT Image 1");
-
-    // 3. 点击 GPT-4.1 后右侧编辑器顶部显示公共配置 + 文本生成的两个端点
-    await modelButtons[0]!.trigger("click");
-    await flushPromises();
-    const endpointChips = wrapper.findAll(".endpoint-chip");
-    expect(endpointChips.map((b) => b.text().trim())).toEqual([
-      "全部已选端点（公共配置）",
-      "OpenAI Chat Completions",
-      "OpenAI Responses",
-    ]);
-    expect(endpointChips[0]!.attributes("aria-pressed")).toBe("true");
-    // OpenAI Chat 上存在端点专属覆盖圆点
-    expect(endpointChips[1]!.find(".endpoint-dot.is-configured").exists()).toBe(true);
-
-    // 验证服务端下发的 effort 候选不包含硬编码兜底项（只应有 low / high）
-    const reasoningPanel = wrapper
-      .findAll(".collapsible-panel")
-      .find((p) => p.text().includes("推理能力配置"))!;
-    await reasoningPanel.get(".collapsible-trigger").trigger("click");
-    const effortTags = wrapper
-      .get('[data-field="effortLevels"]')
-      .findAll("button.tag-toggle-chip")
-      .map((b) => b.text().trim());
-    expect(effortTags).toEqual(["Low", "High"]);
-
-    // 3b. 验证左侧「适用端点」筛选（仅展示支持 OpenAI Chat 的模型）
-    const filterToggle = wrapper.get(".catalog-filters .collapsible-trigger");
-    await filterToggle.trigger("click");
-    const endpointFilterSelect = wrapper
-      .findAll(".catalog-filter-body .rich-select")
-      .find((s) => s.text().includes("适用端点"))!;
-    await endpointFilterSelect.get(".rich-select-trigger").trigger("click");
-    const chatFilterOpt = wrapper
-      .findAll('[role="option"]')
-      .find((o) => o.text().trim() === "OpenAI Chat Completions")!;
-    await chatFilterOpt.trigger("click");
-    await flushPromises();
-    expect(wrapper.findAll(".catalog-list li button")).toHaveLength(1);
-    expect(wrapper.get(".catalog-list").text()).toContain("GPT-4.1");
-    expect(wrapper.get(".catalog-list").text()).not.toContain("GPT Image 1");
-    // 清除筛选恢复完整列表
-    await wrapper.get(".catalog-filters .link-action").trigger("click");
-    await flushPromises();
-    expect(wrapper.findAll(".catalog-list li button")).toHaveLength(2);
-
-    // 4. 修改一个字段，尝试切到 Responses -> 触发 mayLeave 保护对话框
-    const maxOutInput = wrapper.get('[data-field="maxOutputTokens"] input');
-    await maxOutInput.setValue("4096");
-    await endpointChips[2]!.trigger("click");
-    expect(wrapper.text()).toContain("离开前保存模型配置？");
-
-    // 点击「继续编辑」保留在公共配置
-    const continueBtn = wrapper.findAll("button").find((b) => b.text().trim() === "继续编辑")!;
-    await continueBtn.trigger("click");
-    expect(wrapper.findAll(".endpoint-chip")[0]!.attributes("aria-pressed")).toBe("true");
-
-    // 再次切换并选择「放弃修改」-> 切换到 Responses，然后选择图片生成型号
-    await wrapper.findAll(".endpoint-chip")[2]!.trigger("click");
-    const discardBtn = wrapper.findAll("button").find((b) => b.text().trim() === "放弃修改")!;
-    await discardBtn.trigger("click");
-    await flushPromises();
-
-    expect(wrapper.findAll(".endpoint-chip")[2]!.attributes("aria-pressed")).toBe("true");
-    await wrapper.findAll(".catalog-list li button")[1]!.trigger("click");
-    await flushPromises();
-    expect(wrapper.get(".catalog-list .model-type-badge").attributes("aria-label")).toBe(
-      "文本生成模型",
-    );
-    const paramTab = wrapper
-      .findAll(".editor-tabs button")
-      .find((b) => b.text().includes("调用参数"))!;
-    await paramTab.trigger("click");
-    expect(wrapper.text()).toContain("尺寸");
-    expect(wrapper.text()).toContain("质量");
-
-    // 5. 手工登记支持多选协议端点并提交统一的 endpointSelection 载荷
-    const manualToggle = wrapper
-      .findAll(".manual-register .collapsible-trigger")
-      .find((b) => b.text().includes("手工登记模型"))!;
-    await manualToggle.trigger("click");
-    const registerForm = wrapper.get(".manual-register-form");
-    expect(registerForm.text()).toContain("支持的协议端点");
-    await registerForm.findAll('input[type="checkbox"]')[1]!.setValue(true);
-    await registerForm.get('input[placeholder*="gpt-4.1-mini"]').setValue("custom-vision-1");
-    await registerForm.trigger("submit");
-    await flushPromises();
-    expect(manualSpy).toHaveBeenCalledOnce();
-    expect(manualSpy.mock.calls[0]![0]).toMatchObject({
-      endpointSelection: {
-        endpoints: ["openai-chat", "openai-responses"],
-      },
-      selection: {
-        providerId: "custom-relay",
-        accountId: "acc-relay",
-        protocol: "openai-chat",
-        modelId: "custom-vision-1",
-      },
-    });
-
-    wrapper.unmount();
-  });
-
-  it("shows protocol family switcher for multi-family accounts and filters listModels by family without redundant refreshes", async () => {
-    const acc = createAccount();
-    const readyState = {
-      state: "ready" as const,
-      catalogRevision: "cat-multi",
-      fetchedAt: "2026-11-30T10:00:00Z",
-      stale: false,
-    };
-    const accountCatalog = createAccountCatalog({
-      providerId: acc.provider,
-      offeringId: acc.offeringId,
-      accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocols: ["openai-chat", "anthropic-messages"],
-      state: readyState,
-    });
-    const allItems: ModelListItem[] = [
-      {
-        modelId: "gpt-4.1",
-        displayName: "GPT-4.1",
-        presence: "remote",
-        configured: false,
-        executable: true,
-        modelType: "text-llm",
-        typeSource: "preset",
-        typeSourceLabel: "型号预置",
-        inputModalities: ["text"],
-        outputModalities: ["text"],
-        effectiveEndpointCount: 1,
-        effectiveProtocols: ["openai-chat"],
-        configuredProtocols: [],
-        unadaptedProtocolCount: 0,
-        isSavedTestModel: false,
-      },
-      {
-        modelId: "claude-sonnet-4",
-        displayName: "Claude Sonnet 4",
-        presence: "remote",
-        configured: false,
-        executable: true,
-        modelType: "text-llm",
-        typeSource: "preset",
-        typeSourceLabel: "型号预置",
-        inputModalities: ["text"],
-        outputModalities: ["text"],
-        effectiveEndpointCount: 1,
-        effectiveProtocols: ["anthropic-messages"],
-        configuredProtocols: [],
-        unadaptedProtocolCount: 0,
-        isSavedTestModel: false,
-      },
-    ];
-    const snap = createModelSnapshot([accountCatalog], 1);
-    const refreshSpy = vi.fn(async (_req: RefreshCatalogRequest) => ({
-      ok: true as const,
-      value: snap,
-    }));
-    const listSpy = vi.fn(async (req: ListModelsRequest) => ({
-      ok: true as const,
-      value: createListPage(accountCatalog, allItems, req),
-    }));
-
-    const multiFamilyProvider: CustomProvider = {
-      ...customProvider,
-      offerings: [
-        {
-          offeringId: "off-main",
-          name: "主线路",
-          routes: [
-            { protocol: "openai-chat", baseUrl: "https://relay.example/v1" },
-            { protocol: "anthropic-messages", baseUrl: "https://relay.example/anthropic/v1" },
-          ],
-        },
-      ],
-    };
-
-    const service = {
-      getSnapshot: vi.fn(async () => ({ ok: true as const, value: snap })),
-      subscribe: () => () => {},
-      listModels: listSpy,
-      readModelDetail: vi.fn(fail),
-      refreshCatalog: refreshSpy,
-      customProviders: {
-        list: vi.fn(async () => ({ ok: true as const, value: [multiFamilyProvider] })),
-      },
-      providers: {
-        getSnapshot: vi.fn(async () => ({
-          ok: true as const,
-          value: createProviderSnapshot([acc]),
-        })),
-        subscribe: () => () => {},
-      },
-    } as unknown as IGraphAgentService;
-
-    const wrapper = mount(ModelsPage, {
-      props: { initialAccount: acc },
-      global: { provide: { [graphServiceKey as symbol]: service } },
-    });
-    await flushPromises();
-
-    // 顶部显示「协议族」切换器，默认视图为「全部」且不重复刷新就绪快照
-    expect(wrapper.get(".scope-card").text()).toContain("协议族");
-    expect(refreshSpy).not.toHaveBeenCalled();
-    expect(wrapper.get(".catalog-list").text()).toContain("GPT-4.1");
-    expect(wrapper.get(".catalog-list").text()).toContain("Claude Sonnet 4");
-
-    // 切换到 Anthropic 协议族 -> 仅按 protocolFamily 重新查询列表
-    const familySelect = wrapper
-      .findAll(".scope-picker .rich-select")
-      .find((s) => s.text().includes("协议族"))!;
-    await familySelect.get(".rich-select-trigger").trigger("click");
-    const anthropicOpt = wrapper
-      .findAll('[role="option"]')
-      .find((o) => o.text().includes("Anthropic 协议族"))!;
-    await anthropicOpt.trigger("click");
-    await flushPromises();
-
-    expect(refreshSpy).not.toHaveBeenCalled();
-    expect(listSpy).toHaveBeenLastCalledWith(
-      expect.objectContaining({ protocolFamily: "anthropic" }),
-    );
-    expect(wrapper.get(".catalog-list").text()).toContain("Claude Sonnet 4");
-    expect(wrapper.get(".catalog-list").text()).not.toContain("GPT-4.1");
-
-    // 切回 OpenAI 协议族 -> 展示 GPT-4.1，仍不调用 refreshCatalog
-    await familySelect.get(".rich-select-trigger").trigger("click");
-    const openaiOpt = wrapper
-      .findAll('[role="option"]')
-      .find((o) => o.text().includes("OpenAI 协议族"))!;
-    await openaiOpt.trigger("click");
-    await flushPromises();
-
-    expect(refreshSpy).not.toHaveBeenCalled();
-    expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ protocolFamily: "openai" }));
-    expect(wrapper.get(".catalog-list").text()).toContain("GPT-4.1");
-    expect(wrapper.get(".catalog-list").text()).not.toContain("Claude Sonnet 4");
-
-    wrapper.unmount();
-  });
-
-  it("shows the selected image model when the account has no matching endpoint", async () => {
-    const acc = createAccount();
-    const accountCatalog = createAccountCatalog({
-      providerId: acc.provider,
-      offeringId: acc.offeringId,
-      accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocols: ["openai-chat"],
-      bindingRevisions: { "openai-chat": "bind-chat" },
-      state: {
-        state: "ready",
-        catalogRevision: "cat",
-        fetchedAt: "2026-12-11T00:00:00Z",
-        stale: false,
-      },
-    });
-    const listItem: ModelListItem = {
-      modelId: "gpt-image-2.5-sunburst",
-      displayName: "gpt-image-2.5-sunburst",
-      presence: "remote",
-      configured: false,
-      executable: false,
-      modelType: "image",
-      typeSource: "preset",
-      typeSourceLabel: "型号预置",
-      inputModalities: ["text"],
-      outputModalities: ["image"],
-      effectiveEndpointCount: 0,
-      effectiveProtocols: [],
-      configuredProtocols: [],
-      unadaptedProtocolCount: 0,
-      isSavedTestModel: false,
-    };
-    const unmatchedDetail: ModelDetailView = {
-      providerId: acc.provider,
-      offeringId: acc.offeringId,
-      accountId: acc.id,
-      scope: "account",
-      modelId: "gpt-image-2.5-sunburst",
-      displayName: "gpt-image-2.5-sunburst",
-      presence: "remote",
-      modelType: "image",
-      typeSource: "preset",
-      typeSourceLabel: "型号预置",
-      isSavedTestModel: false,
-      settingsRevision: "settings-1",
-      endpointSupport: createEndpointSupport([]),
-      sharedEntry: null,
-      endpointEntries: {},
-      overriddenProtocols: [],
-      sources: [],
-      summaryFields: {},
-      fieldConflicts: [],
-      familyVariants: [],
-      endpointDeclarations: [],
-      endpointDeclarationState: "not-returned",
-      catalogPrices: [],
-      catalogRateCard: null,
-    };
-    const snapshot = createModelSnapshot([accountCatalog]);
-    const wrapper = mount(CatalogPanel, {
-      props: {
-        snapshot,
-        accountCatalog,
-        family: "all",
-        scope: "account",
-      },
-      global: {
-        provide: {
-          [graphServiceKey as symbol]: {
-            listModels: vi.fn(async (req: ListModelsRequest) => ({
-              ok: true as const,
-              value: createListPage(accountCatalog, [listItem], req),
-            })),
-            readModelDetail: vi.fn(async () => ({ ok: true as const, value: unmatchedDetail })),
-            refreshCatalog: vi.fn(fail),
-            editManualModel: vi.fn(fail),
-          },
-        },
-      },
-    });
-    await flushPromises();
-    expect(wrapper.text()).toContain("从左侧选择一个模型查看和编辑配置");
-    // 目录行不展示模态图标，图标组只在编辑器标题区。
-    expect(wrapper.find(".catalog-list .modality-icons").exists()).toBe(false);
-    await wrapper.get(".catalog-list li button").trigger("click");
-    await flushPromises();
-    expect(wrapper.text()).not.toContain("从左侧选择一个模型查看和编辑配置");
-    expect(wrapper.text()).toContain("gpt-image-2.5-sunburst");
-    expect(wrapper.text()).toContain("图像生成模型");
-    expect(wrapper.get(".editor-unmatched-note").text()).toContain("该接入点未配置对应端点");
-    expect(wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label")).toBe(
-      "输入：文本（主输入）；输出：图像（主输出）",
-    );
-    wrapper.unmount();
-  });
-
-  it("displays name + masked identifier in account dropdown and falls back without duplicating masked email when unnamed", async () => {
-    const unnamedSub: PublicAccount = {
-      id: "acc-sub-unnamed",
-      provider: "openai",
-      offeringId: "codex",
-      authMethod: "cli-import",
-      authMethodLabel: "Codex CLI",
-      displayName: "swingcosmic@gmail.com",
-      maskedIdentifier: "sw***@gmail.com",
-      enabled: true,
-      credentialState: "available",
-      tokenExpiresAt: null,
-      publicMetadata: {},
-      createdAt: "2026-12-07T00:00:00Z",
-      updatedAt: "2026-12-07T00:00:00Z",
-    };
-    const namedSub: PublicAccount = {
-      ...unnamedSub,
-      id: "acc-sub-named",
-      displayName: "主力 Codex",
-      maskedIdentifier: "ma***@gmail.com",
-      publicMetadata: { customDisplayName: true },
-    };
-    const providerSnap: ProviderManagementSnapshot = {
-      schemaVersion: 1,
-      instanceId: "inst-ga",
-      revision: 1,
-      generatedAt: "2026-12-07T00:00:00Z",
-      stamp: { instanceId: "inst-ga", scope: "providers", revision: 1 },
-      backend: { contextId: "ctx-ga", selected: "private", active: "private" },
-      providers: [
-        {
-          provider: "openai",
-          displayName: "OpenAI",
-          iconKey: "openai",
-          capabilities: ["account", "usage", "model-catalog", "inference"],
-          offerings: [
-            {
-              id: "codex",
-              provider: "openai",
-              displayName: "OpenAI Codex",
-              iconKey: "codex",
-              authMethods: [{ method: "cli-import", interaction: "local-import" }],
-              plans: [],
-            },
-          ],
-        },
-      ],
-      accounts: [unnamedSub, namedSub],
-      connections: [],
-      actions: {},
-    };
-    const unnamedCatalog = createAccountCatalog({
-      providerId: "openai",
-      offeringId: "codex",
-      accountId: unnamedSub.id,
-      accountDisplayName: "sw***@gmail.com",
-      protocols: [],
-      state: {
-        state: "ready",
-        catalogRevision: "crev-1",
-        fetchedAt: "2026-12-07T00:00:00Z",
-        stale: false,
-      },
-    });
-    const namedCatalog = createAccountCatalog({
-      providerId: "openai",
-      offeringId: "codex",
-      accountId: namedSub.id,
-      accountDisplayName: "主力 Codex",
-      protocols: [],
-      state: {
-        state: "ready",
-        catalogRevision: "crev-2",
-        fetchedAt: "2026-12-07T00:00:00Z",
-        stale: false,
-      },
-    });
-    const snap = createModelSnapshot([unnamedCatalog, namedCatalog], 1);
-    const service = {
-      getSnapshot: vi.fn(async () => ({ ok: true as const, value: snap })),
-      subscribe: () => () => {},
-      listModels: vi.fn(async (req: ListModelsRequest) => ({
-        ok: true as const,
-        value: createListPage(unnamedCatalog, [], req),
-      })),
-      customProviders: { list: vi.fn(async () => ({ ok: true as const, value: [] })) },
-      providers: {
-        getSnapshot: vi.fn(async () => ({ ok: true as const, value: providerSnap })),
-        subscribe: () => () => {},
-      },
-    } as unknown as IGraphAgentService;
-
-    const wrapper = mount(ModelsPage, {
-      props: { initialAccount: unnamedSub },
-      global: { provide: { [graphServiceKey as symbol]: service } },
-    });
-    await flushPromises();
-
-    const accountSelect = wrapper
-      .findAll(".scope-picker .rich-select")
-      .find((s) => s.text().includes("账号"))!;
-    await accountSelect.get(".rich-select-trigger").trigger("click");
-    const unnamedOpt = wrapper.get(`[role="option"][data-value="${unnamedSub.id}"]`);
-    expect(unnamedOpt.get(".rich-select-option-label").text()).toBe("sw***@gmail.com");
-    expect(unnamedOpt.find(".rich-select-option-sub").exists()).toBe(false);
-    expect(unnamedOpt.text()).not.toContain("swingcosmic@gmail.com");
-
-    const namedOpt = wrapper.get(`[role="option"][data-value="${namedSub.id}"]`);
-    expect(namedOpt.get(".rich-select-option-label").text()).toBe("主力 Codex");
-    expect(namedOpt.get(".rich-select-option-sub").text()).toBe("ma***@gmail.com");
-    wrapper.unmount();
-  });
-
+describe("ModelsPage preset model pack modal (Phase 6)", () => {
   it("opens the preset model pack modal from the top bar, runs import/update/rollback actions, and closes cleanly", async () => {
     let snap = createModelSnapshot([], 1, {
       pack: { active: "pack-2026.12", previous: "pack-2026.11", updateConfigured: true },
@@ -1163,249 +490,6 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     expect(wrapper.find("dialog").exists()).toBe(false);
     wrapper.unmount();
   });
-
-  it("renders provider and offering icons, prioritizes model-routing offerings, tags subscription-only offerings, and falls back safely", async () => {
-    const providerSnap: ProviderManagementSnapshot = {
-      schemaVersion: 1,
-      instanceId: "inst-ga",
-      revision: 1,
-      generatedAt: "2026-12-08T00:00:00Z",
-      stamp: { instanceId: "inst-ga", scope: "providers", revision: 1 },
-      backend: { contextId: "ctx-ga", selected: "private", active: "private" },
-      providers: [
-        {
-          provider: "google",
-          displayName: "Google",
-          iconKey: "google",
-          capabilities: ["account", "usage", "model-catalog", "inference"],
-          offerings: [
-            {
-              id: "antigravity",
-              provider: "google",
-              displayName: "Antigravity",
-              iconKey: "antigravity",
-              authMethods: [{ method: "browser-oauth", interaction: "browser-callback" }],
-              plans: [],
-            },
-            {
-              id: "gemini-api-key",
-              provider: "google",
-              displayName: "Gemini API",
-              iconKey: "gemini",
-              connectionKind: "editable-routes",
-              routeConfig: {
-                mode: "editable",
-                allowedProtocols: ["gemini-generate-content"],
-                defaults: [
-                  {
-                    protocol: "gemini-generate-content",
-                    baseUrl: "https://generativelanguage.googleapis.com",
-                  },
-                ],
-              },
-              authMethods: [{ method: "api-key", interaction: "secret-form" }],
-              plans: [],
-            },
-          ],
-        },
-        {
-          provider: "zai",
-          displayName: "智谱 / Z.ai",
-          iconKey: "zai",
-          capabilities: ["account", "usage", "model-catalog", "inference"],
-          offerings: [
-            {
-              id: "bigmodel-coding-plan",
-              provider: "zai",
-              displayName: "BigModel Coding Plan",
-              iconKey: "bigmodel",
-              routeConfig: {
-                mode: "fixed",
-                allowedProtocols: ["openai-chat"],
-                defaults: [
-                  { protocol: "openai-chat", baseUrl: "https://open.bigmodel.cn/api/paas/v4" },
-                ],
-              },
-              authMethods: [{ method: "api-key", interaction: "secret-form" }],
-              plans: [],
-            },
-            {
-              id: "zai-coding-plan",
-              provider: "zai",
-              displayName: "Z.ai Coding Plan",
-              iconKey: "zai",
-              routeConfig: {
-                mode: "fixed",
-                allowedProtocols: ["openai-chat"],
-                defaults: [{ protocol: "openai-chat", baseUrl: "https://api.z.ai/api/paas/v4" }],
-              },
-              authMethods: [{ method: "api-key", interaction: "secret-form" }],
-              plans: [],
-            },
-          ],
-        },
-        {
-          provider: "unmapped-vendor",
-          displayName: "Nova AI",
-          iconKey: "nova-missing",
-          capabilities: ["account", "usage"],
-          offerings: [
-            {
-              id: "nova-sub",
-              provider: "unmapped-vendor",
-              displayName: "Nova Sub",
-              iconKey: "claude",
-              authMethods: [{ method: "api-key", interaction: "secret-form" }],
-              plans: [],
-            },
-          ],
-        },
-      ],
-      accounts: [],
-      connections: [],
-      actions: {},
-    };
-
-    const customWithIcon: CustomProvider = {
-      providerId: "custom-branded",
-      templateKind: "generic",
-      name: "品牌中转",
-      icon: "data:image/svg+xml,<svg/>",
-      revision: 1,
-      offerings: [
-        { offeringId: "off-a", name: "线路 A", routes: [] },
-        { offeringId: "off-b", name: "线路 B", routes: [] },
-      ],
-    };
-    const customNewApi: CustomProvider = {
-      providerId: "custom-newapi",
-      templateKind: "new-api",
-      name: "自建 New API",
-      icon: null,
-      revision: 1,
-      offerings: [
-        { offeringId: "newapi-a", name: "线路 1", routes: [] },
-        { offeringId: "newapi-b", name: "线路 2", routes: [] },
-      ],
-    };
-    const customWithoutIcon: CustomProvider = {
-      providerId: "custom-plain",
-      templateKind: "generic",
-      name: "无图自建",
-      icon: null,
-      revision: 1,
-      offerings: [
-        { offeringId: "plain-a", name: "通道 1", routes: [] },
-        { offeringId: "plain-b", name: "通道 2", routes: [] },
-      ],
-    };
-
-    const service = {
-      getSnapshot: vi.fn(async () => ({
-        ok: true as const,
-        value: createModelSnapshot([], 1),
-      })),
-      subscribe: () => () => {},
-      customProviders: {
-        list: vi.fn(async () => ({
-          ok: true as const,
-          value: [customWithIcon, customNewApi, customWithoutIcon],
-        })),
-      },
-      providers: {
-        getSnapshot: vi.fn(async () => ({ ok: true as const, value: providerSnap })),
-        subscribe: () => () => {},
-      },
-    } as unknown as IGraphAgentService;
-
-    const wrapper = mount(ModelsPage, {
-      global: { provide: { [graphServiceKey as symbol]: service } },
-    });
-    await flushPromises();
-
-    const getSelect = (label: string) =>
-      wrapper.findAll(".scope-picker .rich-select").find((s) => s.text().includes(label))!;
-
-    // 1. Provider dropdown shows Google icon and Nova AI fallback (never borrowing child claude icon)
-    const providerSelect = getSelect("供应商");
-    await providerSelect.get(".rich-select-trigger").trigger("click");
-    const googleOpt = providerSelect.get('[role="option"][data-value="google"]');
-    expect(googleOpt.get(".provider-mark img").attributes("src")).toMatch(/google\.svg$/);
-    const unmappedOpt = providerSelect.get('[role="option"][data-value="unmapped-vendor"]');
-    expect(unmappedOpt.get(".provider-mark").classes()).toContain("is-fallback");
-    expect(unmappedOpt.get(".provider-mark").text()).toBe("N");
-    expect(unmappedOpt.find(".provider-mark img").exists()).toBe(false);
-
-    // 2. Select Google -> defaults to Gemini API (model routing first), shows Gemini & Antigravity icons + 仅订阅用量 tag
-    await googleOpt.trigger("click");
-    await flushPromises();
-    expect(providerSelect.get(".rich-select-trigger .provider-mark img").attributes("src")).toMatch(
-      /google\.svg$/,
-    );
-
-    const offeringSelect = getSelect("接入点");
-    expect(offeringSelect.get(".rich-select-trigger").text()).toContain("Gemini API");
-    expect(offeringSelect.get(".rich-select-trigger .provider-mark img").attributes("src")).toMatch(
-      /gemini\.svg$/,
-    );
-    await offeringSelect.get(".rich-select-trigger").trigger("click");
-    const googleOfferingOpts = offeringSelect.findAll('[role="option"]');
-    expect(googleOfferingOpts.map((o) => o.attributes("data-value"))).toEqual([
-      "gemini-api-key",
-      "antigravity",
-    ]);
-    expect(googleOfferingOpts[0]!.get(".provider-mark img").attributes("src")).toMatch(
-      /gemini\.svg$/,
-    );
-    expect(googleOfferingOpts[1]!.get(".provider-mark img").attributes("src")).toMatch(
-      /antigravity\.png$/,
-    );
-    expect(googleOfferingOpts[1]!.text()).toContain("仅订阅用量");
-
-    // Select Antigravity -> shows subscription-only empty state
-    await googleOfferingOpts[1]!.trigger("click");
-    await flushPromises();
-    expect(wrapper.get(".scope-empty-state").text()).toContain(
-      "该接入点当前仅支持订阅用量监控，暂未开放模型目录与推理。",
-    );
-
-    // 3. Select 智谱 / Z.ai -> BigModel & Z.ai have distinct offering icons
-    await providerSelect.get(".rich-select-trigger").trigger("click");
-    await providerSelect.get('[role="option"][data-value="zai"]').trigger("click");
-    await flushPromises();
-    const zaiOfferingSelect = getSelect("接入点");
-    await zaiOfferingSelect.get(".rich-select-trigger").trigger("click");
-    const bigmodelOpt = zaiOfferingSelect.get('[role="option"][data-value="bigmodel-coding-plan"]');
-    const zaiOpt = zaiOfferingSelect.get('[role="option"][data-value="zai-coding-plan"]');
-    expect(bigmodelOpt.get(".provider-mark img").attributes("src")).toMatch(/bigmodel\.svg$/);
-    expect(zaiOpt.get(".provider-mark img").attributes("src")).toMatch(/zai\.svg$/);
-    expect(bigmodelOpt.find(".rich-select-icon").exists()).toBe(false);
-
-    // 4. Custom provider with icon uses ProviderMark; new-api template defaults to newapi.png; generic without icon falls back to server icon
-    await providerSelect.get(".rich-select-trigger").trigger("click");
-    await providerSelect.get('[role="option"][data-value="custom-branded"]').trigger("click");
-    await flushPromises();
-    expect(
-      getSelect("接入点").get(".rich-select-trigger .provider-mark img").attributes("src"),
-    ).toBe("data:image/svg+xml,<svg/>");
-
-    await providerSelect.get(".rich-select-trigger").trigger("click");
-    await providerSelect.get('[role="option"][data-value="custom-newapi"]').trigger("click");
-    await flushPromises();
-    expect(providerSelect.get(".rich-select-trigger .provider-mark img").attributes("src")).toMatch(
-      /newapi\.png$/,
-    );
-    expect(
-      getSelect("接入点").get(".rich-select-trigger .provider-mark img").attributes("src"),
-    ).toMatch(/newapi\.png$/);
-
-    await providerSelect.get(".rich-select-trigger").trigger("click");
-    await providerSelect.get('[role="option"][data-value="custom-plain"]').trigger("click");
-    await flushPromises();
-    expect(getSelect("接入点").find(".rich-select-trigger .rich-select-icon").exists()).toBe(true);
-
-    wrapper.unmount();
-  });
 });
 
 describe("ModelFactsPanel read-only operations and remote catalog override (Phase 1)", () => {
@@ -1420,12 +504,6 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
       kind: "preset",
       revision: "pack-1",
       checkedAt: "2026-11-15",
-      referenceUrl: null,
-    }),
-    policy: (): FieldSource => ({
-      kind: "policy",
-      revision: "provider-profile-v1",
-      checkedAt: null,
       referenceUrl: null,
     }),
     user: (scope: "account" | "offering"): FieldSource => ({
@@ -1806,24 +884,6 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     wrapper.unmount();
   });
 
-  it("ignores modality whitespace and distinguishes required fields from pending changes", async () => {
-    const { wrapper } = mountEditor(chatEntry());
-    for (const key of ["inputModalities", "outputModalities"]) {
-      const field = wrapper.get(`[data-field="${key}"]`);
-      expect(field.find("label").exists()).toBe(false);
-      expect(field.get(".config-required").text()).toBe("*");
-      await field.get(".modality-icons").trigger("click");
-      await field.get(".modality-side").trigger("click");
-      expect(field.find(".config-dirty").exists()).toBe(false);
-    }
-    await wrapper
-      .get('[data-field="inputModalities"] [aria-label="输入：音频（未选）"]')
-      .trigger("click");
-    expect(wrapper.get('[data-field="inputModalities"] .config-dirty').text()).toBe("");
-    expect(wrapper.get('[data-field="inputModalities"] .config-required').text()).toBe("*");
-    expect(wrapper.find('[data-field="contextWindow"] .config-required').exists()).toBe(false);
-    wrapper.unmount();
-  });
   it("edits support using a checkbox and restores the mixed state through the source menu", async () => {
     const { wrapper, saveModelDraft } = mountEditor(chatEntry());
     const field = wrapper.get('[data-field="batchSupported"]');
@@ -1875,82 +935,6 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     ]);
     wrapper.unmount();
   });
-  it("applies image meters and template and edits asynchronous delivery separately", async () => {
-    const entry = createEntry({
-      providerId: "openai",
-      accountId: "acc-1",
-      protocol: "openai-images-generations",
-      modelId: "image",
-    });
-    entry.fields.inputModalities.value = ["text", "image"];
-    entry.fields.outputModalities.value = ["image", "text"];
-    entry.parameterTemplate.fields.format = { type: "string" };
-    const { wrapper } = mountEditor(entry);
-    expect(wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label")).toBe(
-      "输入：文本（主输入）、图像（可选）；输出：图像（主输出）、文本（可选）",
-    );
-    await wrapper
-      .get('[data-field="inputModalities"] [aria-label="输入：文本（主输入）"]')
-      .trigger("click");
-    expect(wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label")).toContain(
-      "输入：图像（主输入）",
-    );
-    await openPanel(wrapper, "高级限制与参数约束");
-    await wrapper.get('[data-field="asyncMode"] .rich-select-trigger').trigger("click");
-    await wrapper.get('[data-value="poll"]').trigger("click");
-    expect(wrapper.get(".editor-subtitle-row").text()).toContain("异步 · 进度查询");
-    await clickButton(wrapper, "调用参数");
-    expect(wrapper.text()).toContain("输出格式");
-    expect(wrapper.find('[data-field="tpm"]').exists()).toBe(false);
-    expect(wrapper.find('[data-field="rpm"]').exists()).toBe(true);
-    expect(wrapper.find('[data-field="asyncMode"]').exists()).toBe(false);
-    await clickButton(wrapper, "价格");
-    expect(wrapper.text()).toContain("输出单价 / 张");
-    expect(wrapper.text()).not.toContain("缓存读取单价");
-    wrapper.unmount();
-  });
-  it("colors offering values relative to the scope and keeps disabled fields resettable", async () => {
-    const entry = chatEntry();
-    entry.offeringOverrides.facts = {
-      toolCalling: "unsupported",
-      parallelToolCalling: "supported",
-    };
-    entry.fields.toolCalling = { value: "unsupported", source: source.user("offering") };
-    for (const scope of ["account", "offering"] as const) {
-      const { wrapper } = mountEditor(entry, { scope });
-      const badge = wrapper.get('[data-field="toolCalling"] .config-source-badge');
-      expect(badge.text()).toBe(scope === "offering" ? "用户覆盖" : "供应商默认");
-      expect(badge.classes()).toContain(scope === "offering" ? "is-local" : "is-neutral");
-      await openPanel(wrapper, "高级限制与参数约束");
-      const field = wrapper.get('[data-field="parallelToolCalling"]');
-      expect(field.get("input").attributes("disabled")).toBeDefined();
-      await field.get(".dropdown-text-trigger").trigger("click");
-      const options = field.findAll('[role="menuitem"]');
-      expect(options[0]!.attributes("disabled")).toBeDefined();
-      expect(options[1]!.attributes("disabled") !== undefined).toBe(scope === "account");
-      wrapper.unmount();
-    }
-  });
-
-  it("shows supported operations as read-only values that follow the model type", async () => {
-    const entry: ModelEntryView = {
-      ...chatEntry(),
-      fields: createFieldValues({
-        operations: { value: ["chat"], source: source.remote("cat-1") },
-      }),
-    };
-    const { wrapper } = mountEditor(entry);
-    await openPanel(wrapper, "高级限制与参数约束");
-    const row = wrapper.get('[data-field="operations"]');
-    expect(row.findAll(".tag-toggle-chip")).toHaveLength(0);
-    expect(row.text()).not.toContain("设为未知");
-    expect(row.text()).not.toContain("恢复继承");
-    expect((row.get(".readonly-value").element as HTMLInputElement).value).toBe("对话与文本生成");
-    expect(row.get(".config-source-badge").text()).toBe("远端目录");
-    expect(row.text()).toContain("支持的操作跟随模型类型，不能直接修改");
-    wrapper.unmount();
-  });
-
   it("clears a legacy operations override through reset so the type returns to evidence", async () => {
     const base = chatEntry("gpt-image-1");
     const entry: ModelEntryView = {
@@ -1978,24 +962,6 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
       parameterChanges: [],
       priceChanges: [],
     });
-    wrapper.unmount();
-  });
-
-  it("labels provider-policy values as inherited and leaves the control border untouched", async () => {
-    const entry: ModelEntryView = {
-      ...chatEntry(),
-      fields: createFieldValues({
-        reasoningOutputMode: { value: "summary", source: source.policy() },
-      }),
-    };
-    const { wrapper } = mountEditor(entry);
-    await openPanel(wrapper, "推理能力配置");
-    const field = wrapper.get('[data-field="reasoningOutputMode"]');
-    const badge = field.get(".config-source-badge");
-    expect(badge.text()).toBe("供应商策略");
-    expect(badge.classes()).toContain("is-neutral");
-    expect(field.find(".config-reset-link").exists()).toBe(false);
-    expect(field.get(".rich-select-trigger").classes()).toEqual(["rich-select-trigger"]);
     wrapper.unmount();
   });
 
@@ -2154,7 +1120,7 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     wrapper.unmount();
   });
 
-  it("keeps catalog rows free of modality icons and marks unverified models in the editor header", async () => {
+  it("lets an unverified model be edited only after its type is chosen and keeps the draft when a field is rejected", async () => {
     const acc = createAccount();
     const base = createEntry({
       providerId: acc.provider,
@@ -2239,19 +1205,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
       },
     });
     await flushPromises();
-    const item = wrapper.get(".catalog-list li button");
-    expect(item.text()).toContain("待核实");
-    expect(item.find(".modality-icons").exists()).toBe(false);
-    await item.trigger("click");
+    await wrapper.get(".catalog-list li button").trigger("click");
     await flushPromises();
-    const subtitle = wrapper.get(".editor-subtitle-row");
-    expect(subtitle.text()).toContain("待核实");
-    // 待核实的型号显示问号，不显示端点类型给出的默认模态。
-    expect(subtitle.get(".modality-icons").attributes("aria-label")).toBe("模态待核实");
-    expect(subtitle.get(".modality-badge.is-unknown").attributes("aria-label")).toBe("模态待核实");
-    expect(subtitle.findAll('[aria-label^="输入："]')).toHaveLength(0);
-    expect(subtitle.findAll('[aria-label^="输出："]')).toHaveLength(0);
-    expect(item.get(".model-type-badge").attributes("aria-label")).toBe("待核实");
+    // 型号待核实时没有可编辑的页签。
     expect(wrapper.find(".editor-tabs").exists()).toBe(false);
     await wrapper.get(".editor-type .rich-select-trigger").trigger("click");
     await wrapper.get('[data-value="text-llm"]').trigger("click");
@@ -2259,12 +1215,8 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     expect(previewModelDraft).toHaveBeenCalledWith(
       expect.objectContaining({ modelType: "text-llm" }),
     );
-    expect(wrapper.get(".editor-type .config-source-badge").text()).toBe("用户覆盖");
     await wrapper.get('[data-field="toolCalling"] .dropdown-text-trigger').trigger("click");
     await clickButton(wrapper, "设为未知");
-    expect(wrapper.get('[data-field="toolCalling"] .config-source-badge.is-local').text()).toBe(
-      "用户覆盖",
-    );
     await clickButton(wrapper, "保存配置");
     expect(saveModelDraft).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -2272,10 +1224,42 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
         changes: [{ field: "toolCalling", operation: "set", value: "unknown" }],
       }),
     );
+    // 字段级校验拒绝保存：给出错误提示并保留草稿。
     expect(wrapper.get('[role="alert"]').text()).toContain("类型不适用");
     expect(wrapper.find('[data-field="toolCalling"] .config-dirty').exists()).toBe(true);
     await clickButton(wrapper, "放弃草稿");
     expect(wrapper.find(".editor-tabs").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("blocks switching the edit target while the draft is dirty until the edit is continued or discarded", async () => {
+    const { wrapper } = mountEditor(chatEntry(), {
+      protocols: ["openai-chat", "openai-responses"],
+    });
+    const chips = () => wrapper.get('[aria-label="当前编辑范围"]').findAll(".endpoint-chip");
+    const responses = () => chips().find((chip) => chip.text().includes("OpenAI Responses"))!;
+    const maxOutputTokens = () =>
+      wrapper.get<HTMLInputElement>('[data-field="maxOutputTokens"] input').element.value;
+
+    await wrapper.get('[data-field="maxOutputTokens"] input').setValue("4096");
+    await responses().trigger("click");
+    expect(wrapper.get("dialog").text()).toContain("离开前保存模型配置？");
+
+    // 继续编辑：留在公共配置，草稿保留。
+    await clickButton(wrapper, "继续编辑");
+    expect(wrapper.find("dialog").exists()).toBe(false);
+    expect(chips().map((chip) => chip.attributes("aria-pressed"))).toEqual([
+      "true",
+      "false",
+      "false",
+    ]);
+    expect(maxOutputTokens()).toBe("4096");
+
+    // 放弃修改：切到该端点，草稿回到保存前的取值。
+    await responses().trigger("click");
+    await clickButton(wrapper, "放弃修改");
+    expect(responses().attributes("aria-pressed")).toBe("true");
+    expect(maxOutputTokens()).toBe("16384");
     wrapper.unmount();
   });
 

@@ -116,7 +116,7 @@ flowchart LR
 - `apps/polyquota/ui/src/pages/SettingsView.vue` 与 `apps/graph-agent/ui/src/pages/SettingsPage.vue`：两端设置页挂载「外观与主题」`settings-card` 并嵌入 `ThemeSettingsPanel`（PolyQuota 置顶且与下方「自动刷新」草稿及手动保存按钮解耦；GraphAgent 新增一级「设置」导航页），侧栏「更换主题」均跳转至对应设置页。
 - `apps/polyquota/ui/src/main.ts` 与 `apps/graph-agent/ui/src/main.ts`：在 `createApp()` 前通过 `localStorage` 镜像同步调用 `initTheme({ product })` 消除首帧闪烁（满足 PolyQuota `script-src 'self'` CSP），应用服务就绪后调用 `hydrateTheme()` 从后端配置文件同步并绑定写透。
 - `apps/polyquota/src/platform/electron/main.ts` 与 `apps/graph-agent/src/platform/electron/main.ts`：创建 `BrowserWindow` 前从 profile 配置读取已保存的外观偏好，同步设置 `nativeTheme.themeSource`（并在运行时偏好变更后实时更新）与匹配的初始 `backgroundColor`（`#1e1e1e` / `#f3f3f3`）；GraphAgent 补齐 `show: false` + `ready-to-show`。
-- `packages/shared-ui/test/theme-components.test.ts`：覆盖 `ThemeSettingsPanel`、`ThemeQuickSwitch` 的动态配置渲染、键盘交互、所见即所得切换规则及配置写透回调。
+- `packages/shared-ui/test/theme-components.test.ts`：覆盖 `ThemeSettingsPanel`、`ThemeQuickSwitch` 的键盘交互、所见即所得切换规则及配置写透回调。
 
 **步骤**：
 

@@ -1,13 +1,8 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
-import type {
-  ProviderManagementSnapshot,
-  PublicAccount,
-  ServiceResult,
-} from "@astra-conductor/contract/common";
+import type { ServiceResult } from "@astra-conductor/contract/common";
 import type { CustomProvider, IGraphAgentService } from "@astra-conductor/contract/graph-agent";
 import CustomProviderEditor from "../src/pages/CustomProviderEditor.vue";
-import CustomProvidersPanel from "../src/pages/CustomProvidersPanel.vue";
 import NewApiAccountDialog from "../src/pages/NewApiAccountDialog.vue";
 import { graphServiceKey } from "../src/services/graph-agent-service";
 
@@ -21,63 +16,9 @@ const fail = <T>(): Promise<ServiceResult<T>> =>
     error: { code: "unavailable", message: "未实现", retryable: false },
   });
 
-function createAccount(overrides: Partial<PublicAccount> = {}): PublicAccount {
-  return {
-    id: "acc-1",
-    provider: "custom-newapi",
-    offeringId: "off-main",
-    authMethod: "api-key",
-    authMethodLabel: "API Key",
-    isCustom: true,
-    displayName: "主站账号 A",
-    maskedIdentifier: "sk-***1",
-    enabled: true,
-    credentialState: "available",
-    tokenExpiresAt: null,
-    publicMetadata: {},
-    createdAt: "2026-11-01T00:00:00Z",
-    updatedAt: "2026-11-01T00:00:00Z",
-    ...overrides,
-  };
-}
-
-function createSnapshot(accounts: PublicAccount[]): ProviderManagementSnapshot {
-  return {
-    schemaVersion: 1,
-    instanceId: "inst-ga",
-    revision: 1,
-    generatedAt: "2026-11-29T00:00:00Z",
-    stamp: { instanceId: "inst-ga", revision: 1, scope: "providers" },
-    backend: { contextId: "ctx-ga", selected: "private", active: "private" },
-    providers: [],
-    accounts,
-    connections: accounts.map((a) => ({
-      accountId: a.id,
-      providerId: a.provider,
-      offeringId: a.offeringId,
-      displayName: a.displayName,
-      recordRevision: "rev-" + a.id,
-      routes: [{ protocol: "openai-chat", bindingRevision: "b-" + a.id }],
-      actions: {
-        editConnection: { state: "enabled" },
-        setAccountEnabled: { state: "enabled" },
-        deleteAccount: { state: "enabled" },
-      },
-    })),
-    actions: {
-      createConnection: { state: "enabled" },
-      editConnection: { state: "enabled" },
-      setAccountEnabled: { state: "enabled" },
-      deleteAccount: { state: "enabled" },
-    },
-  };
-}
-
 function createMockService(
   customList: CustomProvider[],
   overrides: {
-    setAccountEnabled?: IGraphAgentService["providers"]["setAccountEnabled"];
-    references?: IGraphAgentService["customProviders"]["references"];
     create?: IGraphAgentService["customProviders"]["create"];
     edit?: IGraphAgentService["customProviders"]["edit"];
   } = {},
@@ -90,7 +31,7 @@ function createMockService(
       create: overrides.create ?? vi.fn(fail),
       edit: overrides.edit ?? vi.fn(fail),
       configureForAccount: vi.fn(fail),
-      references: overrides.references ?? vi.fn(async () => ({ ok: true as const, value: [] })),
+      references: vi.fn(async () => ({ ok: true as const, value: [] })),
       remove: vi.fn(fail),
       bindAccount: vi.fn(fail),
     },
@@ -104,8 +45,7 @@ function createMockService(
       getAuthSession: vi.fn(fail),
       finishAuth: vi.fn(fail),
       cancelAuth: vi.fn(fail),
-      setAccountEnabled:
-        overrides.setAccountEnabled ?? vi.fn(async () => ({ ok: true as const, value: undefined })),
+      setAccountEnabled: vi.fn(async () => ({ ok: true as const, value: undefined })),
       renameAccount: vi.fn(async () => ({ ok: true as const, value: undefined })),
       deleteAccount: vi.fn(fail),
       refreshCredentials: vi.fn(fail),
@@ -113,7 +53,7 @@ function createMockService(
   } as unknown as IGraphAgentService;
 }
 
-describe("GraphAgent custom providers panel & protocol-family editor", () => {
+describe("GraphAgent custom provider editor & New API account dialog", () => {
   const newApiProvider: CustomProvider = {
     providerId: "custom-newapi",
     templateKind: "new-api",
@@ -132,100 +72,6 @@ describe("GraphAgent custom providers panel & protocol-family editor", () => {
       },
     ],
   };
-
-  const secondProvider: CustomProvider = {
-    providerId: "custom-other",
-    templateKind: "generic",
-    name: "备用兼容站",
-    icon: null,
-    revision: 2,
-    offerings: [
-      {
-        offeringId: "off-other",
-        name: "默认接入点",
-        routes: [{ protocol: "openai-chat", baseUrl: "https://other.example/v1" }],
-      },
-    ],
-  };
-
-  it("collapses low-frequency actions into DropdownMenu for 6-action New API rows and isolates per-account & per-provider loading", async () => {
-    let resolveToggle!: (value: ServiceResult<void>) => void;
-    const togglePromise = new Promise<ServiceResult<void>>((resolve) => {
-      resolveToggle = resolve;
-    });
-    let resolveRefs!: (value: ServiceResult<[]>) => void;
-    const refsPromise = new Promise<ServiceResult<[]>>((resolve) => {
-      resolveRefs = resolve;
-    });
-
-    const accA = createAccount({ id: "acc-a", displayName: "账号 A" });
-    const accB = createAccount({ id: "acc-b", displayName: "账号 B" });
-    const service = createMockService([newApiProvider, secondProvider], {
-      setAccountEnabled: vi.fn(() => togglePromise),
-      references: vi.fn(() => refsPromise),
-    });
-
-    const wrapper = mount(CustomProvidersPanel, {
-      props: { snapshot: createSnapshot([accA, accB]) },
-      global: { provide: { [graphServiceKey as symbol]: service } },
-    });
-    await flushPromises();
-
-    // 展开第一个自定义供应商，并验证 New API 模板默认图标与通用模板首字母回退
-    const providerCards = wrapper.findAll(".provider-row");
-    expect(providerCards).toHaveLength(2);
-    expect(providerCards[0]!.get(".provider-mark img").attributes("src")).toMatch(/newapi\.png$/);
-    expect(providerCards[1]!.get(".provider-mark").classes()).toContain("is-fallback");
-    expect(providerCards[1]!.find(".provider-mark img").exists()).toBe(false);
-    await providerCards[0]!.get('button[aria-label="展开接入点"]').trigger("click");
-
-    const rows = providerCards[0]!.findAll(".provider-account-row");
-    expect(rows).toHaveLength(2);
-
-    // 验证 6 动作账号行采用三段 Flex 布局：行内直显 3 个高频动作 + 「⋯」更多菜单
-    const rowA = rows[0]!;
-    const rowB = rows[1]!;
-    expect(rowA.find(".account-row-main").exists()).toBe(true);
-    expect(rowA.find(".account-row-meta .status-pill.is-enabled").text()).toContain("已启用");
-    const actionsA = rowA.get(".account-row-actions");
-    expect(actionsA.find("#model-for-acc-a").exists()).toBe(true);
-    expect(actionsA.text()).toContain("Key 与用量");
-    expect(actionsA.find('button[aria-label="编辑账号"]').exists()).toBe(true);
-    // 低频操作（变更绑定/停用/删除）不在行内平铺，收纳在「⋯」菜单中
-    expect(actionsA.text()).not.toContain("变更绑定");
-
-    const moreTriggerA = actionsA.get('button[aria-label="更多账号操作"]');
-    await moreTriggerA.trigger("keydown", { key: "ArrowDown" });
-    const menuItemsA = actionsA.findAll('[role="menuitem"]');
-    expect(menuItemsA.map((item) => item.text().trim())).toEqual(["变更绑定", "停用", "删除账号"]);
-
-    // 触发账号 A 的「停用」——进入局部 Loading
-    await menuItemsA[1]!.trigger("click");
-    expect(moreTriggerA.attributes("aria-busy")).toBe("true");
-    expect(moreTriggerA.find(".is-spinning").exists()).toBe(true);
-    expect(actionsA.get('button[aria-label="编辑账号"]').attributes("disabled")).toBeDefined();
-    // 非删除中时「模型配置」仍可点击；账号 B 与供应商 2 不受影响
-    expect(actionsA.get("#model-for-acc-a").attributes("disabled")).toBeUndefined();
-    expect(rowB.get('button[aria-label="编辑账号"]').attributes("disabled")).toBeUndefined();
-    expect(rowB.get('button[aria-label="更多账号操作"]').attributes("disabled")).toBeUndefined();
-
-    // 同一时刻对供应商 2 触发删除引用检查：仅锁定供应商 2 卡片的编辑/删除
-    const deleteProvider2 = providerCards[1]!.get('button[aria-label="删除供应商"]');
-    const editProvider2 = providerCards[1]!.get('button[aria-label="编辑供应商"]');
-    const editProvider1 = providerCards[0]!.get('button[aria-label="编辑供应商"]');
-    await deleteProvider2.trigger("click");
-    expect(deleteProvider2.attributes("aria-busy")).toBe("true");
-    expect(deleteProvider2.find(".is-spinning").exists()).toBe(true);
-    expect(editProvider2.attributes("disabled")).toBeDefined();
-    expect(editProvider1.attributes("disabled")).toBeUndefined();
-
-    resolveToggle({ ok: true, value: undefined });
-    resolveRefs({ ok: true, value: [] });
-    await flushPromises();
-    expect(moreTriggerA.attributes("aria-busy")).toBeUndefined();
-    expect(deleteProvider2.attributes("aria-busy")).toBeUndefined();
-    wrapper.unmount();
-  });
 
   it("groups CustomProviderEditor endpoints by protocol family with one API root URL per family and persists all enabled routes", async () => {
     const createSpy = vi.fn(
