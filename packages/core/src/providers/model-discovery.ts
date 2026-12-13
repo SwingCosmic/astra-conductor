@@ -1,6 +1,7 @@
 import {
   modelEndpointDescriptor,
   protocolFamilyDescriptors,
+  type CatalogDiscoveryMode,
   type EndpointProtocol,
   type ModelFacts,
   type ModelPrice,
@@ -11,13 +12,14 @@ import {
 import { AppError } from "../errors.js";
 import type { Account, CredentialEnvelope } from "../models.js";
 import type { HttpPort } from "../ports.js";
-import { getBuiltInModelPolicy } from "./catalog.js";
+import { createPublicModelCatalog, getBuiltInModelPolicy } from "./catalog.js";
 import {
   applyAsyncPolicyChain,
   applyPolicyChain,
   type CatalogPage,
   type DiscoveredModel,
   type ProviderOfferingModelPolicy,
+  type SiteCatalogPort,
 } from "./model-policy.js";
 import { readModelJson } from "./model-response.js";
 import { modelAuthorization, type ConnectionProviderSource } from "./model-routes.js";
@@ -91,7 +93,9 @@ function parseGeminiModel(value: unknown): DiscoveredModel {
     if (ops.length) facts.operations = [...new Set(ops)];
   }
   return {
+    source: "gemini",
     modelId,
+    ...(rawName !== modelId && { rawModelId: rawName }),
     displayName: label(m.displayName ?? m.display_name) ?? modelId,
     facts,
     prices: [],
@@ -188,7 +192,13 @@ function parseModel(value: unknown, family: ProtocolFamily): DiscoveredModel {
       });
     }
   }
-  return { modelId, displayName: label(m.display_name ?? m.name) ?? modelId, facts, prices };
+  return {
+    source: family,
+    modelId,
+    displayName: label(m.display_name ?? m.name) ?? modelId,
+    facts,
+    prices,
+  };
 }
 
 function containsCredential(value: unknown, secrets: CredentialEnvelope["secrets"]): boolean {
@@ -250,6 +260,50 @@ export function projectDiscoveredModels(
     .map(({ endpointTypes: _, ...entry }) => entry);
 }
 
+export function resolveCatalogDiscoveryMode(
+  account: Account,
+  routes: readonly ModelRoute[],
+  source?: ConnectionProviderSource,
+  policy?: ProviderOfferingModelPolicy,
+): CatalogDiscoveryMode {
+  const activePolicy = resolveDiscoveryPolicy(account, source, policy);
+  if (activePolicy?.discoveryMode) return activePolicy.discoveryMode;
+  if (activePolicy?.catalogMode === "none") return "manual-only";
+  const hasCatalogRoute = routes.some((route) => {
+    if (route.familyCatalog === "none") return false;
+    const family = modelEndpointDescriptor(route.protocol).protocolFamily;
+    return (
+      protocolFamilyDescriptors[family].supportsCatalog ||
+      Boolean(activePolicy?.discoverableProtocols?.includes(route.protocol))
+    );
+  });
+  return hasCatalogRoute ? "protocol-native" : "manual-only";
+}
+
+export async function discoverVendorFullCatalog(
+  http: HttpPort,
+  envelope: CredentialEnvelope | null,
+  signal?: AbortSignal,
+  publicCatalog = createPublicModelCatalog(),
+): Promise<{
+  revision: string;
+  observedAt: string;
+  stale: boolean;
+  models: DiscoveredModel[];
+}> {
+  const snapshot = await publicCatalog.read(http, signal);
+  const secrets = envelope?.secrets ?? {};
+  const models = snapshot.models
+    .map((row) => row.model)
+    .filter((m) => !containsCredential(m, secrets));
+  return {
+    revision: snapshot.revision,
+    observedAt: snapshot.observedAt,
+    stale: models.some((m) => m.metadataUnavailable),
+    models,
+  };
+}
+
 /** A partial page sequence never becomes a successful catalog. */
 export async function discoverRouteModels(
   http: HttpPort,
@@ -260,6 +314,8 @@ export async function discoverRouteModels(
   source?: ConnectionProviderSource,
   scope: "route" | "family" = "route",
   policy?: ProviderOfferingModelPolicy,
+  siteCache?: SiteCatalogPort,
+  publicCatalog = createPublicModelCatalog(),
 ): Promise<DiscoveredModel[]> {
   const activePolicy = resolveDiscoveryPolicy(account, source, policy);
   const descriptor = modelEndpointDescriptor(route.protocol);
@@ -279,6 +335,17 @@ export async function discoverRouteModels(
     throw new AppError("capability-unavailable", "该协议族使用手工模型登记");
   }
 
+  if (activePolicy?.publicCatalogProvider === publicCatalog.providerId) {
+    const snapshot = await publicCatalog.read(http, signal);
+    const models = snapshot.models
+      .map((row) => row.model)
+      .filter((m) => !containsCredential(m, envelope.secrets));
+    return scope === "family"
+      ? models
+      : models.filter((m) =>
+          m.endpointDeclarations?.some((d) => d.protocols.includes(route.protocol)),
+        );
+  }
   const headers = modelAuthorization(
     account,
     envelope,
@@ -377,6 +444,7 @@ export async function discoverRouteModels(
             route,
             scope,
             siteBaseUrl,
+            siteCache,
             signal: boundSignal,
             rawEntriesByModelId,
             containsCredential: (value) => containsCredential(value, envelope.secrets),
@@ -384,9 +452,8 @@ export async function discoverRouteModels(
           [activePolicy.transformCatalogCandidates],
         );
       }
-      return scope === "family"
-        ? initialCandidates
-        : projectDiscoveredModels(initialCandidates, route.protocol);
+      if (scope === "family") return initialCandidates;
+      return projectDiscoveredModels(initialCandidates, route.protocol);
     }
 
     const cursor = parsedPage.lastId;

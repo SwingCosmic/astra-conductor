@@ -7,11 +7,11 @@ GraphAgent 可为每个基于 New API 搭建的站点创建独立供应商。同
 | 使用入口 | 上游请求 | 模型范围及用途 |
 | --- | --- | --- |
 | 接入点 → 站点模型目录 | 匿名 `GET /api/pricing` | 展示站点公开的模型 ID、端点类别与基础计价信息。可在添加账号之前搜索和分页浏览。站点限制访问时显示读取错误。 |
-| 账号 → 模型配置 → 刷新目录 | 携带该账号推理 Key 的 `GET /v1/models` | 以当前 Key 返回的 ID 为候选。OpenAI 使用 Bearer，Anthropic 使用 `x-api-key` 与 `anthropic-version`。服务端按对应协议解读列表与分页。 |
+| 账号 → 模型配置 → 刷新目录 | `vendor-filtered` 模式：携带当前账号推理 Key 的各已配置协议族列表接口 + 匿名 `GET /api/pricing` | 先用协议族 Key 列表确定当前 Key 可见的模型范围（OpenAI 使用 Bearer，Anthropic 使用 `x-api-key` 与 `anthropic-version`，Gemini 使用 `x-goog-api-key` 并在 `/v1beta` 根路径匹配同站点部署），再从完整站点 `/api/pricing` 过滤补齐能力、端点声明与分组报价。 |
 
-对于同一部署路径，Core 使用模型 ID 将账号列表和挂牌元数据关联。端点类型优先采信 Key 列表的 `supported_endpoint_types`，其次采用该模型的站点挂牌。明确声明端点时按端点筛选，只在价表出现的模型保留在站点目录。站点关闭价表或返回登录页时，账号发现仍使用 Key 列表。
+对于同一部署路径（支持 `/v1` 与 `/v1beta` 版本前缀识别），Core 按模型 ID 将账号 Key 列表与站点挂牌合并。事实字段优先采信 `site-catalog`，其次 `key-catalog`；端点类别同时保留原始 `supported_endpoint_types` 与计费元信息于 `sourceExtras["site-catalog"]`，不因暂未适配的协议而丢弃。端点声明支持精确键映射与模板路径匹配（如 `gemini` 及 `/v1beta/models/{model}:generateContent` 映射到 `gemini-generate-content`，TTS 型号映射到 `gemini-tts`）；尚未适配的协议保留声明并标记为 `unadapted`。站点关闭价表或返回登录页时，账号发现降级保留 Key 列表。
 
-New API 的 Anthropic 列表可能把跨协议的模型统一标为 `type: model`。缺少具体端点证据时，聊天候选仍可见，用户需要在当前账号和路由手工登记该模型后才能试聊。图片生成与 Embeddings 只导入明确支持相应端点的候选。单次价显示站点给出的基础美元价，倍率按其含义展示，动态规则由中转站结算。按分组公布的报价仅在对应分组条件下展示。
+New API 的多分组报价作为只读「上游渠道报价」在价格页签展示，不将带分组条件的远端挂牌混入可编辑生效单价。单次价显示站点给出的基础美元价，倍率按其含义展示，动态规则由中转站结算。
 
 上游另有 `GET /api/user/models`，用于查询管理账号可见的分组模型；这项权限与单把推理 Key 的模型白名单可分别配置。模板从推理接口读取当前 Key 的访问范围。[挂牌与分组](../../../../references/new-api/controller/pricing.go) · [Key 目录与响应格式](../../../../references/new-api/controller/model.go)
 

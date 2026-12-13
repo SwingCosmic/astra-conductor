@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import type { EndpointProtocol, ModelParameters } from "@astra-conductor/contract/common";
+import type {
+  EndpointProtocol,
+  ModelParameters,
+  ProtocolFamilyPolicy,
+} from "@astra-conductor/contract/common";
 import type { Account, CredentialEnvelope } from "../src/models.js";
 import { openRouterReceiptPolicy } from "../src/providers/openrouter-receipt.js";
 import {
@@ -169,6 +173,37 @@ describe("single-turn model calls", () => {
     expect(String(url)).toBe("https://openrouter.ai/api/v1/generation?id=gen-verified-1");
     expect(init?.redirect).toBe("error");
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fictional-test-key");
+  });
+  it("takes a relocated decision route's credential header from its family policy", () => {
+    const [route] = bindModelRoutes(
+      [
+        {
+          protocol: "jev-decision",
+          baseUrl: "https://decision.example/v1beta",
+          relativePath: "decisions",
+        },
+      ],
+      envelope.secrets.apiKey!,
+    );
+    const bound = {
+      ...account,
+      publicMetadata: { [routeRevisionKey("jev-decision")]: route.bindingRevision },
+    };
+    // 协议默认走 Bearer；使用专用鉴权头的站点由族策略覆盖。
+    const headers = (familyPolicy?: ProtocolFamilyPolicy) => {
+      const scoped = { ...route, ...(familyPolicy && { familyPolicy }) };
+      return modelAuthorization(
+        bound,
+        { ...envelope, modelRoutes: [scoped] },
+        scoped,
+        "model",
+        "chat",
+      );
+    };
+    expect(headers()).toEqual({ Authorization: "Bearer fictional-test-key" });
+    expect(headers({ authentication: "x-goog-api-key" })).toEqual({
+      "x-goog-api-key": "fictional-test-key",
+    });
   });
   it("normalizes Anthropic total input including cached tokens and preserves an explicit zero charge", async () => {
     const { boundAccount, route, credential } = relay("anthropic-messages");

@@ -236,20 +236,15 @@ function references(provider: CustomProvider) {
     impact.value = {};
     if (models.ok) {
       const chosen = models.value.savedSelection?.selection;
-      for (const c of models.value.catalogs.filter((c) => c.providerId === provider.providerId)) {
+      for (const c of models.value.accountCatalogs.filter(
+        (c) => c.providerId === provider.providerId,
+      )) {
         const rows = (impact.value[c.accountId] ??= []);
-        for (const e of c.entries)
-          if (
-            e.presence.includes("manual") ||
-            Object.keys(e.accountOverrides.parameters).length ||
-            Object.keys(e.accountOverrides.facts).length ||
-            e.accountOverrides.prices.length ||
-            e.accountOverrides.rateCard ||
-            e.accountOverrides.presetKey
-          )
-            rows.push(e.displayName + " · " + c.protocol);
-        if (chosen?.accountId === c.accountId && chosen.protocol === c.protocol)
-          rows.push("当前测试模型 · " + chosen.modelId);
+        for (const m of c.configuredModels) {
+          rows.push(m.displayName);
+        }
+        if (chosen?.accountId === c.accountId)
+          rows.push("当前测试模型 · " + chosen.modelId + " · " + chosen.protocol);
       }
     }
     if (!r.ok) throw Error(r.error.message);

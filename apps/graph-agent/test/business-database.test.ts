@@ -464,4 +464,107 @@ describe("profile business database", () => {
     });
     expect(reopened.p.routes(provider.providerId, "cn")?.[0].protocol).toBe("openai-chat");
   });
+
+  it("migrates v5 per-endpoint model_configs into v6 unified shared + endpointOverrides rows", () => {
+    const initial = fixture();
+    const provider = initial.p.create(draft, "v5-to-v6");
+    const acc = account("acc-v5", provider.providerId);
+    initial.db.source("private").accounts.save(acc);
+
+    // Rewind model_configs, model_catalogs, and model_state to v5 schema and seed two endpoint rows for one model.
+    initial.db.db.exec(`
+      UPDATE model_state SET selected_config_id = NULL, protocol = NULL WHERE id = 1;
+      DROP TABLE model_configs;
+      CREATE TABLE model_configs (
+        id INTEGER PRIMARY KEY,
+        provider_id TEXT NOT NULL,
+        offering_id TEXT NOT NULL,
+        route_id TEXT NOT NULL,
+        upstream_model_id TEXT NOT NULL,
+        account_id TEXT REFERENCES accounts(account_id) ON DELETE CASCADE,
+        account_identity TEXT,
+        model_type TEXT NOT NULL,
+        config_json TEXT NOT NULL
+      );
+      DELETE FROM schema_migrations WHERE version >= 6;
+    `);
+    initial.db.db
+      .prepare(
+        `INSERT INTO model_configs(id, provider_id, offering_id, route_id, upstream_model_id, account_id, account_identity, model_type, config_json)
+         VALUES (10, ?, 'cn', 'openai-chat', 'gpt-5', 'acc-v5', 'id-1', 'text-llm', ?)`,
+      )
+      .run(
+        provider.providerId,
+        JSON.stringify({
+          displayName: "GPT-5",
+          modelType: "text-llm",
+          manualBinding: { visibilityRef: "private", revision: "legacy-rev" },
+          operations: {
+            chat: {
+              updatedAt: "2026-01-01T00:00:00.000Z",
+              revision: "r1",
+              facts: { contextWindow: 128000, toolCalling: "supported" },
+              parameters: { temperature: 0.7 },
+            },
+          },
+        }),
+      );
+    initial.db.db
+      .prepare(
+        `INSERT INTO model_configs(id, provider_id, offering_id, route_id, upstream_model_id, account_id, account_identity, model_type, config_json)
+         VALUES (11, ?, 'cn', 'openai-responses', 'gpt-5', 'acc-v5', 'id-1', 'text-llm', ?)`,
+      )
+      .run(
+        provider.providerId,
+        JSON.stringify({
+          displayName: "GPT-5",
+          modelType: "text-llm",
+          operations: {
+            chat: {
+              updatedAt: "2026-01-01T00:00:00.000Z",
+              revision: "r2",
+              facts: { contextWindow: 128000, toolCalling: "unsupported" },
+              parameters: { temperature: 0.2 },
+            },
+          },
+        }),
+      );
+    initial.db.db.prepare("UPDATE model_state SET selected_config_id = 11 WHERE id = 1").run();
+    initial.db.db.close();
+    open.delete(initial.db);
+
+    const reopened = fixture(initial.root);
+    const maxVersion = (
+      reopened.db.db.prepare("SELECT MAX(version) AS v FROM schema_migrations").get() as {
+        v: number;
+      }
+    ).v;
+    expect(maxVersion).toBe(6);
+
+    const rows = reopened.db.models.listForOffering(provider.providerId, "cn", "acc-v5");
+    expect(rows).toHaveLength(1);
+    const merged = rows[0]!;
+    expect(merged.modelId).toBe("gpt-5");
+    expect(merged.modelType).toBe("text-llm");
+    expect(merged.document.displayName).toBe("GPT-5");
+    expect(merged.document.manual).toMatchObject({ visibilityRef: "private" });
+    expect("revision" in (merged.document.manual ?? {})).toBe(false);
+    expect(merged.document.shared?.facts).toEqual({ contextWindow: 128000 });
+    expect(merged.document.endpointOverrides?.["openai-chat"]?.facts).toEqual({
+      toolCalling: "supported",
+    });
+    expect(merged.document.endpointOverrides?.["openai-responses"]?.facts).toEqual({
+      toolCalling: "unsupported",
+    });
+    expect(merged.document.endpointOverrides?.["openai-chat"]?.parameters).toEqual({
+      temperature: 0.7,
+    });
+    expect(merged.document.endpointOverrides?.["openai-responses"]?.parameters).toEqual({
+      temperature: 0.2,
+    });
+
+    const state = reopened.db.models.state();
+    expect(state.selectedId).toBe(merged.id);
+    expect(state.protocol).toBe("openai-responses");
+  });
 });

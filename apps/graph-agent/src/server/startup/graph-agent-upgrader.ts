@@ -336,6 +336,7 @@ interface SqliteUpgradePlan {
     | { readonly action: "delete"; readonly oldKey: GraphCatalogRow }
   >;
   readonly catalogsHaveProviderId: boolean;
+  readonly catalogsAreUnified: boolean;
   readonly packs: ReadonlyArray<{
     readonly revision: string;
     readonly nextDigest: string;
@@ -360,6 +361,7 @@ function inspectGraphSqlite(
     rateCards: [],
     catalogs: [],
     catalogsHaveProviderId: false,
+    catalogsAreUnified: false,
     packs: [],
     modelStateUpdate: null,
     clearProjectionCache: false,
@@ -461,9 +463,13 @@ function inspectGraphSqlite(
     >();
 
     if (hasTable(db, "model_configs")) {
+      const cfgCols = tableColumns(db, "model_configs");
+      const hasRouteId = cfgCols.has("route_id");
       const rows = db
         .prepare(
-          "SELECT id, provider_id, offering_id, route_id, upstream_model_id, account_id, account_identity, config_json FROM model_configs ORDER BY id",
+          hasRouteId
+            ? "SELECT id, provider_id, offering_id, route_id, upstream_model_id, account_id, account_identity, config_json FROM model_configs ORDER BY id"
+            : "SELECT id, provider_id, offering_id, '' AS route_id, upstream_model_id, account_id, account_identity, config_json FROM model_configs ORDER BY id",
         )
         .all() as GraphModelConfigRow[];
       for (const row of rows) {
@@ -489,6 +495,7 @@ function inspectGraphSqlite(
           }
           const doc = JSON.parse(row.config_json) as Record<string, unknown>;
           if (
+            hasRouteId &&
             doc.manualBinding &&
             typeof doc.manualBinding === "object" &&
             !Array.isArray(doc.manualBinding) &&
@@ -553,10 +560,26 @@ function inspectGraphSqlite(
       | { action: "delete"; oldKey: GraphCatalogRow }
     > = [];
     let catalogsHaveProviderId = false;
+    let catalogsAreUnified = false;
     if (hasTable(db, "model_catalogs")) {
       const cols = tableColumns(db, "model_catalogs");
+      catalogsAreUnified = cols.has("models_json");
       catalogsHaveProviderId = cols.has("provider_id") && cols.has("protocol_family_id");
-      if (catalogsHaveProviderId) {
+      if (catalogsAreUnified) {
+        const rows = db
+          .prepare(
+            "SELECT visibility_ref, provider_id, offering_id, account_id FROM model_catalogs",
+          )
+          .all() as GraphCatalogRow[];
+        for (const row of rows) {
+          if (
+            canonicalizeProviderId(row.provider_id ?? "") !== row.provider_id ||
+            canonicalizeOfferingId(row.offering_id) !== row.offering_id
+          ) {
+            catalogs.push({ action: "delete", oldKey: row });
+          }
+        }
+      } else if (catalogsHaveProviderId) {
         const rows = db
           .prepare(
             "SELECT visibility_ref, provider_id, offering_id, account_id, protocol_family_id, family_binding_revision FROM model_catalogs",
@@ -622,18 +645,24 @@ function inspectGraphSqlite(
     let modelStateUpdate: { selectedConfigId: number; nextBindingRevision: string | null } | null =
       null;
     if (hasTable(db, "model_state")) {
+      const stateCols = tableColumns(db, "model_state");
       const state = db
-        .prepare("SELECT selected_config_id, binding_revision FROM model_state WHERE id = 1")
-        .get() as GraphModelStateRow | undefined;
+        .prepare(
+          stateCols.has("protocol")
+            ? "SELECT selected_config_id, protocol, binding_revision FROM model_state WHERE id = 1"
+            : "SELECT selected_config_id, NULL AS protocol, binding_revision FROM model_state WHERE id = 1",
+        )
+        .get() as (GraphModelStateRow & { protocol: string | null }) | undefined;
       if (state && state.selected_config_id !== null) {
         const migrated = migratedConfigById.get(state.selected_config_id);
-        if (migrated) {
+        const routeId = migrated?.routeId || state.protocol || "";
+        if (migrated && routeId) {
           const nextBindingRevision = resolveBuiltinRouteRevision(
             providers,
             migrated.accountId !== null ? accountMap.get(migrated.accountId) : undefined,
             migrated.providerId,
             migrated.offeringId,
-            migrated.routeId,
+            routeId,
           );
           modelStateUpdate = {
             selectedConfigId: state.selected_config_id,
@@ -658,6 +687,7 @@ function inspectGraphSqlite(
       rateCards,
       catalogs,
       catalogsHaveProviderId,
+      catalogsAreUnified,
       packs,
       modelStateUpdate,
       clearProjectionCache,
@@ -1134,7 +1164,20 @@ export function createGraphAgentUpgradePlan<TActivated>(
             }
 
             if (sqlitePlan!.catalogs.length > 0) {
-              if (sqlitePlan!.catalogsHaveProviderId) {
+              if (sqlitePlan!.catalogsAreUnified) {
+                const deleteUnifiedCatalog = db.prepare(
+                  "DELETE FROM model_catalogs WHERE visibility_ref = ? AND provider_id = ? AND offering_id = ? AND account_id = ?",
+                );
+                for (const item of sqlitePlan!.catalogs) {
+                  const k = item.oldKey;
+                  deleteUnifiedCatalog.run(
+                    k.visibility_ref,
+                    k.provider_id,
+                    k.offering_id,
+                    k.account_id,
+                  );
+                }
+              } else if (sqlitePlan!.catalogsHaveProviderId) {
                 const deleteNewCatalog = db.prepare(
                   "DELETE FROM model_catalogs WHERE visibility_ref = ? AND provider_id = ? AND offering_id = ? AND account_id = ? AND protocol_family_id = ? AND family_binding_revision = ?",
                 );

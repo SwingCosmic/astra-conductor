@@ -1,24 +1,37 @@
 import {
+  modelEndpointDescriptor,
   operationForModelType,
   modelTypeForOperation,
   type ModelType,
   type ProviderOperation,
+  type UpstreamEndpointDeclaration,
 } from "@astra-conductor/contract/common";
-import type { ModelTypeSource } from "@astra-conductor/contract/graph-agent";
-import type { ConfigRow, ModelConfigDocument } from "./model-repository.js";
+import type {
+  CatalogAnomaly,
+  ModelCatalogSourceKind,
+  ModelTypeConflictEntry,
+  ModelTypeSource,
+} from "@astra-conductor/contract/graph-agent";
+import type { ConfigRow, StoredCatalogModel } from "./model-repository.js";
 import type { PackPreset, ValidatedPack } from "./model-pack.js";
 
 export interface ModelTypeEvidence {
+  /** Single effective model type; null when unverified or conflicting. */
+  modelType: ModelType | null;
+  /** Compatibility projection: empty array when unverified/conflicting, else [modelType]. */
   modelTypes: ModelType[];
+  /** Auto-derived single operation for modelType (or empty when unresolved). */
   operations: ProviderOperation[];
   typeSource: ModelTypeSource;
   typeSourceLabel: string;
+  catalogAnomaly?: CatalogAnomaly;
   userScope?: "account" | "offering";
-  /** 用户把「支持的操作」明确写成未知。 */
+  /** User explicitly marked legacy operations as unknown. */
   userUnknown: boolean;
 }
 
 const empty: ModelTypeEvidence = {
+  modelType: null,
   modelTypes: [],
   operations: [],
   typeSource: "unverified",
@@ -26,58 +39,40 @@ const empty: ModelTypeEvidence = {
   userUnknown: false,
 };
 
-function typesOf(operations: ProviderOperation[]): ModelType[] {
-  return [...new Set(operations.map((operation) => modelTypeForOperation(operation)))];
-}
-
-function readConfirmation(
-  document: ModelConfigDocument,
-): { operations: ProviderOperation[]; unknown: boolean } | null {
-  if (document.modelType) {
-    return { operations: [operationForModelType(document.modelType)], unknown: false };
-  }
+function readLegacyOperations(
+  row?: ConfigRow,
+): { modelType: ModelType | null; unknown: boolean } | null {
+  if (!row) return null;
+  if (row.modelType) return { modelType: row.modelType, unknown: false };
+  const layers = [row.document.shared, ...Object.values(row.document.endpointOverrides ?? {})];
   let seen = false;
-  const operations = new Set<ProviderOperation>();
   let unknown = false;
-  for (const group of Object.values(document.operations)) {
-    if (!group.facts || !Object.hasOwn(group.facts, "operations")) continue;
+  const types = new Set<ModelType>();
+  for (const layer of layers) {
+    if (!layer?.facts || !Object.hasOwn(layer.facts, "operations")) continue;
     seen = true;
-    const value = group.facts.operations;
-    if (value == null) unknown = true;
-    else for (const operation of value) operations.add(operation);
+    const ops = layer.facts.operations;
+    if (ops == null) unknown = true;
+    else for (const op of ops) types.add(modelTypeForOperation(op));
   }
   if (!seen) return null;
-  return { operations: [...operations], unknown: operations.size === 0 && unknown };
+  if (types.size === 1) return { modelType: [...types][0]!, unknown: false };
+  return { modelType: null, unknown: types.size === 0 && unknown };
 }
 
-function mergeRows(
-  rows: ConfigRow[],
-): { operations: ProviderOperation[]; unknown: boolean } | null {
-  let seen = false;
-  const operations = new Set<ProviderOperation>();
-  let unknown = false;
-  const confirmed = rows.filter((row) => row.document.modelType);
-  for (const row of confirmed.length ? confirmed : rows) {
-    const item = readConfirmation(row.document);
-    if (!item) continue;
-    seen = true;
-    if (item.unknown && !item.operations.length) unknown = true;
-    for (const operation of item.operations) operations.add(operation);
-  }
-  if (!seen) return null;
-  return { operations: [...operations], unknown: operations.size === 0 && unknown };
-}
-
-function fromOperations(
-  operations: ProviderOperation[],
+function singleType(
+  modelType: ModelType,
   typeSource: ModelTypeSource,
   typeSourceLabel: string,
+  userScope?: "account" | "offering",
 ): ModelTypeEvidence {
   return {
-    modelTypes: typesOf(operations),
-    operations,
+    modelType,
+    modelTypes: [modelType],
+    operations: [operationForModelType(modelType)],
     typeSource,
     typeSourceLabel,
+    ...(userScope ? { userScope } : {}),
     userUnknown: false,
   };
 }
@@ -95,32 +90,96 @@ export function seriesOperations(
   return operations.length ? operations : null;
 }
 
+export function declaredOperations(
+  declarations: UpstreamEndpointDeclaration[] | undefined,
+  operations: ProviderOperation[] | null | undefined,
+): ProviderOperation[] | null | undefined {
+  const mapped = declarations?.flatMap((d) =>
+    d.protocols.map((protocol) => modelEndpointDescriptor(protocol).operation),
+  );
+  return mapped?.length ? [...new Set([...mapped, ...(operations ?? [])])] : operations;
+}
+
+/**
+ * Derive single modelType or conflict anomaly from per-source observations.
+ * Multiple outputModalities are allowed; conflicting modelTypes produce catalogAnomaly.
+ */
+export function resolveCatalogModelType(observedBy: StoredCatalogModel["observedBy"]): {
+  modelType: ModelType | null;
+  catalogAnomaly?: CatalogAnomaly;
+} {
+  const bySource: ModelTypeConflictEntry[] = [];
+  for (const [source, obs] of Object.entries(observedBy) as [
+    ModelCatalogSourceKind,
+    NonNullable<StoredCatalogModel["observedBy"][ModelCatalogSourceKind]>,
+  ][]) {
+    const ops = declaredOperations(obs.endpointDeclarations, obs.facts?.operations) ?? [];
+    const types = [...new Set(ops.map((op) => modelTypeForOperation(op)))];
+    for (const modelType of types) {
+      if (!bySource.some((entry) => entry.source === source && entry.modelType === modelType)) {
+        bySource.push({ source, modelType });
+      }
+    }
+  }
+  const uniqueTypes = [...new Set(bySource.map((entry) => entry.modelType))];
+  if (uniqueTypes.length === 0) return { modelType: null };
+  if (uniqueTypes.length === 1) return { modelType: uniqueTypes[0]! };
+  return {
+    modelType: null,
+    catalogAnomaly: {
+      kind: "model-type-conflict",
+      conflicts: bySource,
+    },
+  };
+}
+
 export function resolveModelTypeEvidence(input: {
-  accountRows: ConfigRow[];
-  offeringRows: ConfigRow[];
-  remoteOperations: ProviderOperation[] | null | undefined;
+  accountRow?: ConfigRow;
+  offeringRow?: ConfigRow;
+  catalogModel?: StoredCatalogModel;
+  remoteOperations?: ProviderOperation[] | null;
   preset: PackPreset | undefined;
   pack: ValidatedPack;
   manual: boolean;
 }): ModelTypeEvidence {
-  const account = mergeRows(input.accountRows);
-  const offering = account ? null : mergeRows(input.offeringRows);
+  const account = readLegacyOperations(input.accountRow);
+  const offering = account ? null : readLegacyOperations(input.offeringRow);
   const user = account ?? offering;
   if (user) {
-    if (!user.operations.length) {
+    if (!user.modelType) {
       return { ...empty, userScope: account ? "account" : "offering", userUnknown: user.unknown };
     }
+    return singleType(
+      user.modelType,
+      "user",
+      input.manual && account ? "手工确认" : "用户覆盖",
+      account ? "account" : "offering",
+    );
+  }
+  if (input.catalogModel?.catalogAnomaly) {
     return {
-      ...fromOperations(user.operations, "user", input.manual && account ? "手工确认" : "用户覆盖"),
-      userScope: account ? "account" : "offering",
+      ...empty,
+      typeSource: "unverified",
+      typeSourceLabel: "异常 · 类型冲突",
+      catalogAnomaly: input.catalogModel.catalogAnomaly,
     };
   }
-  if (input.remoteOperations?.length) {
-    return fromOperations(input.remoteOperations, "remote", "远端目录");
+  if (input.catalogModel?.modelType) {
+    return singleType(input.catalogModel.modelType, "remote", "远端目录");
   }
-  const presetOperations = input.preset?.capabilities.map((capability) => capability.operation);
-  if (presetOperations?.length) return fromOperations(presetOperations, "preset", "型号预置");
+  if (input.remoteOperations?.length) {
+    const uniqueTypes = [...new Set(input.remoteOperations.map((op) => modelTypeForOperation(op)))];
+    if (uniqueTypes.length === 1) {
+      return singleType(uniqueTypes[0]!, "remote", "远端目录");
+    }
+  }
+  const presetOps = input.preset?.capabilities.map((capability) => capability.operation);
+  if (presetOps?.length) {
+    return singleType(modelTypeForOperation(presetOps[0]!), "preset", "型号预置");
+  }
   const inherited = seriesOperations(input.preset, input.pack);
-  if (inherited?.length) return fromOperations(inherited, "series", "系列参考");
+  if (inherited?.length) {
+    return singleType(modelTypeForOperation(inherited[0]!), "series", "系列参考");
+  }
   return empty;
 }

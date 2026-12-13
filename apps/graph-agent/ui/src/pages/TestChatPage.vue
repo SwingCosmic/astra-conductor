@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import type {
   ChatCharge,
   ChatResultRequest,
+  ModelEntryView,
   TestChatUsage,
 } from "@astra-conductor/contract/graph-agent";
 import {
@@ -14,7 +15,7 @@ import {
 } from "@lovekicher/omnichat";
 import "@lovekicher/omnichat/dist/omnichat.css";
 import { AppIcon } from "@astra-conductor/shared-ui";
-import { disabledReason, routeLabel, sameRoute, useModelView } from "./model-view";
+import { disabledReason, routeLabel, sameAccount, useModelView } from "./model-view";
 import { chargeStatusLabels } from "./catalog-labels";
 import ActivityPanel from "./ActivityPanel.vue";
 import { appendDelta, finishContent, type ActivityState } from "./chat-content";
@@ -23,16 +24,19 @@ import { readNativeReply } from "../services/native-chat-reply";
 const emit = defineEmits<{ configure: [] }>();
 const { service, snapshot, loadError, reload } = useModelView();
 const choice = computed(() => snapshot.value?.savedSelection);
-const catalog = computed(() =>
-  snapshot.value?.catalogs.find((item) => sameRoute(item, choice.value?.selection)),
+const accountCatalog = computed(() =>
+  snapshot.value?.accountCatalogs.find((item) => sameAccount(item, choice.value?.selection)),
 );
+const bindingRevision = computed(() => choice.value?.bindingRevision ?? null);
 const blocked = computed(
   () =>
     !!loadError.value ||
     !snapshot.value ||
-    !catalog.value ||
+    !accountCatalog.value ||
+    !bindingRevision.value ||
     choice.value?.availability.state !== "enabled",
 );
+const chosenEntry = shallowRef<ModelEntryView | null>(null);
 const messages = shallowRef<ChatMessage[]>([]);
 const draft = ref("");
 const state = ref("");
@@ -81,10 +85,41 @@ const identity = computed(() =>
     snapshot.value?.backend.contextId,
     choice.value?.selection,
     snapshot.value?.settingsRevision,
-    catalog.value?.bindingRevision,
+    bindingRevision.value,
     choice.value?.availability.state,
   ]),
 );
+
+let detailSeq = 0;
+async function loadChosenEntry() {
+  const acc = accountCatalog.value;
+  const saved = choice.value;
+  if (!acc || !saved) {
+    chosenEntry.value = null;
+    return null;
+  }
+  const seq = ++detailSeq;
+  try {
+    const res = await service.readModelDetail({
+      providerId: acc.providerId,
+      offeringId: acc.offeringId,
+      accountId: acc.accountId,
+      scope: "account",
+      modelId: saved.selection.modelId,
+    });
+    if (seq !== detailSeq) return chosenEntry.value;
+    if (!res.ok) {
+      chosenEntry.value = null;
+      return null;
+    }
+    const found = res.value.endpointEntries[saved.selection.protocol] ?? res.value.sharedEntry;
+    chosenEntry.value = found;
+    return found;
+  } catch {
+    if (seq === detailSeq) chosenEntry.value = null;
+    return null;
+  }
+}
 
 // Adapted from OmniChat's AIChatExample and AiComposer. Each submit replaces the displayed pair.
 function cancel() {
@@ -100,8 +135,9 @@ watch(
     messages.value = [];
     error.value = "";
     state.value = "";
+    void loadChosenEntry();
   },
-  { flush: "sync" },
+  { flush: "sync", immediate: true },
 );
 function resize() {
   if (!textarea.value) return;
@@ -137,10 +173,11 @@ async function submit(context: InputContext) {
 const operations: MessageOperations = {
   async sendMessage(input) {
     const view = snapshot.value,
-      route = catalog.value,
+      acc = accountCatalog.value,
+      rev = bindingRevision.value,
       saved = choice.value;
     const text = input.content.find((s) => s.type === "text")?.data.text;
-    if (!view || !route || !saved || blocked.value || controller.value || !text) return null;
+    if (!view || !acc || !rev || !saved || blocked.value || controller.value || !text) return null;
     const run = ++generation;
     const user: ChatMessage = {
       ...input,
@@ -157,10 +194,10 @@ const operations: MessageOperations = {
     const baseline = {
       instanceId: view.stamp.instanceId,
       contextId: view.backend.contextId,
-      expectedBindingRevision: route.bindingRevision,
+      expectedBindingRevision: rev,
       expectedSettingsRevision: view.settingsRevision,
     };
-    const entry = route.entries.find((e) => e.selection.modelId === saved.selection.modelId);
+    const entry = chosenEntry.value ?? (await loadChosenEntry());
     const display = {
       thinkingEnabled:
         saved.parameters.thinkingEnabled !== false && entry?.fields.reasoningMode.value !== "none",
@@ -290,7 +327,9 @@ onBeforeUnmount(() => {
       <header class="graph-card-header">
         <div>
           <h2>{{ choice?.selection.modelId ?? "未选择模型" }}</h2>
-          <span v-if="catalog" class="setting-hint">{{ routeLabel(catalog) }}</span>
+          <span v-if="accountCatalog && choice" class="setting-hint">{{
+            routeLabel(accountCatalog, choice.selection.protocol)
+          }}</span>
         </div>
         <span v-if="state" class="setting-hint" role="status">{{ state }}</span>
       </header>

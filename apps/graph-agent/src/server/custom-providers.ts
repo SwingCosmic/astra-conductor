@@ -74,7 +74,7 @@ function revised(
   return draft.offerings.map((o) => {
     const before = previous.find((x) => x.offeringId === o.offeringId);
     const beforeRoutes = before?.routes.map(normalizeStoredRoute);
-    const familyRevisions: StoredOffering["familyRevisions"] = {};
+    const familyRevisions: NonNullable<StoredOffering["familyRevisions"]> = {};
     for (const route of o.routes) {
       const family = modelEndpointDescriptor(route.protocol).protocolFamily;
       if (familyRevisions[family]) continue;
@@ -83,16 +83,21 @@ function revised(
           endpointProtocols.includes(r.protocol) &&
           modelEndpointDescriptor(r.protocol).protocolFamily === family,
       );
-      const same =
-        before?.siteBaseUrl === o.siteBaseUrl &&
-        old?.length &&
-        old.every(
-          (r) => r.baseUrl === route.baseUrl && familyVersion(r) === familyVersion(route),
-        ) &&
-        JSON.stringify(previousPolicies[family]) === JSON.stringify(draft.familyPolicies?.[family]);
-      familyRevisions[family] = same
-        ? storedFamilyRevision(providerId, before!, family)
-        : randomUUID();
+      function familyRevision() {
+        if (!before || !old?.length) return randomUUID();
+        if (before.siteBaseUrl !== o.siteBaseUrl) return randomUUID();
+        if (
+          JSON.stringify(previousPolicies[family]) !==
+          JSON.stringify(draft.familyPolicies?.[family])
+        )
+          return randomUUID();
+        for (const peer of old) {
+          if (peer.baseUrl !== route.baseUrl) return randomUUID();
+          if (familyVersion(peer) !== familyVersion(route)) return randomUUID();
+        }
+        return storedFamilyRevision(providerId, before, family);
+      }
+      familyRevisions[family] = familyRevision();
     }
     return {
       ...o,
@@ -104,20 +109,23 @@ function revised(
           route.protocol === "openai-chat"
             ? (route.chatOutputLimitField ?? old?.chatOutputLimitField ?? "max_completion_tokens")
             : undefined;
+        function bindingRevision() {
+          if (!old || !before) return randomUUID();
+          if (familyRevisions[family] !== storedFamilyRevision(providerId, before, family))
+            return randomUUID();
+          if (old.baseUrl !== route.baseUrl || old.relativePath !== route.relativePath)
+            return randomUUID();
+          if (JSON.stringify(old.requestRule) !== JSON.stringify(route.requestRule))
+            return randomUUID();
+          if (old.chatOutputLimitField !== chatOutputLimitField) return randomUUID();
+          if (old.protocolVersion !== (route.protocolVersion ?? null)) return randomUUID();
+          return old.bindingRevision;
+        }
         return {
           ...route,
           ...(chatOutputLimitField && { chatOutputLimitField }),
           protocolVersion: route.protocolVersion ?? null,
-          bindingRevision:
-            old &&
-            before &&
-            familyRevisions[family] === storedFamilyRevision(providerId, before, family) &&
-            old.baseUrl === route.baseUrl &&
-            JSON.stringify(old.requestRule) === JSON.stringify(route.requestRule) &&
-            old.chatOutputLimitField === chatOutputLimitField &&
-            old.protocolVersion === (route.protocolVersion ?? null)
-              ? old.bindingRevision
-              : randomUUID(),
+          bindingRevision: bindingRevision(),
         };
       }),
     };

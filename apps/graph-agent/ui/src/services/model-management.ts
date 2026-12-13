@@ -12,6 +12,11 @@ import { defineServiceSlice, ServiceClientBase } from "@astra-conductor/shared-u
 
 export const withGraphModels = defineServiceSlice(
   [
+    "listModels",
+    "readModelDetail",
+    "matchOpenRouter",
+    "readEndpointSelection",
+    "saveEndpointSelection",
     "getSnapshot",
     "subscribe",
     "refreshCatalog",
@@ -32,6 +37,16 @@ export const withGraphModels = defineServiceSlice(
   ],
   (Base: typeof ServiceClientBase) =>
     class GraphModelsSlice extends Base {
+      listModels: IGraphAgentService["listModels"] = (i) =>
+        this.transport.request(graphModelOperations.listModels, i);
+      readModelDetail: IGraphAgentService["readModelDetail"] = (i) =>
+        this.transport.request(graphModelOperations.readModelDetail, i);
+      matchOpenRouter: IGraphAgentService["matchOpenRouter"] = (i) =>
+        this.transport.request(graphModelOperations.matchOpenRouter, i);
+      readEndpointSelection: IGraphAgentService["readEndpointSelection"] = (i) =>
+        this.transport.request(graphModelOperations.readEndpointSelection, i);
+      saveEndpointSelection: IGraphAgentService["saveEndpointSelection"] = (i) =>
+        this.transport.request(graphModelOperations.saveEndpointSelection, i);
       getSnapshot = () => this.transport.request(graphModelOperations.getSnapshot, undefined);
       subscribe: IGraphAgentService["subscribe"] = (listener) =>
         this.transport.subscribe(graphModelEventChannel, listener);

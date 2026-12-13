@@ -3,7 +3,7 @@ import { AppError } from "../errors.js";
 import type { ActualChargeReceipt, ProviderOfferingModelPolicy } from "./model-policy.js";
 import { decimalAmount, readModelJson } from "./model-response.js";
 
-const openRouterBase = "https://openrouter.ai/api/v1";
+export const openRouterBase = "https://openrouter.ai/api/v1";
 
 export function isOpenRouterReceiptRoute(route: ModelRoute): boolean {
   return (

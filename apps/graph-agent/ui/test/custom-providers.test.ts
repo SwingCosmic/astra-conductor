@@ -11,6 +11,10 @@ import CustomProvidersPanel from "../src/pages/CustomProvidersPanel.vue";
 import NewApiAccountDialog from "../src/pages/NewApiAccountDialog.vue";
 import { graphServiceKey } from "../src/services/graph-agent-service";
 
+/** 端点芯片上的路径文本。读取未修剪的 textContent，模板换行不会混入空白。 */
+const chip = (card: { get(selector: string): { element: Element } }) =>
+  card.get(".endpoint-chip-path").element.textContent;
+
 const fail = <T>(): Promise<ServiceResult<T>> =>
   Promise.resolve({
     ok: false,
@@ -288,6 +292,123 @@ describe("GraphAgent custom providers panel & protocol-family editor", () => {
         protocol: "anthropic-messages",
         baseUrl: "https://anthropic-relay.example/v1",
         protocolVersion: "2023-06-01",
+      },
+    ]);
+    wrapper.unmount();
+  });
+
+  it("configures a Jev-compatible decision site with a path suffix and credential header from its family card", async () => {
+    const createSpy = vi.fn(
+      async (_input: Parameters<IGraphAgentService["customProviders"]["create"]>[0]) => ({
+        ok: true as const,
+        value: newApiProvider,
+      }),
+    );
+    const service = createMockService([], { create: createSpy });
+    const wrapper = mount(CustomProviderEditor, {
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+
+    await wrapper.get('input[placeholder="例如：公司中转站"]').setValue("决策中转");
+    await wrapper
+      .get('[data-family="openai"] input[type="url"]')
+      .setValue("https://relay.example/v1");
+    const addFamily = wrapper.findAll("button").find((b) => b.text().includes("Jev 决策协议族"))!;
+    await addFamily.trigger("click");
+    const jevCard = wrapper.get('[data-family="jev"]');
+    // 未覆盖时芯片显示协议默认的资源名。
+    expect(chip(jevCard)).toBe("systemone");
+    await jevCard.get('input[type="url"]').setValue("https://decision.example/api/alpha");
+    // 以斜杠开头的写法不合法：字段下给出格式提示，保存被拦下。
+    await jevCard.get('input[placeholder="systemone"]').setValue("/decisions");
+    expect(jevCard.get('input[placeholder="systemone"]').attributes("aria-invalid")).toBe("true");
+    expect(jevCard.text()).toContain("路径后缀由斜杠分隔的路径段组成");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(wrapper.get('[role="alert"]').text()).toContain("路径后缀由斜杠分隔的路径段组成");
+    await jevCard.get('input[placeholder="systemone"]').setValue("decisions");
+    expect(jevCard.get('input[placeholder="systemone"]').attributes("aria-invalid")).toBe("false");
+    expect(jevCard.text()).toContain("留空使用协议默认的 systemone");
+    expect(chip(jevCard)).toBe("decisions");
+    expect(jevCard.text()).toContain("路径 decisions");
+    // 协议默认走 Bearer；使用专用鉴权头的站点在族策略里改。
+    await jevCard.get(".rich-select-trigger").trigger("click");
+    await jevCard.get('[role="option"][data-value="x-goog-api-key"]').trigger("click");
+
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+
+    expect(createSpy).toHaveBeenCalledOnce();
+    const payload = createSpy.mock.calls[0]![0];
+    expect(payload.familyPolicies).toEqual({ jev: { authentication: "x-goog-api-key" } });
+    expect(payload.offerings[0]!.routes.find((route) => route.protocol === "jev-decision")).toEqual(
+      {
+        protocol: "jev-decision",
+        baseUrl: "https://decision.example/api/alpha",
+        protocolVersion: null,
+        relativePath: "decisions",
+      },
+    );
+    wrapper.unmount();
+  });
+
+  it("shows a stored decision path override in the editor and drops it when it returns to the protocol default", async () => {
+    const decisionProvider: CustomProvider = {
+      providerId: "custom-decision",
+      templateKind: "generic",
+      name: "决策中转",
+      icon: null,
+      revision: 3,
+      familyPolicies: { jev: { authentication: "x-goog-api-key" } },
+      offerings: [
+        {
+          offeringId: "off-decision",
+          name: "决策",
+          routes: [
+            {
+              protocol: "jev-decision",
+              baseUrl: "https://decision.example/api/alpha",
+              protocolVersion: null,
+              relativePath: "decisions",
+            },
+          ],
+        },
+      ],
+    };
+    const editSpy = vi.fn(
+      async (
+        _id: string,
+        _input: Parameters<IGraphAgentService["customProviders"]["edit"]>[1],
+      ) => ({ ok: true as const, value: decisionProvider }),
+    );
+    const service = createMockService([decisionProvider], { edit: editSpy });
+    const wrapper = mount(CustomProviderEditor, {
+      props: { provider: decisionProvider },
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+    const jevCard = wrapper.get('[data-family="jev"]');
+    expect(chip(jevCard)).toBe("decisions");
+    expect(jevCard.get('input[placeholder="systemone"]').element).toHaveProperty(
+      "value",
+      "decisions",
+    );
+
+    // 改回协议默认的资源名：不再保留覆盖值，芯片随之显示默认路径。
+    await jevCard.get('input[placeholder="systemone"]').setValue("systemone");
+    expect(chip(jevCard)).toBe("systemone");
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+
+    expect(editSpy).toHaveBeenCalledOnce();
+    const [, payload] = editSpy.mock.calls[0]!;
+    expect(payload.expectedRevision).toBe(3);
+    expect(payload.familyPolicies).toEqual({ jev: { authentication: "x-goog-api-key" } });
+    expect(payload.offerings[0]!.routes).toEqual([
+      {
+        protocol: "jev-decision",
+        baseUrl: "https://decision.example/api/alpha",
+        protocolVersion: null,
       },
     ]);
     wrapper.unmount();

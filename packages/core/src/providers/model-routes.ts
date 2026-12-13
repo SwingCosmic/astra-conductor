@@ -401,6 +401,7 @@ export function validateEncryptedRoutes(value: unknown, apiKey: string | undefin
     if (
       path.includes(apiKey) ||
       parsed.protocolVersion?.includes(apiKey) ||
+      parsed.relativePath?.includes(apiKey) ||
       (policy && JSON.stringify(policy).includes(apiKey))
     ) {
       throw new AppError("validation", "公开配置中不能包含 API Key");
@@ -430,7 +431,8 @@ export function bindModelRoutes(
         (item) =>
           item.protocol === route.protocol &&
           item.baseUrl === route.baseUrl &&
-          item.protocolVersion === route.protocolVersion,
+          item.protocolVersion === route.protocolVersion &&
+          item.relativePath === route.relativePath,
       );
       const priorLimit =
         prior?.protocol === "openai-chat"

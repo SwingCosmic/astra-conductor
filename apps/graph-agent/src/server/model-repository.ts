@@ -1,12 +1,20 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type {
+  CatalogAnomaly,
+  EndpointDeclarationState,
   EndpointProtocol,
+  JsonValue,
+  ModelCatalogSourceKind,
+  ModelFacts,
   ModelOverrides,
+  ModelParameters,
+  ModelPrice,
   ModelType,
   RateCard,
+  UpstreamEndpointDeclaration,
 } from "@astra-conductor/contract/graph-agent";
-import { AppError, type DiscoveredModel } from "@astra-conductor/core/internal";
+import { AppError } from "@astra-conductor/core/internal";
 import {
   bundledModelPack,
   validateModelPack,
@@ -14,6 +22,7 @@ import {
   type PresetSnapshot,
 } from "./model-pack.js";
 
+/** Initial v2 schema kept intact so historical migrations 2..6 replay cleanly from scratch. */
 export const modelSchema = `
 CREATE TABLE model_packs (revision TEXT PRIMARY KEY, schema_version INTEGER NOT NULL, digest TEXT NOT NULL, content_json TEXT NOT NULL);
 CREATE TABLE model_catalogs (visibility_ref TEXT NOT NULL, account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE, offering_id TEXT NOT NULL, route_id TEXT NOT NULL, binding_revision TEXT NOT NULL, retrieved_at TEXT NOT NULL, catalog_revision TEXT NOT NULL, entries_json TEXT NOT NULL, PRIMARY KEY(visibility_ref,account_id,offering_id,route_id,binding_revision));
@@ -24,70 +33,172 @@ CREATE TABLE model_rate_cards (rate_card_id TEXT NOT NULL, revision TEXT NOT NUL
 CREATE TABLE model_state (id INTEGER PRIMARY KEY CHECK(id=1), settings_revision TEXT NOT NULL, active_pack TEXT NOT NULL REFERENCES model_packs(revision),previous_pack TEXT REFERENCES model_packs(revision), selected_config_id INTEGER REFERENCES model_configs(id) ON DELETE SET NULL, operation_id TEXT, profile_id TEXT,binding_revision TEXT);
 `;
 
-export interface CatalogKey {
-  providerId: string;
-  accountId: string;
-  offeringId: string;
-  protocolFamily: string;
+export interface AccountCatalogKey {
   visibilityRef: string;
-  familyBindingRevision: string;
+  providerId: string;
+  offeringId: string;
+  accountId: string;
 }
-export interface RemoteCatalog {
-  revision: string;
+
+export interface StoredCatalogSource {
   fetchedAt: string;
-  entries: DiscoveredModel[];
+  catalogRevision: string;
+  bindingRevision: string | null;
+  incomplete?: boolean;
+  lastError?: { code: string; message: string };
 }
+
+export interface StoredModelObservation {
+  rawModelId: string;
+  bindingRevision: string | null;
+  /** Per-source raw facts preserved for incremental single-source refresh/invalidation. */
+  facts?: Partial<ModelFacts>;
+  displayName?: string;
+  prices?: ModelPrice[];
+  endpointDeclarations?: UpstreamEndpointDeclaration[];
+  endpointDeclarationState?: EndpointDeclarationState;
+  catalogRateCard?: RateCard;
+  catalogParameters?: Partial<ModelParameters>;
+}
+
+export interface StoredCatalogModel {
+  modelId: string;
+  displayName: string;
+  observedBy: Partial<Record<ModelCatalogSourceKind, StoredModelObservation>>;
+  /** Single modelType when unambiguous; null when unverified or conflicting. */
+  modelType?: ModelType | null;
+  catalogAnomaly?: CatalogAnomaly;
+  facts: Partial<ModelFacts>;
+  fieldSources?: Partial<Record<keyof ModelFacts, ModelCatalogSourceKind>>;
+  /** Sparse per-field differences across catalog sources (omitted when no conflict). */
+  fieldDiffs?: {
+    [K in keyof ModelFacts]?: Partial<Record<ModelCatalogSourceKind, ModelFacts[K]>>;
+  };
+  endpointDeclarations?: UpstreamEndpointDeclaration[];
+  endpointDeclarationState?: EndpointDeclarationState;
+  prices?: ModelPrice[];
+  catalogRateCard?: RateCard;
+  catalogParameters?: Partial<ModelParameters>;
+  /** Per-catalog-source raw extras (e.g. NewAPI endpointTypes/billing, OpenRouter canonicalSlug). */
+  sourceExtras?: Partial<Record<ModelCatalogSourceKind, Record<string, JsonValue>>>;
+}
+
+export interface StoredAccountCatalog {
+  updatedAt: string;
+  sources: Partial<Record<ModelCatalogSourceKind, StoredCatalogSource>>;
+  models: StoredCatalogModel[];
+}
+
 export interface ConfigKey {
   providerId: string;
   offeringId: string;
-  protocol: EndpointProtocol;
   modelId: string;
   accountId: string | null;
 }
+
+export type StoredOverrideLayer = Omit<ModelOverrides, "rateCard"> & {
+  updatedAt: string;
+  revision: string;
+  presetSnapshot?: PresetSnapshot;
+  stamps?: Record<string, { revision: string; updatedAt: string }>;
+  cardRefs?: Record<string, [string, string]>;
+  planPrices?: Record<string, ModelOverrides["prices"]>;
+};
+
 export interface ModelConfigDocument {
   displayName?: string;
-  /** 用户确认的模型类型。缺省时按远端目录与预置判定。 */
-  modelType?: ModelType;
-  manualBinding?: { visibilityRef: string; revision: string };
-  operations: Record<
-    string,
-    Omit<ModelOverrides, "rateCard"> & {
-      updatedAt: string;
-      revision: string;
-      presetSnapshot?: PresetSnapshot;
-      stamps?: Record<string, { revision: string; updatedAt: string }>;
-      cardRefs?: Record<string, [string, string]>;
-      planPrices?: Record<string, ModelOverrides["prices"]>;
-    }
-  >;
+  /** Manual registration is decoupled from route bindingRevision. */
+  manual?: { visibilityRef: string; registeredAt: string };
+  /** Model-level custom endpoint selection storing pure EndpointProtocol[]. */
+  endpoints?: { mode: "custom"; selected: EndpointProtocol[] };
+  /** Unified overrides applied to all selected endpoints. */
+  shared?: StoredOverrideLayer;
+  /** Sparse per-endpoint overrides keyed by EndpointProtocol. */
+  endpointOverrides?: Partial<Record<EndpointProtocol, StoredOverrideLayer>>;
 }
+
 export interface ConfigRow extends ConfigKey {
   id: number;
   accountIdentity: string | null;
-  modelType: ModelType;
+  modelType: ModelType | null;
   document: ModelConfigDocument;
 }
+
 interface ConfigRecord extends Omit<ConfigRow, "document"> {
   configJson: string;
 }
-const columns = `id,provider_id AS providerId,offering_id AS offeringId,route_id AS protocol,upstream_model_id AS modelId,account_id AS accountId,account_identity AS accountIdentity,model_type AS modelType,config_json AS configJson`;
-const predicate = `provider_id=@providerId AND offering_id=@offeringId AND route_id=@protocol AND upstream_model_id=@modelId AND account_id IS @accountId`;
+
+const columns = `id,provider_id AS providerId,offering_id AS offeringId,upstream_model_id AS modelId,account_id AS accountId,account_identity AS accountIdentity,model_type AS modelType,config_json AS configJson`;
+const predicate = `provider_id=@providerId AND offering_id=@offeringId AND upstream_model_id=@modelId AND account_id IS @accountId`;
+
 function config(row: ConfigRecord): ConfigRow {
   const { configJson, ...values } = row;
   return { ...values, document: JSON.parse(configJson) as ModelConfigDocument };
 }
+
+export function isLayerEmpty(layer?: StoredOverrideLayer): boolean {
+  if (!layer) return true;
+  if (Object.keys(layer.facts ?? {}).length > 0) return false;
+  if ((layer.prices ?? []).length > 0) return false;
+  if (Object.keys(layer.parameters ?? {}).length > 0) return false;
+  if (layer.presetKey) return false;
+  if (layer.presetOverRemote !== undefined) return false;
+  if (layer.ratePlanKey && layer.ratePlanKey !== "default") return false;
+  if (layer.cardRefs && Object.keys(layer.cardRefs).length > 0) return false;
+  if (
+    layer.planPrices &&
+    Object.values(layer.planPrices).some((items) => Array.isArray(items) && items.length > 0)
+  )
+    return false;
+  return true;
+}
+
+export function compactConfigDocument(doc: ModelConfigDocument): ModelConfigDocument {
+  const next: ModelConfigDocument = {};
+  if (doc.displayName) next.displayName = doc.displayName;
+  if (doc.manual) next.manual = doc.manual;
+  if (doc.endpoints?.selected.length) next.endpoints = doc.endpoints;
+  if (!isLayerEmpty(doc.shared)) next.shared = doc.shared;
+  if (doc.endpointOverrides) {
+    const kept: Partial<Record<EndpointProtocol, StoredOverrideLayer>> = {};
+    for (const [proto, layer] of Object.entries(doc.endpointOverrides) as [
+      EndpointProtocol,
+      StoredOverrideLayer | undefined,
+    ][]) {
+      if (!isLayerEmpty(layer)) kept[proto] = layer;
+    }
+    if (Object.keys(kept).length > 0) next.endpointOverrides = kept;
+  }
+  return next;
+}
+
+export function isConfigEmpty(doc: ModelConfigDocument, modelType: ModelType | null): boolean {
+  const compact = compactConfigDocument(doc);
+  return (
+    !compact.displayName &&
+    !compact.manual &&
+    !modelType &&
+    !compact.endpoints &&
+    !compact.shared &&
+    !compact.endpointOverrides
+  );
+}
+
 export interface ModelState {
   revision: string;
   active: string;
   previous: string | null;
   selectedId: number | null;
+  protocol: EndpointProtocol | null;
   operation: string | null;
   ioProfile: string | null;
   bindingRevision: string | null;
 }
+
 export function settingsConflict(): never {
   throw new AppError("conflict", "配置修订已变更，请重新读取后再保存");
 }
+
 export const BUNDLED_PACK_TOKEN = "$bundled";
 
 export class GraphModelRepository {
@@ -103,7 +214,7 @@ export class GraphModelRepository {
   private rawState(): ModelState {
     return this.db
       .prepare(
-        `SELECT settings_revision AS revision,active_pack AS active,previous_pack AS previous,selected_config_id AS selectedId,operation_id AS operation,profile_id AS ioProfile,binding_revision AS bindingRevision FROM model_state WHERE id=1`,
+        `SELECT settings_revision AS revision,active_pack AS active,previous_pack AS previous,selected_config_id AS selectedId,protocol AS protocol,operation_id AS operation,profile_id AS ioProfile,binding_revision AS bindingRevision FROM model_state WHERE id=1`,
       )
       .get() as ModelState;
   }
@@ -178,42 +289,40 @@ export class GraphModelRepository {
       })
       .immediate();
   }
-  getCatalog(key: CatalogKey): RemoteCatalog | undefined {
+  getAccountCatalog(key: AccountCatalogKey): StoredAccountCatalog | undefined {
     const row = this.db
       .prepare(
-        `SELECT catalog_revision AS revision,retrieved_at AS fetchedAt,entries_json AS json FROM model_catalogs WHERE visibility_ref=@visibilityRef AND provider_id=@providerId AND account_id=@accountId AND offering_id=@offeringId AND protocol_family_id=@protocolFamily AND family_binding_revision=@familyBindingRevision`,
+        `SELECT updated_at AS updatedAt,sources_json AS sourcesJson,models_json AS modelsJson FROM model_catalogs WHERE visibility_ref=@visibilityRef AND provider_id=@providerId AND offering_id=@offeringId AND account_id=@accountId`,
       )
-      .get(key) as { revision: string; fetchedAt: string; json: string } | undefined;
-    if (row)
-      return { revision: row.revision, fetchedAt: row.fetchedAt, entries: JSON.parse(row.json) };
+      .get(key) as { updatedAt: string; sourcesJson: string; modelsJson: string } | undefined;
+    if (!row) return undefined;
+    return {
+      updatedAt: row.updatedAt,
+      sources: JSON.parse(row.sourcesJson) as StoredAccountCatalog["sources"],
+      models: JSON.parse(row.modelsJson) as StoredCatalogModel[],
+    };
   }
-  removeCatalogs(keys: CatalogKey[]) {
-    if (!keys.length) return;
-    const remove = this.db.prepare(
-      "DELETE FROM model_catalogs WHERE visibility_ref=@visibilityRef AND provider_id=@providerId AND account_id=@accountId AND offering_id=@offeringId AND protocol_family_id=@protocolFamily AND family_binding_revision=@familyBindingRevision",
-    );
-    this.db.transaction(() => {
-      for (const key of keys) remove.run(key);
-    })();
+  saveAccountCatalog(key: AccountCatalogKey, catalog: StoredAccountCatalog) {
+    this.db
+      .prepare(
+        `INSERT INTO model_catalogs(visibility_ref,provider_id,offering_id,account_id,updated_at,sources_json,models_json)
+         VALUES(@visibilityRef,@providerId,@offeringId,@accountId,@updatedAt,@sourcesJson,@modelsJson)
+         ON CONFLICT(visibility_ref,provider_id,offering_id,account_id)
+         DO UPDATE SET updated_at=excluded.updated_at,sources_json=excluded.sources_json,models_json=excluded.models_json`,
+      )
+      .run({
+        ...key,
+        updatedAt: catalog.updatedAt,
+        sourcesJson: JSON.stringify(catalog.sources),
+        modelsJson: JSON.stringify(catalog.models),
+      });
   }
-  saveCatalog(key: CatalogKey, entries: DiscoveredModel[]) {
-    this.db.transaction(() => {
-      this.db
-        .prepare(
-          `DELETE FROM model_catalogs WHERE visibility_ref=@visibilityRef AND provider_id=@providerId AND account_id=@accountId AND offering_id=@offeringId AND protocol_family_id=@protocolFamily`,
-        )
-        .run(key);
-      this.db
-        .prepare(
-          "INSERT INTO model_catalogs VALUES(@visibilityRef,@providerId,@offeringId,@accountId,@protocolFamily,@familyBindingRevision,@now,@revision,@entries)",
-        )
-        .run({
-          ...key,
-          now: new Date().toISOString(),
-          revision: randomUUID(),
-          entries: JSON.stringify(entries),
-        });
-    })();
+  removeAccountCatalog(key: AccountCatalogKey) {
+    this.db
+      .prepare(
+        "DELETE FROM model_catalogs WHERE visibility_ref=@visibilityRef AND provider_id=@providerId AND offering_id=@offeringId AND account_id=@accountId",
+      )
+      .run(key);
   }
   get(key: ConfigKey): ConfigRow | undefined {
     const row = this.db
@@ -237,7 +346,6 @@ export class GraphModelRepository {
         .all(providerId, offeringId, accountId) as ConfigRecord[]
     ).map(config);
   }
-  /** 某型号在各账号下的全部配置行，跨协议端点。 */
   listAccountConfigs(providerId: string, offeringId: string, modelId: string): ConfigRow[] {
     return (
       this.db
@@ -247,37 +355,22 @@ export class GraphModelRepository {
         .all(providerId, offeringId, modelId) as ConfigRecord[]
     ).map(config);
   }
-  list(
-    providerId: string,
-    offeringId: string,
-    protocol: EndpointProtocol,
-    accountId: string | null,
-  ): ConfigRow[] {
-    return (
-      this.db
-        .prepare(
-          `SELECT ${columns} FROM model_configs WHERE provider_id=? AND offering_id=? AND route_id=? AND account_id IS ?`,
-        )
-        .all(providerId, offeringId, protocol, accountId) as ConfigRecord[]
-    ).map(config);
-  }
-  publicRoutes() {
-    return this.db
-      .prepare(
-        "SELECT DISTINCT provider_id AS providerId,offering_id AS offeringId,route_id AS protocol FROM model_configs WHERE account_id IS NULL",
-      )
-      .all() as Array<{ providerId: string; offeringId: string; protocol: EndpointProtocol }>;
-  }
+  /** Save unified model config; deletes row automatically when all fields are empty. */
   save(
     key: ConfigKey,
     accountIdentity: string | null,
-    modelType: ModelType,
+    modelType: ModelType | null,
     document: ModelConfigDocument,
-  ): number {
+  ): number | null {
     const existing = this.get(key);
     if (existing && existing.accountIdentity !== accountIdentity)
       throw new AppError("conflict", "保存配置的账号身份与当前账号不符");
-    const json = JSON.stringify(document);
+    const compact = compactConfigDocument(document);
+    if (isConfigEmpty(compact, modelType)) {
+      if (existing) this.remove(existing.id);
+      return null;
+    }
+    const json = JSON.stringify(compact);
     if (existing) {
       this.db
         .prepare("UPDATE model_configs SET model_type=?,config_json=? WHERE id=?")
@@ -287,9 +380,25 @@ export class GraphModelRepository {
     return Number(
       this.db
         .prepare(
-          "INSERT INTO model_configs(provider_id,offering_id,route_id,upstream_model_id,account_id,account_identity,model_type,config_json) VALUES(@providerId,@offeringId,@protocol,@modelId,@accountId,@accountIdentity,@modelType,@json)",
+          "INSERT INTO model_configs(provider_id,offering_id,upstream_model_id,account_id,account_identity,model_type,config_json) VALUES(@providerId,@offeringId,@modelId,@accountId,@accountIdentity,@modelType,@json)",
         )
         .run({ ...key, accountIdentity, modelType, json }).lastInsertRowid,
+    );
+  }
+  /** Ensure a lightweight row exists for model_state.selected_config_id FK without writing user overrides or modelType. */
+  ensureRow(key: ConfigKey, accountIdentity: string | null): number {
+    const existing = this.get(key);
+    if (existing) {
+      if (existing.accountIdentity !== accountIdentity)
+        throw new AppError("conflict", "保存配置的账号身份与当前账号不符");
+      return existing.id;
+    }
+    return Number(
+      this.db
+        .prepare(
+          "INSERT INTO model_configs(provider_id,offering_id,upstream_model_id,account_id,account_identity,model_type,config_json) VALUES(@providerId,@offeringId,@modelId,@accountId,@accountIdentity,NULL,'{}')",
+        )
+        .run({ ...key, accountIdentity }).lastInsertRowid,
     );
   }
   remove(id: number) {
@@ -297,15 +406,23 @@ export class GraphModelRepository {
   }
   select(
     id: number | null,
+    protocol: EndpointProtocol | null,
     operation: string | null,
     profile: string | null,
     binding: string | null,
   ) {
+    const prevId = this.rawState().selectedId;
     this.db
       .prepare(
-        "UPDATE model_state SET selected_config_id=?,operation_id=?,profile_id=?,binding_revision=? WHERE id=1",
+        "UPDATE model_state SET selected_config_id=?,protocol=?,operation_id=?,profile_id=?,binding_revision=? WHERE id=1",
       )
-      .run(id, operation, profile, binding);
+      .run(id, protocol, operation, profile, binding);
+    if (prevId !== null && prevId !== id) {
+      const prev = this.byId(prevId);
+      if (prev && isConfigEmpty(prev.document, prev.modelType)) {
+        this.remove(prevId);
+      }
+    }
   }
   card(ref?: [string, string]): RateCard | undefined {
     if (!ref) return;

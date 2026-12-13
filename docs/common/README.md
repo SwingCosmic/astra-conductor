@@ -40,6 +40,7 @@
 - [2026-11 供应商请求策略拆分与命名重构](./core/provider/policy-refactor/design.md)（已落地）：[策略分派设计](./core/provider/policy-refactor/design.md) · [扩展点取舍与出站契约](./core/provider/policy-refactor/request-hooks.md) · [实施方案](./core/provider/policy-refactor/implementation-plan.md)
 - [Kimi Code 与 Moonshot 开放平台接入](./core/provider/moonshot-kimi/design.md)：[绑定设计](./core/provider/moonshot-kimi/design.md) · [实施方案](./core/provider/moonshot-kimi/implementation-plan.md)
 - [模型类型前置与选项治理](./core/provider/model-type-governance/design.md)（进行中）：[类型与选项适用设计](./core/provider/model-type-governance/design.md) · [实施方案](./core/provider/model-type-governance/implementation-plan.md)
+- [模型目录适配：目录发现解耦、单份聚合目录、模型级统一配置与 OpenRouter 接入](./core/provider/model-catalog-adaptation/design.md)（已交付）：[目录与端点设计](./core/provider/model-catalog-adaptation/design.md) · [实施方案](./core/provider/model-catalog-adaptation/implementation-plan.md)
 - [供应商标识重构、图标分层与启动数据升级](./core/provider-identity/design.md)：[设计](./core/provider-identity/design.md) · [实施方案](./core/provider-identity/implementation-plan.md)
 
 ## 凭据共享

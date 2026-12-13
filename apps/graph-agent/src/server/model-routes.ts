@@ -18,6 +18,11 @@ export function createModelRoutes({ models, track }: GraphServices): Hono {
       return c.json({ ok: true, value });
     });
   }
+  register(ops.listModels, (i) => models.listModels(i));
+  register(ops.readModelDetail, (i) => models.readModelDetail(i));
+  register(ops.readEndpointSelection, (i) => models.readEndpointSelection(i));
+  register(ops.saveEndpointSelection, (i) => models.saveEndpointSelection(i));
+  register(ops.matchOpenRouter, (i) => models.matchOpenRouter(i));
   register(ops.saveModelDraft, (i) => models.saveModelDraft(i));
   register(ops.changeModelPack, (i) => models.changeModelPack(i));
   register(ops.estimateModelCost, (i) => models.estimateModelCost(i));

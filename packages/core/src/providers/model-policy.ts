@@ -5,8 +5,11 @@ import {
   modelEndpointDescriptor,
   parseHttpBaseUrl,
   type ActionAvailability,
+  type CatalogDiscoveryMode,
+  type EndpointDeclarationState,
   type EndpointProtocol,
   type JsonValue,
+  type ModelCatalogSourceKind,
   type ModelFacts,
   type ModelParameters,
   type ModelPrice,
@@ -14,6 +17,8 @@ import {
   type ModelRoute,
   type OfferingRouteConfig,
   type ProviderOperation,
+  type RateCard,
+  type UpstreamEndpointDeclaration,
 } from "@astra-conductor/contract/common";
 import { AppError } from "../errors.js";
 import type { Account, CredentialEnvelope } from "../models.js";
@@ -58,14 +63,36 @@ export const isCustomProviderId = (providerId: string): boolean =>
   /^custom-[a-z0-9][a-z0-9-]{0,55}$/.test(providerId);
 
 export interface DiscoveredModel {
+  /** 产生该条目的目录源（如 openrouter-catalog、site-catalog 或原生协议族）。 */
+  source?: ModelCatalogSourceKind;
+  catalogParameters?: Partial<ModelParameters>;
+  catalogRateCard?: RateCard;
+  rawModelId?: string;
+  metadataUnavailable?: boolean;
+  /** 合并站点公开目录前的协议族原始事实（供多源聚合保留各协议族独立观测）。 */
+  keyFacts?: Partial<ModelFacts>;
+  /** 站点公开目录等补充元信息（供 vendor-filtered 合并记录来源修订与独立事实）。 */
+  publicMetadata?: {
+    kind: "site-catalog" | "openrouter-catalog";
+    facts: Partial<ModelFacts>;
+    revision: string;
+    observedAt: string;
+    displayName: string;
+  };
+  /** 各目录接口专属扩展 JSON（按目录来源命名空间存放，与共用模型结构解耦）。 */
+  sourceExtras?: Partial<Record<ModelCatalogSourceKind, Record<string, JsonValue>>>;
   modelId: string;
   displayName: string;
   facts: Partial<ModelFacts>;
   prices: ModelPrice[];
-  /** Relays may list every visible ID even when they lack evidence for this route. */
-  routeSupport?: "confirmed" | "unconfirmed";
+  /** Relay evidence for the projected endpoint: declared for it, visible without endpoint evidence, or not attached to it. */
+  routeSupport?: "confirmed" | "unconfirmed" | "unsupported";
   /** Family-scoped endpoint evidence; an empty array denotes missing endpoint evidence. */
   endpointTypes?: string[];
+  /** 完整的上游端点声明，含未适配协议；由供应商策略附加，不随端点投影丢弃。 */
+  endpointDeclarations?: UpstreamEndpointDeclaration[];
+  /** 上游是否返回端点声明；未返回时全部模型记为 "not-returned"。 */
+  endpointDeclarationState?: EndpointDeclarationState;
 }
 
 export interface ModelChatUsage {
@@ -146,11 +173,18 @@ export interface CatalogPageContext {
   readonly raw: unknown;
 }
 
+/** 通用站点目录缓存端口，避免公共策略模块反向依赖具体中转站模板。 */
+export interface SiteCatalogPort {
+  beginRefresh(): () => void;
+  read(http: HttpPort, root: string): Promise<unknown>;
+}
+
 export interface CatalogCandidatesContext {
   readonly http: HttpPort;
   readonly account: Account;
   readonly route: ModelRoute;
   readonly scope: "route" | "family";
+  readonly siteCache?: SiteCatalogPort;
   readonly siteBaseUrl?: string;
   readonly signal: AbortSignal;
   readonly rawEntriesByModelId: ReadonlyMap<string, readonly unknown[]>;
@@ -221,7 +255,10 @@ export interface ProviderOfferingModelPolicy {
   readonly offeringId: string;
   /** Static route configuration projected to connection dialogs and server validation. */
   readonly routeConfig?: OfferingRouteConfig;
-  /** Catalog discovery mode (omitted defaults by protocol family). */
+  /** Explicit catalog discovery mode decoupled from inference protocol families. */
+  readonly discoveryMode?: CatalogDiscoveryMode;
+  readonly publicCatalogProvider?: string;
+  readonly requiresEndpointDeclaration?: boolean;
   readonly catalogMode?: "native" | "vendor" | "none";
   /** Additional endpoint protocols discoverable beyond standard chat endpoints. */
   readonly discoverableProtocols?: readonly EndpointProtocol[];

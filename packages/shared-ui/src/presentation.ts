@@ -4,6 +4,7 @@ import apiKeyIcon from "./assets/icon/api-key.svg";
 import bigmodelIcon from "./assets/icon/bigmodel.svg";
 import claudeIcon from "./assets/icon/claude.svg";
 import copilotIcon from "./assets/icon/copilot.svg";
+import openrouterIcon from "./assets/icon/openrouter.svg";
 import deepseekIcon from "./assets/icon/deepseek.svg";
 import geminiIcon from "./assets/icon/gemini.svg";
 import githubIcon from "./assets/icon/github.svg";
@@ -140,6 +141,12 @@ export const ICON_ASSET_META: Readonly<Record<string, IconAssetMeta>> = {
     kind: "self-backed",
     plate: "none",
     source: "OmniRoute kimi-logomark-light.svg & kimi-logomark-dark.svg (MIT); unmodified",
+  },
+  openrouter: {
+    light: openrouterIcon,
+    kind: "monochrome",
+    plate: "theme",
+    source: "OmniRoute openrouter.svg (MIT); unmodified",
   },
   deepseek: {
     light: deepseekIcon,

@@ -1,18 +1,24 @@
 import { inject, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import type {
+  AccountCatalogSummary,
   ActionAvailability,
   GraphModelSnapshot,
-  ModelCatalogView,
   ModelSelection,
 } from "@astra-conductor/contract/graph-agent";
 import { graphServiceKey } from "../services/graph-agent-service";
 import { endpointLabel } from "./catalog-labels";
 
-export function routeLabel(catalog: ModelCatalogView) {
-  return `${catalog.accountDisplayName || catalog.accountId} · ${endpointLabel(catalog.protocol)}`;
+export function routeLabel(
+  account: Pick<AccountCatalogSummary, "accountId" | "accountDisplayName">,
+  protocol: string,
+) {
+  return `${account.accountDisplayName || account.accountId} · ${endpointLabel(protocol)}`;
 }
-export function sameRoute(catalog: ModelCatalogView, selection?: ModelSelection | null) {
-  return catalog.accountId === selection?.accountId && catalog.protocol === selection.protocol;
+export function sameAccount(
+  account: Pick<AccountCatalogSummary, "providerId" | "accountId">,
+  selection?: ModelSelection | null,
+) {
+  return account.providerId === selection?.providerId && account.accountId === selection?.accountId;
 }
 export function disabledReason(action?: ActionAvailability) {
   return action?.state === "disabled" ? action.reason : undefined;

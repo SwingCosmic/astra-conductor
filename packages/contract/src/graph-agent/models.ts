@@ -1,5 +1,8 @@
 import type {
+  CatalogDiscoveryMode,
+  EndpointDeclarationState,
   EndpointProtocol,
+  ModelCatalogSourceKind,
   ProtocolFamily,
   ModelPresetOption,
   ModelType,
@@ -25,18 +28,193 @@ import type {
   PublicError,
   ReadyEvent,
   ServiceResult,
+  UpstreamEndpointDeclaration,
   ViewStamp,
 } from "../common/index.js";
 
 /** Wire inputs may select the single registered endpoint of a specialised family. */
 export type ModelCommandInput<T> = {
   [K in keyof T]: K extends "selection"
-    ? ProviderRouteSelectionInput
+    ? T[K] extends ModelSelection
+      ? ProviderRouteSelectionInput
+      : T[K]
     : K extends "choice" | "draft"
       ? ModelCommandInput<T[K]>
       : T[K];
 };
+export interface ModelRefSelection {
+  providerId: string;
+  accountId: string;
+  modelId: string;
+  protocol?: EndpointProtocol;
+}
+export interface ModelTypeConflictEntry {
+  source: ModelCatalogSourceKind;
+  modelType: ModelType;
+}
+export interface CatalogAnomaly {
+  kind: "model-type-conflict";
+  conflicts: ModelTypeConflictEntry[];
+}
+export interface OpenRouterSkippedField {
+  field: string;
+  label: string;
+  reason: string;
+}
+export interface MatchOpenRouterRequest extends CommandContext {
+  selection: ModelRefSelection;
+  expectedBindingRevision?: string;
+  expectedSettingsRevision: string;
+  scope: "account" | "offering";
+  vendor?: string;
+  modelType: ModelType;
+  operation: ProviderOperation;
+  draftRevision: string;
+}
+export interface ModelImportSource {
+  modelId: string;
+  observedAt: string;
+  referenceUrl: string;
+}
+export interface OpenRouterCandidate extends ModelImportSource {
+  matchId: string;
+  displayName: string;
+  modelTypes: ModelType[];
+  changes: ModelFieldChange[];
+  parameterChanges: ModelParameterChange[];
+  priceChanges: ModelPriceChange[];
+  rateCard?: RateCard;
+  skipped: OpenRouterSkippedField[];
+}
+export interface OpenRouterMatches {
+  draftRevision: string;
+  candidates: OpenRouterCandidate[];
+}
+export type ModelListStatusFilter = "all" | "configured" | "executable" | "anomaly" | "unadapted";
+export interface ListModelsRequest {
+  providerId: string;
+  offeringId: string;
+  accountId: string;
+  scope: "account" | "offering";
+  protocolFamily?: ProtocolFamily;
+  protocol?: EndpointProtocol;
+  status?: ModelListStatusFilter;
+  modelType?: ModelType;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+export interface CatalogSourceSummary {
+  source: ModelCatalogSourceKind;
+  state: "not-loaded" | "ready" | "error";
+  fetchedAt: string | null;
+  catalogRevision: string | null;
+  modelCount: number;
+  error: PublicError | null;
+}
+export interface ModelListItem {
+  modelId: string;
+  displayName: string;
+  presence: "remote" | "manual" | "remote-and-manual" | "missing";
+  configured: boolean;
+  executable: boolean;
+  modelType: ModelType | null;
+  typeSource: ModelTypeSource;
+  typeSourceLabel: string;
+  catalogAnomaly?: CatalogAnomaly;
+  inputModalities: string[];
+  outputModalities: string[];
+  effectiveEndpointCount: number;
+  effectiveProtocols: EndpointProtocol[];
+  configuredProtocols: EndpointProtocol[];
+  unadaptedProtocolCount: number;
+  isSavedTestModel: boolean;
+}
+export interface ModelListPage {
+  providerId: string;
+  offeringId: string;
+  accountId: string;
+  scope: "account" | "offering";
+  discoveryMode: CatalogDiscoveryMode;
+  catalog: CatalogState;
+  refreshing: boolean;
+  incomplete: boolean;
+  sources: CatalogSourceSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: {
+    all: number;
+    configured: number;
+    executable: number;
+    anomaly: number;
+    unadapted: number;
+  };
+  items: ModelListItem[];
+}
+export interface ReadModelDetailRequest {
+  providerId: string;
+  offeringId: string;
+  accountId: string;
+  scope: "account" | "offering";
+  modelId: string;
+}
+export interface ModelDetailView {
+  providerId: string;
+  offeringId: string;
+  accountId: string;
+  scope: "account" | "offering";
+  modelId: string;
+  displayName: string;
+  presence: "remote" | "manual" | "remote-and-manual" | "missing";
+  modelType: ModelType | null;
+  typeSource: ModelTypeSource;
+  typeSourceLabel: string;
+  catalogAnomaly?: CatalogAnomaly;
+  isSavedTestModel: boolean;
+  settingsRevision: string;
+  endpointSupport: ModelEndpointSupport;
+  sharedEntry: ModelEntryView | null;
+  endpointEntries: Partial<Record<EndpointProtocol, ModelEntryView>>;
+  overriddenProtocols: EndpointProtocol[];
+  sources: AggregatedModelSource[];
+  summaryFields: AggregatedModelFields;
+  fieldConflicts: AggregatedFieldConflict[];
+  familyVariants: AggregatedModelFamilyVariant[];
+  endpointDeclarations: UpstreamEndpointDeclaration[];
+  endpointDeclarationState: EndpointDeclarationState;
+  catalogPrices: ModelPrice[];
+  catalogRateCard: RateCard | null;
+  sourceExtras?: Partial<Record<ModelCatalogSourceKind, Record<string, JsonValue>>>;
+}
+export interface AccountCatalogSummary {
+  providerId: string;
+  offeringId: string;
+  accountId: string;
+  accountDisplayName: string;
+  discoveryMode: CatalogDiscoveryMode;
+  catalog: CatalogState;
+  refreshing: boolean;
+  incomplete: boolean;
+  sources: CatalogSourceSummary[];
+  families: ProtocolFamily[];
+  endpoints: FamilyEndpointSummary[];
+  refresh: ActionAvailability;
+  register: ActionAvailability;
+  configuredModels: Array<{ modelId: string; displayName: string }>;
+}
 export interface IGraphAgentModelService {
+  listModels(input: ListModelsRequest): Promise<ServiceResult<ModelListPage>>;
+  readModelDetail(input: ReadModelDetailRequest): Promise<ServiceResult<ModelDetailView>>;
+  matchOpenRouter(
+    input: ModelCommandInput<MatchOpenRouterRequest>,
+  ): Promise<ServiceResult<OpenRouterMatches>>;
+  readEndpointSelection(
+    input: ReadEndpointSelectionRequest,
+  ): Promise<ServiceResult<ModelEndpointSupport>>;
+  saveEndpointSelection(
+    input: SaveEndpointSelectionRequest,
+  ): Promise<ServiceResult<GraphModelSnapshot>>;
   estimateModelCost(input: EstimateModelCostRequest): Promise<ServiceResult<BillingEstimate>>;
   previewModelDraft(
     input: ModelCommandInput<SaveModelDraftRequest>,
@@ -68,6 +246,7 @@ export interface IGraphAgentModelService {
 export type ModelTypeSource = "user" | "remote" | "preset" | "series" | "unverified";
 
 export interface ModelOverrides {
+  importSources?: Record<string, ModelImportSource>;
   facts: Partial<ModelFacts>;
   prices: Array<ModelPriceKey & { amount: string | null }>;
   parameters: Partial<ModelParameters>;
@@ -122,7 +301,9 @@ export interface ModelEntryView {
   parameters: ModelParameters;
   accountOverrides: ModelOverrides;
   offeringOverrides: ModelOverrides;
-  parameterSources: Partial<Record<keyof ModelParameters, "account" | "offering" | "preset">>;
+  parameterSources: Partial<
+    Record<keyof ModelParameters, "account" | "offering" | "preset" | "remote">
+  >;
   rateCard: RateCard | null;
   ratePlanKey: string;
   rateCards: Record<string, RateCard>;
@@ -184,6 +365,7 @@ export interface ModelCatalogView {
 
 export interface FamilyEndpointSummary {
   protocol: EndpointProtocol;
+  protocolFamily: ProtocolFamily;
   label: string;
   modelType: ModelType;
   operation: ProviderOperation;
@@ -193,7 +375,34 @@ export interface FamilyEndpointSummary {
   hidden?: boolean;
 }
 
+/** 端点集合中的一项：真实端点 ID 及其所属协议族与当前有效绑定（未绑定路由时为 null）。 */
+export interface EndpointSupportItem {
+  protocol: EndpointProtocol;
+  protocolFamily: ProtocolFamily;
+  bindingRevision: string | null;
+}
+
+/** 模型的端点支持集合。各项都是跨协议族去重后的完整集合，不随具体协议族筛选收窄。 */
+export interface ModelEndpointSupport {
+  inheritedEndpoints?: EndpointSupportItem[];
+  /** 用户改变勾选并保存后为自定义模式；未保存选择时为自动模式。 */
+  mode: "auto" | "custom";
+  /** 元数据明确支持该模型类型、且存在协议族连接基础的已适配端点；隐藏端点还须满足各自条件。 */
+  compatibleEndpoints: EndpointSupportItem[];
+  /** 兼容端点中，按远端声明、预置及既有手工确认规则自动得到的支持集合。 */
+  autoAvailableEndpoints: EndpointSupportItem[];
+  /** 用户显式保存的非空端点集合；自动模式下为空。 */
+  selectedEndpoints: EndpointSupportItem[];
+  /** 自动模式取全部自动可用端点；自定义模式取所保存选择中当前仍然有效的项。 */
+  effectiveEndpoints: EndpointSupportItem[];
+  /** 有效支持端点中，当前账号、真实路由、授权及适配器均允许执行的项。 */
+  executableEndpoints: EndpointSupportItem[];
+}
+
 export interface FamilyModelItem {
+  catalogRateCard?: RateCard;
+  catalogFacts?: Partial<ModelFacts>;
+  catalogPrices?: ModelPrice[];
   modelId: string;
   displayName: string;
   /** 来自远端目录、手工登记或预置的综合存在标记 */
@@ -207,6 +416,11 @@ export interface FamilyModelItem {
   typeSource: ModelTypeSource;
   typeSourceLabel: string;
   isSavedTestModel: boolean;
+  /** 完整的上游端点声明，含未适配协议；未适配项的 adaptation 为 "unadapted"。 */
+  endpointDeclarations?: UpstreamEndpointDeclaration[];
+  endpointDeclarationState?: EndpointDeclarationState;
+  /** 端点支持集合与选择模式。列表的端点数量取 effectiveEndpoints 的跨族去重数。 */
+  endpointSupport?: ModelEndpointSupport;
 }
 
 export interface FamilyCatalogView {
@@ -227,6 +441,78 @@ export interface FamilyCatalogView {
   publicModels: FamilyModelItem[];
 }
 
+/** 聚合条目在单个来源下的观测记录。 */
+export interface AggregatedModelSource {
+  kind: ModelCatalogSourceKind;
+  /** 该来源下规范化后的模型 ID。 */
+  modelId: string;
+  /** 该来源返回的原始 ID。 */
+  rawModelId: string;
+  observedAt: string;
+  catalogRevision: string;
+  /** 公开目录没有族绑定，记为 null。 */
+  bindingRevision: string | null;
+}
+
+/** 聚合条目中带来源的取值；来源未提供该字段时 source 为 null。 */
+export interface AggregatedFieldValue<T> {
+  value: T;
+  source: ModelCatalogSourceKind | null;
+}
+
+export type AggregatedModelFields = {
+  [K in keyof ModelFacts]?: AggregatedFieldValue<ModelFacts[K]>;
+};
+
+/** 同一字段在不同来源下的不同有效取值，供详情比较。 */
+export type AggregatedFieldConflict = {
+  [K in keyof ModelFacts]: {
+    field: K;
+    values: Array<{ value: ModelFacts[K]; source: ModelCatalogSourceKind }>;
+  };
+}[keyof ModelFacts];
+
+export interface AggregatedModelFamilyVariant {
+  protocolFamily: ProtocolFamily;
+  /** 该族目录返回的原始字段；未提供的字段不出现。 */
+  fields: Partial<ModelFacts>;
+  /** 按该族读取的有效字段；该族未提供的字段带补齐来源。 */
+  effectiveFields: AggregatedModelFields;
+}
+
+/** 跨族端点并集中的一项，保留支持关系的证据来源与连接绑定。 */
+export interface AggregatedModelEndpoint {
+  protocol: EndpointProtocol;
+  protocolFamily: ProtocolFamily;
+  source: ModelCatalogSourceKind;
+  adaptation: UpstreamEndpointDeclaration["adaptation"];
+  /** 所属协议族没有连接基础时为 null。 */
+  bindingRevision: string | null;
+}
+
+/** 「全部」视图的一行：当前账号范围内按完整模型 ID 聚合的条目。 */
+export interface AggregatedModelItem extends FamilyModelItem {
+  modelId: string;
+  displayName: string;
+  sources: AggregatedModelSource[];
+  /** 聚合概览中按字段优先级选出的值及其来源。 */
+  summaryFields: AggregatedModelFields;
+  familyVariants: AggregatedModelFamilyVariant[];
+  fieldConflicts: AggregatedFieldConflict[];
+  endpoints: AggregatedModelEndpoint[];
+  endpointDeclarations: UpstreamEndpointDeclaration[];
+  endpointDeclarationState: EndpointDeclarationState;
+  endpointSupport: ModelEndpointSupport;
+}
+
+export interface AggregatedCatalogView {
+  providerId: string;
+  offeringId: string;
+  accountId: string;
+  incomplete: boolean;
+  models: AggregatedModelItem[];
+  publicModels: AggregatedModelItem[];
+}
 export interface GraphModelSnapshot {
   stamp: ViewStamp<"graph-agent.models">;
   backend: BackendContext;
@@ -238,10 +524,11 @@ export interface GraphModelSnapshot {
     series: string;
     operations: ProviderOperation[];
   })[];
-  catalogs: ModelCatalogView[];
-  familyCatalogs: FamilyCatalogView[];
+  /** 账号级目录与路由元信息摘要（不再全量下发重型模型树）。 */
+  accountCatalogs: AccountCatalogSummary[];
   savedSelection: {
     selection: ModelSelection;
+    bindingRevision: string | null;
     parameters: ModelParameters;
     availability: ActionAvailability;
   } | null;
@@ -252,6 +539,11 @@ export interface BoundModelCommand extends CommandContext {
   expectedBindingRevision: string;
 }
 
+export interface AccountCatalogRefreshRequest extends CommandContext {
+  accountId: string;
+  /** 仅重试指定目录来源时传入；省略时按该账号的发现模式刷新全部来源。 */
+  source?: ModelCatalogSourceKind;
+}
 export interface RouteBindingRequest extends CommandContext {
   accountId: string;
   protocol: EndpointProtocol;
@@ -262,9 +554,15 @@ export interface FamilyCatalogRequest extends CommandContext {
   protocolFamily: ProtocolFamily;
   expectedFamilyBindingRevision: string;
 }
-export type RefreshCatalogRequest = FamilyCatalogRequest | RouteBindingRequest;
+export type RefreshCatalogRequest =
+  | AccountCatalogRefreshRequest
+  | FamilyCatalogRequest
+  | RouteBindingRequest;
 
-export interface EditManualModelRequest extends BoundModelCommand {
+export interface EditManualModelRequest extends CommandContext {
+  selection: ModelRefSelection;
+  expectedBindingRevision?: string;
+  endpointSelection?: SaveEndpointSelectionRequest["choice"];
   expectedSettingsRevision: string;
   change:
     | {
@@ -307,8 +605,19 @@ export type ModelParameterChange =
   | { field: keyof ModelParameters; operation: "clear" }
   | { field: keyof ModelParameters; operation: "set"; value: string | number | boolean | null };
 
-export interface SaveModelDraftRequest extends EditModelOverrideRequest {
+export type ModelDraftTarget = "shared" | { protocol: EndpointProtocol };
+
+export interface SaveModelDraftRequest extends CommandContext {
+  selection: ModelRefSelection;
+  expectedBindingRevision?: string;
+  expectedSettingsRevision: string;
+  /** 写入目标：默认 "shared"（公共配置，对全部已选端点生效），或指定具体协议端点做稀疏覆写。 */
+  target?: ModelDraftTarget;
+  matchId?: string;
+  endpointSelection?: SaveEndpointSelectionRequest["choice"];
   scope: "account" | "offering";
+  changes: ModelFieldChange[];
+  priceChanges: ModelPriceChange[];
   parameterChanges: ModelParameterChange[];
   presetKey?: string | null;
   operation?: ProviderOperation;
@@ -353,8 +662,33 @@ export interface SaveModelSelectionRequest extends CommandContext {
   } | null;
 }
 
+/** 端点选择按供应商、接入点、账号与模型 ID 定位；协议族不在定位键中。 */
+export interface EndpointSelectionTarget extends CommandContext {
+  accountId: string;
+  providerId: string;
+  modelId: string;
+}
+
+export interface ReadEndpointSelectionRequest extends EndpointSelectionTarget {
+  scope: "account" | "offering";
+}
+
+export interface SaveEndpointSelectionRequest extends ReadEndpointSelectionRequest {
+  expectedSettingsRevision: string;
+  /** 保存所选协议端点集合；传 null 删除本层选择覆盖，恢复自动模式。 */
+  choice: { endpoints: EndpointProtocol[] } | null;
+}
+
 /** Display labels for billing meters shared by the catalog and the rate-card editor. */
 export const modelMeterLabels: Record<string, string> = {
+  inputImages: "输入图片张数",
+  inputImageTokens: "输入图片 tokens",
+  outputImageTokens: "输出图片 tokens",
+  webSearches: "联网搜索次数",
+  inputAudioTokens: "输入音频 tokens",
+  outputAudioTokens: "输出音频 tokens",
+  cachedAudioTokens: "缓存音频 tokens",
+  cacheWrite1hTokens: "缓存写入 1 小时 tokens",
   inputTokens: "总输入 tokens",
   uncachedInputTokens: "普通输入 tokens",
   outputTokens: "输出 tokens",

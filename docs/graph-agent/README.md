@@ -17,6 +17,8 @@ GraphAgent 是以自由执行图（Execution Graph）为核心的多智能体协
 - [单轮测试对话设计](./design/test-chat-streaming.md)：原生协议流式回答、思考过程展示及与正式会话的衔接。
 - [Web 共享目录记忆](./design/web-shared-vault.md)：独立 Web 入口复用已授权共享凭据库的绑定与解析规则。
 - [模型配置 UI 专题](./ui/model-configuration/README.md) · [UI 交互优化设计](./ui/interaction-refinement/design.md)
+- [模型目录适配设计](../common/core/provider/model-catalog-adaptation/design.md)：目录发现解耦、单份聚合目录、模型级统一配置、OpenRouter 接入及匹配填充与预置数据弹框（已交付）· [实施方案](../common/core/provider/model-catalog-adaptation/implementation-plan.md)。
+- [试聊选型设计](./test-chat-selection/design.md)：试聊输入区域直接选择账号、模型与端点并调整思考强度，退役全局测试绑定（待实施）· [实施方案](./test-chat-selection/implementation-plan.md)。
 - [运行与配置说明](../../apps/graph-agent/README.md)：Web 与桌面端启动命令、Profile 与环境变量说明。
 
 ## 共用底座与研究资料

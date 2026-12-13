@@ -16,7 +16,17 @@ New API 模板的公开目录由 `service.customProviders.listSiteModels` 读取
 
 ```ts
 interface IGraphAgentModelService {
+  listModels(input: ListModelsRequest): Promise<ServiceResult<ModelListPage>>;
+  readModelDetail(input: ReadModelDetailRequest): Promise<ServiceResult<ModelDetailView>>;
+  matchOpenRouter(input: MatchOpenRouterRequest): Promise<ServiceResult<OpenRouterMatches>>;
+  readEndpointSelection(
+    input: ReadEndpointSelectionRequest,
+  ): Promise<ServiceResult<ModelEndpointSupport>>;
+  saveEndpointSelection(
+    input: SaveEndpointSelectionRequest,
+  ): Promise<ServiceResult<GraphModelSnapshot>>;
   estimateModelCost(input: EstimateModelCostRequest): Promise<ServiceResult<BillingEstimate>>;
+  previewModelDraft(input: SaveModelDraftRequest): Promise<ServiceResult<ModelEntryView>>;
   saveModelDraft(input: SaveModelDraftRequest): Promise<ServiceResult<GraphModelSnapshot>>;
   changeModelPack(input: ChangeModelPackRequest): Promise<ServiceResult<GraphModelSnapshot>>;
   getSnapshot(): Promise<ServiceResult<GraphModelSnapshot>>;
@@ -117,57 +127,67 @@ type CatalogState =
     }
   | { state: "unavailable"; reason: string };
 
-interface ModelCatalogView {
-  protocolFamily?: ProtocolFamily;
-  familyBindingRevision?: string;
-  accountDisplayName: string;
+interface AccountCatalogSummary {
   providerId: string;
   offeringId: string;
   accountId: string;
-  protocol: EndpointProtocol;
-  bindingRevision: string;
+  accountDisplayName: string;
+  discoveryMode: CatalogDiscoveryMode;
   catalog: CatalogState;
   refreshing: boolean;
-  lastRefreshError: PublicError | null;
-  entries: ModelEntryView[];
-  publicEntries: ModelEntryView[];
-  register: ActionAvailability;
+  incomplete: boolean;
+  sources: CatalogSourceSummary[];
+  families: ProtocolFamily[];
+  endpoints: FamilyEndpointSummary[];
   refresh: ActionAvailability;
-}
-
-interface FamilyEndpointSummary {
-  protocol: EndpointProtocol;
-  label: string;
-  modelType: ModelType;
-  operation: ProviderOperation;
-  bindingRevision: string;
   register: ActionAvailability;
+  configuredModels: Array<{ modelId: string; displayName: string }>;
 }
 
-interface FamilyModelItem {
+interface ModelListPage {
+  providerId: string;
+  offeringId: string;
+  accountId: string;
+  scope: "account" | "offering";
+  discoveryMode: CatalogDiscoveryMode;
+  catalog: CatalogState;
+  refreshing: boolean;
+  incomplete: boolean;
+  sources: CatalogSourceSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: { all: number; configured: number; executable: number; anomaly: number; unadapted: number };
+  items: ModelListItem[];
+}
+
+interface ModelDetailView {
+  providerId: string;
+  offeringId: string;
+  accountId: string;
+  scope: "account" | "offering";
   modelId: string;
   displayName: string;
   presence: "remote" | "manual" | "remote-and-manual" | "missing";
-  availableProtocols: EndpointProtocol[];
-  configuredProtocols: EndpointProtocol[];
-  inferredOperations: ProviderOperation[];
+  modelType: ModelType | null;
+  typeSource: ModelTypeSource;
+  typeSourceLabel: string;
+  catalogAnomaly?: CatalogAnomaly;
   isSavedTestModel: boolean;
-}
-
-interface FamilyCatalogView {
-  providerId: string;
-  offeringId: string;
-  accountId: string;
-  accountDisplayName: string;
-  protocolFamily: ProtocolFamily;
-  familyBindingRevision?: string;
-  catalog: CatalogState;
-  refreshing: boolean;
-  lastRefreshError: PublicError | null;
-  refresh: ActionAvailability;
-  endpoints: FamilyEndpointSummary[];
-  models: FamilyModelItem[];
-  publicModels: FamilyModelItem[];
+  settingsRevision: string;
+  endpointSupport: ModelEndpointSupport;
+  sharedEntry: ModelEntryView | null;
+  endpointEntries: Partial<Record<EndpointProtocol, ModelEntryView>>;
+  overriddenProtocols: EndpointProtocol[];
+  sources: AggregatedModelSource[];
+  summaryFields: AggregatedModelFields;
+  fieldConflicts: AggregatedFieldConflict[];
+  familyVariants: AggregatedModelFamilyVariant[];
+  endpointDeclarations: UpstreamEndpointDeclaration[];
+  endpointDeclarationState: EndpointDeclarationState;
+  catalogPrices: ModelPrice[];
+  catalogRateCard: RateCard | null;
+  sourceExtras?: Partial<Record<ModelCatalogSourceKind, Record<string, JsonValue>>>;
 }
 
 interface GraphModelSnapshot {
@@ -181,10 +201,10 @@ interface GraphModelSnapshot {
     series: string;
     operations: ProviderOperation[];
   })[];
-  catalogs: ModelCatalogView[];
-  familyCatalogs: FamilyCatalogView[];
+  accountCatalogs: AccountCatalogSummary[];
   savedSelection: {
     selection: ModelSelection;
+    bindingRevision: string | null;
     parameters: ModelParameters;
     availability: ActionAvailability;
   } | null;
@@ -229,12 +249,18 @@ interface ModelParameters {
 
 | 方法与路径                                         | 输入 → 输出                                        |
 | -------------------------------------------------- | -------------------------------------------------- |
-| `GET /api/v1/graph-agent/models/snapshot`          | 无 → `GraphModelSnapshot`                          |
-| `POST /api/v1/graph-agent/models/draft/save` | `SaveModelDraftRequest` → 原子提交当前作用域的草稿，返回模型快照 |
+| `GET /api/v1/graph-agent/models/snapshot`          | 无 → 轻量 `GraphModelSnapshot`（账号摘要、预置与当前测试选择） |
+| `POST /api/v1/graph-agent/models/list`             | `ListModelsRequest` → 分页 `ModelListPage`（默认每页 200 条，上限 500） |
+| `POST /api/v1/graph-agent/models/detail`           | `ReadModelDetailRequest` → 单模型 `ModelDetailView` |
+| `POST /api/v1/graph-agent/models/match-openrouter` | `MatchOpenRouterRequest` → `OpenRouterMatches`（含本地化结构化跳过项） |
+| `POST /api/v1/graph-agent/models/endpoints/read`   | `ReadEndpointSelectionRequest` → `ModelEndpointSupport` |
+| `POST /api/v1/graph-agent/models/endpoints/save`   | `SaveEndpointSelectionRequest` → `GraphModelSnapshot` |
+| `POST /api/v1/graph-agent/models/draft/preview`    | `SaveModelDraftRequest` → `ModelEntryView` |
+| `POST /api/v1/graph-agent/models/draft/save` | `SaveModelDraftRequest`（支持 `target: "shared" \| { protocol }`） → 原子提交当前作用域草稿，返回模型快照 |
 | `POST /api/v1/graph-agent/models/packs/change` | `ChangeModelPackRequest` → 导入、更新或回滚后的快照 |
 | `POST /api/v1/graph-agent/models/pricing/estimate` | `EstimateModelCostRequest` → `BillingEstimate` |
-| `POST /api/v1/graph-agent/models/catalogs/refresh` | `RefreshCatalogRequest` → `GraphModelSnapshot`     |
-| `POST /api/v1/graph-agent/models/entries/edit`     | `EditManualModelRequest` → `GraphModelSnapshot`    |
+| `POST /api/v1/graph-agent/models/catalogs/refresh` | `RefreshCatalogRequest`（支持账号级刷新与按 `source` 单源重试） → `GraphModelSnapshot` |
+| `POST /api/v1/graph-agent/models/entries/edit`     | `EditManualModelRequest`（模型级手工登记/移除，不绑定 `bindingRevision`） → `GraphModelSnapshot` |
 | `POST /api/v1/graph-agent/models/presets/select`   | `SelectPresetRequest` → `GraphModelSnapshot`       |
 | `POST /api/v1/graph-agent/models/overrides/edit`   | `EditModelOverrideRequest` → `GraphModelSnapshot`  |
 | `POST /api/v1/graph-agent/models/selection/save`   | `SaveModelSelectionRequest` → `GraphModelSnapshot` |

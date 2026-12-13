@@ -33,6 +33,8 @@ export interface ModelRouteInput {
   protocol: EndpointProtocol;
   baseUrl: string;
   protocolVersion?: string | null;
+  /** 覆盖端点描述的默认相对路径；仅 pathOverridable 端点可用，省略时取默认值。 */
+  relativePath?: string;
 }
 export interface ProtocolFamilyPolicy {
   catalog?: "none";
@@ -173,6 +175,32 @@ export function parseHttpBaseUrl(value: unknown, field: string): string {
   return url.href.replace(/\/+$/, "");
 }
 
+/**
+ * 路由覆盖的端点相对路径是否合法：由不带头尾斜杠的路径段组成，
+ * 不含查询串、片段、相对路径段，也不能夹带密钥形态的内容。
+ */
+export function isEndpointRelativePath(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 128) return false;
+  const segments = value.split("/");
+  return (
+    segments.every((segment) => /^[A-Za-z0-9._~-]+$/.test(segment)) &&
+    !segments.some((segment) => segment === "." || segment === "..") &&
+    !segments.some((segment) => /^(?:sk-|nap_)[a-z0-9_-]{8,}$/i.test(segment))
+  );
+}
+
+export function parseEndpointRelativePath(value: unknown, field: string): string {
+  if (!isEndpointRelativePath(value)) return fail(field);
+  return value;
+}
+
+/** 路由实际使用的端点相对路径：路由未覆盖时取端点描述的默认值。 */
+export function endpointRelativePath(
+  route: Pick<ModelRouteInput, "protocol" | "relativePath">,
+): string {
+  return route.relativePath ?? modelEndpointDescriptor(route.protocol).relativePath;
+}
+
 export function parseModelRouteInput(value: unknown): ModelRouteInput {
   const r = object(value, "routes");
   exact(
@@ -184,12 +212,20 @@ export function parseModelRouteInput(value: unknown): ModelRouteInput {
       "protocolVersion",
       "requestRule",
       "chatOutputLimitField",
+      "relativePath",
     ],
     "routes",
   );
   const protocol = resolveEndpointProtocol(r.protocol, r.protocolFamily);
-  if (r.requestRule !== undefined && !modelEndpointDescriptor(protocol).chatExecutable)
-    return fail("requestRule");
+  const descriptor = modelEndpointDescriptor(protocol);
+  if (r.requestRule !== undefined && !descriptor.chatExecutable) return fail("requestRule");
+  if (r.relativePath !== undefined && !descriptor.pathOverridable) return fail("relativePath");
+  // 与端点默认路径相同的覆盖值按省略处理，同一生效路径只保留一种写法。
+  const overridden =
+    r.relativePath === undefined
+      ? undefined
+      : parseEndpointRelativePath(r.relativePath, "relativePath");
+  const relativePath = overridden === descriptor.relativePath ? undefined : overridden;
   if (
     r.chatOutputLimitField !== undefined &&
     (protocol !== "openai-chat" ||
@@ -219,6 +255,7 @@ export function parseModelRouteInput(value: unknown): ModelRouteInput {
     ...(r.chatOutputLimitField !== undefined && {
       chatOutputLimitField: r.chatOutputLimitField as "max_tokens" | "max_completion_tokens",
     }),
+    ...(relativePath !== undefined && { relativePath }),
     protocolVersion: version ?? (protocol === "anthropic-messages" ? "2023-06-01" : null),
   };
 }

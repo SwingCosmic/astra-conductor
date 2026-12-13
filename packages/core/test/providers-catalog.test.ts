@@ -43,6 +43,7 @@ describe("provider catalog", () => {
       "moonshot",
       "compatible-api-key",
       "deepseek",
+      "openrouter",
     ]);
     expect(getProviderDescriptor("zai").offerings.map((offering) => offering.id)).toEqual([
       "bigmodel-coding-plan",
@@ -130,9 +131,10 @@ describe("provider catalog", () => {
         "moonshot",
         "compatible-api-key",
         "deepseek",
+        "openrouter",
       ].includes(descriptor.provider);
       expect(descriptor.capabilities.includes("usage")).toBe(
-        !["deepseek", "compatible-api-key"].includes(descriptor.provider),
+        !["deepseek", "compatible-api-key", "openrouter"].includes(descriptor.provider),
       );
       expect(descriptor.capabilities.includes("model-catalog")).toBe(modelProvider);
       expect(descriptor.capabilities.includes("inference")).toBe(modelProvider);

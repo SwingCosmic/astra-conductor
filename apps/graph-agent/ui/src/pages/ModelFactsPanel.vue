@@ -1,24 +1,14 @@
-<script lang="ts">
-import type { EndpointProtocol } from "@astra-conductor/contract/common";
-
-export interface ModelEndpointTab {
-  protocol: EndpointProtocol;
-  label: string;
-  configured: boolean;
-  isSavedTest: boolean;
-}
-</script>
-
 <script setup lang="ts">
 import { modelFamily } from "../../../src/model-family";
 import {
-  factRole,
-  factEnabled,
-  parameterApplies,
   callLevelParameters,
+  factEnabled,
+  factRole,
   formatParameterLabel,
-  modelTypeDescriptor,
   modelEndpointDescriptor,
+  modelTypeDescriptor,
+  parameterApplies,
+  type EndpointProtocol,
   type ModelType,
 } from "@astra-conductor/contract/common";
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from "vue";
@@ -34,67 +24,214 @@ import {
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
 import type {
+  AccountCatalogSummary,
   GraphModelSnapshot,
-  ModelCatalogView,
+  ModelDetailView,
+  ModelDraftTarget,
   ModelEntryView,
   ModelFacts,
-  ModelParameters,
   ModelFieldChange,
   ModelParameterChange,
+  ModelParameters,
   ModelPriceChange,
   ModelPriceKey,
   ModelRequestPreview,
+  OpenRouterCandidate,
+  OpenRouterSkippedField,
+  PublicError,
   RateCard,
   SaveModelDraftRequest,
-  PublicError,
 } from "@astra-conductor/contract/graph-agent";
 import { graphServiceKey } from "../services/graph-agent-service";
 import {
   basicPriceKinds,
+  catalogSourceLabel,
+  defaultMeterForOperation,
+  endpointLabel,
   factLabels,
   factSourceLabels,
   formatEffortLabel,
   modalityLabels,
+  paramKeys,
   parameterLabels,
   parameterSourceLabels,
-  paramKeys,
   priceFieldLabels,
   priceKindLabels,
   priceSourceLabels,
-  defaultMeterForOperation,
+  protocolFamilyLabel,
   type BasicPriceKind,
   typeLabels,
   valueLabels,
 } from "./catalog-labels";
+import CatalogEvidence from "./CatalogEvidence.vue";
 import RateCardEditor from "./RateCardEditor.vue";
 
 const props = defineProps<{
-  typeOptions?: RichSelectOption[];
-  typeDraft?: boolean;
-  projected?: boolean;
-  switching?: boolean;
   snapshot: GraphModelSnapshot;
-  entry: ModelEntryView;
-  catalog: ModelCatalogView;
+  accountCatalog: AccountCatalogSummary;
+  detail: ModelDetailView;
   scope: "account" | "offering";
   breadcrumb?: string;
-  endpointOptions?: ModelEndpointTab[];
+  typeOptions?: RichSelectOption[];
+  typeDraft?: boolean;
+  candidateEntry?: ModelEntryView;
+  initialProtocol?: EndpointProtocol | "";
+  switching?: boolean;
   readonly: boolean;
   removable?: boolean;
   removeBusy?: boolean;
 }>();
+
 const emit = defineEmits<{
   selectType: [type: ModelType];
   saved: [];
   cancelType: [];
   reload: [];
   chat: [];
-  pickAccount: [];
+  pickAccount: [accountId: string, modelId: string, protocol: EndpointProtocol];
   removeManual: [];
-  selectProtocol: [protocol: EndpointProtocol];
 }>();
+
 const service = inject(graphServiceKey)!;
 
+// ── 编辑目标（全部已选端点公共配置 / 单个已选端点覆写） ──────────────────────
+const editTarget = ref<"shared" | EndpointProtocol>("shared");
+
+const entry = computed<ModelEntryView>(() => {
+  if (props.candidateEntry) return props.candidateEntry;
+  if (editTarget.value === "shared") return props.detail.sharedEntry!;
+  return props.detail.endpointEntries[editTarget.value] ?? props.detail.sharedEntry!;
+});
+
+const activeProtocol = computed<EndpointProtocol>(() =>
+  editTarget.value === "shared" ? entry.value.selection.protocol : editTarget.value,
+);
+
+const modelType = computed(() => entry.value.modelType);
+const unverified = computed(
+  () =>
+    (entry.value.typeSource === "unverified" || Boolean(props.detail.catalogAnomaly)) &&
+    !props.typeDraft,
+);
+const primary = computed(() => modelTypeDescriptor(modelType.value));
+
+// ── 支持的协议端点勾选（跨协议族兼容端点全集） ───────────────────────────────
+/** undefined=未改动；null=恢复目录默认；EndpointProtocol[]=自定义勾选集合 */
+const selection = ref<EndpointProtocol[] | null | undefined>(undefined);
+const support = computed(() => props.detail.endpointSupport);
+
+const compatibleEndpoints = computed(() => {
+  if (props.typeDraft && props.candidateEntry) {
+    return props.accountCatalog.endpoints
+      .filter((ep) => ep.modelType === modelType.value && !ep.hidden)
+      .map((ep) => ({
+        protocol: ep.protocol,
+        protocolFamily: ep.protocolFamily,
+        bindingRevision: ep.bindingRevision,
+      }));
+  }
+  return support.value.compatibleEndpoints;
+});
+
+const endpointGroups = computed(() => [
+  ...new Set(compatibleEndpoints.value.map((e) => e.protocolFamily)),
+]);
+
+const chosen = computed<EndpointProtocol[]>(() => {
+  if (Array.isArray(selection.value)) return selection.value;
+  if (selection.value === null) {
+    return (support.value.inheritedEndpoints ?? support.value.autoAvailableEndpoints).map(
+      (e) => e.protocol,
+    );
+  }
+  if (props.typeDraft) {
+    const compat = compatibleEndpoints.value.map((e) => e.protocol);
+    return compat.length ? compat : [activeProtocol.value];
+  }
+  return support.value.effectiveEndpoints.map((e) => e.protocol);
+});
+
+const selectionMode = computed(() => {
+  if (selection.value === null)
+    return support.value.inheritedEndpoints ? "继承全部账号" : "目录默认";
+  if (Array.isArray(selection.value)) return "自定义";
+  return support.value.mode === "custom" ? "自定义" : "目录默认";
+});
+
+const staleEndpoints = computed(() => {
+  if (selection.value !== undefined || support.value.mode !== "custom") return false;
+  return support.value.selectedEndpoints.length > support.value.effectiveEndpoints.length;
+});
+
+function toggleEndpoint(protocol: EndpointProtocol) {
+  const next = new Set(chosen.value);
+  if (next.has(protocol)) next.delete(protocol);
+  else next.add(protocol);
+  selection.value = [...next];
+}
+
+const targetBarEndpoints = computed(() => {
+  const ordered: EndpointProtocol[] = [];
+  const seen = new Set<EndpointProtocol>();
+  for (const ep of compatibleEndpoints.value) {
+    if (
+      chosen.value.includes(ep.protocol) ||
+      props.detail.overriddenProtocols.includes(ep.protocol)
+    ) {
+      if (!seen.has(ep.protocol)) {
+        seen.add(ep.protocol);
+        ordered.push(ep.protocol);
+      }
+    }
+  }
+  for (const p of [...chosen.value, ...props.detail.overriddenProtocols]) {
+    if (!seen.has(p)) {
+      seen.add(p);
+      ordered.push(p);
+    }
+  }
+  const saved = props.snapshot.savedSelection?.selection;
+  return ordered.map((protocol) => ({
+    protocol,
+    label: endpointLabel(protocol),
+    overridden: props.detail.overriddenProtocols.includes(protocol),
+    selected: chosen.value.includes(protocol),
+    isSavedTest: Boolean(
+      saved &&
+        saved.accountId === props.detail.accountId &&
+        saved.providerId === props.detail.providerId &&
+        saved.protocol === protocol &&
+        saved.modelId === props.detail.modelId,
+    ),
+  }));
+});
+
+watch(
+  targetBarEndpoints,
+  (list) => {
+    if (
+      editTarget.value !== "shared" &&
+      !dirty.value &&
+      !list.some((ep) => ep.protocol === editTarget.value)
+    ) {
+      editTarget.value = "shared";
+    }
+  },
+  { immediate: true },
+);
+
+async function switchEditTarget(next: "shared" | EndpointProtocol) {
+  if (next === editTarget.value || busy.value) return;
+  if (!(await mayLeave())) return;
+  editTarget.value = next;
+}
+
+const editorBreadcrumb = computed(() => {
+  const targetText = editTarget.value === "shared" ? "公共配置" : endpointLabel(editTarget.value);
+  return [props.breadcrumb, targetText].filter(Boolean).join(" / ");
+});
+
+// ── 页签与草稿状态 ───────────────────────────────────────────────────────────
 const tab = ref<"facts" | "parameters" | "prices">("facts");
 const tabs = [
   { id: "facts", label: "能力与限制" },
@@ -107,7 +244,6 @@ const edits = ref<Partial<Record<keyof ModelFacts, ModelFieldChange>>>({}),
   prices = ref<Record<string, ModelPriceChange>>({});
 const card = ref<RateCard | null | undefined>(),
   preset = ref<string | null | undefined>(),
-  // 待保存的「覆盖远端目录」字段列表；undefined 表示没有改动。
   overRemote = ref<string[]>(),
   overRemoteOpen = ref(false);
 const planKey = ref<string>();
@@ -124,6 +260,10 @@ const form = ref<HTMLElement>(),
   publicTest = ref(false);
 let decide: ((ok: boolean) => void) | undefined;
 let alive = true;
+
+const presetPreview = ref<ModelEntryView>();
+const defaults = computed(() => presetPreview.value ?? entry.value);
+const inherited = ref<ModelEntryView>();
 
 const factsDirtyCount = computed(
   () =>
@@ -142,7 +282,11 @@ const pricesDirtyCount = computed(
     (planKey.value !== undefined ? 1 : 0),
 );
 const dirtyCount = computed(
-  () => factsDirtyCount.value + paramsDirtyCount.value + pricesDirtyCount.value,
+  () =>
+    Number(selection.value !== undefined) +
+    factsDirtyCount.value +
+    paramsDirtyCount.value +
+    pricesDirtyCount.value,
 );
 const dirty = computed(() => dirtyCount.value > 0);
 
@@ -154,23 +298,23 @@ function tabDirtyCount(id: "facts" | "parameters" | "prices") {
 
 const presetOptions = computed<RichSelectOption[]>(() => {
   const {
-    entry,
     snapshot: { presets },
   } = props;
+  const cur = entry.value;
   const family =
-    modelFamily(entry.selection.modelId, presets) ??
-    (entry.presetPrefixMatch
-      ? presets.find((item) => item.key === entry.presetKey)?.family
+    modelFamily(cur.selection.modelId, presets) ??
+    (cur.presetPrefixMatch
+      ? presets.find((item) => item.key === cur.presetKey)?.family
       : undefined);
-  const candidates = presets.filter((item) => item.operations.includes(entry.operation));
+  const candidates = presets.filter((item) => item.operations.includes(cur.operation));
   if (family) candidates.sort((a, b) => Number(b.family === family) - Number(a.family === family));
   const options: RichSelectOption[] = [{ value: "", label: "自动匹配" }];
   if (
-    entry.presetKey &&
-    entry.presetDisplayName &&
-    !presets.some((item) => item.key === entry.presetKey)
+    cur.presetKey &&
+    cur.presetDisplayName &&
+    !presets.some((item) => item.key === cur.presetKey)
   ) {
-    options.push({ value: entry.presetKey, label: entry.presetDisplayName });
+    options.push({ value: cur.presetKey, label: cur.presetDisplayName });
   }
   return options.concat(
     candidates.map((item) => ({
@@ -208,29 +352,40 @@ const stale = computed(
     packRevision.value !== props.snapshot.pack.active,
 );
 const own = computed(() =>
-  props.scope === "account" ? props.entry.accountOverrides : props.entry.offeringOverrides,
+  props.scope === "account" ? entry.value.accountOverrides : entry.value.offeringOverrides,
 );
-const locked = computed(() => props.readonly || props.entry.actions.edit.state !== "enabled");
+const locked = computed(() => props.readonly || entry.value.actions.edit.state !== "enabled");
+
 watch(
-  () => (!locked.value && props.entry.presetPrefixMatch ? props.entry.presetKey : null),
+  () => (!locked.value && entry.value.presetPrefixMatch ? entry.value.presetKey : null),
   (key) => {
     if (key && preset.value === undefined) preset.value = key;
   },
   { immediate: true },
 );
+
 const context = computed(() => ({
   instanceId: props.snapshot.stamp.instanceId,
   contextId: props.snapshot.backend.contextId,
 }));
-const command = () => ({
-  ...context.value,
-  expectedBindingRevision: props.catalog.bindingRevision,
-  expectedSettingsRevision: baseline.value,
-  selection: props.entry.selection,
-});
-// 参考型号只改变继承基线。用户输入仍在各自的草稿里，重置值单独预览。
-const presetPreview = ref<ModelEntryView>();
-const defaults = computed(() => presetPreview.value ?? props.entry);
+
+const activeTarget = computed<ModelDraftTarget>(() =>
+  editTarget.value === "shared" ? "shared" : { protocol: editTarget.value },
+);
+
+function command() {
+  return {
+    ...context.value,
+    expectedSettingsRevision: baseline.value,
+    selection: {
+      providerId: props.detail.providerId,
+      accountId: props.detail.accountId,
+      modelId: props.detail.modelId,
+      protocol: activeProtocol.value,
+    },
+  };
+}
+
 const currentCard = computed(() =>
   card.value !== undefined
     ? card.value
@@ -242,22 +397,27 @@ const currentCard = computed(() =>
 async function switchPlan(event: Event) {
   const el = event.target as HTMLInputElement;
   const value = el.value.trim();
-  el.value = planKey.value ?? props.entry.ratePlanKey;
+  el.value = planKey.value ?? entry.value.ratePlanKey;
   if (card.value !== undefined && !(await mayLeave())) return;
   planKey.value = value;
   card.value = undefined;
 }
 
 function overrideSource(scope: "account" | "offering") {
-  return scope === props.scope ? "用户覆盖" : "供应商默认";
+  return scope === props.scope
+    ? editTarget.value === "shared"
+      ? "用户覆盖"
+      : "端点覆盖"
+    : "供应商默认";
 }
+
 function parameterSource(k: keyof ModelParameters) {
   const change = params.value[k];
-  if (change?.operation === "set") return "用户覆盖";
-  const source = (change ? inherited.value : defaults.value)?.parameterSources[k];
-  if (source === "account" || source === "offering") return overrideSource(source);
-  if (isCall(k) && !source) return "未设置";
-  return source ? (parameterSourceLabels[source] ?? source) : parameterSourceLabels.default;
+  if (change?.operation === "set") return editTarget.value === "shared" ? "用户覆盖" : "端点覆盖";
+  const src = (change ? inherited.value : defaults.value)?.parameterSources[k];
+  if (src === "account" || src === "offering") return overrideSource(src);
+  if (isCall(k) && !src) return "未设置";
+  return src ? (parameterSourceLabels[src] ?? src) : parameterSourceLabels.default;
 }
 
 function choices(k: keyof ModelFacts): string[] {
@@ -290,15 +450,13 @@ function choices(k: keyof ModelFacts): string[] {
 
 type Fact = keyof ModelFacts;
 type Param = keyof ModelParameters;
-const modelType = computed(() => props.entry.modelType);
-const unverified = computed(() => props.entry.typeSource === "unverified" && !props.typeDraft);
-const primary = computed(() => modelTypeDescriptor(modelType.value));
-const inherited = ref<ModelEntryView>();
+
 const inputs = computed(() => listValue("inputModalities") ?? [primary.value.primaryInput]);
 const outputs = computed(() => [
   primary.value.primaryOutput,
   ...(listValue("outputModalities") ?? []).filter((x) => x !== primary.value.primaryOutput),
 ]);
+
 function fact(k: Fact): ModelFacts[Fact] {
   if (k === "vision" && edits.value.inputModalities?.operation === "clear" && inherited.value)
     return inherited.value.fields.vision.value;
@@ -311,40 +469,51 @@ function fact(k: Fact): ModelFacts[Fact] {
   }
   const v = edits.value[k];
   if (v) return v.operation === "set" ? v.value : (inherited.value?.fields[k].value ?? null);
-  if (pending(k)) return props.entry.routeFacts[k] ?? null;
+  if (pending(k)) return entry.value.routeFacts[k] ?? null;
   return defaults.value.fields[k].value;
 }
+
 function fieldSource(k: Fact): string {
   if (k === "vision") return fieldSource("inputModalities");
   if (k === "asyncMode" && fixedTask.value) return factSourceLabels.type;
-  if (edits.value[k]?.operation === "set" || (k === "operations" && props.typeDraft))
-    return "用户覆盖";
+  if (edits.value[k]?.operation === "set" || (k === "operations" && props.typeDraft)) {
+    return editTarget.value === "shared" ? "用户覆盖" : "端点覆盖";
+  }
   if (!edits.value[k] && pending(k)) return factSourceLabels.remote;
   const src = factOrigin(k);
   if (src?.scope === "offering" || src?.scope === "account") return overrideSource(src.scope);
   if (src?.kind === "type" && (k === "inputModalities" || k === "outputModalities"))
     return "类型默认";
   if (k === "asyncMode" && !src) return "协议默认";
+  if (src?.kind === "remote") {
+    const summarySrc = props.detail.summaryFields[k]?.source;
+    if (summarySrc) return catalogSourceLabel(summarySrc);
+  }
   if (src?.scope) return factSourceLabels[src.scope];
   return src ? (factSourceLabels[src.kind] ?? src.kind) : factSourceLabels.unknown;
 }
+
 const typeSource = computed(() => {
   if (props.typeDraft) return "用户覆盖";
-  if (props.entry.typeSourceLabel === "手工确认") return "手工确认";
-  const scope = props.entry.fields.operations.source?.scope;
+  if (entry.value.typeSourceLabel === "手工确认") return "手工确认";
+  const scope = entry.value.fields.operations.source?.scope;
   return scope === "account" || scope === "offering"
     ? overrideSource(scope)
-    : props.entry.typeSourceLabel;
+    : entry.value.typeSourceLabel;
 });
+
 function tone(source: string) {
-  if (source === "用户覆盖" || source === "手工确认") return "local";
+  if (source === "用户覆盖" || source === "端点覆盖" || source === "手工确认") return "local";
   if (["型号预置", "系列参考", "型号建议", "预置报价"].includes(source)) return "preset";
   return "neutral";
 }
-const fixedTask = computed(() => modelEndpointDescriptor(props.catalog.protocol).result === "task");
+
+const fixedTask = computed(() => modelEndpointDescriptor(activeProtocol.value).result === "task");
+
 function disabled(k: Fact) {
   return locked.value || busy.value || readonlyFact(k);
 }
+
 function readonlyFact(k: Fact) {
   return (
     (k === "asyncMode" && fixedTask.value) ||
@@ -354,6 +523,7 @@ function readonlyFact(k: Fact) {
     })
   );
 }
+
 const supportFields: Fact[] = [
   "vision",
   "toolCalling",
@@ -374,6 +544,7 @@ const capacity: Fact[] = [
   "maxDimensions",
   "maxCandidates",
 ];
+
 const groups = computed(() => {
   const all: { title: string; keys: Fact[]; fold?: boolean }[] = [
     { title: "容量限制", keys: capacity },
@@ -405,6 +576,7 @@ const groups = computed(() => {
     .map((g) => ({ ...g, keys: g.keys.filter((k) => factRole(modelType.value, k) !== "hidden") }))
     .filter((g) => g.keys.length);
 });
+
 function unknownValue(k: Fact) {
   return capacity.includes(k) ||
     ["unsupportedParameters", "effortLevels", "defaultEffort"].includes(k)
@@ -435,19 +607,16 @@ function factDetails(k: keyof ModelFacts) {
   return s ? [s.revision, s.checkedAt, s.referenceUrl].filter(Boolean).join(" · ") : undefined;
 }
 
-/** 当前生效或待保存的「覆盖远端目录」字段。 */
 const overRemoteActive = computed(() => overRemote.value ?? defaults.value.presetOverRemote);
 
-/** 取预置值、且远端目录提供取值的字段，可以改回远端目录。 */
 function overRemoteResettable(k: keyof ModelFacts) {
   return (
     defaults.value.fields[k].source?.kind === "preset" &&
     overRemoteActive.value.includes(k) &&
-    Object.hasOwn(props.entry.routeFacts, k)
+    Object.hasOwn(entry.value.routeFacts, k)
   );
 }
 
-/** 待保存的改动：字段取值，或把该字段移出「覆盖远端目录」。 */
 function pending(k: keyof ModelFacts) {
   return (
     !!edits.value[k] ||
@@ -475,9 +644,11 @@ function reset(k: keyof ModelFacts) {
   } else if (Object.hasOwn(own.value.facts, k)) {
     edits.value[k] = { field: k, operation: "clear" };
     void previewInheritance();
-  } else if (overRemoteResettable(k))
+  } else if (overRemoteResettable(k)) {
     overRemote.value = overRemoteActive.value.filter((x) => x !== k);
+  }
 }
+
 async function previewInheritance(nextPreset?: string | null) {
   if (busy.value || locked.value) return;
   const switchingPreset = nextPreset !== undefined;
@@ -485,7 +656,6 @@ async function previewInheritance(nextPreset?: string | null) {
   error.value = null;
   try {
     const request = draft();
-    // 未填完的字段和价卡不参加继承计算，避免阻塞切换或将草稿值误当成默认值。
     const base: SaveModelDraftRequest = {
       ...request,
       ...(switchingPreset ? { presetKey: nextPreset, presetOverRemote: undefined } : {}),
@@ -507,7 +677,6 @@ async function previewInheritance(nextPreset?: string | null) {
       report(matched.error);
       return;
     }
-    // 已重置的字段需要新型号的下层取值。保留独立基线，以便撤销重置。
     const cleared = hasClears ? await service.previewModelDraft({ ...base, ...clears }) : undefined;
     if (!alive || locked.value) return;
     if (cleared && !cleared.ok) {
@@ -532,38 +701,35 @@ async function previewInheritance(nextPreset?: string | null) {
   }
 }
 
-/** 可改为取预置值的字段：预置与远端目录都有取值，没有用户覆盖，且尚未取预置值。 */
 const overRemoteOptions = computed(() =>
   (Object.keys(defaults.value.presetOverRemoteOptions) as (keyof ModelFacts)[]).filter(
     (k) =>
       factRole(modelType.value, k) === "editable" &&
       !defaults.value.presetOverRemote.includes(k) &&
-      !Object.hasOwn(props.entry.accountOverrides.facts, k) &&
-      !Object.hasOwn(props.entry.offeringOverrides.facts, k),
+      !Object.hasOwn(entry.value.accountOverrides.facts, k) &&
+      !Object.hasOwn(entry.value.offeringOverrides.facts, k),
   ),
 );
 
-/** 「覆盖远端目录」不可用的原因；可用时为空字符串。 */
 const overRemoteDisabled = computed(() => {
   if (locked.value || busy.value) return "当前范围只读";
   if (stale.value) return "配置已在别处更新";
   if (dirty.value) return "请先保存或放弃未保存的修改";
-  if (!props.entry.presetKey) return "没有可用的参考型号";
+  if (!entry.value.presetKey) return "没有可用的参考型号";
   if (!overRemoteOptions.value.length) return "没有预置与远端目录同时提供取值的字段";
   return "";
 });
 
 const presetLabel = computed(
   () =>
-    props.entry.presetDisplayName ??
-    props.snapshot.presets.find((item) => item.key === props.entry.presetKey)?.displayName ??
-    props.entry.presetKey,
+    entry.value.presetDisplayName ??
+    props.snapshot.presets.find((item) => item.key === entry.value.presetKey)?.displayName ??
+    entry.value.presetKey,
 );
 
 function formatFact(k: keyof ModelFacts, value: ModelFacts[keyof ModelFacts] | undefined) {
   if (value === undefined || value === null) return "未知";
   if (Array.isArray(value))
-    // 推理强度里的 none 是一个档位，按档位名称显示，不套用「无」的取值标签。
     return (
       value
         .map((item) =>
@@ -634,7 +800,7 @@ const numericParams = [
 const parameterKeys = computed(() => {
   const keys = defaults.value.parameterTemplate
     ? (Object.keys(defaults.value.parameterTemplate.fields) as (keyof ModelParameters)[])
-    : (paramKeys[props.entry.operation] ?? []);
+    : (paramKeys[entry.value.operation] ?? []);
   return keys.filter((k) => parameterApplies(modelType.value, k) && !isCall(k));
 });
 
@@ -721,7 +887,8 @@ function entryUnsupported(k: keyof ModelParameters) {
   return !isCall(k) && !!listValue("unsupportedParameters")?.includes(k);
 }
 
-const meter = computed(() => defaultMeterForOperation(props.entry.operation));
+// ── 价格编辑 ─────────────────────────────────────────────────────────────────
+const meter = computed(() => defaultMeterForOperation(entry.value.operation));
 const priceKinds = computed<readonly BasicPriceKind[]>(() =>
   modelType.value === "text-llm"
     ? basicPriceKinds
@@ -770,7 +937,7 @@ function priceRow(kind: BasicPriceKind) {
     change = prices.value[id],
     view = change?.operation === "clear" ? inherited.value : defaults.value,
     amount = view?.prices.find((x) => priceId(x.key) === id)?.amount;
-  const resettable = own.value.prices.some((p) => priceId(p) === id);
+  const isResettable = own.value.prices.some((p) => priceId(p) === id);
   const scope = amount?.source?.scope;
   return {
     key,
@@ -779,7 +946,9 @@ function priceRow(kind: BasicPriceKind) {
     value: change?.operation === "set" ? change.amount : amount?.value,
     source:
       change?.operation === "set"
-        ? "用户覆盖"
+        ? editTarget.value === "shared"
+          ? "用户覆盖"
+          : "端点覆盖"
         : scope === "account" || scope === "offering"
           ? overrideSource(scope)
           : amount?.source?.kind === "preset"
@@ -787,7 +956,7 @@ function priceRow(kind: BasicPriceKind) {
             : amount?.source?.kind === "remote"
               ? priceSourceLabels.remote
               : priceSourceLabels.unknown,
-    resettable,
+    resettable: isResettable,
   };
 }
 function setPrice(kind: BasicPriceKind, s: string) {
@@ -811,12 +980,176 @@ const remainingPrices = computed(() =>
   defaults.value.prices.filter(
     (p) =>
       (modelType.value === "text-llm" || !p.key.kind.startsWith("cache-")) &&
+      !(p.amount.source?.kind === "remote" && p.key.tier !== null) &&
       !priceKinds.value.some((k) => priceId(priceKey(k)) === priceId(p.key)),
   ),
 );
 
 const val = (e: Event) => (e.target as HTMLInputElement).value;
+
+// ── OpenRouter 结构化匹配 ────────────────────────────────────────────────────
+const matching = ref(false),
+  matchNote = ref(""),
+  matchFeedback = ref<{
+    modelId: string;
+    filled: boolean;
+    skipped: OpenRouterSkippedField[];
+  } | null>(null),
+  candidates = ref<OpenRouterCandidate[]>([]),
+  imported = ref<OpenRouterCandidate>();
+
+const savedMatches = computed(() => [
+  ...new Set(Object.values(own.value.importSources ?? {}).map((s) => s.modelId)),
+]);
+
+let version = 0;
+function invalidateMatch() {
+  version++;
+  candidates.value = [];
+  matchNote.value = "";
+  matchFeedback.value = null;
+}
+
+watch(
+  [
+    edits,
+    params,
+    prices,
+    card,
+    preset,
+    planKey,
+    overRemote,
+    selection,
+    currency,
+    editTarget,
+    () => props.scope,
+    () => props.detail.modelId,
+    () => props.detail.accountId,
+    () => props.detail.providerId,
+    () => entry.value.operation,
+    modelType,
+    () => props.snapshot.settingsRevision,
+    () => props.snapshot.backend.contextId,
+    () => props.snapshot.stamp.instanceId,
+    () => props.typeDraft,
+  ],
+  invalidateMatch,
+  { deep: true, flush: "sync" },
+);
+
+function applyMatch(candidate: OpenRouterCandidate) {
+  candidates.value = [];
+  if (!candidate.modelTypes.includes(modelType.value)) {
+    matchFeedback.value = null;
+    matchNote.value =
+      "类型不一致，当前为" +
+      typeLabels[modelType.value] +
+      "，来源为" +
+      (candidate.modelTypes.map((t) => typeLabels[t]).join("、") || "待核实") +
+      "。请先确认模型类型。";
+    return;
+  }
+  if (unverified.value) {
+    pendingTypeMatch.value = candidate;
+    emit("selectType", modelType.value);
+    return;
+  }
+  const skipped: OpenRouterSkippedField[] = [...candidate.skipped];
+  let filledCount = 0;
+  for (const change of candidate.changes) {
+    edits.value[change.field] = change;
+    filledCount++;
+  }
+  for (const change of candidate.parameterChanges) {
+    if (entryUnsupported(change.field)) {
+      skipped.push({
+        field: change.field,
+        label: parameterLabels[change.field] ?? change.field,
+        reason: "当前模型标记为不支持此参数",
+      });
+      continue;
+    }
+    params.value[change.field] = change;
+    filledCount++;
+  }
+  if (candidate.priceChanges.length || candidate.rateCard) currency.value = "USD";
+  for (const change of candidate.priceChanges) {
+    prices.value[priceId(change.key)] = change;
+    filledCount++;
+  }
+  if (candidate.rateCard) {
+    if (card.value !== undefined || own.value.rateCard) {
+      skipped.push({
+        field: "rateCard",
+        label: "条件报价价卡",
+        reason: "已保留当前自定义价卡，未替换",
+      });
+    } else {
+      card.value = candidate.rateCard;
+      filledCount++;
+    }
+  }
+  imported.value = candidate;
+  matchNote.value = "";
+  matchFeedback.value = {
+    modelId: candidate.modelId,
+    filled: filledCount > 0,
+    skipped,
+  };
+}
+
+const pendingTypeMatch = ref<OpenRouterCandidate>();
+watch(
+  () => props.typeDraft,
+  (isDraft) => {
+    if (isDraft && pendingTypeMatch.value) {
+      const candidate = pendingTypeMatch.value;
+      pendingTypeMatch.value = undefined;
+      applyMatch(candidate);
+    }
+  },
+);
+
+async function matchCatalog() {
+  if (matching.value || locked.value || busy.value || stale.value) return;
+  invalidateMatch();
+  const started = version;
+  const draftRevision = String(started);
+  matching.value = true;
+  const vendor = props.snapshot.presets.find(
+    (p) => p.modelId === entry.value.selection.modelId && p.key === defaults.value.presetKey,
+  )?.vendor;
+  try {
+    const result = await service.matchOpenRouter({
+      ...command(),
+      modelType: modelType.value,
+      operation: entry.value.operation,
+      scope: props.scope,
+      draftRevision,
+      ...(vendor && { vendor }),
+    });
+    if (!alive || started !== version || busy.value || locked.value) return;
+    if (!result.ok) {
+      matchNote.value = result.error.message;
+      return;
+    }
+    if (result.value.draftRevision !== draftRevision) return;
+    const rows = result.value.candidates;
+    if (!rows.length) matchNote.value = "未找到对应模型";
+    else if (rows.length === 1 && !unverified.value) applyMatch(rows[0]!);
+    else candidates.value = rows;
+  } catch {
+    if (alive && started === version) matchNote.value = "匹配失败，请重试";
+  } finally {
+    matching.value = false;
+  }
+}
+
 function discard() {
+  invalidateMatch();
+  imported.value = undefined;
+  pendingTypeMatch.value = undefined;
+  selection.value = undefined;
   presetPreview.value = undefined;
   inherited.value = undefined;
   edits.value = {};
@@ -832,6 +1165,7 @@ function discard() {
   preview.value = null;
   error.value = null;
 }
+
 watch(
   () => [props.snapshot.settingsRevision, props.snapshot.pack.active],
   () => {
@@ -857,23 +1191,35 @@ function boundRateCard() {
     ...edited,
     scope: {
       ...edited.scope,
-      providerId: props.catalog.providerId,
-      offeringId: props.catalog.offeringId,
-      operation: props.entry.operation,
-      protocol: props.catalog.protocol,
-      upstreamModelId: props.entry.selection.modelId,
-      planKey: planKey.value ?? props.entry.ratePlanKey,
+      providerId: props.detail.providerId,
+      offeringId: props.detail.offeringId,
+      operation: entry.value.operation,
+      protocol: activeProtocol.value,
+      upstreamModelId: props.detail.modelId,
+      planKey: planKey.value ?? entry.value.ratePlanKey,
     },
   };
 }
 
 function draft(): SaveModelDraftRequest {
+  const endpointSelection =
+    selection.value !== undefined
+      ? selection.value === null
+        ? null
+        : { endpoints: selection.value }
+      : props.typeDraft && support.value.mode === "custom"
+        ? { endpoints: chosen.value }
+        : undefined;
+
   return {
     ...command(),
+    target: activeTarget.value,
+    ...(imported.value && { matchId: imported.value.matchId }),
     scope: props.scope,
-    ...(props.projected || props.typeDraft ? { modelType: modelType.value } : {}),
-    operation: props.entry.operation,
-    ioProfile: props.entry.ioProfile,
+    ...(endpointSelection !== undefined ? { endpointSelection } : {}),
+    ...(props.typeDraft ? { modelType: modelType.value } : {}),
+    operation: entry.value.operation,
+    ioProfile: entry.value.ioProfile,
     expectedPackRevision: packRevision.value,
     changes: Object.values(edits.value),
     parameterChanges: Object.values(params.value),
@@ -900,13 +1246,13 @@ function report(e: PublicError) {
       : path.includes("price")
         ? Object.values(prices.value)[index]?.key.kind
         : (Object.values(edits.value)[index]?.field ?? path.split(".").at(-1));
-    const target = key
+    const targetEl = key
       ? Array.from(form.value?.querySelectorAll<HTMLElement>("[data-field]") ?? []).find(
           (el) => el.dataset.field === key,
         )
       : undefined;
-    if (target) {
-      let ancestor = target.parentElement?.closest<HTMLElement>("[data-collapsible]");
+    if (targetEl) {
+      let ancestor = targetEl.parentElement?.closest<HTMLElement>("[data-collapsible]");
       while (ancestor) {
         if (ancestor.dataset.open === "false") {
           ancestor
@@ -917,13 +1263,14 @@ function report(e: PublicError) {
         }
         ancestor = ancestor.parentElement?.closest<HTMLElement>("[data-collapsible]");
       }
-      target.querySelector<HTMLElement>("input,select,button")?.focus();
+      targetEl.querySelector<HTMLElement>("input,select,button")?.focus();
     } else form.value?.querySelector<HTMLElement>("[role=alert]")?.focus();
   });
 }
 
 async function save() {
   if (busy.value || stale.value || locked.value) return false;
+  if (Array.isArray(selection.value) && !chosen.value.length) return false;
   if (!inputs.value.length || !outputs.value.length) {
     tab.value = "facts";
     report({ code: "validation", message: "输入与输出模态各至少保留一项", retryable: false });
@@ -943,7 +1290,6 @@ async function save() {
     baseline.value = r.value.settingsRevision;
     message.value = "配置已保存";
     emit("saved");
-    emit("reload");
     return true;
   } catch (e) {
     if (alive)
@@ -964,7 +1310,6 @@ function closeDecision(ok: boolean) {
   decide = undefined;
 }
 
-/** 确认后直接保存：预置与远端目录都有取值的字段改取预置值，本层其余配置不动。 */
 async function applyOverRemote() {
   if (busy.value || stale.value || locked.value || dirty.value) return;
   pendingAction.value = "save";
@@ -972,9 +1317,10 @@ async function applyOverRemote() {
   try {
     const r = await service.saveModelDraft({
       ...command(),
+      target: activeTarget.value,
       scope: props.scope,
-      operation: props.entry.operation,
-      ioProfile: props.entry.ioProfile,
+      operation: entry.value.operation,
+      ioProfile: entry.value.ioProfile,
       expectedPackRevision: packRevision.value,
       changes: [],
       priceChanges: [],
@@ -990,7 +1336,7 @@ async function applyOverRemote() {
     }
     baseline.value = r.value.settingsRevision;
     message.value = "已改用型号预置的取值";
-    emit("reload");
+    emit("saved");
   } catch (e) {
     if (alive) {
       overRemoteOpen.value = false;
@@ -1004,6 +1350,7 @@ async function applyOverRemote() {
     pendingAction.value = null;
   }
 }
+
 function mayLeave(): Promise<boolean> {
   if (!dirty.value) return Promise.resolve(true);
   if (leaveOpen.value || busy.value) return Promise.resolve(false);
@@ -1014,12 +1361,22 @@ async function cancelTypeDraft() {
   if (await maySwitchType()) emit("cancelType");
 }
 function maySwitchType() {
-  return dirtyCount.value === Number(!!props.typeDraft) ? Promise.resolve(!busy.value) : mayLeave();
+  return dirtyCount.value === Number(!!props.typeDraft) + Number(selection.value !== undefined)
+    ? Promise.resolve(!busy.value)
+    : mayLeave();
 }
-defineExpose({ mayLeave, maySwitchType });
+defineExpose({ mayLeave, maySwitchType, dirty });
 onBeforeUnmount(() => {
   alive = false;
   closeDecision(false);
+});
+
+const testEndpoint = computed(() => {
+  const exec = support.value.executableEndpoints;
+  if (editTarget.value !== "shared") {
+    return exec.find((e) => e.protocol === editTarget.value) ?? null;
+  }
+  return exec.find((e) => e.protocol === activeProtocol.value) ?? exec[0] ?? null;
 });
 
 async function chooseTest() {
@@ -1027,15 +1384,21 @@ async function chooseTest() {
     publicTest.value = true;
     return;
   }
-  if (busy.value || dirty.value || stale.value) return;
+  const ep = testEndpoint.value;
+  if (busy.value || dirty.value || stale.value || !ep || !ep.bindingRevision) return;
   pendingAction.value = "test";
   try {
     const r = await service.saveModelSelection({
       ...context.value,
       expectedSettingsRevision: baseline.value,
       choice: {
-        selection: props.entry.selection,
-        expectedBindingRevision: props.catalog.bindingRevision,
+        selection: {
+          providerId: props.detail.providerId,
+          accountId: props.detail.accountId,
+          protocol: ep.protocol,
+          modelId: props.detail.modelId,
+        },
+        expectedBindingRevision: ep.bindingRevision,
       },
     });
     if (!alive) return;
@@ -1051,6 +1414,12 @@ async function chooseTest() {
 
 async function previewDraft() {
   if (busy.value) return;
+  const rev =
+    support.value.compatibleEndpoints.find((e) => e.protocol === activeProtocol.value)
+      ?.bindingRevision ??
+    props.accountCatalog.endpoints.find((e) => e.protocol === activeProtocol.value)
+      ?.bindingRevision;
+  if (!rev) return;
   pendingAction.value = "preview";
   error.value = null;
   const p = { ...defaults.value.parameters };
@@ -1058,8 +1427,16 @@ async function previewDraft() {
     Object.assign(p, { [v.field]: v.operation === "set" ? v.value : null });
   try {
     const r = await service.previewRequest({
-      ...command(),
-      operation: props.entry.operation,
+      ...context.value,
+      expectedBindingRevision: rev,
+      expectedSettingsRevision: baseline.value,
+      selection: {
+        providerId: props.detail.providerId,
+        accountId: props.detail.accountId,
+        protocol: activeProtocol.value,
+        modelId: props.detail.modelId,
+      },
+      operation: entry.value.operation,
       parameters: p,
       draft: draft(),
     });
@@ -1073,10 +1450,12 @@ async function previewDraft() {
 
 const isSelected = computed(() => {
   const v = props.snapshot.savedSelection?.selection;
+  if (!v) return false;
   return (
-    v?.accountId === props.catalog.accountId &&
-    v.protocol === props.catalog.protocol &&
-    v.modelId === props.entry.selection.modelId
+    v.accountId === props.detail.accountId &&
+    v.providerId === props.detail.providerId &&
+    v.modelId === props.detail.modelId &&
+    (editTarget.value === "shared" || v.protocol === editTarget.value)
   );
 });
 </script>
@@ -1085,14 +1464,14 @@ const isSelected = computed(() => {
   <section ref="form" class="graph-card graph-editor">
     <header class="editor-header">
       <div class="editor-header-copy">
-        <p v-if="breadcrumb" class="editor-breadcrumb">{{ breadcrumb }}</p>
+        <p v-if="editorBreadcrumb" class="editor-breadcrumb">{{ editorBreadcrumb }}</p>
         <div class="editor-title-row">
-          <h2>{{ entry.displayName }}</h2>
+          <h2>{{ detail.displayName }}</h2>
           <span v-if="isSelected" class="status-pill is-brand">当前测试模型</span>
         </div>
         <div class="editor-subtitle-row">
-          <code v-if="entry.displayName !== entry.selection.modelId" class="model-id-code">{{
-            entry.selection.modelId
+          <code v-if="detail.displayName !== detail.modelId" class="model-id-code">{{
+            detail.modelId
           }}</code>
           <span class="subtle-tag">{{ unverified ? "待核实" : typeLabels[modelType] }}</span>
           <ModalityIcons :inputs="inputs" :outputs="outputs" :unknown="unverified" />
@@ -1112,10 +1491,23 @@ const isSelected = computed(() => {
           :disabled="busy"
           @click="emit('removeManual')"
         >
-          移除当前手工登记
+          移除手工登记
         </ActionButton>
       </div>
     </header>
+
+    <div
+      v-if="detail.catalogAnomaly && !typeDraft"
+      class="catalog-warning anomaly-banner"
+      role="alert"
+    >
+      <strong>目录模型类型冲突：</strong>
+      多个目录源对当前模型返回了不同的类型（{{
+        detail.catalogAnomaly.conflicts
+          .map((c) => `${catalogSourceLabel(c.source)}：${typeLabels[c.modelType] ?? c.modelType}`)
+          .join("；")
+      }}）。请手动确认唯一的模型类型并重新选择支持的协议端点。
+    </div>
 
     <ConfigField
       class="editor-type"
@@ -1136,23 +1528,107 @@ const isSelected = computed(() => {
         @select="emit('selectType', $event as ModelType)"
       />
     </ConfigField>
+
+    <div v-if="unverified" class="match-prompt">
+      <ActionButton
+        variant="outline"
+        size="sm"
+        :loading="matching"
+        loading-label="匹配中…"
+        :disabled="locked || busy || stale || matching"
+        @click="matchCatalog"
+        >从 OpenRouter 匹配</ActionButton
+      >
+      <span v-if="matchNote" role="status">{{ matchNote }}</span>
+    </div>
+
+    <FormDialog v-if="candidates.length" title="选择 OpenRouter 型号" @close="candidates = []">
+      <p>
+        {{ unverified ? "确认来源类型后预览模型配置。" : "请选择完整 ID 与当前模型一致的记录。" }}
+      </p>
+      <button
+        v-for="candidate in candidates"
+        :key="candidate.matchId"
+        class="match-choice"
+        type="button"
+        @click="applyMatch(candidate)"
+      >
+        <strong>{{ candidate.displayName }}</strong>
+        <code>{{ candidate.modelId }}</code>
+        <span>{{ candidate.modelTypes.map((t) => typeLabels[t]).join("、") || "待核实" }}</span>
+      </button>
+      <footer><button class="outline-action" @click="candidates = []">取消</button></footer>
+    </FormDialog>
+
     <template v-if="!unverified">
+      <CollapsiblePanel
+        v-if="compatibleEndpoints.length"
+        class="endpoint-choices"
+        variant="subtle"
+        title="支持的协议端点"
+      >
+        <template #summary>
+          {{ selectionMode }} · 已选 {{ chosen.length }} 项
+          <span v-if="!chosen.length" role="alert">至少选择一个协议端点</span>
+          <span v-else-if="staleEndpoints" role="status">
+            部分已保存端点的绑定已失效，请重新选择。
+          </span>
+        </template>
+        <fieldset aria-label="支持的协议端点" :disabled="locked || busy || stale">
+          <button
+            v-if="selection !== null && (selection !== undefined || support.mode === 'custom')"
+            type="button"
+            class="link-action"
+            @click="selection = null"
+          >
+            恢复目录默认
+          </button>
+          <div v-for="group in endpointGroups" :key="group" class="choice-row">
+            <strong>{{ protocolFamilyLabel(group) }}</strong>
+            <label
+              v-for="ep in compatibleEndpoints.filter((e) => e.protocolFamily === group)"
+              :key="ep.protocol"
+            >
+              <input
+                type="checkbox"
+                :checked="chosen.includes(ep.protocol)"
+                @change="toggleEndpoint(ep.protocol)"
+              />
+              {{ endpointLabel(ep.protocol) }}
+              <small v-if="support.autoAvailableEndpoints.some((e) => e.protocol === ep.protocol)">
+                目录默认
+              </small>
+              <small v-else>手动可选</small>
+            </label>
+          </div>
+        </fieldset>
+      </CollapsiblePanel>
+
       <div
-        v-if="endpointOptions?.length"
+        v-if="targetBarEndpoints.length"
         class="editor-endpoint-bar"
         role="group"
-        aria-label="调用端点"
+        aria-label="当前编辑范围"
       >
-        <span class="endpoint-bar-label">调用端点</span>
+        <span class="endpoint-bar-label">当前编辑范围</span>
         <div class="endpoint-switcher">
           <button
-            v-for="ep in endpointOptions"
+            type="button"
+            class="endpoint-chip"
+            :aria-pressed="editTarget === 'shared'"
+            :disabled="busy"
+            @click="switchEditTarget('shared')"
+          >
+            <span>全部已选端点（公共配置）</span>
+          </button>
+          <button
+            v-for="ep in targetBarEndpoints"
             :key="ep.protocol"
             type="button"
             class="endpoint-chip"
-            :aria-pressed="ep.protocol === catalog.protocol"
+            :aria-pressed="editTarget === ep.protocol"
             :disabled="busy"
-            @click="emit('selectProtocol', ep.protocol)"
+            @click="switchEditTarget(ep.protocol)"
           >
             <span>{{ ep.label }}</span>
             <span
@@ -1162,13 +1638,16 @@ const isSelected = computed(() => {
               aria-label="当前测试端点"
             />
             <span
-              v-else-if="ep.configured"
+              v-else-if="ep.overridden"
               class="endpoint-dot is-configured"
-              title="已保存配置覆盖"
-              aria-label="已保存配置覆盖"
+              title="存在端点专属覆盖"
+              aria-label="存在端点专属覆盖"
             />
           </button>
         </div>
+        <p v-if="editTarget !== 'shared'" class="setting-hint target-scope-hint">
+          当前仅修改「{{ endpointLabel(editTarget) }}」的端点专属覆盖；未覆盖字段自动继承公共配置。
+        </p>
       </div>
 
       <nav class="editor-tabs" aria-label="模型配置页签">
@@ -1213,6 +1692,16 @@ const isSelected = computed(() => {
                 @select="previewInheritance($event || null)"
               />
               <ActionButton
+                class="match-router"
+                variant="outline"
+                size="sm"
+                :loading="matching"
+                loading-label="匹配中…"
+                :disabled="locked || busy || stale || matching"
+                @click="matchCatalog"
+                >从 OpenRouter 匹配</ActionButton
+              >
+              <ActionButton
                 class="preset-over-remote"
                 variant="outline"
                 size="sm"
@@ -1223,12 +1712,37 @@ const isSelected = computed(() => {
                 覆盖远端目录
               </ActionButton>
             </ConfigField>
+
+            <div v-if="matchFeedback" class="match-feedback-card" role="status">
+              <div class="match-feedback-head">
+                <strong>
+                  {{
+                    matchFeedback.filled
+                      ? "已从 OpenRouter 填入草稿"
+                      : "OpenRouter 未发现新的可填充字段"
+                  }}
+                </strong>
+                <code>{{ matchFeedback.modelId }}</code>
+              </div>
+              <ul v-if="matchFeedback.skipped.length" class="match-skipped-list">
+                <li v-for="(item, idx) in matchFeedback.skipped" :key="idx">
+                  <span class="skipped-field-label">{{ item.label }}</span>
+                  <span class="skipped-field-reason">{{ item.reason }}</span>
+                </li>
+              </ul>
+            </div>
+            <p v-else-if="matchNote" class="setting-hint match-note" role="status">
+              {{ matchNote }}
+            </p>
+            <p v-else-if="savedMatches.length" class="setting-hint match-note">
+              已同步 OpenRouter 参考 · {{ savedMatches.join("、") }}
+            </p>
           </section>
 
           <component
+            :is="group.fold ? CollapsiblePanel : 'section'"
             v-for="group in groups"
             :key="group.title"
-            :is="group.fold ? CollapsiblePanel : 'section'"
             :class="{ 'editor-section': !group.fold }"
             :title="group.fold ? group.title : undefined"
           >
@@ -1348,8 +1862,11 @@ const isSelected = computed(() => {
               </div>
             </div>
           </component>
+
+          <CatalogEvidence :detail="detail" mode="facts" />
         </template>
 
+        <!-- ── 页签 2：调用参数 ────────────────────────────────────────────── -->
         <template v-if="tab === 'parameters'">
           <section v-for="group in parameterGroups" :key="group.title" class="editor-section">
             <h3>{{ group.title }}</h3>
@@ -1421,11 +1938,12 @@ const isSelected = computed(() => {
             </div>
           </section>
         </template>
+
         <!-- ── 页签 3：价格 ────────────────────────────────────────────────── -->
         <template v-if="tab === 'prices'">
           <section class="editor-section">
             <div class="section-head-row">
-              <h3>基础单价</h3>
+              <h3>生效基础单价</h3>
               <span class="setting-hint">留空表示未知，允许填写 0 表示免费</span>
             </div>
             <div class="editor-two-col price-meta-grid">
@@ -1464,11 +1982,11 @@ const isSelected = computed(() => {
                   :label="priceLabel(k)"
                   :tone="tone(priceRow(k).source)"
                   :unknownable="!locked && !busy && priceRow(k).value != null"
-                  @unknown="setPrice(k, '')"
                   :unit="currency || 'USD'"
                   :source="priceRow(k).source"
                   :dirty="!!priceRow(k).change"
                   :resettable="!locked && !busy && (priceRow(k).resettable || !!priceRow(k).change)"
+                  @unknown="setPrice(k, '')"
                   @reset="resetPrice(k)"
                 >
                   <input
@@ -1549,18 +2067,23 @@ const isSelected = computed(() => {
         :currency="currency"
         :context="context"
         :scope="{
-          providerId: catalog.providerId,
-          offeringId: catalog.offeringId,
-          protocol: catalog.protocol,
+          providerId: detail.providerId,
+          offeringId: detail.offeringId,
+          protocol: activeProtocol,
           operation: entry.operation,
-          upstreamModelId: entry.selection.modelId,
+          upstreamModelId: detail.modelId,
           planKey: planKey ?? entry.ratePlanKey,
         }"
         :readonly="locked || busy"
         :resettable="!!own.rateCard || card !== undefined"
         @change="card = $event"
       />
+
+      <CatalogEvidence v-if="tab === 'prices'" :detail="detail" mode="prices" />
     </template>
+
+    <CatalogEvidence v-else :detail="detail" mode="all" />
+
     <p v-if="error" role="alert" tabindex="-1" class="form-message">
       {{ error.message }}
       <span v-for="(f, fi) in error.fields" :key="fi"> {{ f.path }} · {{ f.message }}</span>
@@ -1610,7 +2133,9 @@ const isSelected = computed(() => {
           variant="outline"
           :loading="pendingAction === 'test'"
           loading-label="设置中…"
-          :disabled="busy || stale || dirty || entry.actions.select.state !== 'enabled'"
+          :disabled="
+            busy || stale || dirty || !testEndpoint || entry.actions.select.state !== 'enabled'
+          "
           @click="chooseTest"
         >
           用于测试对话
@@ -1642,7 +2167,7 @@ const isSelected = computed(() => {
     </footer>
 
     <FormDialog v-if="leaveOpen" title="离开前保存模型配置？" @close="closeDecision(false)">
-      <p>{{ entry.displayName }} 有 {{ dirtyCount }} 项未保存的修改。</p>
+      <p>{{ detail.displayName }} 有 {{ dirtyCount }} 项未保存的修改。</p>
       <footer>
         <button @click="closeDecision(false)">继续编辑</button>
         <button
@@ -1669,13 +2194,13 @@ const isSelected = computed(() => {
     </FormDialog>
 
     <FormDialog v-if="publicTest" title="选择具体测试账号" @close="publicTest = false">
-      <p>使用取样账号 {{ catalog.accountDisplayName }} 的协议和参数进行测试。</p>
+      <p>使用取样账号 {{ accountCatalog.accountDisplayName }} 的协议和参数进行测试。</p>
       <footer>
         <button @click="publicTest = false">取消</button>
         <button
           class="primary-action"
           @click="
-            emit('pickAccount');
+            emit('pickAccount', accountCatalog.accountId, detail.modelId, activeProtocol);
             publicTest = false;
           "
         >

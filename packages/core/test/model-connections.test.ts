@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type { BrokerCredential } from "@astra-conductor/credentials";
-import type { PublicConnection } from "@astra-conductor/contract/common";
+import { endpointRelativePath, type PublicConnection } from "@astra-conductor/contract/common";
 import { createProviderRoutes, installCommonMiddleware } from "../src/http/index.js";
 import {
   AuthCoordinator,
@@ -512,6 +512,52 @@ describe("ordinary API key connections", () => {
     expect(result.status).toBe(400);
     expect(await result.text()).not.toContain(key);
     expect(storage.accounts.list()).toEqual([]);
+  });
+  it("treats a changed path override as a different endpoint and keeps the API key out of it", async () => {
+    const { post, service } = setup();
+    const root = "https://decision.example/api/alpha";
+    const route = (relativePath?: string) => ({
+      protocol: "jev-decision",
+      baseUrl: root,
+      ...(relativePath !== undefined && { relativePath }),
+    });
+    const created = await post("/api/v1/accounts/connections/create", {
+      operationId: "decision",
+      displayName: "Decision relay",
+      apiKey: key,
+      routes: [route("decisions")],
+    });
+    expect(created.status).toBe(200);
+    const { accountId } = (JSON.parse(await created.text()) as { value: PublicConnection }).value;
+    const current = async () => service.getConnection(accountId);
+    const edit = async (routes: Record<string, unknown>[]) =>
+      post(`/api/v1/accounts/${accountId}/connection/edit`, {
+        expectedRecordRevision: (await current()).recordRevision,
+        displayName: "Decision relay",
+        routes,
+      });
+    const [bound] = (await current()).routes;
+    expect(bound).toMatchObject({
+      protocol: "jev-decision",
+      baseUrl: root,
+      relativePath: "decisions",
+    });
+    expect(endpointRelativePath(bound)).toBe("decisions");
+    // 路径后缀是端点身份的一部分：改动或清除都会换绑定修订。
+    expect((await edit([route("decisions/v2")])).status).toBe(200);
+    const moved = (await current()).routes[0]!;
+    expect(endpointRelativePath(moved)).toBe("decisions/v2");
+    expect(moved.bindingRevision).not.toBe(bound.bindingRevision);
+    expect((await edit([route()])).status).toBe(200);
+    const restored = (await current()).routes[0]!;
+    expect(restored).not.toHaveProperty("relativePath");
+    expect(endpointRelativePath(restored)).toBe("systemone");
+    expect(restored.bindingRevision).not.toBe(moved.bindingRevision);
+    // 路径后缀进入公开配置：与根地址一样不能夹带 API Key。
+    const leaked = await edit([route(key)]);
+    expect(leaked.status).toBe(400);
+    expect(await leaked.text()).not.toContain(key);
+    expect(endpointRelativePath((await current()).routes[0]!)).toBe("systemone");
   });
   it("finishes every Anthropic page at the bound prefix and parses sourced fields, including explicit zero prices", async () => {
     const { create, storage, vault } = setup();

@@ -250,23 +250,13 @@ async function assembleGraphServices(
     account: (id) => storage.accounts.get(id),
     reserveCreation: (input, site) =>
       reserveNewApiCreation(business.db, input, storage.visibilityRef, site),
-    retireCatalogs: ({ accountId, offeringId, providerId }, routes) =>
-      business.models.removeCatalogs(
-        routes.flatMap((r) => {
-          return r.protocolFamily && r.familyBindingRevision
-            ? [
-                {
-                  accountId,
-                  offeringId,
-                  providerId,
-                  visibilityRef: storage.visibilityRef,
-                  protocolFamily: r.protocolFamily,
-                  familyBindingRevision: r.familyBindingRevision,
-                },
-              ]
-            : [];
-        }),
-      ),
+    retireCatalogs: ({ accountId, offeringId, providerId }) =>
+      business.models.removeAccountCatalog({
+        accountId,
+        offeringId,
+        providerId,
+        visibilityRef: storage.visibilityRef,
+      }),
     watch: (check, onStale) => models.watchCall(check, onStale),
   });
   let binding = options.brokerBinding;
@@ -392,7 +382,7 @@ async function assembleGraphServices(
         if (!url) throw new AppError("capability-unavailable", "此接入点没有 New API 站点目录");
         return url;
       };
-      const models = await readNewApiCatalog(options.http, site(), signal);
+      const { models } = await readNewApiCatalog(options.http, site(), signal);
       site();
       return models.map(({ modelId, displayName, endpointTypes, prices, billing }) => ({
         modelId,

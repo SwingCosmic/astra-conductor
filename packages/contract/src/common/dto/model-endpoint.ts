@@ -148,9 +148,17 @@ export const endpointProtocols = [
   "openai-embeddings",
   "openai-batch",
   "cohere-rerank",
+  "jev-decision",
 ] as const;
 export type EndpointProtocol = (typeof endpointProtocols)[number];
-export const protocolFamilies = ["openai", "anthropic", "gemini", "grok-video", "cohere"] as const;
+export const protocolFamilies = [
+  "openai",
+  "anthropic",
+  "gemini",
+  "grok-video",
+  "cohere",
+  "jev",
+] as const;
 export type ProtocolFamily = (typeof protocolFamilies)[number];
 const routeFamilies: Record<EndpointProtocol, ProtocolFamily> = {
   "openai-chat": "openai",
@@ -167,6 +175,7 @@ const routeFamilies: Record<EndpointProtocol, ProtocolFamily> = {
   "openai-embeddings": "openai",
   "openai-batch": "openai",
   "cohere-rerank": "cohere",
+  "jev-decision": "jev",
 };
 export interface ProtocolFamilyDescriptor {
   family: ProtocolFamily;
@@ -211,6 +220,13 @@ export const protocolFamilyDescriptors: Record<ProtocolFamily, ProtocolFamilyDes
     nativeVersionPath: "/v2",
     supportsCatalog: false,
   },
+  jev: {
+    family: "jev",
+    label: "Jev 决策协议族",
+    nativeVersionPath: "/v1",
+    supportsCatalog: false,
+    defaultProtocol: "jev-decision",
+  },
 };
 export function resolveEndpointProtocol(protocol: unknown, family?: unknown): EndpointProtocol {
   if (family !== undefined && !protocolFamilies.includes(family as ProtocolFamily))
@@ -236,7 +252,10 @@ export interface ModelEndpointDescriptor {
   protocol: EndpointProtocol;
   protocolFamily: ProtocolFamily;
   label: string;
+  /** 兼容字段：由 operation 推导的单值类型。筛选与保存校验读 supportedModelTypes。 */
   modelType: ModelType;
+  /** 端点显式声明支持的模型类型；增加类型须同时具备对应的操作、参数模板和输入输出组合映射。 */
+  supportedModelTypes: readonly ModelType[];
   operation: ProviderOperation;
   ioProfile: string;
   requiredInputs: readonly string[];
@@ -248,8 +267,13 @@ export interface ModelEndpointDescriptor {
   optionalMask?: boolean;
   statusPath?: string;
   relativePath: string;
+  /**
+   * 同一协议被不同供应商挂在不同的资源名下时，允许路由用 relativePath 覆盖这里给出的默认路径。
+   * 只有带此标记的端点接受覆盖。
+   */
+  pathOverridable?: true;
   authentication: "bearer" | "x-api-key" | "x-goog-api-key";
-  result: "text" | "image" | "audio" | "task" | "vector" | "scores";
+  result: "text" | "image" | "audio" | "task" | "vector" | "scores" | "choice";
   canDiscover: boolean;
   chatExecutable: boolean;
   /** 不出现在连接配置和默认端点清单中。仅批处理标记为支持的型号可选用。 */
@@ -258,7 +282,7 @@ export interface ModelEndpointDescriptor {
 function endpoint(
   protocol: EndpointProtocol,
   label: string,
-  _declaredType: ModelType,
+  supportedModelTypes: readonly ModelType[],
   operation: ProviderOperation,
   ioProfile: string,
   relativePath: string,
@@ -268,18 +292,21 @@ function endpoint(
   result: ModelEndpointDescriptor["result"],
   authentication: ModelEndpointDescriptor["authentication"] = "bearer",
   hidden = false,
+  pathOverridable = false,
 ): ModelEndpointDescriptor {
   return {
     protocol,
     protocolFamily: routeFamilies[protocol],
     label,
     modelType: modelTypeForOperation(operation),
+    supportedModelTypes,
     operation,
     ioProfile,
     requiredInputs,
     optionalInputs,
     outputs,
     relativePath,
+    ...(pathOverridable && { pathOverridable: true as const }),
     method: "POST",
     modelIdLocation:
       protocol === "gemini-tts" || protocol === "gemini-generate-content" ? "path" : "body",
@@ -303,7 +330,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "openai-chat",
     "OpenAI Chat Completions",
-    "text-llm",
+    ["text-llm"],
     "chat",
     "text",
     "chat/completions",
@@ -315,7 +342,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "openai-responses",
     "OpenAI Responses",
-    "text-llm",
+    ["text-llm"],
     "chat",
     "text",
     "responses",
@@ -327,7 +354,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "anthropic-messages",
     "Anthropic Messages",
-    "text-llm",
+    ["text-llm"],
     "chat",
     "text",
     "messages",
@@ -340,7 +367,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "gemini-generate-content",
     "Gemini GenerateContent",
-    "text-llm",
+    ["text-llm"],
     "chat",
     "text",
     "models/{model}:generateContent",
@@ -353,7 +380,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "openai-images-generations",
     "OpenAI 图片生成",
-    "image",
+    ["image"],
     "image-generation",
     "generate",
     "images/generations",
@@ -365,7 +392,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "openai-images-edits",
     "OpenAI 图片编辑",
-    "image",
+    ["image"],
     "image-generation",
     "edit",
     "images/edits",
@@ -377,7 +404,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "gemini-tts",
     "Gemini TTS · GenerateContent",
-    "tts",
+    ["tts"],
     "audio-speech",
     "tts",
     "models/{model}:generateContent",
@@ -390,7 +417,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "gemini-interactions-tts",
     "Gemini TTS · Interactions",
-    "tts",
+    ["tts"],
     "audio-speech",
     "tts",
     "interactions",
@@ -403,7 +430,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "grok-video-generations",
     "Grok 视频生成",
-    "video",
+    ["video"],
     "video-generation",
     "video",
     "videos/generations",
@@ -415,7 +442,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "openai-audio-speech",
     "OpenAI 语音合成",
-    "tts",
+    ["tts"],
     "audio-speech",
     "tts",
     "audio/speech",
@@ -427,7 +454,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "openai-audio-transcriptions",
     "OpenAI 语音转写",
-    "asr",
+    ["asr"],
     "audio-transcription",
     "transcribe",
     "audio/transcriptions",
@@ -439,7 +466,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "openai-embeddings",
     "OpenAI Embeddings",
-    "embedding",
+    ["embedding"],
     "embeddings",
     "embed",
     "embeddings",
@@ -451,7 +478,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "openai-batch",
     "OpenAI Batch",
-    "text-llm",
+    ["text-llm"],
     "chat",
     "batch",
     "batches",
@@ -465,7 +492,7 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
   endpoint(
     "cohere-rerank",
     "Cohere Rerank",
-    "rerank",
+    ["rerank"],
     "rerank",
     "rerank",
     "rerank",
@@ -474,9 +501,73 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
     ["scores"],
     "scores",
   ),
+  endpoint(
+    "jev-decision",
+    "Jev Decision",
+    ["decision"],
+    "decision",
+    "decision",
+    "systemone",
+    ["text", "choice"],
+    ["image"],
+    ["choice"],
+    "choice",
+    "bearer",
+    false,
+    true,
+  ),
 ];
 export function modelEndpointDescriptor(protocol: EndpointProtocol): ModelEndpointDescriptor {
   const descriptor = modelEndpointDescriptors.find((x) => x.protocol === protocol);
   if (!descriptor) throw Error("Unknown model endpoint type");
   return descriptor;
+}
+
+/** 目录发现模式：与推理协议族解耦。 */
+export type CatalogDiscoveryMode =
+  | "vendor-full"
+  | "vendor-filtered"
+  | "protocol-native"
+  | "manual-only";
+
+/** 目录数据来源：原生协议目录或平台公开目录。 */
+export type ModelCatalogSourceKind = ProtocolFamily | "site-catalog" | "openrouter-catalog";
+
+export const modelCatalogSources = [
+  ...protocolFamilies,
+  "site-catalog",
+  "openrouter-catalog",
+] as const;
+
+/** 上游响应是否返回端点声明；未返回时全部模型记为「未返回端点声明」。 */
+export type EndpointDeclarationState = "returned" | "not-returned";
+
+/**
+ * 上游对单个协议端点的声明，按原样保留，包括本地尚未适配的协议键和缺少路径的声明。
+ * 一项声明可以关联多个本地端点。
+ */
+export interface UpstreamEndpointDeclaration {
+  /** 上游原始协议键，按原样保留。 */
+  key: string;
+  /** 展示名称；上游未提供名称时即原始键。 */
+  displayName: string;
+  /** 上游给出的请求路径；未给出时为 null。 */
+  path: string | null;
+  method: string | null;
+  /** 声明取自 Key 列表、NewAPI 站点公开目录或 OpenRouter 公开目录。 */
+  source: "key-catalog" | "site-catalog" | "openrouter-catalog";
+  /** 确认该声明的协议族及其族绑定修订；站点公共元数据时为 null。 */
+  protocolFamily: ProtocolFamily | null;
+  familyBindingRevision: string | null;
+  /** 展示地址来自上游声明、本地协议定义，或两者都没有。 */
+  addressSource: "remote" | "adapter" | "unknown";
+  /** 上游声明的协议在本地有对应适配时记为已适配，否则记为未知协议。 */
+  adaptation: "adapted" | "unadapted";
+  /** 该声明关联的本地端点；未适配时为空数组。 */
+  protocols: EndpointProtocol[];
+  /**
+   * 展示地址，只用于展示。来自上游声明时已按站点根解析；
+   * 来自本地协议定义时由宿主按已配置连接解析；没有地址时为 null。
+   */
+  address: string | null;
 }

@@ -243,6 +243,13 @@ describe("provider registry", () => {
 
   it("aggregates exactly the catalog providers", () => {
     const registry = fullRegistry();
+    expect(registry.getDescriptor("openrouter")?.offerings[0]).toMatchObject({
+      id: "openrouter-api-key",
+      iconKey: "openrouter",
+      supportsSubscriptionUsage: false,
+      authMethods: [{ method: "api-key" }],
+      routeConfig: { mode: "fixed", allowedProtocols: ["openai-chat", "openai-responses"] },
+    });
     expect(registry.descriptors.map((descriptor) => descriptor.provider)).toEqual(
       providerCatalog.map((descriptor) => descriptor.provider),
     );

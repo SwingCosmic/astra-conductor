@@ -33,6 +33,7 @@ const familyLabels: Record<ProtocolFamily, string> = {
   gemini: "Gemini 协议族",
   "grok-video": "Grok Video 协议族",
   cohere: "Cohere 协议族",
+  jev: "Jev Decision 协议族",
 };
 const familyExamples: Record<ProtocolFamily, string> = {
   openai: "https://api.openai.com/v1",
@@ -40,6 +41,7 @@ const familyExamples: Record<ProtocolFamily, string> = {
   gemini: "https://generativelanguage.googleapis.com/v1beta",
   "grok-video": "https://api.x.ai/v1",
   cohere: "https://api.cohere.com/v2",
+  jev: "https://api.typesafe.ai/v1",
 };
 
 const configuredOffering = computed(
@@ -112,7 +114,12 @@ const familyUrls = ref<Partial<Record<ProtocolFamily, string>>>({});
 const enabledProtocols = ref<Partial<Record<EndpointProtocol, boolean>>>({});
 const versions = ref<Partial<Record<EndpointProtocol, string>>>({});
 const preservedRoutes = ref<
-  Partial<Record<EndpointProtocol, Pick<ModelRouteInput, "requestRule" | "chatOutputLimitField">>>
+  Partial<
+    Record<
+      EndpointProtocol,
+      Pick<ModelRouteInput, "requestRule" | "chatOutputLimitField" | "relativePath">
+    >
+  >
 >({});
 const revision = ref("");
 const reloadNeeded = ref(false);
@@ -206,6 +213,9 @@ function buildRoutes(): ModelRouteInput[] {
           ...(preserved?.chatOutputLimitField !== undefined
             ? { chatOutputLimitField: preserved.chatOutputLimitField }
             : {}),
+          ...(preserved?.relativePath !== undefined
+            ? { relativePath: preserved.relativePath }
+            : {}),
         });
       }
     }
@@ -223,6 +233,7 @@ function buildRoutes(): ModelRouteInput[] {
       ...(preserved?.chatOutputLimitField !== undefined
         ? { chatOutputLimitField: preserved.chatOutputLimitField }
         : {}),
+      ...(preserved?.relativePath !== undefined ? { relativePath: preserved.relativePath } : {}),
     });
   }
   return routes;
@@ -259,12 +270,17 @@ async function load() {
       enabledProtocols.value[route.protocol] = true;
       versions.value[route.protocol] = route.protocolVersion ?? "";
       populatedFamilies.add(family);
-      if (route.requestRule !== undefined || route.chatOutputLimitField !== undefined) {
+      if (
+        route.requestRule !== undefined ||
+        route.chatOutputLimitField !== undefined ||
+        route.relativePath !== undefined
+      ) {
         preservedRoutes.value[route.protocol] = {
           ...(route.requestRule !== undefined ? { requestRule: route.requestRule } : {}),
           ...(route.chatOutputLimitField !== undefined
             ? { chatOutputLimitField: route.chatOutputLimitField }
             : {}),
+          ...(route.relativePath !== undefined ? { relativePath: route.relativePath } : {}),
         };
       }
     }

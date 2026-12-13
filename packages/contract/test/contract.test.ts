@@ -15,8 +15,11 @@ import {
   protocolFamilyDescriptors,
   resolveEndpointProtocol,
   modelEndpointDescriptor,
+  modelEndpointDescriptors,
   parseFamilyPolicy,
   parseModelRouteInput,
+  endpointRelativePath,
+  isEndpointRelativePath,
   parseConnectionRequest,
   resolveProviderRouteSelection,
 } from "../src/polyquota/index";
@@ -32,6 +35,8 @@ import {
   providerOperations,
   startupUpgradeEventChannel,
   startupUpgradeOperations,
+  type EndpointProtocol,
+  type ModelType,
 } from "../src/common/index";
 import { graphModelOperations, nativeChatOperation } from "../src/graph-agent/index";
 
@@ -302,7 +307,14 @@ describe("PolyQuota contract request validation", () => {
 describe("Contract naming refactor and simplified request validation", () => {
   it("exports renamed protocol enums, family descriptors, and resolver helpers", () => {
     expect(endpointProtocols).toContain("openai-chat");
-    expect(protocolFamilies).toEqual(["openai", "anthropic", "gemini", "grok-video", "cohere"]);
+    expect(protocolFamilies).toEqual([
+      "openai",
+      "anthropic",
+      "gemini",
+      "grok-video",
+      "cohere",
+      "jev",
+    ]);
     expect(protocolFamilyDescriptors.openai.family).toBe("openai");
     expect(protocolFamilyDescriptors["grok-video"].defaultProtocol).toBe("grok-video-generations");
     expect(resolveEndpointProtocol(null, "grok-video")).toBe("grok-video-generations");
@@ -704,6 +716,268 @@ describe("Contract naming refactor and simplified request validation", () => {
         body: { model: "claude-3" },
       }),
     ).toBe("/api/v1/graph-agent/proxy/anthropic/v1/messages");
+  });
+
+  it("declares the baseline model types supported by all 15 endpoints", () => {
+    const baseline = [
+      ["openai-chat", "text-llm"],
+      ["openai-responses", "text-llm"],
+      ["anthropic-messages", "text-llm"],
+      ["gemini-generate-content", "text-llm"],
+      ["openai-images-generations", "image"],
+      ["openai-images-edits", "image"],
+      ["gemini-tts", "tts"],
+      ["gemini-interactions-tts", "tts"],
+      ["openai-audio-speech", "tts"],
+      ["openai-audio-transcriptions", "asr"],
+      ["openai-embeddings", "embedding"],
+      ["grok-video-generations", "video"],
+      ["cohere-rerank", "rerank"],
+      ["jev-decision", "decision"],
+      // 批处理沿用已实现操作的支持范围；批处理条件仍由 hidden 等既有字段约束。
+      ["openai-batch", "text-llm"],
+    ] as const satisfies readonly (readonly [EndpointProtocol, ModelType])[];
+
+    expect(modelEndpointDescriptors).toHaveLength(15);
+    expect(modelEndpointDescriptors.map((item) => item.protocol)).toEqual(endpointProtocols);
+    for (const [protocol, modelType] of baseline) {
+      expect(modelEndpointDescriptor(protocol).supportedModelTypes, protocol).toEqual([modelType]);
+    }
+    // 旧单值 modelType 保留为兼容字段，与基线保持一致。
+    for (const item of modelEndpointDescriptors) {
+      expect(item.modelType, item.protocol).toBe(item.supportedModelTypes[0]);
+    }
+  });
+
+  it("registers Jev Decision as the built-in endpoint for decision models", () => {
+    expect(modelEndpointDescriptor("jev-decision")).toEqual({
+      protocol: "jev-decision",
+      protocolFamily: "jev",
+      label: "Jev Decision",
+      modelType: "decision",
+      supportedModelTypes: ["decision"],
+      operation: "decision",
+      ioProfile: "decision",
+      // 输入的 choice 表示调用方提供候选，输出的 choice 表示同一集合中的选择结果。
+      requiredInputs: ["text", "choice"],
+      // 请求体可以附带图片；具体模型是否支持由模型自己的输入模态决定。
+      optionalInputs: ["image"],
+      outputs: ["choice"],
+      method: "POST",
+      modelIdLocation: "body",
+      bodyEncodings: ["json"],
+      relativePath: "systemone",
+      // 请求体与响应在各供应商处一致，只有资源名、鉴权和多模态支持不同。
+      pathOverridable: true,
+      authentication: "bearer",
+      result: "choice",
+      canDiscover: false,
+      chatExecutable: false,
+    });
+    expect(modelEndpointDescriptors.filter((item) => item.operation === "decision")).toEqual([
+      expect.objectContaining({ protocol: "jev-decision" }),
+    ]);
+    expect(modelEndpointDescriptors.filter((item) => item.pathOverridable)).toEqual([
+      expect.objectContaining({ protocol: "jev-decision" }),
+    ]);
+
+    expect(protocolFamilyDescriptors.jev).toEqual({
+      family: "jev",
+      label: "Jev 决策协议族",
+      nativeVersionPath: "/v1",
+      supportsCatalog: false,
+      defaultProtocol: "jev-decision",
+    });
+    // 专用单端点族：只给出协议族即可解析出唯一端点。
+    expect(resolveEndpointProtocol(null, "jev")).toBe("jev-decision");
+    expect(resolveEndpointProtocol("jev-decision", "jev")).toBe("jev-decision");
+    expect(() => resolveEndpointProtocol("openai-chat", "jev")).toThrow(ContractValidationError);
+    expect(
+      resolveProviderRouteSelection({
+        providerId: "relay",
+        accountId: "acc-1",
+        modelId: "decision-1",
+        protocolFamily: "jev",
+      }),
+    ).toEqual({
+      providerId: "relay",
+      accountId: "acc-1",
+      modelId: "decision-1",
+      protocol: "jev-decision",
+    });
+    expect(
+      parseModelRouteInput({ protocolFamily: "jev", baseUrl: "https://api.typesafe.ai/v1" }),
+    ).toEqual({
+      protocol: "jev-decision",
+      baseUrl: "https://api.typesafe.ai/v1",
+      protocolVersion: null,
+    });
+    // 与其他非聊天端点一致：不接受聊天请求规则。
+    expect(() =>
+      parseModelRouteInput({
+        protocol: "jev-decision",
+        baseUrl: "https://api.typesafe.ai/v1",
+        requestRule: { operation: "chat" },
+      }),
+    ).toThrow(ContractValidationError);
+
+    // 同一协议挂在别的资源名下：根地址含各自的版本前缀，路径后缀按连接覆盖。
+    const relocated = parseModelRouteInput({
+      protocolFamily: "jev",
+      baseUrl: "https://decision.example/api/alpha",
+      relativePath: "decisions",
+    });
+    expect(relocated).toEqual({
+      protocol: "jev-decision",
+      baseUrl: "https://decision.example/api/alpha",
+      protocolVersion: null,
+      relativePath: "decisions",
+    });
+    expect(endpointRelativePath(relocated)).toBe("decisions");
+    expect(endpointRelativePath({ protocol: "jev-decision" })).toBe("systemone");
+    // 与协议默认路径相同的覆盖值按省略处理，同一生效路径只有一种写法。
+    expect(
+      parseModelRouteInput({
+        protocol: "jev-decision",
+        baseUrl: "https://decision.example/v1",
+        relativePath: "systemone",
+      }),
+    ).toEqual({
+      protocol: "jev-decision",
+      baseUrl: "https://decision.example/v1",
+      protocolVersion: null,
+    });
+    expect(isEndpointRelativePath("a".repeat(128))).toBe(true);
+    for (const relativePath of [
+      "/decisions",
+      "decisions/",
+      "decisions//answer",
+      "../decisions",
+      "decisions/./answer",
+      "decisions?debug=1",
+      "decisions#answer",
+      "decisions answer",
+      "决策",
+      "",
+      "a".repeat(129),
+      "sk-fixture00000000",
+      "decisions/nap_fixture00000000",
+    ]) {
+      expect(isEndpointRelativePath(relativePath)).toBe(false);
+      expect(() =>
+        parseModelRouteInput({
+          protocol: "jev-decision",
+          baseUrl: "https://decision.example/v1",
+          relativePath,
+        }),
+      ).toThrow(ContractValidationError);
+    }
+    // 其余端点的路径固定：不接受覆盖。
+    expect(() =>
+      parseModelRouteInput({
+        protocol: "openai-chat",
+        baseUrl: "https://relay.example/v1",
+        relativePath: "responses",
+      }),
+    ).toThrow(ContractValidationError);
+  });
+
+  it("validates endpoint selection reads, cross-family saves and restoring the automatic set", () => {
+    const target = {
+      instanceId: "inst-1",
+      contextId: "ctx-1",
+      accountId: "acc-1",
+      providerId: "relay",
+      modelId: "vendor/model",
+    };
+    const choice = {
+      endpoints: ["openai-chat", "anthropic-messages"] as EndpointProtocol[],
+    };
+
+    expect(
+      graphModelOperations.readEndpointSelection.parseInput({ ...target, scope: "account" }),
+    ).toEqual({ ...target, scope: "account" });
+    expect(
+      graphModelOperations.saveEndpointSelection.parseInput({
+        ...target,
+        scope: "account",
+        expectedSettingsRevision: "set-1",
+        choice,
+      }),
+    ).toEqual({ ...target, scope: "account", expectedSettingsRevision: "set-1", choice });
+    expect(
+      graphModelOperations.saveEndpointSelection.parseInput({
+        ...target,
+        scope: "offering",
+        expectedSettingsRevision: "set-1",
+        choice: null,
+      }),
+    ).toEqual({ ...target, scope: "offering", expectedSettingsRevision: "set-1", choice: null });
+
+    const save = (input: Record<string, unknown>) =>
+      graphModelOperations.saveEndpointSelection.parseInput({
+        ...target,
+        scope: "account",
+        expectedSettingsRevision: "set-1",
+        ...input,
+      });
+    for (const input of [
+      { choice: { endpoints: [] } },
+      { choice: { endpoints: ["openai-chat", "openai-chat"] } },
+      { choice: { endpoints: ["not-a-protocol"] } },
+      { choice: { endpoints: ["openai-chat"], protocol: "openai-chat" } },
+    ]) {
+      expect(() => save(input)).toThrow(ContractValidationError);
+    }
+
+    // Also validates paginated listModels, readModelDetail, account refresh, and target on saveModelDraft
+    expect(
+      graphModelOperations.listModels.parseInput({
+        providerId: "relay",
+        offeringId: "main",
+        accountId: "acc-1",
+        scope: "account",
+        status: "anomaly",
+        page: 2,
+        pageSize: 200,
+      }),
+    ).toEqual({
+      providerId: "relay",
+      offeringId: "main",
+      accountId: "acc-1",
+      scope: "account",
+      status: "anomaly",
+      page: 2,
+      pageSize: 200,
+    });
+    expect(
+      graphModelOperations.readModelDetail.parseInput({
+        providerId: "relay",
+        offeringId: "main",
+        accountId: "acc-1",
+        scope: "account",
+        modelId: "vendor/model",
+      }),
+    ).toEqual({
+      providerId: "relay",
+      offeringId: "main",
+      accountId: "acc-1",
+      scope: "account",
+      modelId: "vendor/model",
+    });
+    expect(
+      graphModelOperations.refreshCatalog.parseInput({
+        instanceId: "inst-1",
+        contextId: "ctx-1",
+        accountId: "acc-1",
+        source: "site-catalog",
+      }),
+    ).toEqual({
+      instanceId: "inst-1",
+      contextId: "ctx-1",
+      accountId: "acc-1",
+      source: "site-catalog",
+    });
   });
 
   it("validates PublicProviderDescriptor iconKey slugs and rejects illegal or overlong keys", () => {

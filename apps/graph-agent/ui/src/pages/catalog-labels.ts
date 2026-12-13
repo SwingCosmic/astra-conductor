@@ -135,6 +135,7 @@ export const factSourceLabels: Record<string, string> = {
 };
 
 export const parameterSourceLabels: Record<string, string> = {
+  remote: "远端默认",
   preset: "型号建议",
   default: "协议默认",
 };
@@ -179,11 +180,35 @@ export const priceKindLabels: Record<string, string> = {
 export const basicPriceKinds = ["input", "output", "cache-read", "cache-write"] as const;
 export type BasicPriceKind = (typeof basicPriceKinds)[number];
 
+export function catalogSourceLabel(source: string | null): string {
+  if (source === "site-catalog") return "New API 站点目录";
+  if (source === "openrouter-catalog") return "OpenRouter 公开目录";
+  if (!source) return "未知";
+  const familyName = protocolFamilyLabel(source).replace(/\s*协议族$/, "");
+  return `${familyName} 协议目录`;
+}
+
+export function stripErrorPrefix(message: string): string {
+  return message.replace(/^(?:Error|TypeError):\s*/i, "").trim();
+}
+
+export const rateUnitLabels: Record<string, string> = {
+  token: "tokens",
+  tokens: "tokens",
+  "million-tokens": "百万 tokens",
+  "1M tokens": "百万 tokens",
+  image: "张",
+  second: "秒",
+  request: "次",
+  pixel: "像素",
+  byte: "字节",
+};
+
 export const priceFieldLabels: Record<BasicPriceKind, string> = {
-  input: "输入单价 / 每 1,000,000 tokens",
-  output: "输出单价 / 每 1,000,000 tokens",
-  "cache-read": "缓存读取单价 / 每 1,000,000 tokens",
-  "cache-write": "缓存写入单价 / 每 1,000,000 tokens",
+  input: "输入单价 / 百万 tokens",
+  output: "输出单价 / 百万 tokens",
+  "cache-read": "缓存读取单价 / 百万 tokens",
+  "cache-write": "缓存写入单价 / 百万 tokens",
 };
 
 export const capabilityFilterLabels: Record<string, string> = {

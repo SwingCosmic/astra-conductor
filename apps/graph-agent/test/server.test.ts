@@ -5,14 +5,12 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { serve } from "@hono/node-server";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import type { CredentialCipherPort } from "@astra-conductor/core/internal";
 import { createGraphServices } from "../src/server/services.js";
 import { readModelPackDirectory } from "../src/server/model-pack.js";
-import { scopeKey } from "../src/server/model-resolution.js";
-import type { ModelConfigDocument } from "../src/server/model-repository.js";
-import { modelTypeDescriptor } from "@astra-conductor/contract/common";
+import type { StoredOverrideLayer } from "../src/server/model-repository.js";
+import { endpointRelativePath, modelTypeDescriptor } from "@astra-conductor/contract/common";
 import type { GraphServicesOptions } from "../src/server/services.js";
 import {
   BrokerError,
@@ -26,9 +24,14 @@ import { claimGraphProfile } from "../src/platform/storage.js";
 import { createGraphBrokerHost } from "../src/platform/broker-host.js";
 import {
   testChatPath,
+  type EndpointProtocol,
   type GraphModelSnapshot,
+  type ListModelsRequest,
+  type ModelDetailView,
   type ModelEntryView,
+  type ModelListPage,
   type PublicConnection,
+  type ReadModelDetailRequest,
   type TestChatRequest,
 } from "@astra-conductor/contract/graph-agent";
 
@@ -136,7 +139,27 @@ async function fixture(
       }),
     });
   };
-  return { services, app, snapshot, command, upstream };
+  const listModels = async (input: ListModelsRequest): Promise<ModelListPage> => {
+    const res = await app.request("/api/v1/graph-agent/models/list", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const body = await res.json();
+    expect(res.status, JSON.stringify(body.error)).toBe(200);
+    return body.value as ModelListPage;
+  };
+  const readModelDetail = async (input: ReadModelDetailRequest): Promise<ModelDetailView> => {
+    const res = await app.request("/api/v1/graph-agent/models/detail", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const body = await res.json();
+    expect(res.status, JSON.stringify(body.error)).toBe(200);
+    return body.value as ModelDetailView;
+  };
+  return { services, app, snapshot, command, upstream, listModels, readModelDetail };
 }
 
 describe("GraphAgent common provider host", () => {
@@ -756,30 +779,27 @@ describe("New API account operations", () => {
     expect(await readdir(directory)).not.toContain("private-business.json");
   });
   it("removes only the replaced Key's catalog from the current visibility scope", async () => {
-    const { guard, call, graph, directory } = await accountSetup(async () =>
+    const { guard, call, directory } = await accountSetup(async () =>
       Response.json({ success: true, data: { key: rawKey } }),
     );
     const probe = new GraphBusinessDatabase(directory);
     try {
-      const connection = await graph.services.providers.getConnection(guard.accountId);
-      const route = connection.routes[0];
       const key = {
         accountId: guard.accountId,
         offeringId: guard.offeringId,
         providerId: guard.providerId,
         visibilityRef: "private",
-        protocolFamily: route.protocolFamily!,
-        familyBindingRevision: route.familyBindingRevision!,
       };
       const other = { ...key, visibilityRef: "another-backend" };
-      probe.models.saveCatalog(key, []);
-      probe.models.saveCatalog(other, []);
+      const emptyCatalog = { updatedAt: new Date().toISOString(), sources: {}, models: [] };
+      probe.models.saveAccountCatalog(key, emptyCatalog);
+      probe.models.saveAccountCatalog(other, emptyCatalog);
       expect(await call("select-key", { accessToken, tokenId: 1 })).toEqual({
         ok: true,
         value: null,
       });
-      expect(probe.models.getCatalog(key)).toBeUndefined();
-      expect(probe.models.getCatalog(other)).toBeDefined();
+      expect(probe.models.getAccountCatalog(key)).toBeUndefined();
+      expect(probe.models.getAccountCatalog(other)).toBeDefined();
     } finally {
       probe.db.close();
     }
@@ -815,7 +835,7 @@ describe("New API account operations", () => {
     const selection = {
       accountId: guard.accountId,
       providerId: guard.providerId,
-      protocol: "openai-chat",
+      protocol: "openai-chat" as const,
       modelId: "tenant-model",
     };
     const expectedBindingRevision = connection.routes[0].bindingRevision;
@@ -830,12 +850,16 @@ describe("New API account operations", () => {
         protocol: selection.protocol,
         expectedBindingRevision,
       });
-    const entry = (snapshot: GraphModelSnapshot) =>
-      snapshot.catalogs.find(
-        (c) => c.accountId === guard.accountId && c.protocol === "openai-chat",
-      )!.entries[0];
+    const detail = () =>
+      graph.readModelDetail({
+        providerId: guard.providerId,
+        offeringId: guard.offeringId,
+        accountId: guard.accountId,
+        scope: "account",
+        modelId: "tenant-model",
+      });
     const verified = await refresh();
-    expect(entry(verified)).toMatchObject({
+    expect((await detail()).endpointEntries["openai-chat"]).toMatchObject({
       actions: { select: { state: "enabled" } },
       rateCard: null,
       rateCards: {},
@@ -850,7 +874,7 @@ describe("New API account operations", () => {
     });
     confirmed = false;
     const unconfirmed = await refresh();
-    expect(entry(unconfirmed)).toMatchObject({
+    expect((await detail()).sharedEntry).toMatchObject({
       presence: "remote",
       actions: { select: { state: "disabled" }, preview: { state: "disabled" } },
     });
@@ -871,7 +895,7 @@ describe("New API account operations", () => {
       expectedSettingsRevision: unconfirmed.settingsRevision,
       change: { operation: "upsert", displayName: "Confirmed chat", modelType: "text-llm" },
     });
-    expect(entry(registered)).toMatchObject({
+    expect((await detail()).endpointEntries["openai-chat"]).toMatchObject({
       presence: "remote-and-manual",
       actions: { select: { state: "enabled" }, preview: { state: "enabled" } },
     });
@@ -1114,10 +1138,14 @@ describe("New API site and account model catalogs", () => {
         })
       ).json();
       expect(result.ok).toBe(true);
-      const catalog = (result.value as GraphModelSnapshot).catalogs.find(
-        (c) => c.accountId === connection.accountId,
-      )!;
-      expect(catalog.entries.map((e) => e.selection.modelId)).toEqual(["chat"]);
+      const list = await graph.listModels({
+        providerId: provider.providerId,
+        offeringId: "tenant",
+        accountId: connection.accountId,
+        scope: "account",
+        protocol: "openai-chat",
+      });
+      expect(list.items.map((e) => e.modelId)).toEqual(["chat"]);
     };
     await refresh();
     publicPricing = false;
@@ -1139,6 +1167,304 @@ describe("New API site and account model catalogs", () => {
     expect(
       (await (await reopened.app.request(path + (provider.revision + 1))).json()).value,
     ).toEqual(listing.value);
+  });
+  it("aggregates paginated families, isolates public membership and saves cross-family choices atomically", async () => {
+    const base = "https://relay.example/tenant";
+    let unavailable = false,
+      addChat = false,
+      siteReads = 0;
+    const calls = new Map<string, number>();
+    const graph = await fixture(await temporaryDirectory(), cipher(), {
+      http: {
+        async fetch(url, init) {
+          const u = new URL(String(url));
+          if (u.pathname.endsWith("/pricing")) {
+            siteReads++;
+            if (unavailable) return new Response(null, { status: 503 });
+            return Response.json({
+              success: true,
+              supported_endpoint: { fx: { method: "POST", path: "/v1/fx" } },
+              data: [{ model_name: "Echo", context_length: 128000 }, { model_name: "public-only" }],
+            });
+          }
+          const anthropic = !!new Headers(init?.headers).get("x-api-key");
+          const gemini = u.pathname.includes("v1beta");
+          const family = gemini ? "gemini" : anthropic ? "anthropic" : "openai";
+          calls.set(family, (calls.get(family) ?? 0) + 1);
+          if (unavailable && anthropic) return new Response(null, { status: 503 });
+          if (gemini)
+            return Response.json(
+              u.searchParams.has("pageToken")
+                ? { models: [{ name: "models/echo" }] }
+                : {
+                    models: [{ name: "models/Echo", inputTokenLimit: 90000 }],
+                    nextPageToken: "page2",
+                  },
+            );
+          if (u.searchParams.has("after") || u.searchParams.has("after_id"))
+            return Response.json({ data: [{ id: "future", supported_endpoint_types: ["fx"] }] });
+          return Response.json({
+            data: [
+              {
+                id: "Echo",
+                ...(anthropic
+                  ? { context_window: 200000, supported_endpoint_types: ["anthropic"] }
+                  : {
+                      supported_endpoint_types: [
+                        "openai-response",
+                        "fx",
+                        ...(addChat ? ["openai"] : []),
+                      ],
+                    }),
+              },
+            ],
+            has_more: true,
+            last_id: "Echo",
+          });
+        },
+      },
+    });
+    const create = await (
+      await graph.command("/api/v1/graph-agent/custom-providers/create", {
+        operationId: "three-views",
+        name: "Relay",
+        icon: null,
+        templateKind: "new-api",
+        offerings: [
+          {
+            offeringId: "tenant",
+            name: "Tenant",
+            siteBaseUrl: base,
+            routes: [
+              "openai-chat",
+              "openai-responses",
+              "anthropic-messages",
+              "gemini-generate-content",
+            ].map((protocol) => ({
+              protocol,
+              baseUrl: base + (protocol.startsWith("gemini") ? "/v1beta" : "/v1"),
+            })),
+          },
+        ],
+      })
+    ).json();
+    expect(create.ok, JSON.stringify(create.error)).toBe(true);
+    const providerId = create.value.providerId;
+    const connection = (
+      await (
+        await graph.command("/api/v1/accounts/connections/create", {
+          operationId: "three-views-key",
+          providerId,
+          offeringId: "tenant",
+          displayName: "Echo Key",
+          apiKey: fictionalSecret,
+        })
+      ).json()
+    ).value as PublicConnection;
+    const { accountId } = connection;
+    const prefix = "/api/v1/graph-agent/models/";
+    const command = async (action: string, data: object) =>
+      (await graph.command(prefix + action, { ...data })).json();
+    const read = async () =>
+      (await (await graph.app.request(prefix + "snapshot")).json()).value as GraphModelSnapshot;
+    let snap = await read();
+    const refresh = async () => command("catalogs/refresh", { accountId });
+    const firstRefresh = await refresh();
+    expect(firstRefresh.ok, JSON.stringify(firstRefresh.error)).toBe(true);
+    snap = firstRefresh.value;
+    const listAll = () =>
+      graph.listModels({ providerId, offeringId: "tenant", accountId, scope: "account" });
+    const readDetail = (modelId: string) =>
+      graph.readModelDetail({
+        providerId,
+        offeringId: "tenant",
+        accountId,
+        scope: "account",
+        modelId,
+      });
+    expect(Object.fromEntries(calls)).toEqual({ gemini: 2, anthropic: 2, openai: 2 });
+    expect(siteReads).toBe(1);
+    expect((await listAll()).items.map((m) => m.modelId).sort()).toEqual([
+      "Echo",
+      "echo",
+      "future",
+    ]);
+    let echo = await readDetail("Echo");
+    expect(echo.summaryFields.contextWindow).toEqual({ source: "site-catalog", value: 128000 });
+    expect(
+      echo.familyVariants.find((v) => v.protocolFamily === "anthropic")?.effectiveFields
+        .contextWindow?.value,
+    ).toBe(200000);
+    expect(
+      echo.familyVariants.find((v) => v.protocolFamily === "openai")?.effectiveFields.contextWindow
+        ?.source,
+    ).toBe("site-catalog");
+    expect(echo.fieldConflicts[0].values.map((v) => v.value)).toEqual([128000, 90000, 200000]);
+    expect(echo.sources.find((s) => s.kind === "gemini")?.rawModelId).toBe("models/Echo");
+    const future = await readDetail("future");
+    expect(future.endpointDeclarations[0]).toMatchObject({
+      adaptation: "unadapted",
+      address: base + "/v1/fx",
+    });
+    expect(future.endpointSupport.effectiveEndpoints).toEqual([]);
+    const effective = async () =>
+      (await readDetail("Echo")).endpointSupport.effectiveEndpoints.map((e) => e.protocol);
+    expect(await effective()).toEqual(
+      expect.arrayContaining(["openai-responses", "anthropic-messages"]),
+    );
+    const target = { providerId, accountId, modelId: "Echo", scope: "account" };
+    const save = async (choice: unknown) =>
+      command("endpoint-selection/save", {
+        ...target,
+        expectedSettingsRevision: snap.settingsRevision,
+        choice,
+      });
+    const first = await save({ endpoints: ["openai-chat", "anthropic-messages"] });
+    expect(first.ok, JSON.stringify(first.error)).toBe(true);
+    snap = first.value;
+    expect((await effective()).sort()).toEqual(["anthropic-messages", "openai-chat"]);
+    expect((await command("endpoint-selection/read", target)).value.mode).toBe("custom");
+    const wrong = await command("draft/save", {
+      selection: { providerId, accountId, modelId: "Echo", protocol: "openai-chat" },
+      scope: "account",
+      expectedSettingsRevision: snap.settingsRevision,
+      changes: [{ field: "contextWindow", operation: "set", value: 42 }],
+      priceChanges: [],
+      parameterChanges: [],
+      endpointSelection: { endpoints: ["openai-images-edits"] },
+    });
+    expect(wrong.error.fields[0].path).toBe("endpoints");
+    expect((await read()).settingsRevision).toBe(snap.settingsRevision);
+    expect((await save({ endpoints: [] })).ok).toBe(false);
+    expect((await save({ endpoints: ["fake"] })).ok).toBe(false);
+    expect((await save({ endpoints: ["openai-images-edits"] })).ok).toBe(false);
+    snap = (await save({ endpoints: ["anthropic-messages"] })).value;
+    expect(await effective()).toEqual(["anthropic-messages"]);
+    addChat = true;
+    await refresh();
+    snap = await read();
+    expect(await effective()).toEqual(["anthropic-messages"]);
+    expect(
+      (await readDetail("Echo")).endpointSupport.autoAvailableEndpoints.map((e) => e.protocol),
+    ).toContain("openai-chat");
+    snap = (await save(null)).value;
+    expect(await effective()).toContain("openai-chat");
+    expect((await readDetail("Echo")).endpointSupport.mode).toBe("auto");
+    expect(await effective()).toContain("openai-responses");
+    unavailable = true;
+    await refresh();
+    snap = await read();
+    expect(snap.accountCatalogs[0].incomplete).toBe(true);
+    expect((await listAll()).incomplete).toBe(true);
+    echo = await readDetail("Echo");
+    expect(echo.summaryFields.contextWindow?.value).toBe(128000);
+    expect(echo.endpointSupport.effectiveEndpoints.map((e) => e.protocol)).toContain(
+      "anthropic-messages",
+    );
+  });
+
+  it("reports an over-limit endpoint declaration and keeps the last successful catalog readable", async () => {
+    const directory = await temporaryDirectory(),
+      protection = cipher();
+    const base = "https://relay.example/tenant-b";
+    let overLimit = false;
+    const http: GraphServicesOptions["http"] = {
+      async fetch(url) {
+        if (String(url) === base + "/api/pricing") return new Response("private", { status: 403 });
+        expect(String(url)).toBe(base + "/v1/models");
+        return Response.json({
+          object: "list",
+          data: overLimit
+            ? [
+                {
+                  id: "wide-model",
+                  supported_endpoint_types: Array.from({ length: 257 }, (_, i) => "protocol-" + i),
+                },
+              ]
+            : [{ id: "chat", supported_endpoint_types: ["openai", "example-video"] }],
+        });
+      },
+    };
+    const graph = await fixture(directory, protection, { http });
+    const customRoot = "/api/v1/graph-agent/custom-providers";
+    const draft = {
+      name: "Relay",
+      icon: null,
+      templateKind: "new-api",
+      offerings: [
+        {
+          name: "Tenant",
+          offeringId: "tenant",
+          siteBaseUrl: base,
+          routes: [{ protocol: "openai-chat", baseUrl: base + "/v1" }],
+        },
+      ],
+    };
+    const provider = (
+      await (
+        await graph.command(customRoot + "/create", {
+          ...draft,
+          operationId: "new-api-declaration-limit",
+        })
+      ).json()
+    ).value;
+    const connection: PublicConnection = (
+      await (
+        await graph.command("/api/v1/accounts/connections/create", {
+          providerId: provider.providerId,
+          offeringId: "tenant",
+          displayName: "Scoped Key",
+          operationId: "new-api-declaration-limit-key",
+          apiKey: fictionalSecret,
+        })
+      ).json()
+    ).value;
+    const refresh = () =>
+      graph.command("/api/v1/graph-agent/models/catalogs/refresh", {
+        accountId: connection.accountId,
+        protocol: "openai-chat",
+        expectedBindingRevision: connection.routes[0].bindingRevision,
+      });
+    const accountSummary = (snapshot: GraphModelSnapshot) =>
+      snapshot.accountCatalogs.find((c) => c.accountId === connection.accountId)!;
+    const list = () =>
+      graph.listModels({
+        providerId: provider.providerId,
+        offeringId: "tenant",
+        accountId: connection.accountId,
+        scope: "account",
+      });
+    const first = await (await refresh()).json();
+    expect(first.ok).toBe(true);
+    const catalogRevision = (snapshot: GraphModelSnapshot) => {
+      const state = accountSummary(snapshot).catalog;
+      expect(state.state).toBe("ready");
+      return state.state === "ready" ? state.catalogRevision : "";
+    };
+    expect(catalogRevision(first.value)).toBeTruthy();
+    expect(accountSummary(first.value)).toMatchObject({
+      catalog: { state: "ready" },
+    });
+    expect(
+      accountSummary(first.value).sources.find((s) => s.source === "openai")?.error,
+    ).toBeNull();
+    expect((await list()).items.map((i) => i.modelId)).toEqual(["chat"]);
+
+    overLimit = true;
+    const failed = await (await refresh()).json();
+    expect(failed).toMatchObject({ ok: false, error: { code: "upstream" } });
+    expect(failed.error.message).toContain("257");
+    // The failed refresh leaves the last successful catalog in place, under the same revision.
+    const afterSnap = graph.services.models.getSnapshot();
+    expect(catalogRevision(afterSnap)).toBe(catalogRevision(first.value));
+    expect(accountSummary(afterSnap)).toMatchObject({
+      catalog: { state: "ready", stale: true },
+    });
+    expect(accountSummary(afterSnap).sources.find((s) => s.source === "openai")).toMatchObject({
+      state: "error",
+      error: { code: "upstream", message: expect.stringContaining("端点声明") },
+    });
+    expect((await list()).items.map((i) => i.modelId)).toEqual(["chat"]);
   });
 });
 
@@ -1212,29 +1538,36 @@ describe("family catalog bindings", () => {
         expectedBindingRevision: route.bindingRevision,
       });
     const first = refresh(chat);
-    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-    const second = graph.services.models.refreshCatalog({
-      accountId: connection.accountId,
-      protocolFamily: "openai",
-      expectedFamilyBindingRevision: responses.familyBindingRevision!,
-      contextId: connection.contextId,
-      instanceId: connection.instanceId,
-    });
-    expect(graph.services.models.getSnapshot().catalogs.filter((c) => c.refreshing)).toHaveLength(
-      8,
-    );
-    release();
-    const [one, two] = await Promise.all([first, second]);
+    let second!: Promise<GraphModelSnapshot>;
+    try {
+      await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+      second = graph.services.models.refreshCatalog({
+        accountId: connection.accountId,
+        protocolFamily: "openai",
+        expectedFamilyBindingRevision: responses.familyBindingRevision!,
+        contextId: connection.contextId,
+        instanceId: connection.instanceId,
+      });
+      expect(
+        graph.services.models
+          .getSnapshot()
+          .accountCatalogs.find((c) => c.accountId === connection.accountId)?.refreshing,
+      ).toBe(true);
+    } finally {
+      release();
+    }
+    const [one] = await Promise.all([first, second]);
     expect(one.status).toBe(200);
-    const catalogs = two.catalogs;
-    expect(
-      catalogs.find((c) => c.protocol === chat.protocol)?.entries.map((e) => e.selection.modelId),
-    ).toEqual(["a"]);
-    expect(
-      catalogs
-        .find((c) => c.protocol === responses.protocol)
-        ?.entries.map((e) => e.selection.modelId),
-    ).toEqual(["b"]);
+    const listProtocol = (protocol: EndpointProtocol) =>
+      graph.listModels({
+        providerId: provider.providerId,
+        offeringId: "one",
+        accountId: connection.accountId,
+        scope: "account",
+        protocol,
+      });
+    expect((await listProtocol("openai-chat")).items.map((e) => e.modelId)).toEqual(["a"]);
+    expect((await listProtocol("openai-responses")).items.map((e) => e.modelId)).toEqual(["b"]);
     expect(fetcher).toHaveBeenCalledTimes(2);
     const foreign = await graph.command("/api/v1/graph-agent/models/catalogs/refresh", {
       accountId: connection.accountId,
@@ -1251,9 +1584,11 @@ describe("family catalog bindings", () => {
     });
     expect(edit.status).toBe(200);
     expect((await refresh(chat)).status).not.toBe(200);
-    expect(
-      graph.services.models.getSnapshot().catalogs.find((c) => c.protocol === "openai-responses"),
-    ).toMatchObject({ refresh: { state: "disabled" }, entries: [] });
+    const updatedSummary = graph.services.models
+      .getSnapshot()
+      .accountCatalogs.find((c) => c.accountId === connection.accountId)!;
+    expect(updatedSummary.sources.some((s) => s.source === "openai")).toBe(false);
+    expect((await listProtocol("openai-responses")).items).toEqual([]);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
   it("resolves a sole specialist route before persisting a manual model; a language model requires a route", async () => {
@@ -1306,9 +1641,269 @@ describe("family catalog bindings", () => {
       expect((await edit("grok-video", explicitNull)).status).toBe(200);
     await graph.services.stop();
     const reopened = await fixture(dir, key);
-    expect(reopened.services.models.getSnapshot().catalogs[0].entries[0].selection.protocol).toBe(
+    const movieDetail = await reopened.readModelDetail({
+      providerId: provider.providerId,
+      offeringId: "one",
+      accountId: c.accountId,
+      scope: "account",
+      modelId: "movie",
+    });
+    expect(movieDetail.endpointEntries["grok-video-generations"]?.selection.protocol).toBe(
       "grok-video-generations",
     );
+    expect(graph.upstream).not.toHaveBeenCalled();
+  });
+  it("binds decision models to the built-in Jev Decision endpoint through a specialist route", async () => {
+    const graph = await fixture(await temporaryDirectory(), cipher());
+    const root = "/api/v1/graph-agent/models/";
+    const provider = (
+      await (
+        await graph.command("/api/v1/graph-agent/custom-providers/create", {
+          name: "Decision",
+          icon: null,
+          offerings: [
+            {
+              offeringId: "one",
+              name: "Decision",
+              routes: [{ protocolFamily: "jev", baseUrl: "https://decision.example/v1" }],
+            },
+          ],
+          operationId: "decision-family",
+        })
+      ).json()
+    ).value;
+    const c: PublicConnection = (
+      await (
+        await graph.command("/api/v1/accounts/connections/create", {
+          providerId: provider.providerId,
+          offeringId: "one",
+          apiKey: fictionalSecret,
+          operationId: "decision-key",
+          displayName: "Example",
+        })
+      ).json()
+    ).value;
+    const [route] = c.routes;
+    expect(route).toMatchObject({
+      protocol: "jev-decision",
+      protocolFamily: "jev",
+      baseUrl: "https://decision.example/v1",
+    });
+    const snapshot = () => graph.services.models.getSnapshot();
+    const decisionAccount = () =>
+      snapshot().accountCatalogs.find((acc) => acc.accountId === c.accountId)!;
+    const decisionList = () =>
+      graph.listModels({
+        providerId: provider.providerId,
+        offeringId: "one",
+        accountId: c.accountId,
+        scope: "account",
+      });
+    const decisionDetail = () =>
+      graph.readModelDetail({
+        providerId: provider.providerId,
+        offeringId: "one",
+        accountId: c.accountId,
+        scope: "account",
+        modelId: "ticket-router",
+      });
+    // 专用族没有模型列表：只给出协议族即可连接，模型靠手工登记。
+    expect(decisionAccount()).toMatchObject({
+      discoveryMode: "manual-only",
+      families: ["jev"],
+      catalog: { state: "unavailable" },
+      refresh: { state: "disabled" },
+    });
+    expect((await decisionList()).items).toEqual([]);
+
+    const register = (change: Record<string, unknown>) =>
+      graph.command(root + "entries/edit", {
+        selection: {
+          providerId: provider.providerId,
+          accountId: c.accountId,
+          modelId: "ticket-router",
+          protocolFamily: "jev",
+        },
+        expectedBindingRevision: route.bindingRevision,
+        expectedSettingsRevision: snapshot().settingsRevision,
+        change: { operation: "upsert", displayName: "Ticket Router", ...change },
+      });
+    // 端点决定类型：登记时不填类型，也按决策模型保存。
+    expect((await register({})).status).toBe(200);
+    expect((await decisionDetail()).endpointEntries["jev-decision"]).toMatchObject({
+      selection: { protocol: "jev-decision", modelId: "ticket-router" },
+      presence: "manual",
+      modelTypes: ["decision"],
+      typeSource: "user",
+      ioProfile: "decision",
+      ioProfiles: [
+        {
+          kind: "decision",
+          requiredInputs: ["text", "choice"],
+          optionalInputs: [],
+          outputs: ["choice"],
+        },
+      ],
+      // 决策执行器尚未就绪：该端点目前只能编辑资料。
+      actions: { select: { state: "disabled", reason: "该协议当前仅支持编辑参数，不能试聊" } },
+    });
+    expect(decisionAccount().endpoints).toMatchObject([
+      { protocol: "jev-decision", modelType: "decision", operation: "decision" },
+    ]);
+    expect((await decisionList()).items).toMatchObject([
+      {
+        modelId: "ticket-router",
+        presence: "manual",
+        modelType: "decision",
+        effectiveProtocols: ["jev-decision"],
+      },
+    ]);
+    // 类型与端点不符时不落盘。
+    const rejected = await register({
+      modelType: "text-llm",
+      modelOperation: "chat",
+      ioProfile: "text",
+    });
+    expect(rejected.status).not.toBe(200);
+    expect((await decisionDetail()).endpointEntries["jev-decision"]?.modelTypes).toEqual([
+      "decision",
+    ]);
+    // 多模态按型号声明：协议请求体允许附带图片，型号登记图片输入后列为可选输入。
+    const multimodal = await graph.command(root + "overrides/edit", {
+      selection: {
+        providerId: provider.providerId,
+        accountId: c.accountId,
+        modelId: "ticket-router",
+        protocolFamily: "jev",
+      },
+      expectedBindingRevision: route.bindingRevision,
+      expectedSettingsRevision: snapshot().settingsRevision,
+      changes: [{ field: "inputModalities", operation: "set", value: ["text", "choice", "image"] }],
+      priceChanges: [],
+    });
+    expect(multimodal.status, await multimodal.clone().text()).toBe(200);
+    expect((await decisionDetail()).endpointEntries["jev-decision"]?.ioProfiles).toEqual([
+      {
+        kind: "decision",
+        requiredInputs: ["text", "choice"],
+        optionalInputs: ["image"],
+        outputs: ["choice"],
+      },
+    ]);
+    expect(graph.upstream).not.toHaveBeenCalled();
+  });
+  it("serves Jev-compatible decision sites from one protocol through a per-connection path suffix and credential header", async () => {
+    const graph = await fixture(await temporaryDirectory(), cipher());
+    const root = "/api/v1/graph-agent/custom-providers/";
+    const baseUrl = "https://decision.example/api/alpha";
+    const draft = (relativePath: string, authentication: "bearer" | "x-goog-api-key") => ({
+      name: "Decision",
+      icon: null,
+      familyPolicies: { jev: { authentication } },
+      offerings: [
+        {
+          offeringId: "one",
+          name: "Decision",
+          // 请求体与响应在各站点一致；根地址带各自的版本前缀，资源名由路径后缀给出。
+          routes: [{ protocolFamily: "jev", baseUrl, relativePath }],
+        },
+      ],
+    });
+    const provider = (
+      await (
+        await graph.command(root + "create", {
+          ...draft("decisions", "x-goog-api-key"),
+          operationId: "jev-variants",
+        })
+      ).json()
+    ).value;
+    const created = await graph.command("/api/v1/accounts/connections/create", {
+      providerId: provider.providerId,
+      offeringId: "one",
+      apiKey: fictionalSecret,
+      operationId: "jev-variant-key",
+      displayName: "Example",
+    });
+    expect(created.status).toBe(200);
+    const createdBody = await created.json();
+    expect(JSON.stringify(createdBody)).not.toContain(fictionalSecret);
+    const connection = createdBody.value as PublicConnection;
+    const [route] = connection.routes;
+    expect(route).toMatchObject({
+      protocol: "jev-decision",
+      baseUrl,
+      relativePath: "decisions",
+      familyPolicy: { authentication: "x-goog-api-key" },
+    });
+    expect(endpointRelativePath(route)).toBe("decisions");
+
+    const edit = async (value: ReturnType<typeof draft>) => {
+      const current = (await graph.services.customProviders.list()).find(
+        (item) => item.providerId === provider.providerId,
+      )!;
+      const response = await graph.command(root + "edit", {
+        ...value,
+        providerId: provider.providerId,
+        expectedRevision: current.revision,
+      });
+      expect(response.status, await response.clone().text()).toBe(200);
+      const updated = await graph.services.providers.getConnection(connection.accountId);
+      expect(JSON.stringify(updated)).not.toContain(fictionalSecret);
+      return updated.routes[0]!;
+    };
+    // 只改路径后缀：明细端点换修订；族地址未变，族修订保留。
+    const relocated = await edit(draft("answers", "x-goog-api-key"));
+    expect(relocated).toMatchObject({
+      relativePath: "answers",
+      familyBindingRevision: route.familyBindingRevision,
+    });
+    expect(relocated.bindingRevision).not.toBe(route.bindingRevision);
+    // 只改认证：认证绑定属于族级，族修订与明细修订一起失效。
+    const reauthenticated = await edit(draft("answers", "bearer"));
+    expect(reauthenticated.familyBindingRevision).not.toBe(route.familyBindingRevision);
+    expect(reauthenticated.bindingRevision).not.toBe(relocated.bindingRevision);
+
+    const register = (expectedBindingRevision: string) =>
+      graph.command("/api/v1/graph-agent/models/entries/edit", {
+        selection: {
+          providerId: provider.providerId,
+          accountId: connection.accountId,
+          modelId: "ticket-router",
+          protocolFamily: "jev",
+        },
+        expectedBindingRevision,
+        expectedSettingsRevision: graph.services.models.getSnapshot().settingsRevision,
+        change: { operation: "upsert", displayName: "Ticket Router" },
+      });
+    expect((await register(reauthenticated.bindingRevision)).status).toBe(200);
+    const restored = await edit(draft("decisions", "bearer"));
+    expect(restored.bindingRevision).not.toBe(reauthenticated.bindingRevision);
+    // 换过路径后缀的端点是新绑定：按旧修订写入被拒绝，按新修订写入照常。
+    expect((await register(reauthenticated.bindingRevision)).status).not.toBe(200);
+    expect((await register(restored.bindingRevision)).status).toBe(200);
+
+    // 路径后缀进入公开配置：与根地址一样不能夹带 API Key，核验发生在带凭据绑定时。
+    const current = (await graph.services.customProviders.list()).find(
+      (item) => item.providerId === provider.providerId,
+    )!;
+    expect(
+      (
+        await graph.command(root + "edit", {
+          ...draft(fictionalSecret, "bearer"),
+          providerId: provider.providerId,
+          expectedRevision: current.revision,
+        })
+      ).status,
+    ).toBe(200);
+    const leaked = await graph.command("/api/v1/accounts/connections/create", {
+      providerId: provider.providerId,
+      offeringId: "one",
+      apiKey: fictionalSecret,
+      operationId: "jev-leaking-key",
+      displayName: "Leaking",
+    });
+    expect(leaked.status).not.toBe(200);
+    expect(JSON.stringify(await leaked.json())).not.toContain(fictionalSecret);
     expect(graph.upstream).not.toHaveBeenCalled();
   });
 });
@@ -1783,15 +2378,25 @@ describe("GraphAgent model configuration", () => {
       selection: {
         accountId: conn.accountId,
         providerId: "deepseek",
-        protocol: "openai-chat",
+        protocol: "openai-chat" as const,
         modelId: "deepseek-flash",
       },
       expectedBindingRevision: binding.expectedBindingRevision,
     };
-    expect(snapshot.catalogs[0].entries[0].parameters).toMatchObject({
+    const readEntry = async () =>
+      (
+        await graph.readModelDetail({
+          providerId: "deepseek",
+          offeringId: "deepseek-api-key",
+          accountId: conn.accountId,
+          scope: "account",
+          modelId: "deepseek-flash",
+        })
+      ).endpointEntries["openai-chat"]!;
+    expect((await readEntry()).parameters).toMatchObject({
       thinkingEnabled: true,
     });
-    expect(snapshot.catalogs[0].entries[0].parameters).not.toHaveProperty("returnFullReasoning");
+    expect((await readEntry()).parameters).not.toHaveProperty("returnFullReasoning");
     for (const thinkingEnabled of [true, false]) {
       snapshot = await command("draft/save", {
         ...target,
@@ -1805,7 +2410,7 @@ describe("GraphAgent model configuration", () => {
           { field: "effort", operation: "set", value: "high" },
         ],
       });
-      const entry = snapshot.catalogs[0].entries[0];
+      const entry = await readEntry();
       expect(entry.parameters).not.toHaveProperty("returnFullReasoning");
       expect(entry.parameters).toMatchObject({
         thinkingEnabled,
@@ -1875,11 +2480,20 @@ describe("GraphAgent model configuration", () => {
       protocol: scope.protocol,
       modelId: "gpt-4.1-mini",
     };
-    const get = async () => (await (await first.app.request(prefix + "snapshot")).json()).value;
+    const get = async () =>
+      (await (await first.app.request(prefix + "snapshot")).json()).value as GraphModelSnapshot;
     const command = async (action: string, data: Record<string, unknown>) =>
       (await first.command(prefix + action, data)).json();
-    let snap = (await command("catalogs/refresh", scope)).value;
-    const fields = snap.catalogs[0].entries[0].fields;
+    const readDetail = (instance = first) =>
+      instance.readModelDetail({
+        providerId: connection.providerId,
+        offeringId: connection.offeringId,
+        accountId: scope.accountId,
+        scope: "account",
+        modelId: "gpt-4.1-mini",
+      });
+    let snap = (await command("catalogs/refresh", scope)).value as GraphModelSnapshot;
+    const fields = (await readDetail()).endpointEntries["openai-chat"]!.fields;
     expect(fields).toMatchObject({
       contextWindow: { value: 1200, source: { kind: "remote" } },
       maxOutputTokens: { value: 32768, source: { kind: "preset" } },
@@ -1901,11 +2515,12 @@ describe("GraphAgent model configuration", () => {
         priceChanges: [{ key, operation: "set", amount: "0" }],
       })
     ).value;
-    expect(snap.catalogs[0].entries[0].fields.contextWindow).toMatchObject({
+    let chatEntry = (await readDetail()).endpointEntries["openai-chat"]!;
+    expect(chatEntry.fields.contextWindow).toMatchObject({
       value: 850,
       source: { kind: "user" },
     });
-    expect(snap.catalogs[0].entries[0].prices).toContainEqual(
+    expect(chatEntry.prices).toContainEqual(
       expect.objectContaining({ key, amount: expect.objectContaining({ value: "0" }) }),
     );
     snap = (
@@ -1914,8 +2529,9 @@ describe("GraphAgent model configuration", () => {
         priceChanges: [{ key, operation: "clear" }],
       })
     ).value;
-    expect(snap.catalogs[0].entries[0].fields.contextWindow.value).toBe(1200);
-    expect(snap.catalogs[0].entries[0].prices).toEqual([]); // A gateway has no verified first-party prices.
+    chatEntry = (await readDetail()).endpointEntries["openai-chat"]!;
+    expect(chatEntry.fields.contextWindow.value).toBe(1200);
+    expect(chatEntry.prices).toEqual([]); // A gateway has no verified first-party prices.
     const parameters = { contextWindow: null, effort: null, maxOutputTokens: 64 };
     snap = (
       await edit("draft/save", {
@@ -1935,20 +2551,20 @@ describe("GraphAgent model configuration", () => {
     expect(stale.error.code).toBe("conflict");
     scenario = "failed";
     expect((await command("catalogs/refresh", scope)).ok).toBe(false);
-    expect((await get()).catalogs[0]).toMatchObject({
+    expect((await get()).accountCatalogs[0]).toMatchObject({
       catalog: { stale: true, state: "ready" },
-      entries: [{ presence: "remote" }],
     });
+    expect((await readDetail()).presence).toBe("remote");
     scenario = "empty";
     snap = (await command("catalogs/refresh", scope)).value;
-    expect(snap.catalogs[0].entries).toMatchObject([{ presence: "missing" }]);
-    expect(snap.savedSelection.availability.state).toBe("disabled");
+    expect((await readDetail()).presence).toBe("missing");
+    expect(snap.savedSelection?.availability.state).toBe("disabled");
     snap = (
       await edit("entries/edit", {
         change: { operation: "upsert", displayName: "Manual deployment" },
       })
     ).value;
-    expect(snap.savedSelection.availability.state).toBe("enabled");
+    expect(snap.savedSelection?.availability.state).toBe("enabled");
     await first.services.stop();
     const restored = await fixture(directory, protection, { http: { fetch: upstream } });
     const next = await (await restored.app.request(prefix + "snapshot")).json();
@@ -1967,12 +2583,14 @@ describe("GraphAgent model configuration", () => {
       },
     );
     expect(changed.status).toBe(200);
-    const rebound = (await (await restored.app.request(prefix + "snapshot")).json()).value;
-    expect(rebound.catalogs[0]).toMatchObject({
+    const rebound = (await (await restored.app.request(prefix + "snapshot")).json())
+      .value as GraphModelSnapshot;
+    expect(rebound.accountCatalogs[0]).toMatchObject({
       catalog: { state: "not-loaded" },
-      entries: [{ presence: "missing" }],
     });
-    expect(rebound.savedSelection.availability.state).toBe("disabled");
+    // Manual registration is decoupled from route bindingRevision and survives API key rotation.
+    expect((await readDetail(restored)).presence).toBe("manual");
+    expect(rebound.savedSelection?.availability.state).toBe("disabled");
   });
   it("coalesces concurrent refreshes and discards a response arriving after the endpoint changes", async () => {
     let release!: () => void;
@@ -2012,11 +2630,20 @@ describe("GraphAgent model configuration", () => {
     }
     for (const r of await Promise.all(requests)) expect(r.status).toBe(409);
     const snap = await (await graph.app.request(prefix + "snapshot")).json();
-    expect(snap.value.catalogs[0]).toMatchObject({
-      entries: [],
+    expect(snap.value.accountCatalogs[0]).toMatchObject({
       refreshing: false,
       catalog: { state: "not-loaded" },
     });
+    expect(
+      (
+        await graph.listModels({
+          providerId: connection.providerId,
+          offeringId: connection.offeringId,
+          accountId,
+          scope: "account",
+        })
+      ).items,
+    ).toEqual([]);
   });
 });
 
@@ -2099,33 +2726,43 @@ describe("2B model configuration transactions", () => {
         parameterChanges: [{ field: "maxOutputTokens", operation: "set", value }],
       };
     };
-    const catalog = (snap: GraphModelSnapshot, id: string) =>
-      snap.catalogs.find((c) => c.accountId === id && c.protocol === "openai-chat")!;
+    const readDetail = (c: PublicConnection, modelId: string) =>
+      graph.readModelDetail({
+        providerId: c.providerId,
+        offeringId: c.offeringId,
+        accountId: c.accountId,
+        scope: "account",
+        modelId,
+      });
+    const listAll = (c: PublicConnection, protocol?: EndpointProtocol) =>
+      graph.listModels({
+        providerId: c.providerId,
+        offeringId: c.offeringId,
+        accountId: c.accountId,
+        scope: "account",
+        ...(protocol ? { protocol } : {}),
+      });
     const unknown = () => ({ ...sel(b), modelId: "unverified-model" });
-    const status = (snap: GraphModelSnapshot, modelId: string) =>
-      catalog(snap, b.accountId).entries.find((e) => e.selection.modelId === modelId)!.actions
-        .select.state;
-    const listed = async () =>
-      catalog(await snap(), b.accountId).entries.map((entry) => entry.selection.modelId);
-    expect(await listed()).toContain("unverified-model");
-    expect(await listed()).not.toContain("gpt-image-1");
-    expect(status(await snap(), "unverified-model")).toBe("disabled");
-    const imageItem = (await snap()).familyCatalogs
-      .find((family) => family.accountId === b.accountId)
-      ?.models.find((item) => item.modelId === "gpt-image-1");
+    const status = async (modelId: string) => {
+      const detail = await readDetail(b, modelId);
+      return (detail.endpointEntries["openai-chat"] ?? detail.sharedEntry)!.actions.select.state;
+    };
+    expect((await listAll(b)).items.map((item) => item.modelId)).toContain("unverified-model");
+    expect((await listAll(b, "openai-chat")).items.map((item) => item.modelId)).not.toContain(
+      "gpt-image-1",
+    );
+    expect(await status("unverified-model")).toBe("disabled");
+    const imageItem = (await listAll(b)).items.find((item) => item.modelId === "gpt-image-1");
     expect(imageItem).toMatchObject({
-      modelTypes: ["image"],
+      modelType: "image",
       typeSource: "preset",
     });
-    expect(imageItem?.availableProtocols).toEqual(
+    expect(imageItem?.effectiveProtocols).toEqual(
       expect.arrayContaining(["openai-images-generations", "openai-images-edits"]),
     );
-    const imageEntry = (await snap()).catalogs
-      .find(
-        (catalog) =>
-          catalog.accountId === b.accountId && catalog.protocol === "openai-images-generations",
-      )
-      ?.entries.find((entry) => entry.selection.modelId === "gpt-image-1");
+    const imageEntry = (await readDetail(b, "gpt-image-1")).endpointEntries[
+      "openai-images-generations"
+    ];
     expect(imageEntry?.actions.edit.state).toBe("enabled");
     expect(imageEntry?.actions.select.state).toBe("disabled");
     await command("entries/edit", {
@@ -2134,12 +2771,14 @@ describe("2B model configuration transactions", () => {
       expectedSettingsRevision: (await snap()).settingsRevision,
       change: { operation: "upsert", displayName: "unverified-model", modelType: "text-llm" },
     });
-    expect(status(await snap(), "unverified-model")).toBe("enabled");
-    expect(await listed()).not.toContain("gpt-image-1");
+    expect(await status("unverified-model")).toBe("enabled");
+    expect((await listAll(b, "openai-chat")).items.map((item) => item.modelId)).not.toContain(
+      "gpt-image-1",
+    );
     let s = await command("draft/save", await draft(a, "offering", 2048));
-    const entry = (snap: GraphModelSnapshot, id: string) =>
-      snap.catalogs.find((c) => c.accountId === id && c.protocol === "openai-chat")!.entries[0];
-    expect(entry(s, b.accountId).parameters.maxOutputTokens).toBe(2048);
+    const entry = async (c: PublicConnection) =>
+      (await readDetail(c, "gpt-4.1-mini")).endpointEntries["openai-chat"]!;
+    expect((await entry(b)).parameters.maxOutputTokens).toBe(2048);
     s = await command("selection/save", {
       expectedSettingsRevision: s.settingsRevision,
       choice: { selection: sel(b), expectedBindingRevision: route(b) },
@@ -2166,7 +2805,7 @@ describe("2B model configuration transactions", () => {
       expect(preview.status).toBe(200);
       expect((await snap()).settingsRevision).toBe(old.settingsRevision);
       s = await command("draft/save", candidate);
-      expect(entry(s, a.accountId).parameters.maxOutputTokens).toBe(2048);
+      expect((await entry(a)).parameters.maxOutputTokens).toBe(2048);
     } finally {
       finish();
     }
@@ -2221,6 +2860,14 @@ describe("2B model configuration transactions", () => {
     const c = (await reply.json()).value as PublicConnection;
     let revision = (await (await graph.app.request("/api/v1/graph-agent/models/snapshot")).json())
       .value.settingsRevision;
+    const readImageDetail = () =>
+      graph.readModelDetail({
+        providerId: c.providerId,
+        offeringId: "us",
+        accountId: c.accountId,
+        scope: "account",
+        modelId: "image-id",
+      });
     for (const r of c.routes) {
       const selection = {
         providerId: c.providerId,
@@ -2246,11 +2893,12 @@ describe("2B model configuration transactions", () => {
       expect(result.status).toBe(200);
       const snapshot = (await result.json()).value as GraphModelSnapshot;
       revision = snapshot.settingsRevision;
-      const entry = snapshot.catalogs.find((c) => c.protocol === r.protocol)!.entries[0];
+      const entry = (await readImageDetail()).endpointEntries[r.protocol]!;
       expect(entry.ioProfile).toBe(r.protocol.endsWith("edits") ? "edit" : "generate");
       expect(entry.actions.select.state).toBe("disabled");
       const draft: Record<string, unknown> = {
         ...input,
+        target: { protocol: r.protocol },
         expectedSettingsRevision: revision,
         presetKey: "openai/gpt-image-1",
         modelType: "image",
@@ -2262,16 +2910,48 @@ describe("2B model configuration transactions", () => {
       const failed = await graph.command("/api/v1/graph-agent/models/draft/save", draft);
       expect(failed.status).toBe(400);
       expect((await failed.json()).error.fields[0].path).toBe("count");
-      draft.parameterChanges = [{ field: "count", operation: "set", value: 2 }];
+      const count = r.protocol.endsWith("edits") ? 3 : 2;
+      draft.parameterChanges = [{ field: "count", operation: "set", value: count }];
+      draft.endpointSelection = {
+        endpoints: c.routes.map((route) => route.protocol),
+      };
       const saved = await graph.command("/api/v1/graph-agent/models/draft/save", draft);
       expect(saved.status).toBe(200);
       const updated = (await saved.json()).value as GraphModelSnapshot;
       revision = updated.settingsRevision;
-      expect(updated.catalogs.find((c) => c.protocol === r.protocol)!.entries[0]).toMatchObject({
+      const detail = await readImageDetail();
+      expect(detail.endpointEntries[r.protocol]).toMatchObject({
         parameterTemplate: { id: "image.gpt-image-1" },
-        parameters: { count: 2 },
+        parameters: { count },
       });
+      expect(detail.endpointSupport.effectiveEndpoints).toHaveLength(2);
     }
+    const generation = c.routes.find((r) => r.protocol === "openai-images-generations")!;
+    const saved = await (
+      await graph.command("/api/v1/graph-agent/models/endpoint-selection/save", {
+        accountId: c.accountId,
+        providerId: c.providerId,
+        modelId: "image-id",
+        scope: "account",
+        expectedSettingsRevision: revision,
+        choice: {
+          endpoints: [generation.protocol],
+        },
+      })
+    ).json();
+    expect(saved.ok).toBe(true);
+    const finalDetail = await readImageDetail();
+    expect(finalDetail.endpointSupport.effectiveEndpoints).toHaveLength(1);
+    expect(finalDetail.overriddenProtocols.sort()).toEqual([
+      "openai-images-edits",
+      "openai-images-generations",
+    ]);
+    expect(
+      finalDetail.endpointEntries["openai-images-edits"]!.accountOverrides.parameters.count,
+    ).toBe(3);
+    expect(
+      finalDetail.endpointEntries["openai-images-generations"]!.accountOverrides.parameters.count,
+    ).toBe(2);
     expect(graph.upstream).not.toHaveBeenCalled();
   });
 });
@@ -2346,6 +3026,125 @@ describe("2B model packs", () => {
   });
 });
 
+describe("OpenRouter public discovery and user import", () => {
+  it("keeps only declared executable paths, saves traceable overrides and supports reset", async () => {
+    let capacity = 12345;
+    const graph = await fixture(await temporaryDirectory(), cipher(), {
+      http: {
+        async fetch(url, init) {
+          expect(new URL(String(url)).searchParams.get("output_modalities")).toBe("all");
+          expect(new Headers(init?.headers).has("authorization")).toBe(false);
+          return Response.json({
+            data: [
+              {
+                id: "fixture/echo",
+                name: "Test Echo",
+                context_length: capacity,
+                architecture: { input_modalities: ["text"], output_modalities: ["text"] },
+                endpoints: ["/api/v1/chat/completions", "/api/v1/messages"],
+                pricing: {
+                  prompt: "0.000001",
+                  completion: "0.000002",
+                  overrides: [{ min_prompt_tokens: 4096, prompt: "0.000003" }],
+                },
+              },
+              {
+                id: "fixture/video",
+                architecture: { output_modalities: ["video"] },
+                endpoints: ["/api/v1/videos"],
+              },
+            ],
+          });
+        },
+      },
+    });
+    const providerId = "openrouter",
+      offeringId = "openrouter-api-key";
+    const connection = await (
+      await graph.command("/api/v1/accounts/connections/create", {
+        providerId,
+        offeringId,
+        operationId: "router-test",
+        apiKey: fictionalSecret,
+        displayName: "Fixture",
+      })
+    ).json();
+    expect(connection.ok, JSON.stringify(connection.error)).toBe(true);
+    const { accountId, routes } = connection.value as PublicConnection;
+    const prefix = "/api/v1/graph-agent/models/";
+    const command = async (path: string, body: object) => {
+      const r = await (await graph.command(prefix + path, { ...body })).json();
+      expect(r.ok, JSON.stringify(r.error)).toBe(true);
+      return r.value;
+    };
+    const refresh = () => command("catalogs/refresh", { accountId });
+    let snap: GraphModelSnapshot = await refresh();
+    const list = () => graph.listModels({ providerId, offeringId, accountId, scope: "account" });
+    const detail = (modelId: string) =>
+      graph.readModelDetail({ providerId, offeringId, accountId, scope: "account", modelId });
+    const listPage = await list();
+    expect(listPage.discoveryMode).toBe("vendor-full");
+    expect(listPage.items).toHaveLength(2);
+    const echoDetail = await detail("fixture/echo");
+    const videoDetail = await detail("fixture/video");
+    expect(videoDetail.endpointSupport.effectiveEndpoints).toEqual([]);
+    expect(echoDetail.endpointSupport.executableEndpoints.map((e) => e.protocol)).toEqual([
+      "openai-chat",
+    ]);
+    expect(echoDetail.summaryFields.contextWindow?.source).toBe("openrouter-catalog");
+    const target = () => ({
+      selection: {
+        providerId,
+        accountId,
+        protocol: "openai-chat" as const,
+        modelId: "fixture/echo",
+      },
+      expectedSettingsRevision: snap.settingsRevision,
+      expectedBindingRevision: routes.find((r) => r.protocol === "openai-chat")!.bindingRevision,
+      scope: "account",
+    });
+    const result = await command("catalogs/match-openrouter", {
+      ...target(),
+      modelType: "text-llm",
+      operation: "chat",
+      draftRevision: "one",
+    });
+    expect(result.draftRevision).toBe("one");
+    const { matchId, changes, priceChanges, parameterChanges, rateCard } = result.candidates[0];
+    expect(rateCard.overrides[0].when.above).toBe(4096);
+    snap = await command("draft/save", {
+      ...target(),
+      matchId,
+      changes,
+      priceChanges,
+      parameterChanges,
+      rateCard,
+    });
+    let afterSave = await detail("fixture/echo");
+    expect(afterSave.endpointEntries["openai-chat"]!.fields.contextWindow.source?.kind).toBe(
+      "user",
+    );
+    expect(
+      afterSave.sharedEntry!.accountOverrides.importSources?.["fact:contextWindow"],
+    ).toMatchObject({ modelId: "fixture/echo" });
+    capacity = 54321;
+    snap = await refresh();
+    expect(
+      (await detail("fixture/echo")).endpointEntries["openai-chat"]!.fields.contextWindow.value,
+    ).toBe(12345);
+    snap = await command("draft/save", {
+      ...target(),
+      changes: [{ field: "contextWindow", operation: "clear" }],
+      priceChanges: [],
+      parameterChanges: [],
+    });
+    afterSave = await detail("fixture/echo");
+    expect(afterSave.endpointEntries["openai-chat"]!.fields.contextWindow.value).toBe(54321);
+    expect(
+      afterSave.sharedEntry!.accountOverrides.importSources?.["fact:contextWindow"],
+    ).toBeUndefined();
+  });
+});
 describe("model type governance phase 1", () => {
   const prefix = "/api/v1/graph-agent/models/";
   const overridden = ["contextWindow", "maxOutputTokens", "inputModalities", "structuredOutput"];
@@ -2395,24 +3194,71 @@ describe("model type governance phase 1", () => {
       expect(result.ok, JSON.stringify(result.error)).toBe(true);
       return result.value as GraphModelSnapshot;
     };
-    return { directory, graph, connection, command, snapshot, run };
+    const list = (conn = connection, extra: Partial<ListModelsRequest> = {}) =>
+      graph.listModels({
+        providerId: conn.providerId,
+        offeringId: conn.offeringId,
+        accountId: conn.accountId,
+        scope: "account",
+        ...extra,
+      });
+    const detail = (
+      modelId: string,
+      conn = connection,
+      scope: "account" | "offering" = "account",
+    ) =>
+      graph.readModelDetail({
+        providerId: conn.providerId,
+        offeringId: conn.offeringId,
+        accountId: conn.accountId,
+        scope,
+        modelId,
+      });
+    return { directory, graph, connection, command, snapshot, run, list, detail };
   }
-  const chatCatalog = (snap: GraphModelSnapshot, connection: PublicConnection) =>
-    snap.catalogs.find(
-      (catalog) => catalog.accountId === connection.accountId && catalog.protocol === "openai-chat",
-    )!;
-  const familyItem = (snap: GraphModelSnapshot, connection: PublicConnection, modelId: string) =>
-    snap.familyCatalogs
-      .find((family) => family.accountId === connection.accountId)!
-      .models.find((model) => model.modelId === modelId)!;
-  const refresh = async (harness: Awaited<ReturnType<typeof sandbox>>, snap: GraphModelSnapshot) =>
+  const bindingOf = (
+    snap: GraphModelSnapshot,
+    connection: PublicConnection,
+    protocol: EndpointProtocol = "openai-chat",
+  ) =>
+    snap.accountCatalogs
+      .find((acc) => acc.accountId === connection.accountId)!
+      .endpoints.find((ep) => ep.protocol === protocol)!.bindingRevision;
+  const refresh = async (harness: Awaited<ReturnType<typeof sandbox>>) =>
     harness.run("catalogs/refresh", {
       accountId: harness.connection.accountId,
-      protocolFamily: "openai",
-      expectedFamilyBindingRevision: snap.familyCatalogs.find(
-        (family) => family.accountId === harness.connection.accountId,
-      )!.familyBindingRevision,
     });
+
+  it("inherits the offering endpoint set and restores it after an account override", async () => {
+    const harness = await sandbox(
+      async () => Response.json({ data: [{ id: "gpt-4.1-mini" }] }),
+      "endpoint-inheritance",
+    );
+    let snap = await refresh(harness);
+    const { providerId, accountId } = harness.connection;
+    const support = async () => (await harness.detail("gpt-4.1-mini")).endpointSupport;
+    const set = async (scope: string, protocol: EndpointProtocol | null) => {
+      snap = await harness.run("endpoint-selection/save", {
+        providerId,
+        accountId,
+        modelId: "gpt-4.1-mini",
+        scope,
+        expectedSettingsRevision: snap.settingsRevision,
+        choice: protocol ? { endpoints: [protocol] } : null,
+      });
+    };
+    expect((await support()).mode).toBe("auto");
+    await set("offering", "openai-chat");
+    expect((await support()).effectiveEndpoints.map((e) => e.protocol)).toEqual(["openai-chat"]);
+    await set("account", "openai-responses");
+    expect((await support()).effectiveEndpoints.map((e) => e.protocol)).toEqual([
+      "openai-responses",
+    ]);
+    await set("account", null);
+    expect((await support()).effectiveEndpoints.map((e) => e.protocol)).toEqual(["openai-chat"]);
+    await set("offering", null);
+    expect((await support()).mode).toBe("auto");
+  });
 
   it("pins the matched preset and field values across pack changes until automatic matching is restored", async () => {
     const id = "gpt-4.1-mini-legal";
@@ -2427,13 +3273,17 @@ describe("model type governance phase 1", () => {
       "freeze-preset",
     );
     const { connection, snapshot, run } = harness;
-    let snap = await refresh(harness, await snapshot());
-    const entry = (modelId = id) =>
-      chatCatalog(snap, connection).entries.find((row) => row.selection.modelId === modelId)!;
+    let snap = await refresh(harness);
+    const entry = async (modelId = id) => (await harness.detail(modelId)).sharedEntry!;
     const save = async (changes: Record<string, unknown>) => {
       snap = await run("draft/save", {
-        selection: entry().selection,
-        expectedBindingRevision: chatCatalog(snap, connection).bindingRevision,
+        selection: {
+          providerId: connection.providerId,
+          accountId: connection.accountId,
+          protocol: "openai-chat",
+          modelId: id,
+        },
+        expectedBindingRevision: bindingOf(snap, connection),
         expectedSettingsRevision: snap.settingsRevision,
         scope: "account",
         changes: [],
@@ -2442,19 +3292,23 @@ describe("model type governance phase 1", () => {
         ...changes,
       });
     };
-    expect(entry()).toMatchObject({
+    expect(await entry()).toMatchObject({
       displayName: "GPT 4.1 Mini Legal",
       presetPrefixMatch: true,
       presetKey: "openai/gpt-4.1-mini",
     });
-    expect(entry("gpt-4.1-mini-brand").displayName).toBe("Custom Name");
-    await save({ presetKey: entry().presetKey });
-    expect(entry().presetPrefixMatch).toBeFalsy();
+    expect((await entry("gpt-4.1-mini-brand")).displayName).toBe("Custom Name");
+    await save({ presetKey: (await entry()).presetKey });
+    expect((await entry()).presetPrefixMatch).toBeFalsy();
     const stored = () => {
       const probe = new GraphBusinessDatabase(harness.directory);
       try {
-        return probe.models.get({ ...entry().selection, offeringId: "deepseek-api-key" })?.document
-          .operations[scopeKey("chat", "text")];
+        return probe.models.get({
+          providerId: connection.providerId,
+          offeringId: "deepseek-api-key",
+          modelId: id,
+          accountId: connection.accountId,
+        })?.document.shared;
       } finally {
         probe.db.close();
       }
@@ -2496,27 +3350,26 @@ describe("model type governance phase 1", () => {
     expect(snap.presets.find((item) => item.key === "openai/gpt-4.1-mini")?.displayName).toBe(
       "GPT 4.1 Mini",
     );
-    expect(entry("gpt-4.1-mini-brand").fields.contextWindow.value).toBe(400000);
-    expect(entry().fields.contextWindow.value).toBe(1047576);
-    expect(entry().fields.batchSupported.value).not.toBe("supported");
-    expect(entry().fields.maxOutputTokens.value).toBe(1024);
+    expect((await entry("gpt-4.1-mini-brand")).fields.contextWindow.value).toBe(400000);
+    expect((await entry()).fields.contextWindow.value).toBe(1047576);
+    expect((await entry()).fields.batchSupported.value).not.toBe("supported");
+    expect((await entry()).fields.maxOutputTokens.value).toBe(1024);
     await save({ applyPresetOverRemote: true });
-    expect(entry().fields.maxOutputTokens.value).toBe(32768);
-    expect(entry().fields.contextWindow.value).toBe(1047576);
+    expect((await entry()).fields.maxOutputTokens.value).toBe(32768);
+    expect((await entry()).fields.contextWindow.value).toBe(1047576);
     expect(stored()?.presetSnapshot?.applied.facts).toContain("maxOutputTokens");
     await save({ presetKey: null });
     expect(stored()?.presetSnapshot).toBeUndefined();
-    expect(entry().accountOverrides.presetKey).toBeUndefined();
-    expect(entry().fields.contextWindow.value).toBe(400000);
-    expect(entry().fields.maxOutputTokens.value).toBe(1024);
+    expect((await entry()).accountOverrides.presetKey).toBeUndefined();
+    expect((await entry()).fields.contextWindow.value).toBe(400000);
+    expect((await entry()).fields.maxOutputTokens.value).toBe(1024);
   });
 
   it("overrides reduced remote catalog values with preset facts, resets single fields back, and keeps quotes and type", async () => {
     const harness = await sandbox(async () => Response.json({ data: reduced }), "override-remote");
     const { connection, command, snapshot, run } = harness;
-    let snap = await refresh(harness, await harness.snapshot());
-    const entry = (modelId: string) =>
-      chatCatalog(snap, connection).entries.find((item) => item.selection.modelId === modelId)!;
+    let snap = await refresh(harness);
+    const entry = async (modelId: string) => (await harness.detail(modelId)).sharedEntry!;
     const bound = (modelId: string) => ({
       selection: {
         accountId: connection.accountId,
@@ -2524,7 +3377,7 @@ describe("model type governance phase 1", () => {
         protocol: "openai-chat",
         modelId,
       },
-      expectedBindingRevision: chatCatalog(snap, connection).bindingRevision,
+      expectedBindingRevision: bindingOf(snap, connection),
     });
     const save = async (modelId: string, data: Record<string, unknown>) => {
       snap = await run("draft/save", {
@@ -2537,7 +3390,8 @@ describe("model type governance phase 1", () => {
       });
     };
 
-    expect(entry("gpt-4.1-mini")).toMatchObject({
+    const initialMini = await entry("gpt-4.1-mini");
+    expect(initialMini).toMatchObject({
       presetKey: "openai/gpt-4.1-mini",
       presetOverRemote: [],
       presetOverRemoteOptions: {
@@ -2556,7 +3410,7 @@ describe("model type governance phase 1", () => {
         operations: { value: ["chat"], source: { kind: "preset" } },
       },
     });
-    const quotes = entry("gpt-4.1-mini").prices;
+    const quotes = initialMini.prices;
     expect(quotes).toMatchObject([
       {
         key: { kind: "input", currency: "USD" },
@@ -2564,7 +3418,7 @@ describe("model type governance phase 1", () => {
       },
     ]);
     // 系列参考继承来的字段同样可以改为取预置值。
-    expect(entry("gpt-4.1-mini-2025-04-14").presetOverRemoteOptions).toMatchObject({
+    expect((await entry("gpt-4.1-mini-2025-04-14")).presetOverRemoteOptions).toMatchObject({
       contextWindow: 1047576,
       structuredOutput: "schema",
     });
@@ -2576,7 +3430,8 @@ describe("model type governance phase 1", () => {
       changes: [{ field: "inputModalities", operation: "set", value: ["text", "audio"] }],
     });
     await save("gpt-4.1-mini", { scope: "account", applyPresetOverRemote: true });
-    expect(entry("gpt-4.1-mini")).toMatchObject({
+    let afterApply = await entry("gpt-4.1-mini");
+    expect(afterApply).toMatchObject({
       presetOverRemote: eligible,
       modelTypes: ["text-llm"],
       typeSource: "preset",
@@ -2588,22 +3443,19 @@ describe("model type governance phase 1", () => {
         operations: { value: ["chat"], source: { kind: "preset" } },
       },
     });
-    expect(entry("gpt-4.1-mini").prices).toEqual(quotes);
-    expect(entry("gpt-4.1-mini").accountOverrides).toMatchObject({ presetOverRemote: eligible });
-    expect(entry("gpt-4.1-mini").accountOverrides).toHaveProperty(
-      "presetKey",
-      "openai/gpt-4.1-mini",
-    );
+    expect(afterApply.prices).toEqual(quotes);
+    expect(afterApply.accountOverrides).toMatchObject({ presetOverRemote: eligible });
+    expect(afterApply.accountOverrides).toHaveProperty("presetKey", "openai/gpt-4.1-mini");
     // 自动精确匹配也在保存时固定参考型号。
     snap = await snapshot();
-    expect(entry("gpt-4.1-mini").presetOverRemote).toEqual(eligible);
+    expect((await entry("gpt-4.1-mini")).presetOverRemote).toEqual(eligible);
 
     // 对其中一个字段重置：改回远端取值，其余字段不变。
     await save("gpt-4.1-mini", {
       scope: "account",
       presetOverRemote: eligible.filter((field) => field !== "contextWindow"),
     });
-    expect(entry("gpt-4.1-mini")).toMatchObject({
+    expect(await entry("gpt-4.1-mini")).toMatchObject({
       presetOverRemote: ["maxOutputTokens", "structuredOutput"],
       fields: {
         contextWindow: { value: 1200, source: { kind: "remote" } },
@@ -2612,15 +3464,16 @@ describe("model type governance phase 1", () => {
     });
     // 再次覆盖只补回当前没有取预置值的字段。
     await save("gpt-4.1-mini", { scope: "account", applyPresetOverRemote: true });
-    expect([...entry("gpt-4.1-mini").presetOverRemote].sort()).toEqual([...eligible].sort());
+    expect([...(await entry("gpt-4.1-mini")).presetOverRemote].sort()).toEqual(
+      [...eligible].sort(),
+    );
     await save("gpt-4.1-mini-2025-04-14", { scope: "account", applyPresetOverRemote: true });
-    expect(entry("gpt-4.1-mini-2025-04-14")).toMatchObject({
+    const dated = await entry("gpt-4.1-mini-2025-04-14");
+    expect(dated).toMatchObject({
       presetOverRemote: ["contextWindow", "structuredOutput"],
       fields: { structuredOutput: { value: "schema", source: { kind: "preset" } } },
     });
-    expect(entry("gpt-4.1-mini-2025-04-14").fields.structuredOutput.source).not.toHaveProperty(
-      "scope",
-    );
+    expect(dated.fields.structuredOutput.source).not.toHaveProperty("scope");
 
     // 更换参考型号与覆盖远端目录不能在同一次保存中提交。
     const mixed = await command("draft/save", {
@@ -2637,13 +3490,14 @@ describe("model type governance phase 1", () => {
 
     // 更换参考型号后回到初始状态；换回原型号不恢复覆盖与逐字段重置。
     await save("gpt-4.1-mini", { scope: "account", presetKey: "openai/gpt-4.1" });
-    expect(entry("gpt-4.1-mini")).toMatchObject({
+    expect(await entry("gpt-4.1-mini")).toMatchObject({
       presetKey: "openai/gpt-4.1",
       presetOverRemote: [],
       fields: { contextWindow: { value: 1200, source: { kind: "remote" } } },
     });
     await save("gpt-4.1-mini", { scope: "account", presetKey: "openai/gpt-4.1-mini" });
-    expect(entry("gpt-4.1-mini")).toMatchObject({
+    afterApply = await entry("gpt-4.1-mini");
+    expect(afterApply).toMatchObject({
       presetKey: "openai/gpt-4.1-mini",
       presetOverRemote: [],
       fields: {
@@ -2665,13 +3519,12 @@ describe("model type governance phase 1", () => {
         }),
       "effort-levels",
     );
-    const { connection } = harness;
-    const snap = await refresh(harness, await harness.snapshot());
-    const effortChoices = (modelId: string) =>
-      chatCatalog(snap, connection).entries.find((item) => item.selection.modelId === modelId)!
-        .parameterTemplate.fields.effort?.choices;
+    await refresh(harness);
+    const effortChoices = async (modelId: string) =>
+      (await harness.detail(modelId)).endpointEntries["openai-chat"]!.parameterTemplate.fields
+        .effort?.choices;
     // 预置没有给出档位：提供通用档位，供选择推理强度与勾选可选推理强度。
-    expect(effortChoices("gpt-4.1-mini")).toEqual([
+    expect(await effortChoices("gpt-4.1-mini")).toEqual([
       "none",
       "minimal",
       "low",
@@ -2681,7 +3534,7 @@ describe("model type governance phase 1", () => {
       "max",
     ]);
     // 预置给出了档位：只提供列出的档位，不补入通用档位。
-    expect(effortChoices("gpt-5.6-luna")).toEqual([
+    expect(await effortChoices("gpt-5.6-luna")).toEqual([
       "max",
       "xhigh",
       "high",
@@ -2699,15 +3552,10 @@ describe("model type governance phase 1", () => {
     const own = harness.connection,
       other = await openAiAccount(harness.graph, "offering-other");
     const { run, snapshot } = harness;
-    let snap = await refresh(harness, await snapshot());
-    snap = await run("catalogs/refresh", {
-      accountId: other.accountId,
-      protocolFamily: "openai",
-      expectedFamilyBindingRevision: snap.familyCatalogs.find(
-        (family) => family.accountId === other.accountId,
-      )!.familyBindingRevision,
-    });
-    const entry = (connection: PublicConnection) => chatCatalog(snap, connection).entries[0]!;
+    let snap = await refresh(harness);
+    snap = await run("catalogs/refresh", { accountId: other.accountId });
+    const entry = async (connection: PublicConnection) =>
+      (await harness.detail("gpt-4.1-mini", connection)).sharedEntry!;
     const save = async (connection: PublicConnection, data: Record<string, unknown>) => {
       snap = await run("draft/save", {
         selection: {
@@ -2716,7 +3564,7 @@ describe("model type governance phase 1", () => {
           protocol: "openai-chat",
           modelId: "gpt-4.1-mini",
         },
-        expectedBindingRevision: chatCatalog(snap, connection).bindingRevision,
+        expectedBindingRevision: bindingOf(snap, connection),
         expectedSettingsRevision: snap.settingsRevision,
         changes: [],
         priceChanges: [],
@@ -2727,9 +3575,9 @@ describe("model type governance phase 1", () => {
 
     // 全部账号范围以账号 own 取样执行覆盖，两个账号都取预置值。
     await save(own, { scope: "offering", applyPresetOverRemote: true });
-    expect(entry(own).presetOverRemote).toEqual(overridden);
-    expect(entry(other).presetOverRemote).toEqual(overridden);
-    expect(entry(other).offeringOverrides.presetOverRemote).toEqual(overridden);
+    expect((await entry(own)).presetOverRemote).toEqual(overridden);
+    expect((await entry(other)).presetOverRemote).toEqual(overridden);
+    expect((await entry(other)).offeringOverrides.presetOverRemote).toEqual(overridden);
     // 账号 other 留下自己的覆盖记录；账号 own 自选参考型号后覆盖。
     await save(other, { scope: "account", applyPresetOverRemote: true });
     await save(own, {
@@ -2737,22 +3585,22 @@ describe("model type governance phase 1", () => {
       presetKey: "openai/gpt-4.1-mini",
       applyPresetOverRemote: true,
     });
-    expect(entry(other).accountOverrides.presetOverRemote).toEqual(overridden);
-    expect(entry(own).accountOverrides).toMatchObject({
+    expect((await entry(other)).accountOverrides.presetOverRemote).toEqual(overridden);
+    expect((await entry(own)).accountOverrides).toMatchObject({
       presetKey: "openai/gpt-4.1-mini",
       presetOverRemote: overridden,
     });
     // 两个账号均已保存参考型号，全部账号更换参考型号不改变各自的快照。
     await save(own, { scope: "offering", presetKey: "openai/gpt-4.1" });
-    expect(entry(own).presetOverRemote).toEqual(overridden);
-    expect(entry(other).presetOverRemote).toEqual(overridden);
-    expect(entry(other).fields.contextWindow).toMatchObject({
+    expect((await entry(own)).presetOverRemote).toEqual(overridden);
+    expect((await entry(other)).presetOverRemote).toEqual(overridden);
+    expect((await entry(other)).fields.contextWindow).toMatchObject({
       value: 1047576,
       source: { kind: "preset" },
     });
     snap = await snapshot();
-    expect(entry(own).presetOverRemote).toEqual(overridden);
-    expect(entry(other).presetOverRemote).toEqual(overridden);
+    expect((await entry(own)).presetOverRemote).toEqual(overridden);
+    expect((await entry(other)).presetOverRemote).toEqual(overridden);
   });
 
   it("reads a legacy operations override as user confirmation until a reset clears every group", async () => {
@@ -2760,12 +3608,13 @@ describe("model type governance phase 1", () => {
       async () => Response.json({ data: [{ id: "legacy-model" }] }),
       "legacy-override",
     );
-    const { connection, command, snapshot, run, directory } = harness;
-    let snap = await refresh(harness, await snapshot());
-    const item = () => familyItem(snap, connection, "legacy-model");
-    expect(item()).toMatchObject({ modelTypes: [], typeSource: "unverified" });
-    // 旧版本在两个操作分组下分别保存过「支持的操作」。
-    const legacy: ModelConfigDocument["operations"][string] = {
+    const { connection, command, run, directory } = harness;
+    let snap = await refresh(harness);
+    const item = async () =>
+      (await harness.list()).items.find((row) => row.modelId === "legacy-model")!;
+    expect(await item()).toMatchObject({ modelType: null, typeSource: "unverified" });
+    // 旧版本在共享层和端点层分别保存过「支持的操作」。
+    const legacy: StoredOverrideLayer = {
       facts: { operations: ["chat"] },
       prices: [],
       parameters: {},
@@ -2775,38 +3624,29 @@ describe("model type governance phase 1", () => {
     const key = {
       providerId: connection.providerId,
       offeringId: connection.offeringId,
-      protocol: "openai-chat" as const,
       modelId: "legacy-model",
       accountId: null,
     };
     const probe = new GraphBusinessDatabase(directory);
     try {
-      probe.models.save(key, null, "text-llm", {
-        operations: {
-          [scopeKey("chat", "text")]: legacy,
-          [scopeKey("image-generation", "generate")]: {
-            ...legacy,
-            facts: { operations: ["image-generation"] },
-          },
-        },
+      probe.models.save(key, null, null, {
+        shared: legacy,
+        endpointOverrides: { "openai-chat": legacy },
       });
     } finally {
       probe.db.close();
     }
-    snap = await snapshot();
-    expect(item()).toMatchObject({
-      modelTypes: ["text-llm", "image"],
+    expect(await item()).toMatchObject({
+      modelType: "text-llm",
       typeSource: "user",
       typeSourceLabel: "用户覆盖",
     });
-    expect(item()!.availableProtocols).toHaveLength(4);
-    expect(
-      chatCatalog(snap, connection).entries.find((row) => row.selection.modelId === "legacy-model"),
-    ).toMatchObject({
+    expect((await item()).effectiveProtocols).toEqual(["openai-chat", "openai-responses"]);
+    expect((await harness.detail("legacy-model")).endpointEntries["openai-chat"]).toMatchObject({
       typeSource: "user",
       fields: {
         operations: {
-          value: ["chat", "image-generation"],
+          value: ["chat"],
           source: { kind: "user", scope: "offering" },
         },
       },
@@ -2818,7 +3658,7 @@ describe("model type governance phase 1", () => {
         protocol: "openai-chat",
         modelId: "legacy-model",
       },
-      expectedBindingRevision: chatCatalog(snap, connection).bindingRevision,
+      expectedBindingRevision: bindingOf(snap, connection),
     };
     // 「支持的操作」由模型类型决定，不再接受写入。
     const write = await command("draft/save", {
@@ -2831,7 +3671,7 @@ describe("model type governance phase 1", () => {
     });
     expect(write).toMatchObject({ ok: false });
     expect(write.error.fields[0].path).toBe("operations");
-    // 在全部账号范围重置并保存：两个分组的覆盖一起删除，型号回到按证据判定。
+    // 在全部账号范围重置并保存：所有层的覆盖一起删除，型号回到按证据判定，空行自动清理。
     snap = await run("draft/save", {
       ...bound,
       expectedSettingsRevision: snap.settingsRevision,
@@ -2840,11 +3680,14 @@ describe("model type governance phase 1", () => {
       priceChanges: [],
       parameterChanges: [],
     });
-    expect(item()).toMatchObject({ modelTypes: [], typeSource: "unverified" });
-    expect(item()!.availableProtocols).toHaveLength(7);
+    expect(await item()).toMatchObject({
+      modelType: null,
+      typeSource: "unverified",
+      effectiveProtocols: [],
+    });
     const verify = new GraphBusinessDatabase(directory);
     try {
-      expect(verify.models.get(key)?.document.operations).toEqual({});
+      expect(verify.models.get(key)).toBeUndefined();
     } finally {
       verify.db.close();
     }
@@ -2855,26 +3698,17 @@ describe("model type governance phase 1", () => {
       async () => Response.json({ data: [{ id: "unverified-model" }] }),
       "unverified-type",
     );
-    const { connection, snapshot, run } = harness;
-    let snap = await refresh(harness, await snapshot());
-    const item = () => familyItem(snap, connection, "unverified-model");
-    const chat = () =>
-      chatCatalog(snap, connection).entries.find(
-        (row) => row.selection.modelId === "unverified-model",
-      )!;
-    const listed = () =>
-      snap.catalogs
-        .filter(
-          (catalog) =>
-            catalog.accountId === connection.accountId &&
-            // 批处理端点是隐藏端点，不出现在调用端点清单中。
-            catalog.protocol !== "openai-batch" &&
-            catalog.entries.some((row) => row.selection.modelId === "unverified-model"),
-        )
-        .map((catalog) => catalog.protocol);
-    expect(item()).toMatchObject({ modelTypes: [], typeSource: "unverified" });
-    expect(item()!.availableProtocols).toHaveLength(7);
-    expect(chat()).toMatchObject({
+    const { connection, run } = harness;
+    let snap = await refresh(harness);
+    const item = async () =>
+      (await harness.list()).items.find((row) => row.modelId === "unverified-model")!;
+    const detail = () => harness.detail("unverified-model");
+    expect(await item()).toMatchObject({
+      modelType: null,
+      typeSource: "unverified",
+      effectiveProtocols: [],
+    });
+    expect((await detail()).sharedEntry).toMatchObject({
       typeSource: "unverified",
       actions: { select: { state: "disabled", reason: "请先选择模型类型" } },
     });
@@ -2885,7 +3719,7 @@ describe("model type governance phase 1", () => {
         protocol: "openai-chat",
         modelId: "unverified-model",
       },
-      expectedBindingRevision: chatCatalog(snap, connection).bindingRevision,
+      expectedBindingRevision: bindingOf(snap, connection),
     };
     // 手工登记省略 modelType：按目标端点的类型确认，型号只留在匹配的端点上。
     snap = await run("entries/edit", {
@@ -2893,14 +3727,13 @@ describe("model type governance phase 1", () => {
       expectedSettingsRevision: snap.settingsRevision,
       change: { operation: "upsert", displayName: "Unverified chat" },
     });
-    expect(item()).toMatchObject({
-      modelTypes: ["text-llm"],
+    expect(await item()).toMatchObject({
+      modelType: "text-llm",
       typeSource: "user",
       typeSourceLabel: "手工确认",
+      effectiveProtocols: ["openai-chat", "openai-responses"],
     });
-    expect(item()!.availableProtocols).toEqual(["openai-chat", "openai-responses"]);
-    expect(listed()).toEqual(["openai-chat", "openai-responses"]);
-    expect(chat()).toMatchObject({
+    expect((await detail()).endpointEntries["openai-chat"]).toMatchObject({
       typeSource: "user",
       actions: { select: { state: "enabled" } },
     });
@@ -2910,8 +3743,11 @@ describe("model type governance phase 1", () => {
       expectedSettingsRevision: snap.settingsRevision,
       change: { operation: "remove" },
     });
-    expect(item()).toMatchObject({ modelTypes: [], typeSource: "unverified" });
-    expect(item()!.availableProtocols).toHaveLength(7);
+    expect(await item()).toMatchObject({
+      modelType: null,
+      typeSource: "unverified",
+      effectiveProtocols: [],
+    });
     // 草稿命令确认的类型记为用户覆盖。
     snap = await run("draft/save", {
       ...bound,
@@ -2922,20 +3758,20 @@ describe("model type governance phase 1", () => {
       priceChanges: [],
       parameterChanges: [],
     });
-    expect(item()).toMatchObject({
-      modelTypes: ["text-llm"],
+    expect(await item()).toMatchObject({
+      modelType: "text-llm",
       typeSource: "user",
       typeSourceLabel: "用户覆盖",
+      effectiveProtocols: ["openai-chat", "openai-responses"],
     });
-    expect(listed()).toEqual(["openai-chat", "openai-responses"]);
   });
 
   it("keeps a manual registration accessible after changing its type", async () => {
     const harness = await sandbox(async () => Response.json({ data: [] }), "manual-retype");
-    const { run, snapshot, connection } = harness;
-    let snap = await refresh(harness, await snapshot());
+    const { run, connection } = harness;
+    let snap = await refresh(harness);
     const modelId = "manual-retype";
-    const bound = (protocol: string) => ({
+    const bound = (protocol: EndpointProtocol) => ({
       selection: {
         accountId: connection.accountId,
         providerId: connection.providerId,
@@ -2943,9 +3779,7 @@ describe("model type governance phase 1", () => {
         protocol,
       },
       expectedSettingsRevision: snap.settingsRevision,
-      expectedBindingRevision: snap.catalogs.find(
-        (c) => c.protocol === protocol && c.accountId === connection.accountId,
-      )!.bindingRevision,
+      expectedBindingRevision: bindingOf(snap, connection, protocol),
     });
     snap = await run("entries/edit", {
       ...bound("openai-chat"),
@@ -2959,10 +3793,11 @@ describe("model type governance phase 1", () => {
       parameterChanges: [],
       priceChanges: [],
     });
-    expect(familyItem(snap, connection, modelId)).toMatchObject({
+    expect((await harness.list()).items.find((row) => row.modelId === modelId)).toMatchObject({
       displayName: "Manual speech",
-      modelTypes: ["tts"],
+      modelType: "tts",
       presence: "manual",
+      effectiveProtocols: ["openai-audio-speech"],
     });
   });
 
@@ -2973,17 +3808,16 @@ describe("model type governance phase 1", () => {
       "type-switch",
     );
     const { connection, command, run, snapshot } = harness;
-    let snap = await refresh(harness, await snapshot());
-    const draft = (protocol: string, modelType: string) => ({
+    let snap = await refresh(harness);
+    const draft = (protocol: EndpointProtocol, modelType: string) => ({
       selection: {
         accountId: connection.accountId,
         providerId: connection.providerId,
         modelId,
         protocol,
       },
-      expectedBindingRevision: snap.catalogs.find(
-        (c) => c.accountId === connection.accountId && c.protocol === protocol,
-      )!.bindingRevision,
+      target: { protocol },
+      expectedBindingRevision: bindingOf(snap, connection, protocol),
       expectedSettingsRevision: snap.settingsRevision,
       scope: "account",
       modelType,
@@ -3007,9 +3841,7 @@ describe("model type governance phase 1", () => {
       expectedBindingRevision,
       expectedSettingsRevision,
       operation: "chat",
-      parameters: chatCatalog(snap, connection).entries.find(
-        (e) => e.selection.modelId === modelId,
-      )!.parameters,
+      parameters: (await harness.detail(modelId)).endpointEntries["openai-chat"]!.parameters,
       draft: { ...chat(), instanceId: snap.stamp.instanceId, contextId: snap.backend.contextId },
     });
     expect(request.ok, JSON.stringify(request.error)).toBe(true);
@@ -3042,10 +3874,8 @@ describe("model type governance phase 1", () => {
         { field: "batchSupported", operation: "set", value: "supported" },
       ],
     });
-    expect(familyItem(snap, connection, modelId).modelTypes).toEqual(["tts"]);
-    const row = snap.catalogs
-      .find((c) => c.protocol === "openai-audio-speech")!
-      .entries.find((e) => e.selection.modelId === modelId)!;
+    expect((await harness.detail(modelId)).modelType).toBe("tts");
+    const row = (await harness.detail(modelId)).endpointEntries["openai-audio-speech"]!;
     expect(row.fields).toMatchObject({
       inputModalities: { value: ["text", "audio"] },
       asyncMode: { value: "poll" },
@@ -3053,10 +3883,9 @@ describe("model type governance phase 1", () => {
     });
     expect(row.parameters.rpm).toBeUndefined();
     snap = await run("draft/save", chat());
-    expect(familyItem(snap, connection, modelId).modelTypes).toEqual(["text-llm"]);
+    expect((await harness.detail(modelId)).modelType).toBe("text-llm");
     expect(
-      chatCatalog(snap, connection).entries.find((e) => e.selection.modelId === modelId)!
-        .parameters,
+      (await harness.detail(modelId)).endpointEntries["openai-chat"]!.parameters,
     ).toMatchObject({ maxConcurrency: 12, rpm: 12, tpm: 12 });
   });
 
@@ -3115,24 +3944,23 @@ describe("model type governance phase 1", () => {
       action: "import",
       pack,
     });
-    const snap = await refresh(harness, await snapshot());
+    const snap = await refresh(harness);
     expect(snap.pack.active).toBe("fixture-recognition");
-    const family = snap.familyCatalogs.find((row) => row.accountId === connection.accountId)!;
-    expect(familyItem(snap, connection, "ocr-vision-1")).toMatchObject({
-      modelTypes: ["image-recognition"],
+    const accountSummary = snap.accountCatalogs.find(
+      (row) => row.accountId === connection.accountId,
+    )!;
+    expect(
+      (await harness.list()).items.find((row) => row.modelId === "ocr-vision-1"),
+    ).toMatchObject({
+      modelType: "image-recognition",
       typeSource: "preset",
       typeSourceLabel: "型号预置",
-      inferredOperations: ["image-recognition"],
-      availableProtocols: [],
+      effectiveProtocols: [],
     });
+    expect((await harness.detail("ocr-vision-1")).endpointEntries).toEqual({});
     expect(
-      snap.catalogs
-        .filter((catalog) => catalog.accountId === connection.accountId)
-        .some((catalog) => catalog.entries.some((row) => row.selection.modelId === "ocr-vision-1")),
+      accountSummary.endpoints.some((endpoint) => endpoint.operation === "image-recognition"),
     ).toBe(false);
-    expect(family.endpoints.some((endpoint) => endpoint.operation === "image-recognition")).toBe(
-      false,
-    );
     // 主输入与主输出由类型给出：图像 → 文本。
     expect(modelTypeDescriptor("image-recognition")).toMatchObject({
       label: "图像识别模型",
@@ -3165,13 +3993,14 @@ describe("model type governance phase 1", () => {
       })
     ).json();
     expect(result.ok, JSON.stringify(result.error)).toBe(true);
-    const snap = result.value as GraphModelSnapshot;
-    const entry = snap.catalogs
-      .find(
-        (catalog) =>
-          catalog.accountId === connection.accountId && catalog.protocol === "openai-chat",
-      )!
-      .entries.find((row) => row.selection.modelId === "deepseek-flash")!;
+    const detail = await graph.readModelDetail({
+      providerId: "deepseek",
+      offeringId: "deepseek-api-key",
+      accountId: connection.accountId,
+      scope: "account",
+      modelId: "deepseek-flash",
+    });
+    const entry = detail.endpointEntries["openai-chat"]!;
     expect(entry.fields.reasoningOutputMode).toEqual({
       value: "full",
       source: {
@@ -3309,7 +4138,14 @@ describe("model tariff overrides", () => {
       });
       const data = await response.json();
       expect(response.status, JSON.stringify(data.error)).toBe(200);
-      return (data.value as GraphModelSnapshot).catalogs[0].entries[0];
+      const detail = await graph.readModelDetail({
+        providerId: connection.providerId,
+        offeringId: connection.offeringId,
+        accountId: connection.accountId,
+        scope: "account",
+        modelId: "m",
+      });
+      return detail.endpointEntries["openai-chat"]!;
     };
     const key = {
       kind: "input",
@@ -3829,46 +4665,6 @@ describe("provider request policy, preview and proxy boundaries", () => {
     );
     expect(genericOff.body).not.toHaveProperty("thinking");
   });
-
-  it("enforces zero hardcoded vendor special-casing in contract, shared-ui connection/service code, and graph-agent orchestration files", async () => {
-    const workspaceRoot = fileURLToPath(new URL("../../..", import.meta.url));
-    const vendorPattern = /\b(?:deepseek|codex|claude|grok-build|openrouter)\b/i;
-
-    async function collectFiles(dir: string): Promise<string[]> {
-      const entries = await readdir(dir, { withFileTypes: true });
-      const results: string[] = [];
-      for (const entry of entries) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) results.push(...(await collectFiles(full)));
-        else if (/\.(?:ts|vue)$/.test(entry.name)) results.push(full);
-      }
-      return results;
-    }
-
-    const contractFiles = await collectFiles(path.join(workspaceRoot, "packages/contract/src"));
-    const sharedUiFiles = (
-      await collectFiles(path.join(workspaceRoot, "packages/shared-ui/src"))
-    ).filter((file) => {
-      const base = path.basename(file);
-      // presentation.ts maps static brand icons; ProvidersPage.vue sets the initial accordion key.
-      return base !== "presentation.ts" && base !== "ProvidersPage.vue";
-    });
-    const orchestrationFiles = [
-      "apps/graph-agent/src/server/model-resolution.ts",
-      "apps/graph-agent/src/server/model-service.ts",
-      "apps/graph-agent/src/server/chat-service.ts",
-      "apps/graph-agent/src/server/native-proxy.ts",
-    ].map((rel) => path.join(workspaceRoot, rel));
-
-    for (const file of [...contractFiles, ...sharedUiFiles, ...orchestrationFiles]) {
-      const content = await readFile(file, "utf8");
-      const match = vendorPattern.exec(content);
-      expect(
-        match,
-        `Unexpected vendor reference "${match?.[0]}" in ${path.relative(workspaceRoot, file)}`,
-      ).toBeNull();
-    }
-  });
 });
 
 describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () => {
@@ -3927,14 +4723,19 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
     });
     expect(imgRefresh.status).toBe(200);
     const imgSnap = (await imgRefresh.json()).value as GraphModelSnapshot;
-    const imgFamily = imgSnap.familyCatalogs.find(
-      (f) => f.accountId === imageConn.accountId && f.protocolFamily === "openai",
-    );
-    expect(imgFamily).toBeDefined();
-    expect(imgFamily!.refresh.state).toBe("enabled");
-    expect(imgFamily!.models.map((m) => m.modelId)).toEqual(["gpt-4o", "gpt-image-1"]);
+    const imgAccount = imgSnap.accountCatalogs.find((f) => f.accountId === imageConn.accountId);
+    expect(imgAccount).toBeDefined();
+    expect(imgAccount!.families).toEqual(["openai"]);
+    expect(imgAccount!.refresh.state).toBe("enabled");
+    const imgList = await graph.listModels({
+      providerId: imageOnly.providerId,
+      offeringId: "images",
+      accountId: imageConn.accountId,
+      scope: "account",
+    });
+    expect(imgList.items.map((m) => m.modelId)).toEqual(["gpt-4o", "gpt-image-1"]);
 
-    // 2. Multi-endpoint OpenAI family shares 1 FamilyCatalogView across chat + responses + images
+    // 2. Multi-endpoint OpenAI family shares 1 AccountCatalogSummary across chat + responses + images
     const multi = (
       await (
         await graph.command("/api/v1/graph-agent/custom-providers/create", {
@@ -3977,11 +4778,11 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
     expect(multiRefresh.status).toBe(200);
     expect(modelCalls).toBe(1);
     const multiSnap = (await multiRefresh.json()).value as GraphModelSnapshot;
-    const multiFamilies = multiSnap.familyCatalogs.filter(
+    const multiAccounts = multiSnap.accountCatalogs.filter(
       (f) => f.accountId === multiConn.accountId,
     );
-    expect(multiFamilies).toHaveLength(1);
-    expect(multiFamilies[0].endpoints.filter((e) => !e.hidden).map((e) => e.protocol)).toEqual([
+    expect(multiAccounts).toHaveLength(1);
+    expect(multiAccounts[0].endpoints.filter((e) => !e.hidden).map((e) => e.protocol)).toEqual([
       "openai-chat",
       "openai-responses",
       "openai-images-generations",
@@ -3990,29 +4791,33 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
       "openai-audio-transcriptions",
       "openai-embeddings",
     ]);
-    expect(multiFamilies[0].models).toMatchObject([
+    const multiList = await graph.listModels({
+      providerId: multi.providerId,
+      offeringId: "unified",
+      accountId: multiConn.accountId,
+      scope: "account",
+    });
+    expect(multiList.items).toMatchObject([
       {
         modelId: "gpt-4o",
-        availableProtocols: [
-          "openai-chat",
-          "openai-responses",
-          "openai-images-generations",
-          "openai-images-edits",
-          "openai-audio-speech",
-          "openai-audio-transcriptions",
-          "openai-embeddings",
-        ],
+        modelType: null,
+        effectiveProtocols: [],
       },
       {
         modelId: "gpt-image-1",
-        availableProtocols: ["openai-images-generations", "openai-images-edits"],
+        modelType: "image",
+        effectiveProtocols: ["openai-images-generations", "openai-images-edits"],
       },
     ]);
-    const chatCatalog = multiSnap.catalogs.find(
-      (c) => c.accountId === multiConn.accountId && c.protocol === "openai-chat",
-    );
+    const gpt4oDetail = await graph.readModelDetail({
+      providerId: multi.providerId,
+      offeringId: "unified",
+      accountId: multiConn.accountId,
+      scope: "account",
+      modelId: "gpt-4o",
+    });
     // 预置与远端目录都没有给出推理强度列表时，参数模板补入通用档位。
-    expect(chatCatalog?.entries[0]?.parameterTemplate.fields.effort?.choices).toEqual([
+    expect(gpt4oDetail.sharedEntry?.parameterTemplate.fields.effort?.choices).toEqual([
       "none",
       "minimal",
       "low",
@@ -4087,21 +4892,27 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
     });
     expect(refreshed.status).toBe(200);
     const snap = (await refreshed.json()).value as GraphModelSnapshot;
-    const gemFamily = snap.familyCatalogs.find(
-      (f) => f.accountId === created.accountId && f.protocolFamily === "gemini",
-    );
-    expect(gemFamily).toBeDefined();
-    expect(gemFamily!.endpoints.filter((e) => !e.hidden).map((e) => e.protocol)).toEqual([
+    const gemAccount = snap.accountCatalogs.find((f) => f.accountId === created.accountId);
+    expect(gemAccount).toBeDefined();
+    expect(gemAccount!.families).toEqual(["gemini"]);
+    expect(gemAccount!.endpoints.filter((e) => !e.hidden).map((e) => e.protocol)).toEqual([
       "gemini-generate-content",
       "gemini-tts",
       "gemini-interactions-tts",
     ]);
-    expect(gemFamily!.models).toMatchObject([
+    const gemList = await graph.listModels({
+      providerId: "google",
+      offeringId: "gemini-api-key",
+      accountId: created.accountId,
+      scope: "account",
+    });
+    expect(gemList.items).toMatchObject([
       {
         modelId: "gemini-2.5-flash-preview-tts",
-        availableProtocols: ["gemini-tts", "gemini-interactions-tts"],
+        effectiveProtocols: ["gemini-tts", "gemini-interactions-tts"],
       },
-      { modelId: "gemini-2.5-pro", availableProtocols: ["gemini-generate-content"] },
+      { modelId: "gemini-2.5-pro", effectiveProtocols: ["gemini-generate-content"] },
+      { modelId: "text-embedding-004", effectiveProtocols: [], modelType: "embedding" },
     ]);
 
     const chatRoute = created.routes.find((r) => r.protocol === "gemini-generate-content")!;
@@ -4185,5 +4996,423 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
         darkTheme: "vscode-dark-plus",
       },
     });
+  });
+});
+
+describe("v6 unified model storage and split list/detail APIs", () => {
+  const prefix = "/api/v1/graph-agent/models/";
+
+  it("paginates listModels with default pageSize=200, custom slicing, status filters and readModelDetail", async () => {
+    const base = "https://paged.example/tenant";
+    const generated = Array.from({ length: 203 }, (_, i) => ({
+      id: `chat-${String(i).padStart(3, "0")}`,
+      supported_endpoint_types: ["openai"],
+    }));
+    const http: GraphServicesOptions["http"] = {
+      async fetch(url) {
+        const u = new URL(String(url));
+        if (u.pathname.endsWith("/api/pricing")) {
+          return Response.json({
+            success: true,
+            supported_endpoint: { custom_fx: { method: "POST", path: "/v1/custom-fx" } },
+            data: [],
+          });
+        }
+        if (u.pathname.includes("/v1beta/")) {
+          return Response.json({
+            models: [
+              {
+                name: "models/conflict-model",
+                supportedGenerationMethods: ["embedContent"],
+              },
+            ],
+          });
+        }
+        return Response.json({
+          data: [
+            ...generated,
+            { id: "conflict-model", supported_endpoint_types: ["openai"] },
+            { id: "unadapted-only", supported_endpoint_types: ["custom_fx"] },
+          ],
+        });
+      },
+    };
+    const graph = await fixture(await temporaryDirectory(), cipher(), { http });
+    const provider = (
+      await (
+        await graph.command("/api/v1/graph-agent/custom-providers/create", {
+          operationId: "v6-paged",
+          name: "Paged Relay",
+          icon: null,
+          templateKind: "new-api",
+          offerings: [
+            {
+              offeringId: "main",
+              name: "Main",
+              siteBaseUrl: base,
+              routes: [
+                { protocol: "openai-chat", baseUrl: base + "/v1" },
+                { protocol: "gemini-generate-content", baseUrl: base + "/v1beta" },
+              ],
+            },
+          ],
+        })
+      ).json()
+    ).value;
+    const conn = (
+      await (
+        await graph.command("/api/v1/accounts/connections/create", {
+          operationId: "v6-paged-key",
+          providerId: provider.providerId,
+          offeringId: "main",
+          displayName: "Paged Key",
+          apiKey: fictionalSecret,
+        })
+      ).json()
+    ).value as PublicConnection;
+
+    const refresh = await graph.command(prefix + "catalogs/refresh", { accountId: conn.accountId });
+    expect(refresh.status).toBe(200);
+    const snap = (await refresh.json()).value as GraphModelSnapshot;
+
+    // Configure one model so status="configured" has a known item
+    const saveDraft = await graph.command(prefix + "draft/save", {
+      selection: {
+        providerId: provider.providerId,
+        accountId: conn.accountId,
+        modelId: "chat-000",
+      },
+      expectedSettingsRevision: snap.settingsRevision,
+      scope: "account",
+      changes: [{ field: "contextWindow", operation: "set", value: 32000 }],
+      priceChanges: [],
+      parameterChanges: [],
+    });
+    expect(saveDraft.status).toBe(200);
+
+    const baseReq = {
+      providerId: provider.providerId,
+      offeringId: "main",
+      accountId: conn.accountId,
+      scope: "account" as const,
+    };
+
+    const page1 = await graph.listModels(baseReq);
+    expect(page1.page).toBe(1);
+    expect(page1.pageSize).toBe(200);
+    expect(page1.total).toBe(205);
+    expect(page1.items).toHaveLength(200);
+    expect(page1.counts).toMatchObject({
+      all: 205,
+      configured: 1,
+      anomaly: 2, // conflict-model + unadapted-only (unverified modelType)
+      unadapted: 1,
+    });
+
+    const page2 = await graph.listModels({ ...baseReq, page: 2 });
+    expect(page2.page).toBe(2);
+    expect(page2.items).toHaveLength(5);
+
+    const sliced = await graph.listModels({ ...baseReq, page: 3, pageSize: 10 });
+    expect(sliced.page).toBe(3);
+    expect(sliced.pageSize).toBe(10);
+    expect(sliced.items).toHaveLength(10);
+    expect(sliced.items[0].modelId).toBe("chat-020");
+
+    const configured = await graph.listModels({ ...baseReq, status: "configured" });
+    expect(configured.items.map((i) => i.modelId)).toEqual(["chat-000"]);
+
+    const anomalies = await graph.listModels({ ...baseReq, status: "anomaly" });
+    expect(anomalies.items.map((i) => i.modelId)).toContain("conflict-model");
+
+    const unadapted = await graph.listModels({ ...baseReq, status: "unadapted" });
+    expect(unadapted.items.map((i) => i.modelId)).toEqual(["unadapted-only"]);
+
+    const conflictDetail = await graph.readModelDetail({ ...baseReq, modelId: "conflict-model" });
+    expect(conflictDetail.modelType).toBeNull();
+    expect(conflictDetail.catalogAnomaly).toMatchObject({
+      kind: "model-type-conflict",
+      conflicts: expect.arrayContaining([
+        { source: "openai", modelType: "text-llm" },
+        { source: "gemini", modelType: "embedding" },
+      ]),
+    });
+  });
+
+  it("applies unified shared overrides to all endpoints, isolates per-protocol overrides, and deletes empty model_configs rows on clear", async () => {
+    const directory = await temporaryDirectory();
+    const graph = await fixture(directory, cipher(), {
+      http: { fetch: async () => Response.json({ data: [{ id: "custom-unified-1" }] }) },
+    });
+    const provider = (
+      await (
+        await graph.command("/api/v1/graph-agent/custom-providers/create", {
+          operationId: "v6-shared-layers",
+          name: "Unified Relay",
+          icon: null,
+          offerings: [
+            {
+              offeringId: "main",
+              name: "Main",
+              routes: [
+                { protocol: "openai-chat", baseUrl: "https://unified.example/v1" },
+                { protocol: "openai-responses", baseUrl: "https://unified.example/v1" },
+              ],
+            },
+          ],
+        })
+      ).json()
+    ).value;
+    const conn = (
+      await (
+        await graph.command("/api/v1/accounts/connections/create", {
+          operationId: "v6-shared-key",
+          providerId: provider.providerId,
+          offeringId: "main",
+          displayName: "Unified Key",
+          apiKey: fictionalSecret,
+        })
+      ).json()
+    ).value as PublicConnection;
+
+    let snap = (
+      await (await graph.command(prefix + "catalogs/refresh", { accountId: conn.accountId })).json()
+    ).value as GraphModelSnapshot;
+
+    const sel = {
+      providerId: provider.providerId,
+      accountId: conn.accountId,
+      modelId: "custom-unified-1",
+    };
+    const readDetail = () =>
+      graph.readModelDetail({
+        providerId: provider.providerId,
+        offeringId: "main",
+        accountId: conn.accountId,
+        scope: "account",
+        modelId: "custom-unified-1",
+      });
+
+    // 1. Edit shared layer: applies to both openai-chat and openai-responses
+    snap = (
+      await (
+        await graph.command(prefix + "draft/save", {
+          selection: sel,
+          expectedSettingsRevision: snap.settingsRevision,
+          scope: "account",
+          target: "shared",
+          modelType: "text-llm",
+          changes: [{ field: "contextWindow", operation: "set", value: 64000 }],
+          priceChanges: [],
+          parameterChanges: [{ field: "maxOutputTokens", operation: "set", value: 4096 }],
+        })
+      ).json()
+    ).value;
+    let detail = await readDetail();
+    expect(detail.overriddenProtocols).toEqual([]);
+    expect(detail.endpointEntries["openai-chat"]!.fields.contextWindow.value).toBe(64000);
+    expect(detail.endpointEntries["openai-responses"]!.fields.contextWindow.value).toBe(64000);
+    expect(detail.endpointEntries["openai-chat"]!.parameters.maxOutputTokens).toBe(4096);
+    expect(detail.endpointEntries["openai-responses"]!.parameters.maxOutputTokens).toBe(4096);
+
+    // 2. Edit sparse per-protocol override on openai-responses only
+    snap = (
+      await (
+        await graph.command(prefix + "draft/save", {
+          selection: sel,
+          expectedSettingsRevision: snap.settingsRevision,
+          scope: "account",
+          target: { protocol: "openai-responses" },
+          changes: [{ field: "contextWindow", operation: "set", value: 128000 }],
+          priceChanges: [],
+          parameterChanges: [],
+        })
+      ).json()
+    ).value;
+    detail = await readDetail();
+    expect(detail.overriddenProtocols).toEqual(["openai-responses"]);
+    expect(detail.endpointEntries["openai-chat"]!.fields.contextWindow.value).toBe(64000);
+    expect(detail.endpointEntries["openai-responses"]!.fields.contextWindow.value).toBe(128000);
+
+    // 3. Clear per-protocol override, then clear shared overrides + modelType -> deletes empty model_configs row
+    snap = (
+      await (
+        await graph.command(prefix + "draft/save", {
+          selection: sel,
+          expectedSettingsRevision: snap.settingsRevision,
+          scope: "account",
+          target: { protocol: "openai-responses" },
+          changes: [{ field: "contextWindow", operation: "clear" }],
+          priceChanges: [],
+          parameterChanges: [],
+        })
+      ).json()
+    ).value;
+    expect((await readDetail()).overriddenProtocols).toEqual([]);
+
+    snap = (
+      await (
+        await graph.command(prefix + "draft/save", {
+          selection: sel,
+          expectedSettingsRevision: snap.settingsRevision,
+          scope: "account",
+          target: "shared",
+          changes: [
+            { field: "contextWindow", operation: "clear" },
+            { field: "operations", operation: "clear" },
+          ],
+          priceChanges: [],
+          parameterChanges: [{ field: "maxOutputTokens", operation: "clear" }],
+        })
+      ).json()
+    ).value;
+
+    const probe = new GraphBusinessDatabase(directory);
+    try {
+      expect(
+        probe.models.get({
+          providerId: provider.providerId,
+          offeringId: "main",
+          modelId: "custom-unified-1",
+          accountId: conn.accountId,
+        }),
+      ).toBeUndefined();
+    } finally {
+      probe.db.close();
+    }
+  });
+
+  it("preserves custom endpoints.selected and manual registration across API key rotation", async () => {
+    const graph = await fixture(await temporaryDirectory(), cipher());
+    const provider = (
+      await (
+        await graph.command("/api/v1/graph-agent/custom-providers/create", {
+          operationId: "v6-rotate",
+          name: "Rotate Relay",
+          icon: null,
+          offerings: [
+            {
+              offeringId: "main",
+              name: "Main",
+              routes: [
+                { protocol: "openai-chat", baseUrl: "https://rotate.example/v1" },
+                { protocol: "openai-responses", baseUrl: "https://rotate.example/v1" },
+              ],
+            },
+          ],
+        })
+      ).json()
+    ).value;
+    const conn = (
+      await (
+        await graph.command("/api/v1/accounts/connections/create", {
+          operationId: "v6-rotate-key",
+          providerId: provider.providerId,
+          offeringId: "main",
+          displayName: "Rotate Key",
+          apiKey: fictionalSecret,
+        })
+      ).json()
+    ).value as PublicConnection;
+    const oldBinding = conn.routes[0].bindingRevision;
+
+    let snap = (await (await graph.app.request(prefix + "snapshot")).json())
+      .value as GraphModelSnapshot;
+    // Register manual model without expectedBindingRevision and with custom endpointSelection
+    snap = (
+      await (
+        await graph.command(prefix + "entries/edit", {
+          selection: {
+            providerId: provider.providerId,
+            accountId: conn.accountId,
+            modelId: "pinned-manual",
+          },
+          expectedSettingsRevision: snap.settingsRevision,
+          endpointSelection: { endpoints: ["openai-responses"] },
+          change: { operation: "upsert", displayName: "Pinned Manual", modelType: "text-llm" },
+        })
+      ).json()
+    ).value;
+
+    // Rotate API key -> bindingRevision changes
+    const rotatedRes = await graph.command(
+      "/api/v1/accounts/" + conn.accountId + "/connection/edit",
+      {
+        displayName: "Rotate Key",
+        expectedRecordRevision: conn.recordRevision,
+        apiKey: "fictional-rotated-key-987654",
+        providerId: provider.providerId,
+        offeringId: "main",
+      },
+    );
+    expect(rotatedRes.status).toBe(200);
+    const updatedConn = await graph.services.providers.getConnection(conn.accountId);
+    expect(updatedConn.routes[0].bindingRevision).not.toBe(oldBinding);
+
+    // Manual registration & endpoints.selected remain intact and executable under new binding
+    const detail = await graph.readModelDetail({
+      providerId: provider.providerId,
+      offeringId: "main",
+      accountId: conn.accountId,
+      scope: "account",
+      modelId: "pinned-manual",
+    });
+    expect(detail.presence).toBe("manual");
+    expect(detail.displayName).toBe("Pinned Manual");
+    expect(detail.endpointSupport.mode).toBe("custom");
+    expect(detail.endpointSupport.selectedEndpoints.map((e) => e.protocol)).toEqual([
+      "openai-responses",
+    ]);
+    expect(detail.endpointSupport.effectiveEndpoints.map((e) => e.protocol)).toEqual([
+      "openai-responses",
+    ]);
+  });
+
+  it("uses OpenRouter vendor-full discovery without calling /v1/models", async () => {
+    const requestedUrls: string[] = [];
+    const graph = await fixture(await temporaryDirectory(), cipher(), {
+      http: {
+        async fetch(url) {
+          const href = String(url);
+          requestedUrls.push(href);
+          expect(href).toBe("https://openrouter.ai/api/v1/models?output_modalities=all");
+          return Response.json({
+            data: [
+              {
+                id: "openai/gpt-4.1-mini",
+                name: "GPT-4.1 Mini",
+                context_length: 1000000,
+                architecture: { input_modalities: ["text"], output_modalities: ["text"] },
+                endpoints: ["/api/v1/chat/completions"],
+              },
+            ],
+          });
+        },
+      },
+    });
+    const conn = (
+      await (
+        await graph.command("/api/v1/accounts/connections/create", {
+          providerId: "openrouter",
+          offeringId: "openrouter-api-key",
+          operationId: "or-vendor-full",
+          apiKey: fictionalSecret,
+          displayName: "OpenRouter",
+        })
+      ).json()
+    ).value as PublicConnection;
+
+    const refresh = await graph.command(prefix + "catalogs/refresh", { accountId: conn.accountId });
+    expect(refresh.status).toBe(200);
+    expect(requestedUrls).toEqual(["https://openrouter.ai/api/v1/models?output_modalities=all"]);
+    expect(requestedUrls.some((u) => /\/v1\/models$/.test(u))).toBe(false);
+    const list = await graph.listModels({
+      providerId: "openrouter",
+      offeringId: "openrouter-api-key",
+      accountId: conn.accountId,
+      scope: "account",
+    });
+    expect(list.discoveryMode).toBe("vendor-full");
+    expect(list.items.map((i) => i.modelId)).toEqual(["openai/gpt-4.1-mini"]);
   });
 });

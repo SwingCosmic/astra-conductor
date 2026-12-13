@@ -20,7 +20,7 @@
 
 网关聚合目录、当前令牌的可见目录、GraphAgent 的可执行绑定分别保留证据。对网关内部的渠道可见性按实际回执记录；公开挂牌价与当前账号价格分开。无型号的网页搜索服务可作为工具目标进入会话费用明细，无需增加一个虚构模型预置。[New API 与 Hermes 源码对照](../../../graph-agent/ui/model-configuration/implementation-references.md)
 
-**协议族目录。** 数据包里的 `family` 描述原厂型号家族（如 GPT）；连接的 `protocolFamily` 描述原生 API 协议族（如 `openai`），由明细端点注册声明确定。模型配置页按账号与协议族刷新目录，再按已启用的 `protocol` 展示可选部署。例如，Chat Completions 和 Responses 可以引用同一 OpenAI 族目录中的模型 ID，两个端点分别核验可执行性、参数和报价。同一供应商同时开放 Anthropic 族时，列表及其字段按 Anthropic 的族绑定独立读取。媒体族可按其原生能力提供发现或手工登记。[族绑定与目录迁移](../../../graph-agent/design/business-database.md#协议族绑定与目录迁移)
+**账号级目录发现与发现模式。** 数据包里的 `family` 描述原厂型号家族（如 GPT）；连接的 `protocolFamily` 描述原生推理 API 协议族（如 `openai`）。模型目录发现与推理协议族解耦，由账号级发现模式（`vendor-full`、`vendor-filtered`、`protocol-native`、`manual-only`）决定拉取来源，拉取结果合并为当前账号的一份与协议无关的去重模型清单，目录源专属原始字段隔离存放在 `sourceExtras` 中。同一模型只保存一份模型级配置（`shared` 公共层 + 稀疏 `endpointOverrides[protocol]`），凡当前供应商提供且支持该模型类型的已适配端点均可勾选，不受该协议族是否具备独立目录接口的限制。[账号级目录与模型配置表](../../../graph-agent/design/business-database.md#模型配置表)
 
 通用 LLM 的模型选择始终携带具体 `protocol`，包括当前供应商只开放一个端点或没有列表接口的情形。注册为单一业务端点的专用族允许用 `protocolFamily` 选择默认端点，输入省略 `protocol` 与显式 `null` 归一为同一选择。服务端解析注册的唯一稳定协议，绑定、价卡和能力校验都使用解析后的端点；目录有无列表单独判断。
 
@@ -162,7 +162,7 @@
 
 ## 目录发现与模型初始化
 
-1. **导入保留多种操作。** OpenRouter 的模型列表省略 `output_modalities` 时默认只返回文本输出。从已登记的 OpenRouter 适配器拉取完整清单用 `output_modalities=all`，并将上游的 `speech`、`transcription`、`embeddings`、`decisions` 等规范化成操作及真实输出。其他服务按自己的列表接口和分页规则处理。保留上游原值、来源和版本，未知扩展可展示为「未归类」。[OpenRouter Models](https://openrouter.ai/docs/guides/overview/models)
+1. **四种目录发现模式。** OpenRouter 使用 `vendor-full` 模式，仅匿名拉取 `https://openrouter.ai/api/v1/models?output_modalities=all`，不调用 OpenAI `/models`，不伪造 `openai` 来源，条件价卡使用稳定的 `openrouter/<modelId>` 标识。New API 使用 `vendor-filtered` 模式，先通过已配置协议族的 Key 列表接口确定当前 Key 可见范围，再以站点 `/api/pricing` 完整目录过滤补齐能力、端点声明与分组报价。内置供应商与通用兼容连接使用 `protocol-native` 模式并发拉取支持列表的协议族目录；仅配置无目录接口协议族时走 `manual-only` 模式，仅通过手工登记维护模型。[模型目录适配设计](./model-catalog-adaptation/design.md)
 2. **型号的类型按证据判定。** 用户确认、远端目录声明与参考型号共同决定型号的类型，没有证据的型号保持「待核实」。聊天协议下重新发现或手工登记的部署不再默认写入文本生成模型；输入模态、工具调用与推理能力各自以预置、远端或用户登记的值为准。见[型号的类型如何确定](./model-type-governance/design.md#型号的类型如何确定)。
 
    2B 从 profile 业务库读取目录、覆盖和测试选择。空库使用随包预置，已建库沿用保存的配置；凭据切换时重新核实账号身份。[业务库启动与验收](../../../graph-agent/design/business-database.md#业务库启动与验收)

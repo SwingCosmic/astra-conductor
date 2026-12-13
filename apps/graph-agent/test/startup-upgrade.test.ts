@@ -95,85 +95,84 @@ async function seedLegacyGraphAgentProfile(
 ): Promise<void> {
   const business = new GraphBusinessDatabase(dir);
   const db = business.db;
+  try {
+    db.prepare(
+      `INSERT INTO accounts (account_id, provider_id, stable_identity, auth_method, offering_id, display_name, enabled, revision)
+       VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
+    ).run("acc-gem-1", "gemini", "gem-stable-1", "api-key", "gemini-api-key", "Gemini Key");
+    db.prepare(
+      `INSERT INTO accounts (account_id, provider_id, stable_identity, auth_method, offering_id, display_name, enabled, revision)
+       VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
+    ).run("acc-claude-1", "claude", "claude-stable-1", "browser-oauth", "claude", "Claude Sub");
+    db.prepare(
+      `INSERT INTO account_sources (source, account_id, observed_json) VALUES (?, ?, ?)`,
+    ).run(
+      "private",
+      "acc-gem-1",
+      JSON.stringify({
+        provider: "gemini",
+        offeringId: "gemini-api-key",
+        maskedIdentifier: "AIza***",
+        credentialState: "available",
+        publicMetadata: { credentialBindingRevision: "default-gem-1" },
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      }),
+    );
 
-  db.prepare(
-    `INSERT INTO accounts (account_id, provider_id, stable_identity, auth_method, offering_id, display_name, enabled, revision)
-     VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
-  ).run("acc-gem-1", "gemini", "gem-stable-1", "api-key", "gemini-api-key", "Gemini Key");
-  db.prepare(
-    `INSERT INTO accounts (account_id, provider_id, stable_identity, auth_method, offering_id, display_name, enabled, revision)
-     VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
-  ).run("acc-claude-1", "claude", "claude-stable-1", "browser-oauth", "claude", "Claude Sub");
-  db.prepare(
-    `INSERT INTO account_sources (source, account_id, observed_json) VALUES (?, ?, ?)`,
-  ).run(
-    "private",
-    "acc-gem-1",
-    JSON.stringify({
-      provider: "gemini",
-      offeringId: "gemini-api-key",
-      maskedIdentifier: "AIza***",
-      credentialState: "available",
-      publicMetadata: { credentialBindingRevision: "default-gem-1" },
-      createdAt: "2026-01-01T00:00:00.000Z",
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    }),
-  );
-
-  const oldIdentity = createHash("sha256")
-    .update(JSON.stringify(["gemini", "gem-stable-1", "acc-gem-1"]))
-    .digest("hex");
-  db.prepare(
-    `INSERT INTO model_configs (id, provider_id, offering_id, route_id, upstream_model_id, account_id, account_identity, model_type, config_json)
-     VALUES (1, 'gemini', 'gemini-api-key', 'gemini-generate-content', 'gemini-2.5-pro', 'acc-gem-1', ?, 'chat', ?)`,
-  ).run(
-    oldIdentity,
-    JSON.stringify({
-      displayName: "Gemini 2.5 Pro",
-      manualBinding: { visibilityRef: "private", revision: "old-rev" },
-      operations: {
-        chat: {
+    const oldIdentity = createHash("sha256")
+      .update(JSON.stringify(["gemini", "gem-stable-1", "acc-gem-1"]))
+      .digest("hex");
+    db.prepare(
+      `INSERT INTO model_configs (id, provider_id, offering_id, upstream_model_id, account_id, account_identity, model_type, config_json)
+       VALUES (1, 'gemini', 'gemini-api-key', 'gemini-2.5-pro', 'acc-gem-1', ?, 'text-llm', ?)`,
+    ).run(
+      oldIdentity,
+      JSON.stringify({
+        displayName: "Gemini 2.5 Pro",
+        manual: { visibilityRef: "private", registeredAt: "2026-01-01T00:00:00.000Z" },
+        shared: {
           updatedAt: "2026-01-01T00:00:00.000Z",
           revision: "r1",
           cardRefs: { default: ["card-custom-1", "rev-1"] },
         },
-      },
-    }),
-  );
+      }),
+    );
 
-  db.prepare(
-    `INSERT INTO model_rate_cards (rate_card_id, revision, card_json) VALUES (?, ?, ?)`,
-  ).run(
-    "card-custom-1",
-    "rev-1",
-    JSON.stringify({
-      rateCardId: "card-custom-1",
-      revision: "rev-1",
-      scope: { providerId: "gemini", offeringId: "gemini-api-key", operation: "chat" },
-      currency: "USD",
-      prices: [],
-    }),
-  );
+    db.prepare(
+      `INSERT INTO model_rate_cards (rate_card_id, revision, card_json) VALUES (?, ?, ?)`,
+    ).run(
+      "card-custom-1",
+      "rev-1",
+      JSON.stringify({
+        rateCardId: "card-custom-1",
+        revision: "rev-1",
+        scope: { providerId: "gemini", offeringId: "gemini-api-key", operation: "chat" },
+        currency: "USD",
+        prices: [],
+      }),
+    );
 
-  db.prepare(
-    `INSERT INTO model_catalogs (visibility_ref, provider_id, offering_id, account_id, protocol_family_id, family_binding_revision, retrieved_at, catalog_revision, entries_json)
-     VALUES ('private', 'gemini', 'gemini-api-key', 'acc-gem-1', 'gemini', 'old-family-rev', '2026-01-01T00:00:00.000Z', 'cat-1', '[]')`,
-  ).run();
+    db.prepare(
+      `INSERT INTO model_catalogs (visibility_ref, provider_id, offering_id, account_id, updated_at, sources_json, models_json)
+       VALUES ('private', 'gemini', 'gemini-api-key', 'acc-gem-1', '2026-01-01T00:00:00.000Z', '{}', '[]')`,
+    ).run();
 
-  const legacyPack = makeLegacyExternalPack();
-  db.prepare(
-    `INSERT INTO model_packs (revision, schema_version, digest, content_json) VALUES (?, 2, ?, ?)`,
-  ).run(legacyPack.document.revision, legacyPack.digest, JSON.stringify(legacyPack.document));
+    const legacyPack = makeLegacyExternalPack();
+    db.prepare(
+      `INSERT INTO model_packs (revision, schema_version, digest, content_json) VALUES (?, 2, ?, ?)`,
+    ).run(legacyPack.document.revision, legacyPack.digest, JSON.stringify(legacyPack.document));
 
-  db.prepare(
-    `UPDATE model_state SET selected_config_id = 1, binding_revision = 'old-state-rev' WHERE id = 1`,
-  ).run();
+    db.prepare(
+      `UPDATE model_state SET selected_config_id = 1, protocol = 'gemini-generate-content', binding_revision = 'old-state-rev' WHERE id = 1`,
+    ).run();
 
-  db.prepare(
-    `INSERT INTO business_cache (source, kind, entry_key, value_json) VALUES ('shared:v1', 'projection', 'k1', '{}')`,
-  ).run();
-
-  db.close();
+    db.prepare(
+      `INSERT INTO business_cache (source, kind, entry_key, value_json) VALUES ('shared:v1', 'projection', 'k1', '{}')`,
+    ).run();
+  } finally {
+    db.close();
+  }
 
   // app-settings.json (must preserve provider.kimi.deviceId, migrate gemini.routes.1 -> google.routes.1)
   const appSettings = new GraphStorage(path.join(dir, "app-settings.json"), "settings");
@@ -296,11 +295,11 @@ describe("GraphAgent startup upgrader", () => {
       expect(cfg.offering_id).toBe("gemini-api-key");
       expect(cfg.account_identity).toBe(expectedIdentity);
       const parsedCfg = JSON.parse(cfg.config_json) as {
-        manualBinding: { revision: string };
-        operations: { chat: { cardRefs: Record<string, [string, string]> } };
+        manual: { visibilityRef: string };
+        shared: { cardRefs: Record<string, [string, string]> };
       };
-      expect(parsedCfg.manualBinding.revision).not.toBe("old-rev");
-      expect(parsedCfg.operations.chat.cardRefs.default).toEqual(["card-custom-1", "rev-1"]);
+      expect(parsedCfg.manual.visibilityRef).toBe("private");
+      expect(parsedCfg.shared.cardRefs.default).toEqual(["card-custom-1", "rev-1"]);
 
       const card = db
         .prepare("SELECT card_json FROM model_rate_cards WHERE rate_card_id = 'card-custom-1'")
@@ -310,12 +309,10 @@ describe("GraphAgent startup upgrader", () => {
         offeringId: "gemini-api-key",
       });
 
-      const catalog = db
-        .prepare("SELECT provider_id, offering_id, family_binding_revision FROM model_catalogs")
-        .get() as { provider_id: string; offering_id: string; family_binding_revision: string };
-      expect(catalog.provider_id).toBe("google");
-      expect(catalog.offering_id).toBe("gemini-api-key");
-      expect(catalog.family_binding_revision).not.toBe("old-family-rev");
+      const catalog = db.prepare("SELECT provider_id, offering_id FROM model_catalogs").get() as
+        | { provider_id: string; offering_id: string }
+        | undefined;
+      expect(catalog).toBeUndefined();
 
       const pack = db
         .prepare(
@@ -332,7 +329,7 @@ describe("GraphAgent startup upgrader", () => {
         .prepare("SELECT selected_config_id, binding_revision FROM model_state WHERE id = 1")
         .get() as { selected_config_id: number; binding_revision: string };
       expect(state.selected_config_id).toBe(1);
-      expect(state.binding_revision).toBe(parsedCfg.manualBinding.revision);
+      expect(state.binding_revision).not.toBe("old-state-rev");
 
       const projections = db
         .prepare("SELECT COUNT(*) AS count FROM business_cache WHERE kind = 'projection'")

@@ -14,14 +14,24 @@ import { GraphStorage } from "./storage.js";
 import {
   BUNDLED_PACK_TOKEN,
   GraphModelRepository,
+  compactConfigDocument,
+  isConfigEmpty,
   modelSchema,
+  type ModelConfigDocument,
+  type StoredOverrideLayer,
 } from "../server/model-repository.js";
 import {
   bundledModelPack,
   migrateLegacyModelPackJson,
   migrateLegacyRateCardJson,
 } from "../server/model-pack.js";
-import type { ModelRoute } from "@astra-conductor/contract/common";
+import type {
+  EndpointProtocol,
+  ModelFacts,
+  ModelParameters,
+  ModelRoute,
+  ModelType,
+} from "@astra-conductor/contract/common";
 
 const accountSchema = `
 CREATE TABLE accounts (
@@ -170,6 +180,223 @@ function freezeLegacyChatFields(db: Database.Database) {
   }
 }
 
+const unifiedModelStorageSchema = `
+DROP TABLE IF EXISTS model_catalogs;
+CREATE TABLE model_catalogs (
+  visibility_ref TEXT NOT NULL,
+  provider_id TEXT NOT NULL,
+  offering_id TEXT NOT NULL,
+  account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+  updated_at TEXT NOT NULL,
+  sources_json TEXT NOT NULL,
+  models_json TEXT NOT NULL,
+  PRIMARY KEY(visibility_ref, provider_id, offering_id, account_id)
+);`;
+
+interface LegacyV5ConfigRow {
+  id: number;
+  provider_id: string;
+  offering_id: string;
+  route_id: EndpointProtocol;
+  upstream_model_id: string;
+  account_id: string | null;
+  account_identity: string | null;
+  model_type: ModelType;
+  config_json: string;
+}
+
+interface LegacyV5ConfigDoc {
+  displayName?: string;
+  modelType?: ModelType;
+  manualBinding?: { visibilityRef: string; revision: string };
+  operations?: Record<string, StoredOverrideLayer>;
+}
+
+function firstOperationLayer(doc: LegacyV5ConfigDoc): StoredOverrideLayer | undefined {
+  const layers = Object.values(doc.operations ?? {});
+  return layers.find((layer) => layer && typeof layer === "object");
+}
+
+function tableColumns(db: Database.Database, table: string): Set<string> {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  return new Set(rows.map((r) => r.name));
+}
+
+function migrateV5ToV6ModelStorage(db: Database.Database) {
+  if (!tableColumns(db, "model_state").has("protocol")) {
+    db.exec("ALTER TABLE model_state ADD COLUMN protocol TEXT;");
+  }
+  if (!tableColumns(db, "model_configs").has("route_id")) {
+    return;
+  }
+  db.exec(`
+    CREATE TABLE model_configs_next (
+      id INTEGER PRIMARY KEY,
+      provider_id TEXT NOT NULL,
+      offering_id TEXT NOT NULL,
+      upstream_model_id TEXT NOT NULL,
+      account_id TEXT REFERENCES accounts(account_id) ON DELETE CASCADE,
+      account_identity TEXT,
+      model_type TEXT,
+      config_json TEXT NOT NULL
+    );
+  `);
+  const oldState = db.prepare("SELECT selected_config_id FROM model_state WHERE id=1").get() as
+    | { selected_config_id: number | null }
+    | undefined;
+  const oldRows = db
+    .prepare(
+      "SELECT id,provider_id,offering_id,route_id,upstream_model_id,account_id,account_identity,model_type,config_json FROM model_configs ORDER BY id",
+    )
+    .all() as LegacyV5ConfigRow[];
+
+  const groups = new Map<string, LegacyV5ConfigRow[]>();
+  for (const row of oldRows) {
+    const key = JSON.stringify([
+      row.provider_id,
+      row.offering_id,
+      row.upstream_model_id,
+      row.account_id,
+    ]);
+    const list = groups.get(key) ?? [];
+    list.push(row);
+    groups.set(key, list);
+  }
+
+  const insert = db.prepare(
+    "INSERT INTO model_configs_next(provider_id,offering_id,upstream_model_id,account_id,account_identity,model_type,config_json) VALUES(?,?,?,?,?,?,?)",
+  );
+  let nextSelectedId: number | null = null;
+  let nextSelectedProtocol: EndpointProtocol | null = null;
+  const now = new Date().toISOString();
+
+  for (const rows of groups.values()) {
+    const first = rows[0]!;
+    let displayName: string | undefined;
+    let manual: ModelConfigDocument["manual"];
+    let confirmedType: ModelType | null = null;
+    const perProtocol: Array<{ protocol: EndpointProtocol; layer: StoredOverrideLayer }> = [];
+
+    for (const row of rows) {
+      const doc = JSON.parse(row.config_json) as LegacyV5ConfigDoc;
+      if (!displayName && doc.displayName) displayName = doc.displayName;
+      if (!manual && doc.manualBinding?.visibilityRef) {
+        manual = { visibilityRef: doc.manualBinding.visibilityRef, registeredAt: now };
+      }
+      if (!confirmedType && doc.modelType) confirmedType = doc.modelType;
+      const layer = firstOperationLayer(doc);
+      if (layer) perProtocol.push({ protocol: row.route_id, layer });
+    }
+
+    let shared: StoredOverrideLayer | undefined;
+    let endpointOverrides: ModelConfigDocument["endpointOverrides"];
+    if (perProtocol.length === 1) {
+      shared = perProtocol[0]!.layer;
+    } else if (perProtocol.length > 1) {
+      // Extract identical facts & parameters across all legacy endpoint rows into shared,
+      // and keep differing values in sparse endpointOverrides[protocol].
+      const sharedFacts: Partial<ModelFacts> = {};
+      const sharedParams: Partial<ModelParameters> = {};
+      const allFactKeys = new Set(perProtocol.flatMap((p) => Object.keys(p.layer.facts ?? {})));
+      for (const k of allFactKeys) {
+        const key = k as keyof ModelFacts;
+        const vals = perProtocol.map((p) =>
+          Object.hasOwn(p.layer.facts ?? {}, key) ? JSON.stringify(p.layer.facts[key]) : undefined,
+        );
+        if (vals.every((v) => v !== undefined && v === vals[0])) {
+          Object.assign(sharedFacts, { [key]: perProtocol[0]!.layer.facts[key] });
+        }
+      }
+      const allParamKeys = new Set(
+        perProtocol.flatMap((p) => Object.keys(p.layer.parameters ?? {})),
+      );
+      for (const k of allParamKeys) {
+        const key = k as keyof ModelParameters;
+        const vals = perProtocol.map((p) =>
+          Object.hasOwn(p.layer.parameters ?? {}, key)
+            ? JSON.stringify(p.layer.parameters[key])
+            : undefined,
+        );
+        if (vals.every((v) => v !== undefined && v === vals[0])) {
+          Object.assign(sharedParams, { [key]: perProtocol[0]!.layer.parameters[key] });
+        }
+      }
+      if (Object.keys(sharedFacts).length || Object.keys(sharedParams).length) {
+        shared = {
+          facts: sharedFacts,
+          prices: [],
+          parameters: sharedParams,
+          updatedAt: perProtocol[0]!.layer.updatedAt,
+          revision: perProtocol[0]!.layer.revision,
+        };
+      }
+      const overrides: Partial<Record<EndpointProtocol, StoredOverrideLayer>> = {};
+      for (const { protocol, layer } of perProtocol) {
+        const diffFacts: Partial<ModelFacts> = {};
+        for (const [k, v] of Object.entries(layer.facts ?? {})) {
+          if (!Object.hasOwn(sharedFacts, k)) Object.assign(diffFacts, { [k]: v });
+        }
+        const diffParams: Partial<ModelParameters> = {};
+        for (const [k, v] of Object.entries(layer.parameters ?? {})) {
+          if (!Object.hasOwn(sharedParams, k)) Object.assign(diffParams, { [k]: v });
+        }
+        overrides[protocol] = {
+          ...layer,
+          facts: diffFacts,
+          parameters: diffParams,
+        };
+      }
+      endpointOverrides = overrides;
+    }
+
+    const nextDoc = compactConfigDocument({
+      ...(displayName && { displayName }),
+      ...(manual && { manual }),
+      ...(shared && { shared }),
+      ...(endpointOverrides && { endpointOverrides }),
+    });
+    const selectedRow = oldState?.selected_config_id
+      ? rows.find((r) => r.id === oldState.selected_config_id)
+      : undefined;
+    if (isConfigEmpty(nextDoc, confirmedType) && !selectedRow) continue;
+    const newId = Number(
+      insert.run(
+        first.provider_id,
+        first.offering_id,
+        first.upstream_model_id,
+        first.account_id,
+        first.account_identity,
+        confirmedType,
+        JSON.stringify(nextDoc),
+      ).lastInsertRowid,
+    );
+    if (selectedRow) {
+      nextSelectedId = newId;
+      nextSelectedProtocol = selectedRow.route_id;
+    }
+  }
+
+  // Temporarily clear model_state.selected_config_id before replacing model_configs,
+  // then repoint to the merged row ID + protocol.
+  db.prepare("UPDATE model_state SET selected_config_id=NULL,protocol=NULL WHERE id=1").run();
+  db.exec(`
+    DROP TABLE model_configs;
+    ALTER TABLE model_configs_next RENAME TO model_configs;
+    CREATE UNIQUE INDEX model_configs_offering
+      ON model_configs(provider_id, offering_id, upstream_model_id)
+      WHERE account_id IS NULL;
+    CREATE UNIQUE INDEX model_configs_account
+      ON model_configs(account_id, provider_id, offering_id, upstream_model_id)
+      WHERE account_id IS NOT NULL;
+  `);
+  if (nextSelectedId !== null) {
+    db.prepare("UPDATE model_state SET selected_config_id=?,protocol=? WHERE id=1").run(
+      nextSelectedId,
+      nextSelectedProtocol,
+    );
+  }
+}
+
 interface AccountRow {
   account_id: string;
   provider_id: string;
@@ -203,6 +430,7 @@ export class GraphBusinessDatabase {
         customProviderTemplateSchema,
         familyCatalogSchema,
         enumNamingMigrationSchema,
+        unifiedModelStorageSchema,
       ];
       this.models = db.transaction(() => {
         db.exec(
@@ -223,6 +451,7 @@ export class GraphBusinessDatabase {
           db.exec(sql);
           if (index === 3) freezeLegacyChatFields(db);
           if (index === 4) migrateLegacyEnumDocuments(db);
+          if (index === 5) migrateV5ToV6ModelStorage(db);
           db.prepare("INSERT INTO schema_migrations VALUES (?,?,?)").run(
             index + 1,
             hash,

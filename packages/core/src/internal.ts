@@ -36,6 +36,7 @@ export {
 } from "./providers/model-request-rule.js";
 export * from "./providers/model-discovery.js";
 export * from "./providers/new-api/model-catalog.js";
+export * from "./providers/openrouter/index.js";
 export { decimalAmount, readModelJson } from "./providers/model-response.js";
 export * from "./providers/usage-eligibility.js";
 export * from "./memory-storage.js";

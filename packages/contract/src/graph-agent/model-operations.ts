@@ -2,11 +2,13 @@ import {
   apiOperation,
   resolveEndpointProtocol,
   protocolFamilies,
+  modelCatalogSources,
   modelTypeDescriptors,
   operationForModelType,
   parseAccountId,
   parseCommandContext,
   type CommandContext,
+  type EndpointProtocol,
   type EventChannel,
   type ModelFacts,
   type ModelParameters,
@@ -19,8 +21,12 @@ import {
 } from "../common/index.js";
 import { exact, fail, object } from "../common/validation/request.js";
 import type {
+  MatchOpenRouterRequest,
+  OpenRouterMatches,
   BoundModelCommand,
   ModelCommandInput,
+  ModelDraftTarget,
+  ModelRefSelection,
   ChangeModelPackRequest,
   ModelPack,
   SaveModelDraftRequest,
@@ -30,14 +36,21 @@ import type {
   EditModelOverrideRequest,
   GraphModelChangedEvent,
   GraphModelSnapshot,
+  ListModelsRequest,
+  ModelDetailView,
   ModelFieldChange,
+  ModelListPage,
   ModelPriceChange,
   ModelEntryView,
   ModelRequestPreview,
   PreviewModelRequest,
+  ReadModelDetailRequest,
   RefreshCatalogRequest,
   SaveModelSelectionRequest,
   SelectPresetRequest,
+  ModelEndpointSupport,
+  ReadEndpointSelectionRequest,
+  SaveEndpointSelectionRequest,
 } from "./models.js";
 
 const root = "/api/v1/graph-agent/models/";
@@ -152,11 +165,32 @@ function selection(input: unknown): ModelSelection {
     modelId: label(row.modelId, "modelId", 512),
   };
 }
+function modelRefSelection(input: unknown): ModelRefSelection {
+  const row = object(input, "selection");
+  exact(row, ["accountId", "providerId", "protocol", "protocolFamily", "modelId"], "selection");
+  return {
+    accountId: parseAccountId(row.accountId),
+    providerId: label(row.providerId, "providerId"),
+    ...(row.protocol !== undefined || row.protocolFamily !== undefined
+      ? { protocol: resolveEndpointProtocol(row.protocol, row.protocolFamily) }
+      : {}),
+    modelId: label(row.modelId, "modelId", 512),
+  };
+}
 function bound(row: Record<string, unknown>): BoundModelCommand {
   return {
     ...parseCommandContext(row),
     selection: selection(row.selection),
     expectedBindingRevision: label(row.expectedBindingRevision, "expectedBindingRevision"),
+  };
+}
+function modelCommandBase(row: Record<string, unknown>) {
+  return {
+    ...parseCommandContext(row),
+    selection: modelRefSelection(row.selection),
+    ...(row.expectedBindingRevision !== undefined && {
+      expectedBindingRevision: label(row.expectedBindingRevision, "expectedBindingRevision"),
+    }),
   };
 }
 const contextKeys = ["instanceId", "contextId"];
@@ -166,6 +200,36 @@ const boundKeys = [
   "expectedBindingRevision",
   "expectedSettingsRevision",
 ];
+const endpointSelectionKeys = [...contextKeys, "accountId", "providerId", "modelId", "scope"];
+function endpointSelectionTarget(row: Record<string, unknown>) {
+  return {
+    ...parseCommandContext(row),
+    accountId: parseAccountId(row.accountId),
+    providerId: label(row.providerId, "providerId"),
+    modelId: label(row.modelId, "modelId", 512),
+    scope: enumValue(row.scope, ["offering", "account"] as const, "scope"),
+  };
+}
+function parseEndpointSelection(value: unknown): SaveEndpointSelectionRequest["choice"] {
+  if (value === null) return null;
+  const item = object(value, "endpoints");
+  exact(item, ["endpoints"], "endpoints");
+  if (!Array.isArray(item.endpoints) || !item.endpoints.length) return fail("endpoints");
+  return {
+    endpoints: boundedArray(
+      item.endpoints,
+      (v): EndpointProtocol => resolveEndpointProtocol(v),
+      (p) => p,
+      "endpoints",
+    ),
+  };
+}
+function parseDraftTarget(value: unknown): ModelDraftTarget {
+  if (value === "shared") return "shared";
+  const row = object(value, "target");
+  exact(row, ["protocol"], "target");
+  return { protocol: resolveEndpointProtocol(row.protocol) };
+}
 function baseline(row: Record<string, unknown>) {
   return label(row.expectedSettingsRevision, "expectedSettingsRevision");
 }
@@ -421,6 +485,7 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
   "draft/save",
   [
     ...boundKeys,
+    "target",
     "scope",
     "changes",
     "priceChanges",
@@ -431,15 +496,22 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
     "presetKey",
     "rateCard",
     "ratePlanKey",
+    "matchId",
+    "endpointSelection",
     "expectedPackRevision",
     "applyPresetOverRemote",
     "presetOverRemote",
   ],
   (row) => ({
-    ...bound(row),
+    ...modelCommandBase(row),
     expectedSettingsRevision: baseline(row),
+    ...(row.target !== undefined && { target: parseDraftTarget(row.target) }),
     scope: enumValue(row.scope, ["offering", "account"] as const, "scope"),
     ...optionalDraftBindingFields(row),
+    ...(row.matchId !== undefined && { matchId: label(row.matchId, "matchId") }),
+    ...(row.endpointSelection !== undefined && {
+      endpointSelection: parseEndpointSelection(row.endpointSelection),
+    }),
     changes: boundedArray(row.changes, change, (c) => c.field, "changes"),
     priceChanges: boundedArray(
       row.priceChanges,
@@ -479,8 +551,101 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
     }),
   }),
 );
+const listModelsOperation = {
+  ...apiOperation<ListModelsRequest, ModelListPage>("POST", root + "list", {
+    body: (input) => input,
+  }),
+  routePath: root + "list",
+  parseInput(input: unknown): ListModelsRequest {
+    const row = object(input, "listModels");
+    exact(
+      row,
+      [
+        "providerId",
+        "offeringId",
+        "accountId",
+        "scope",
+        "protocolFamily",
+        "protocol",
+        "status",
+        "modelType",
+        "search",
+        "page",
+        "pageSize",
+      ],
+      "listModels",
+    );
+    let page: number | undefined;
+    if (row.page !== undefined) {
+      if (typeof row.page !== "number" || !Number.isSafeInteger(row.page) || row.page < 1)
+        fail("page");
+      page = row.page;
+    }
+    let pageSize: number | undefined;
+    if (row.pageSize !== undefined) {
+      if (
+        typeof row.pageSize !== "number" ||
+        !Number.isSafeInteger(row.pageSize) ||
+        row.pageSize < 1 ||
+        row.pageSize > 500
+      )
+        fail("pageSize");
+      pageSize = row.pageSize;
+    }
+    let search: string | undefined;
+    if (row.search !== undefined) {
+      if (
+        typeof row.search !== "string" ||
+        row.search.length > 256 ||
+        /[\x00-\x1f\x7f]/.test(row.search)
+      )
+        fail("search");
+      search = row.search;
+    }
+    return {
+      providerId: label(row.providerId, "providerId"),
+      offeringId: label(row.offeringId, "offeringId"),
+      accountId: parseAccountId(row.accountId),
+      scope: enumValue(row.scope, ["account", "offering"] as const, "scope"),
+      ...(row.protocolFamily !== undefined && {
+        protocolFamily: enumValue(row.protocolFamily, protocolFamilies, "protocolFamily"),
+      }),
+      ...(row.protocol !== undefined && { protocol: resolveEndpointProtocol(row.protocol) }),
+      ...(row.status !== undefined && {
+        status: enumValue(
+          row.status,
+          ["all", "configured", "executable", "anomaly", "unadapted"] as const,
+          "status",
+        ),
+      }),
+      ...(row.modelType !== undefined && { modelType: parseModelType(row.modelType, "modelType") }),
+      ...(search !== undefined && { search }),
+      ...(page !== undefined && { page }),
+      ...(pageSize !== undefined && { pageSize }),
+    };
+  },
+};
+const readModelDetailOperation = {
+  ...apiOperation<ReadModelDetailRequest, ModelDetailView>("POST", root + "detail", {
+    body: (input) => input,
+  }),
+  routePath: root + "detail",
+  parseInput(input: unknown): ReadModelDetailRequest {
+    const row = object(input, "readModelDetail");
+    exact(row, ["providerId", "offeringId", "accountId", "scope", "modelId"], "readModelDetail");
+    return {
+      providerId: label(row.providerId, "providerId"),
+      offeringId: label(row.offeringId, "offeringId"),
+      accountId: parseAccountId(row.accountId),
+      scope: enumValue(row.scope, ["account", "offering"] as const, "scope"),
+      modelId: label(row.modelId, "modelId", 512),
+    };
+  },
+};
 export const graphModelOperations = {
   getSnapshot: apiOperation<void, GraphModelSnapshot>("GET", root + "snapshot"),
+  listModels: listModelsOperation,
+  readModelDetail: readModelDetailOperation,
   estimateModelCost: command<EstimateModelCostRequest, BillingEstimate>(
     "pricing/estimate",
     [...contextKeys, "rateCard", "workload"],
@@ -499,6 +664,19 @@ export const graphModelOperations = {
     routePath: root + "draft/preview",
     parseInput: draftOperation.parseInput,
   },
+  matchOpenRouter: command<MatchOpenRouterRequest, OpenRouterMatches>(
+    "catalogs/match-openrouter",
+    [...boundKeys, "scope", "vendor", "modelType", "operation", "draftRevision"],
+    (row) => ({
+      ...modelCommandBase(row),
+      expectedSettingsRevision: baseline(row),
+      scope: enumValue(row.scope, ["account", "offering"] as const, "scope"),
+      ...(row.vendor !== undefined && { vendor: label(row.vendor, "vendor") }),
+      modelType: parseModelType(row.modelType, "modelType"),
+      operation: enumValue(row.operation, operations, "operation"),
+      draftRevision: label(row.draftRevision, "draftRevision"),
+    }),
+  ),
   saveModelDraft: draftOperation,
   changeModelPack: command<ChangeModelPackRequest, GraphModelSnapshot>(
     "packs/change",
@@ -519,6 +697,7 @@ export const graphModelOperations = {
     [
       ...contextKeys,
       "accountId",
+      "source",
       "protocol",
       "protocolFamily",
       "expectedBindingRevision",
@@ -526,6 +705,20 @@ export const graphModelOperations = {
     ],
     (row) => {
       const scope = { ...parseCommandContext(row), accountId: parseAccountId(row.accountId) };
+      if (
+        row.expectedFamilyBindingRevision === undefined &&
+        row.expectedBindingRevision === undefined &&
+        row.protocol === undefined &&
+        row.protocolFamily === undefined
+      ) {
+        return {
+          ...scope,
+          ...(row.source !== undefined && {
+            source: enumValue(row.source, modelCatalogSources, "source"),
+          }),
+        };
+      }
+      if (row.source !== undefined) return fail("source");
       if (row.expectedFamilyBindingRevision !== undefined) {
         if (row.protocol !== undefined || row.expectedBindingRevision !== undefined)
           return fail("expectedFamilyBindingRevision");
@@ -547,7 +740,7 @@ export const graphModelOperations = {
   ),
   editManualModel: command<EditManualModelRequest, GraphModelSnapshot>(
     "entries/edit",
-    [...boundKeys, "change"],
+    [...boundKeys, "change", "endpointSelection"],
     (row) => {
       const item = object(row.change, "change");
       const operation = enumValue(item.operation, ["upsert", "remove"] as const, "operation");
@@ -559,8 +752,11 @@ export const graphModelOperations = {
         "change",
       );
       return {
-        ...bound(row),
+        ...modelCommandBase(row),
         expectedSettingsRevision: baseline(row),
+        ...(row.endpointSelection !== undefined && {
+          endpointSelection: parseEndpointSelection(row.endpointSelection),
+        }),
         change:
           operation === "upsert"
             ? {
@@ -621,6 +817,20 @@ export const graphModelOperations = {
         },
       };
     },
+  ),
+  readEndpointSelection: command<ReadEndpointSelectionRequest, ModelEndpointSupport>(
+    "endpoint-selection/read",
+    endpointSelectionKeys,
+    endpointSelectionTarget,
+  ),
+  saveEndpointSelection: command<SaveEndpointSelectionRequest, GraphModelSnapshot>(
+    "endpoint-selection/save",
+    [...endpointSelectionKeys, "expectedSettingsRevision", "choice"],
+    (row) => ({
+      ...endpointSelectionTarget(row),
+      expectedSettingsRevision: baseline(row),
+      choice: parseEndpointSelection(row.choice),
+    }),
   ),
   previewRequest: command<PreviewModelRequest, ModelRequestPreview>(
     "request-preview",

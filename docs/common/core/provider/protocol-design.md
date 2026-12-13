@@ -1,6 +1,6 @@
 # 供应商协议、模型与推理端口详细设计
 
-本文描述服务端协议目标。阶段二已注册目录发现和标准对话的推理 facet。当前注册五个协议族（`openai`、`anthropic`、`gemini`、`grok-video`、`cohere`）与十四个明细端点。可执行试聊的聊天端点是 OpenAI Chat、OpenAI Responses、Anthropic Messages 与 Gemini GenerateContent。图像、语音、向量、重排、视频和隐藏的 OpenAI Batch 可以编辑模型参数；连接配置保存的协议决定实际上游路由和试聊能否执行，对应执行器随后续阶段交付。协议族已有一条真实连接时，同族明细端点都进入模型编辑。GraphAgent 代理按协议族挂载原生目录与业务端点。规范消息 IR 与执行事件是未来 Agent Loop 的独立设计。[现有组合](../../../../packages/core/src/providers/contributions.ts) · [已实现的对话编码](../../../../packages/core/src/providers/model-chat.ts) · [Core 详细设计](./core-design.md) · [GraphAgent 前端契约](../../../graph-agent/design/frontend-contract.md)
+本文描述服务端协议目标。阶段二已注册目录发现和标准对话的推理 facet。当前注册六个协议族（`openai`、`anthropic`、`gemini`、`grok-video`、`cohere`、`jev`）与十五个明细端点。可执行试聊的聊天端点是 OpenAI Chat、OpenAI Responses、Anthropic Messages 与 Gemini GenerateContent。图像、语音、向量、重排、视频、决策和隐藏的 OpenAI Batch 可以编辑模型参数；连接配置保存的协议决定实际上游路由和试聊能否执行，对应执行器随后续阶段交付。协议族已有一条真实连接时，同族明细端点都进入模型编辑。GraphAgent 代理按协议族挂载原生目录与业务端点。规范消息 IR 与执行事件是未来 Agent Loop 的独立设计。[现有组合](../../../../packages/core/src/providers/contributions.ts) · [已实现的对话编码](../../../../packages/core/src/providers/model-chat.ts) · [Core 详细设计](./core-design.md) · [GraphAgent 前端契约](../../../graph-agent/design/frontend-contract.md)
 
 下列 TypeScript 表达目标形状。标识、公开协议与模型事实归 `contract/common`。带函数、凭据、端口和执行句柄的类型留在 Core。第 3 节的准备对象与执行事件面向未来服务端 Loop。当前试聊按第 4 节收发所选路由的原生协议。
 
@@ -10,19 +10,27 @@
 
 | 枚举或绑定 | 职责 | 例子 |
 | --- | --- | --- |
-| `protocolFamily` (`ProtocolFamily`) | 稳定的协议族枚举。族描述符声明原生版本路径、可选的模型目录方法及分页方言。 | `openai`、`anthropic`、`gemini`、`grok-video`、`cohere`。前三个族声明原生目录；`grok-video` 是只含一个业务端点的专用族。音乐与图像识别尚未登记明细端点，型号按类型归档。OpenAI 族已登记隐藏端点 `openai-batch`；其他族的批处理端点按同一规则补登。[结果返回方式与批处理](./model-type-governance/design.md#结果返回方式与批处理) |
+| `protocolFamily` (`ProtocolFamily`) | 稳定的协议族枚举。族描述符声明原生版本路径、可选的模型目录方法及分页方言。 | `openai`、`anthropic`、`gemini`、`grok-video`、`cohere`、`jev`。前三个族声明原生目录；`grok-video` 与 `jev` 是只含一个业务端点的专用族，分别对应视频生成与决策。音乐与图像识别尚未登记明细端点，型号按类型归档。OpenAI 族已登记隐藏端点 `openai-batch`；其他族的批处理端点按同一规则补登。[结果返回方式与批处理](./model-type-governance/design.md#结果返回方式与批处理) |
 | `protocol` (`EndpointProtocol`) | 明确属于某个族的明细端点协议枚举，声明方法、相对路径、输入输出及适用操作。族归属通过注册表查找。 | `openai-chat`、`openai-responses` 都属于 `openai`，`anthropic-messages` 属于 `anthropic`。 |
+| 路由的 `relativePath` | 覆盖明细端点的默认相对路径，仅描述带 `pathOverridable` 的端点接受；省略时取端点描述的 `relativePath`。 | `jev-decision` 默认 `systemone`；OpenRouter 与 Gemini 的决策接口填 `decisions`，版本前缀写在根地址里。[Jev 兼容站点](./model-catalog-adaptation/design.md#41-协议端点显式声明模型类型) |
 | 供应商的族配置 | 同一 `providerId + protocolFamily` 维护认证机制和公共附加参数。offering 提供该族的 API 根地址及可用明细协议，调用时按获准账号和活动后端取得密钥与有效配置。 | 一个中转供应商可同时发布 OpenAI 和 Anthropic 两个族；同一族也可由其他供应商独立提供。 |
 
 **默认明细只用于专用单端点族。** 族描述符可显式指定唯一业务协议 `defaultProtocol`。此时调用方提供 `protocolFamily`，省略的 `protocol` 与显式 `null` 等价；宿主解析出真实协议后执行与持久化。模型列表和同一操作的状态查询不参与端点计数。通用 LLM 的 Chat、Responses、Messages、GenerateContent 选择始终显式，即使 offering 只启用了其中一个端点或完全没有目录接口。[输入与默认路由规则](../../contract/common-api.md#专用单端点族的默认选择)
 
 目录 GET、Chat POST 和 Responses POST 在同一个 OpenAI 族绑定上共用认证与适用的附加 header、query。共同的原生 Body 默认值用于适用的有体请求，GET 使用族目录声明的查询参数。厂商确实要求的用途差异由同一族策略按动作附加，例如 Codex 订阅列模型的 `client_version` 或 Grok Build 的目录头与会话头。出站凭据始终取自所选账号的授权；族 ID 本身不授予账号访问权。[当前授权实现](../../../../packages/core/src/providers/model-routes.ts) · [族连接与存量升级](./connections-and-models.md#协议族连接与存量升级)
 
-## 2. 模型目录
+## 2. 模型目录与发现模式
 
-GraphAgent 已接入 [New API 中转站模板](./new-api-template.md)。接入点可独立浏览站点原生 `/api/pricing`；账号目录仍从所选协议的 `/v1/models` 读取，并按站点声明的端点筛选。站点管理接口归该供应商模板，面向模型的 OpenAI 和 Anthropic 调用各自保留原生协议。
+模型目录发现与推理协议族解耦。`openai`、`anthropic`、`gemini` 三个协议族恰好拥有原生模型列表接口；其他协议族（如 `grok-video`、`cohere`、`jev`）无原生列表接口；部分供应商拥有独立于推理协议的平台目录接口。Core 通过四种显式发现模式调度拉取：
 
-`ModelCatalogScope`、`ModelRef`、`ModelDescriptor`、`ModelCatalogSnapshot` 和解析后的模型选择使用[公共来源目录与选择](../../contract/common-api.md#22-来源目录与选择)中的同一类型。以下 `ModelCapabilityRequirement` 是 Core 内部的业务过滤条件：
+| 发现模式 (`CatalogDiscoveryMode`) | 拉取行为 | 适用对象 |
+| --- | --- | --- |
+| `vendor-full` | 仅调用平台完整目录接口，不调用推理协议的 `/models` | OpenRouter（`GET https://openrouter.ai/api/v1/models?output_modalities=all`） |
+| `vendor-filtered` | 调用各已配置协议族的 Key 列表接口确定当前 Key 可见范围，并以平台完整目录 `/api/pricing` 补齐能力、端点声明与分组报价 | New API 中转站模板 |
+| `protocol-native` | 按已配置且具备列表能力的协议族并发拉取原生目录 | 内置供应商与通用兼容接口 |
+| `manual-only` | 不发远端列表请求，仅通过手工登记维护模型 | 仅配置无目录能力协议族的连接 |
+
+不同目录接口统一映射为协议无关的共用模型清单，各目录源专属的原始字段隔离保存在 `sourceExtras[source]` 中。`ModelCatalogScope`、`ModelRef`、`ModelDescriptor`、`ModelCatalogSnapshot` 和解析后的模型选择使用[公共来源目录与选择](../../contract/common-api.md#22-来源目录与选择)中的同一类型。以下 `ModelCapabilityRequirement` 是 Core 内部的业务过滤条件：
 
 ```ts
 type ModelCapabilityRequirement =

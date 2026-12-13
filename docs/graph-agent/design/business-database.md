@@ -38,18 +38,18 @@ GraphAgent 新建的私有凭据文件只保存账号 ID、供应商 ID、账号
 | 表 | 主键和主要列 | 数据粒度与写入边界 |
 | --- | --- | --- |
 | `model_packs` | `revision` 主键，`schema_version, digest, content_json` | 仅保存用户手动导入或在线更新的预置包，含型号、精确 ID、操作、输入输出组合、模板、来源及随包报价；随应用打包的默认预置直接从资源目录 `resources/model-presets/` 读取（manifest.json 携带修订与逐片哈希），不再复制写入数据库。导入失败保留原包。 |
-| `model_catalogs` | `visibility_ref, provider_id, offering_id, account_id, protocol_family_id, family_binding_revision` 联合主键，另存 `retrieved_at, catalog_revision, entries_json`。`account_id` 引用账号，级联删除。 | 一行是当前账号在一个获准协议族上的完整目录快照。条目含原始模型 ID 和供应商实际返回的资料。完整成功后替换，`[]` 是合法空目录，失败保留原值。目录可见性须按当前凭据来源与绑定修订判定，不沿用旧记录。 |
-| `model_configs` | `id` 主键，`provider_id, offering_id, route_id, upstream_model_id, account_id, account_identity, model_type, config_json`。非空 `account_id` 引用账号，`account_identity` 记录该账号覆盖所属的已核验身份。`model_type` 写入该行端点的类型；用户确认的类型在 `config_json.modelType`。 | 账号行存该模型的手工登记／确认、预置关联和用户修改。公共行仅用于内置 offering 的模型默认值，`account_id IS NULL`。同一模型在生成和编辑端点各有一行。目录读取按型号证据投影，不按 `model_type` 列把同族型号都标成端点类型。单纯浏览远端目录不写用户覆盖；选中或编辑时可创建只有身份的账号行。 |
-| `model_state` | 固定单行，`settings_revision, active_pack, previous_pack, selected_config_id, operation_id, profile_id, binding_revision`。`active_pack`/`previous_pack` 使用 `$bundled` 指向随包资源或引用用户导入包修订，选择引用 `model_configs`。 | 空库默认指向 `$bundled`（直接读取打包资源）且未选模型。选择只指向具体账号、操作及其输入输出组合；不复制预算、价格或其他参数。启用及回滚包在事务内更新引用。目录刷新使用自己的修订，草稿保存与更改测试选择使用 `settings_revision` 做并发检查。 |
+| `model_catalogs` | `visibility_ref, provider_id, offering_id, account_id` 联合主键，另存 `updated_at, sources_json, models_json`。`account_id` 引用账号，级联删除。 | 一行是当前账号下与协议无关的共用去重模型目录。`sources_json` 记录各目录源的拉取状态、修订、时间、绑定修订与错误；`models_json` 按唯一 `modelId` 存一份公共事实（`facts` + `fieldSources`）、仅在跨源取值不一致时写入稀疏 `fieldDiffs`、各源观测记录 `observedBy`，以及按目录源隔离的原始专属字段 `sourceExtras`（如 New API 的原始 `endpointTypes` 与 `billing`、OpenRouter 的 `canonicalSlug`）。部分目录源失败时保留已有源快照并标记未完整。 |
+| `model_configs` | `id` 主键，`provider_id, offering_id, upstream_model_id, account_id, account_identity, model_type, config_json`。非空 `account_id` 引用账号，`account_identity` 记录该账号覆盖所属的已核验身份。`model_type` 可空，仅在用户显式确认类型时写入。 | 模型级统一配置行，一个模型在同一作用域内只占一行。公共默认行用于内置 offering，`account_id IS NULL`。`config_json` 保存 `displayName`、与路由绑定修订解耦的 `manual`（`{ visibilityRef, registeredAt }`）、纯协议列表 `endpoints`（`{ mode: "custom", selected: EndpointProtocol[] }`）、公共覆写层 `shared`（统一作用于全部已选端点）与稀疏端点覆写字典 `endpointOverrides[protocol]`。空配置行自动清理；单纯浏览远端目录不写行。 |
+| `model_state` | 固定单行，`settings_revision, active_pack, previous_pack, selected_config_id, operation_id, profile_id, protocol, binding_revision`。`active_pack`/`previous_pack` 使用 `$bundled` 指向随包资源或引用用户导入包修订，选择引用 `model_configs` 并通过 `protocol` 指定测试端点。 | 空库默认指向 `$bundled`（直接读取打包资源）且未选模型。选择指向具体模型行、测试协议端点、操作及输入输出组合，不复制预算、价格或其他参数。启用及回滚包在事务内更新引用。草稿保存与更改测试选择使用 `settings_revision` 做并发检查。 |
 
-除可空的 `account_id` 外，两个唯一索引的组成列均为 `NOT NULL`。公共默认和账号覆盖各有一个唯一索引。用部分索引处理 SQLite 唯一约束中 NULL 可重复的情况。内置公共范围的写入仍须有当前可取样的账号；自定义供应商只允许账号级模型配置。
+除可空的 `account_id` 外，两个唯一索引的组成列均为 `NOT NULL`。公共默认和账号覆盖各有一个唯一索引，用部分索引处理 SQLite 唯一约束中 NULL 可重复的情况。内置公共范围的写入仍须有当前可取样的账号；自定义供应商只允许账号级模型配置。
 
 ```sql
 CREATE UNIQUE INDEX model_configs_offering ON model_configs
-  (provider_id, offering_id, route_id, upstream_model_id)
+  (provider_id, offering_id, upstream_model_id)
   WHERE account_id IS NULL;
 CREATE UNIQUE INDEX model_configs_account ON model_configs
-  (account_id, provider_id, offering_id, route_id, upstream_model_id)
+  (account_id, provider_id, offering_id, upstream_model_id)
   WHERE account_id IS NOT NULL;
 ```
 
@@ -59,22 +59,27 @@ CREATE UNIQUE INDEX model_configs_account ON model_configs
 erDiagram
     accounts ||--o{ account_sources : "按凭据来源保存观测投影"
     custom_providers |o..o{ accounts : "offering 绑定（经 offerings_json 校验）"
-    accounts ||--o{ model_catalogs : "族目录快照（级联删除）"
-    accounts |o..o{ model_configs : "账号级模型覆盖（可空，级联删除）"
+    accounts ||--o{ model_catalogs : "账号级统一目录快照（级联删除）"
+    accounts |o..o{ model_configs : "模型级统一配置（可空，级联删除）"
     model_packs ||..o| model_state : "活动与上一预置"
-    model_configs |o..o| model_state : "已保存选择（置空级联）"
+    model_configs |o..o| model_state : "已保存测试选择与 protocol（置空级联）"
     model_rate_cards |o..o{ model_configs : "价卡引用（经 config_json）"
 ```
 
-`config_json` 保存本层显式数据以及确认的参考型号。各操作分组通过 `presetKey` 和 `presetSnapshot` 固定参考型号与当时的预置值，`presetSnapshot.applied` 记录实际生效的字段清单。不同操作及输入输出组合按稳定 ID 分组，字段保留修订与时间，读取时按生效层生成来源。详见[字段状态的存储与读取](../../common/core/provider/model-type-governance/design.md#字段状态的存储与读取)。手工确认绑定到当前可见来源和路由修订，不能给另一个账号或重新绑定的路由授予调用资格。草稿只提交修改的字段，服务读取当前行、应用补丁、校验完整候选，在同一事务中写回并更新配置修订。参数和价目支持三种状态，例如输出预算缺键时继承下层，显式 `null` 时显示未知，金额字符串 `"0"` 表示已知零价。恢复继承只删除指定键，保留同一行的其他操作、来源及价格。[字段取值顺序](../../common/core/provider/ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案)
-
-例如，下面是一条账号行中 `config_json` 的请求参数片段。`maxOutputTokens` 在调用参数内表示输出预算，模型事实中的同名字段表示硬上限。此行只覆盖聊天预算。操作键由操作 ID 和 profile ID 序列化生成，示例省略修订、时间戳和未覆盖的字段。
+`config_json` 保存本层显式数据以及确认的参考型号。`shared` 层对当前模型全部已选端点统一生效，各端点专属差异写入 `endpointOverrides[protocol]`；运行时按 `offering.shared → offering.endpointOverrides[P] → account.shared → account.endpointOverrides[P]` 依次叠合。每层通过 `presetKey` 和 `presetSnapshot` 固定参考型号与当时的预置值，`presetSnapshot.applied` 记录实际生效的字段清单。详见[字段状态的存储与读取](../../common/core/provider/model-type-governance/design.md#字段状态的存储与读取)。`manual` 登记与 `endpoints.selected` 均不绑定路由或凭据的 `bindingRevision`，更换 API Key 后保留手工登记与端点选择；实际调用资格仍由运行时按当前授权与路由绑定核验。草稿只提交修改的字段与目标范围（`"shared"` 或 `{ protocol }`），服务在同一事务中合并写回、清理空行并更新 `settings_revision`。参数和价目支持三种状态：缺键继承下层，显式 `null` 显示未知，金额字符串 `"0"` 表示已知零价。恢复继承删除指定键，保留其他字段。
 
 ```json
 {
-  "operations": {
-    "[\"chat\",\"text\"]": {
-      "parameters": {"maxOutputTokens": 1024}
+  "endpoints": {
+    "mode": "custom",
+    "selected": ["openai-chat", "openai-responses"]
+  },
+  "shared": {
+    "parameters": { "maxOutputTokens": 1024 }
+  },
+  "endpointOverrides": {
+    "openai-responses": {
+      "parameters": { "temperature": 0.2 }
     }
   }
 }
@@ -94,9 +99,9 @@ erDiagram
 
 | 数据 | 改版后的读写规则 |
 | --- | --- |
-| 族绑定与修订 | `familyBindingRevision` 标识当前供应商、offering、账号上实际采用的族连接配置与授权状态。修改族根地址、认证机制、凭据或公共参数时，重算受影响账号的族修订，旧目录与依赖它的明细绑定失效。只改明细端点属性时，更新该端点的有效 `bindingRevision`。 |
-| 目录快照 | 将 `model_catalogs` 唯一键迁到 `(visibility_ref, provider_id, offering_id, account_id, protocol_family_id, family_binding_revision)`。同一账号从 OpenAI Chat 或 Responses 发起刷新均访问同一 OpenAI 族目录，一次完整分页结果只写一行。Anthropic 同名模型进入独立的族目录。提交前重验族修订与当前授权；换账号、后端或授权范围后按新范围读取。族未声明列表能力时保留各端点的手工登记。 |
-| 明细配置与选择 | 保留 `model_configs.id`、现有路由唯一索引以及 `model_state.selected_config_id`。按注册声明从明细端点解析唯一协议族。同一模型在族列表中出现一次，可以有多条明细配置，各自校验操作、能力、启用状态和有效绑定。列表刷新失败或返回空列表不删除这些配置。 |
+| 族绑定与修订 | `familyBindingRevision` 标识当前供应商、offering、账号上实际采用的族连接配置与授权状态。修改族根地址、认证机制、凭据或公共参数时，重算受影响账号的族修订，对应目录源的绑定失效并触发重拉。只改明细端点属性时，更新该端点的有效 `bindingRevision`。 |
+| 账号级统一目录 | SQLite v6 将 `model_catalogs` 唯一键迁至 `(visibility_ref, provider_id, offering_id, account_id)`。账号内各目录源（平台专属目录与协议目录）按各自发现模式拉取后合并为一份去重模型清单，差异字段稀疏记入 `fieldDiffs`，目录源专属原始字段保存在 `sourceExtras`。单源失败不抹除其他已成功源。 |
+| 模型级统一配置与选择 | SQLite v6 将 `model_configs` 合并为模型级一行（去除 `route_id` 列，公共/账号各建唯一索引），原有单端点或多端点行分别归并到 `shared` 与稀疏 `endpointOverrides[protocol]`，`model_state.protocol` 记录当前测试选择的协议端点。列表刷新失败、返回空列表或更换 API Key 均不删除已保存配置、手工登记与端点选择。 |
 
 **默认路由的持久化。** 写入前将专用族输入的缺省或 `null` 解析为注册表中的具体路由 ID。读写 `model_configs.route_id` 时沿用现有 `NOT NULL` 列和公共／账号两个部分唯一索引，因此显式及默认两种输入在同一作用域内更新同一行。`selected_config_id` 继续引用该行，既有显式 ID 原样保留。族默认声明的变化计入绑定修订；提交前复核原修订，过期的空选择需重读。族扩为多端点后仍按持久化的原 ID 读取部署；原端点禁用或已删除时显示失效，保留原配置供用户重新选择。
 

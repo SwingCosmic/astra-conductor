@@ -11,6 +11,8 @@ import {
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
 import {
+  endpointRelativePath,
+  isEndpointRelativePath,
   modelEndpointDescriptors,
   parseFamilyPolicy,
   protocolFamilies,
@@ -264,7 +266,8 @@ function hasAdvancedRouteOptions(route: ModelRouteInput) {
   return (
     !!info(route)?.chatExecutable ||
     route.protocol === "openai-chat" ||
-    route.protocol === "anthropic-messages"
+    route.protocol === "anthropic-messages" ||
+    info(route)?.pathOverridable === true
   );
 }
 
@@ -283,8 +286,27 @@ function routeAdvancedSummary(route: ModelRouteInput) {
   if (route.protocol === "anthropic-messages") {
     parts.push("版本 " + (route.protocolVersion || "2023-06-01"));
   }
+  if (route.relativePath) parts.push("路径 " + route.relativePath);
   if (route.requestRule) parts.push("已设请求规则");
   return parts.length ? parts.join(" · ") : "默认参数";
+}
+
+/** 端点芯片上显示的路径：接入点已覆盖时取覆盖值，否则取协议默认路径。 */
+function chipPath(offering: CustomOffering, protocol: EndpointProtocol): string {
+  return endpointRelativePath(findRoute(offering, protocol) ?? { protocol });
+}
+
+function setRelativePath(route: ModelRouteInput, value: string) {
+  const path = value.trim();
+  // 与协议默认路径相同时不保留覆盖值。
+  if (!path || path === info(route)?.relativePath) delete route.relativePath;
+  else route.relativePath = path;
+}
+
+/** 路径后缀不合要求时的提示；未填写或合法时为空串。 */
+function relativePathProblem(route: ModelRouteInput): string {
+  if (route.relativePath === undefined || isEndpointRelativePath(route.relativePath)) return "";
+  return "路径后缀由斜杠分隔的路径段组成，不以斜杠开头或结尾，也不能包含密钥";
 }
 
 function setRequestRule(route: ModelRouteInput, rule: ModelRouteInput["requestRule"]) {
@@ -346,6 +368,11 @@ async function save() {
   busy.value = true;
   error.value = "";
   try {
+    const problem = draft.value.offerings
+      .flatMap((o) => o.routes)
+      .map(relativePathProblem)
+      .find(Boolean);
+    if (problem) throw Error(problem);
     const input: CustomProviderDraft = {
       familyPolicies: readPolicies(),
       templateKind: draft.value.templateKind,
@@ -534,7 +561,7 @@ async function save() {
                       !!findRoute(offering, desc.protocol) &&
                       familyRoutes(offering, family).length <= 1
                         ? '协议族内至少保留一个端点；如需移除整族请点右上角删除'
-                        : desc.relativePath
+                        : chipPath(offering, desc.protocol)
                     "
                   >
                     <input
@@ -555,7 +582,9 @@ async function save() {
                     />
                     <span class="endpoint-chip-copy">
                       <span class="endpoint-chip-name">{{ desc.label }}</span>
-                      <code class="endpoint-chip-path">{{ desc.relativePath }}</code>
+                      <code class="endpoint-chip-path">{{
+                        chipPath(offering, desc.protocol)
+                      }}</code>
                     </span>
                   </label>
                 </div>
@@ -571,10 +600,27 @@ async function save() {
                   class="nested-advanced"
                   variant="inline"
                   :title="(info(route)?.label ?? route.protocol) + ' 专属参数'"
-                  :default-open="!!route.requestRule"
+                  :default-open="!!route.requestRule || !!route.relativePath"
                   :summary="routeAdvancedSummary(route)"
                 >
                   <div class="advanced-panel-body">
+                    <ConfigField
+                      v-if="info(route)?.pathOverridable"
+                      label="路径后缀"
+                      :hint="
+                        relativePathProblem(route) ||
+                        '接在 API 根地址之后；留空使用协议默认的 ' + info(route)?.relativePath
+                      "
+                    >
+                      <input
+                        :value="route.relativePath ?? ''"
+                        :placeholder="info(route)?.relativePath"
+                        maxlength="128"
+                        spellcheck="false"
+                        :aria-invalid="!!relativePathProblem(route)"
+                        @input="setRelativePath(route, ($event.target as HTMLInputElement).value)"
+                      />
+                    </ConfigField>
                     <div
                       v-if="
                         route.protocol === 'openai-chat' || route.protocol === 'anthropic-messages'

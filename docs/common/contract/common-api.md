@@ -58,6 +58,7 @@
 | `gemini` | `gemini-tts`、`gemini-interactions-tts` |
 | `grok-video` | `grok-video-generations` |
 | `cohere` | `cohere-rerank` |
+| `jev` | `jev-decision` |
 
 ```ts
 interface CommandContext {
@@ -118,6 +119,8 @@ interface ModelRouteInput {
   protocolVersion?: string | null;
   chatOutputLimitField?: "max_tokens" | "max_completion_tokens";
   requestRule?: ModelRequestRule;
+  // 仅 pathOverridable 端点可用；省略时取端点描述的 relativePath。
+  relativePath?: string;
 }
 
 interface ModelRoute extends ModelRouteInput {
@@ -157,7 +160,7 @@ interface EditConnectionRequest {
 
 普通管理快照只含 `PublicConnectionSummary` 描述投影，不含 `baseUrl`、请求规则、Body、认证槽或秘密配置状态。摘要来自获准的记录描述和本端已批准的描述性事实，路由描述未知时 `routes` 为 `null`，不为了补齐摘要解密记录或猜成空列表。完整 `PublicConnection` 仅由有配置权限的 `GET .../connection` 在本次请求期读取、解密并脱敏；服务端不为普通列表长期镜像解密配置。
 
-创建表单每次新建连接生成独立的 `operationId`，同一提交重试复用该 ID。编辑只在更换 Key 时发送 `apiKey`，服务端按 `expectedRecordRevision` 校验并替换本次提交的配置。普通 Key 的各协议路由共用该账号的 Key。基础地址包含协议所需路径前缀，服务端追加协议端点。地址、版本或 Key 变更会使对应路由原有目录和已保存选择失效；改显示名保留绑定。自定义参数转换、Header/Body 规则、模型名模板与别名由阶段三交付。[当前请求 DTO](../../../packages/contract/src/common/dto/connection.ts) · [第三阶段映射设计](../core/provider/core-design.md#8-从模型选择到协议请求)
+创建表单每次新建连接生成独立的 `operationId`，同一提交重试复用该 ID。编辑只在更换 Key 时发送 `apiKey`，服务端按 `expectedRecordRevision` 校验并替换本次提交的配置。普通 Key 的各协议路由共用该账号的 Key。基础地址包含协议所需路径前缀，服务端追加协议端点。地址、版本或 Key 变更会使对应路由原有目录和已保存选择失效；改显示名保留绑定。端点描述带 `pathOverridable` 时（当前为 `jev-decision`），路由用 `relativePath` 覆盖端点的默认相对路径；其余端点携带该字段时校验失败。`relativePath` 变更使该明细的 `bindingRevision` 失效，`familyBindingRevision` 保留。[Jev 兼容站点的配置](../core/provider/model-catalog-adaptation/design.md#41-协议端点显式声明模型类型) 自定义参数转换、Header/Body 规则、模型名模板与别名由阶段三交付。[当前请求 DTO](../../../packages/contract/src/common/dto/connection.ts) · [第三阶段映射设计](../core/provider/core-design.md#8-从模型选择到协议请求)
 
 ### 1.1 账号共同投影
 

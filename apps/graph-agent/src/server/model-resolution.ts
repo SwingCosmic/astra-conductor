@@ -2,6 +2,7 @@ import { modelDisplayName } from "../model-family.js";
 import { checkParameterValues } from "./model-parameters.js";
 import { entryQuotes } from "./model-quotes.js";
 import { resolveModelTypeEvidence, type ModelTypeEvidence } from "./model-type-evidence.js";
+import { effectiveFactsForFamily } from "./model-aggregation.js";
 import { createHash } from "node:crypto";
 import {
   ContractValidationError,
@@ -9,7 +10,9 @@ import {
   factRole,
   operationForModelType,
   primaryModalities,
+  type EndpointProtocol,
   type FieldSource,
+  type ModelType,
 } from "@astra-conductor/contract/common";
 import type {
   ActionAvailability,
@@ -37,7 +40,6 @@ import {
   providerCatalog,
   resolveModelFacts,
   type ChatAvailabilityContext,
-  type DiscoveredModel,
   type ModelFactLayer,
   type ProviderOfferingModelPolicy,
   type ProviderRegistry,
@@ -46,7 +48,9 @@ import type {
   ModelState,
   ConfigRow,
   GraphModelRepository,
-  RemoteCatalog,
+  StoredAccountCatalog,
+  StoredCatalogModel,
+  StoredOverrideLayer,
 } from "./model-repository.js";
 
 export interface ProjectEntryPolicyContext {
@@ -251,24 +255,67 @@ export function appliedPresetFields(
 
 const factKeys = Object.keys(resolveModelFacts([]).fields) as (keyof ModelFacts)[];
 
+function mergeOverrideLayers(
+  repo: GraphModelRepository,
+  ratePlanKey: string,
+  base?: StoredOverrideLayer,
+  override?: StoredOverrideLayer,
+): ModelOverrides {
+  const rateCards: Record<string, RateCard> = {};
+  for (const layer of [base, override]) {
+    for (const [k, ref] of Object.entries(layer?.cardRefs ?? {})) {
+      const card = repo.card(ref);
+      if (card) rateCards[k] = card;
+    }
+  }
+  const layerPrices = (layer?: StoredOverrideLayer) =>
+    ratePlanKey === "default" ? (layer?.prices ?? []) : (layer?.planPrices?.[ratePlanKey] ?? []);
+  const priceMap = new Map<string, ModelOverrides["prices"][number]>();
+  for (const p of [...layerPrices(base), ...layerPrices(override)]) {
+    priceMap.set(priceKey(p), p);
+  }
+  const importSources =
+    base?.importSources || override?.importSources
+      ? { ...(base?.importSources ?? {}), ...(override?.importSources ?? {}) }
+      : undefined;
+  const presetOverRemote = override?.presetOverRemote ?? base?.presetOverRemote;
+  const chosenPlan = override?.ratePlanKey ?? base?.ratePlanKey;
+  return {
+    ...(importSources && Object.keys(importSources).length ? { importSources } : {}),
+    facts: { ...(base?.facts ?? {}), ...(override?.facts ?? {}) },
+    prices: [...priceMap.values()],
+    parameters: { ...(base?.parameters ?? {}), ...(override?.parameters ?? {}) },
+    presetKey: override?.presetKey ?? base?.presetKey,
+    ...(presetOverRemote !== undefined ? { presetOverRemote } : {}),
+    ratePlanKey: chosenPlan,
+    rateCards,
+    rateCard: Object.hasOwn(rateCards, chosenPlan ?? "default")
+      ? rateCards[chosenPlan ?? "default"]
+      : undefined,
+  };
+}
+
 export function projectEntry(
   repo: GraphModelRepository,
   selection: ModelSelection,
   offeringId: string,
   ep: ModelEndpointDescriptor,
   visibilityRef: string,
-  binding: string,
   access: ActionAvailability,
   local?: ConfigRow,
   common?: ConfigRow,
-  remote?: DiscoveredModel,
-  catalog?: RemoteCatalog,
+  catalogModel?: StoredCatalogModel,
+  catalog?: StoredAccountCatalog,
   state: ModelState = repo.state(),
   policyContext?: ProjectEntryPolicyContext,
-  configs: { account: ConfigRow[]; offering: ConfigRow[] } = { account: [], offering: [] },
+  options?: {
+    target?: "shared" | EndpointProtocol;
+    forcedModelType?: ModelType;
+  },
 ): ModelEntryView {
-  const opKey = scopeKey(ep.operation, ep.ioProfile),
-    pack = repo.activePack(state.active);
+  const target = options?.target ?? ep.protocol;
+  const targetProtocol = target === "shared" ? undefined : target;
+  const pack = repo.activePack(state.active);
   const policy =
     policyContext?.policy !== undefined
       ? policyContext.policy
@@ -289,65 +336,77 @@ export function projectEntry(
   const offeringDescriptor = providerDescriptor?.offerings.find((item) => item.id === offeringId);
   const matchesVendor = (vendor: string) =>
     vendor.toLowerCase() === selection.providerId.toLowerCase();
+
+  const localShared = local?.document.shared;
+  const localEp = targetProtocol ? local?.document.endpointOverrides?.[targetProtocol] : undefined;
+  const commonShared = common?.document.shared;
+  const commonEp = targetProtocol
+    ? common?.document.endpointOverrides?.[targetProtocol]
+    : undefined;
+
   const ratePlanKey =
-    local?.document.operations[opKey]?.ratePlanKey ??
-    common?.document.operations[opKey]?.ratePlanKey ??
+    localEp?.ratePlanKey ??
+    localShared?.ratePlanKey ??
+    commonEp?.ratePlanKey ??
+    commonShared?.ratePlanKey ??
     "default";
-  const data = (row?: ConfigRow): ModelOverrides => {
-    const v = row?.document.operations[opKey];
-    const rateCards = Object.fromEntries(
-      Object.entries(v?.cardRefs ?? {}).map(([k, ref]) => [k, repo.card(ref)!]),
-    );
-    return {
-      facts: v?.facts ?? {},
-      prices: ratePlanKey === "default" ? (v?.prices ?? []) : (v?.planPrices?.[ratePlanKey] ?? []),
-      parameters: v?.parameters ?? {},
-      presetKey: v?.presetKey,
-      ...(v?.presetOverRemote ? { presetOverRemote: v.presetOverRemote } : {}),
-      ratePlanKey: v?.ratePlanKey,
-      rateCards,
-      rateCard: Object.hasOwn(rateCards, v?.ratePlanKey ?? "default")
-        ? rateCards[v?.ratePlanKey ?? "default"]
-        : undefined,
-    };
-  };
-  const a = data(local),
-    o = data(common);
-  const manual =
-    !!local?.document.displayName &&
-    local.document.manualBinding?.visibilityRef === visibilityRef &&
-    local.document.manualBinding?.revision === binding;
-  const presence = remote
+
+  // Effective overrides visible to the editor for the active edit target:
+  // when editing a specific endpoint, accountOverrides/offeringOverrides reflect that endpoint's
+  // own sparse override layer so "reset" cleanly resets back to shared!
+  const aFull = mergeOverrideLayers(repo, ratePlanKey, localShared, localEp);
+  const oFull = mergeOverrideLayers(repo, ratePlanKey, commonShared, commonEp);
+  const aView = targetProtocol
+    ? mergeOverrideLayers(repo, ratePlanKey, undefined, localEp)
+    : mergeOverrideLayers(repo, ratePlanKey, localShared, undefined);
+  const oView = targetProtocol
+    ? mergeOverrideLayers(repo, ratePlanKey, undefined, commonEp)
+    : mergeOverrideLayers(repo, ratePlanKey, commonShared, undefined);
+
+  const manual = local?.document.manual?.visibilityRef === visibilityRef;
+  const presence = catalogModel
     ? manual
       ? "remote-and-manual"
       : "remote"
     : manual
       ? "manual"
       : "missing";
-  const chosen = a.presetKey ?? o.presetKey;
+
+  const remoteFacts = catalogModel
+    ? effectiveFactsForFamily(catalogModel, targetProtocol ? ep.protocolFamily : undefined)
+    : {};
+  const chosen = aFull.presetKey ?? oFull.presetKey;
   const matches = pack.byExactId.get(selection.modelId) ?? [];
   const snapshot = chosen
-    ? (a.presetKey ? local : common)?.document.operations[opKey]?.presetSnapshot
+    ? localEp?.presetKey
+      ? localEp.presetSnapshot
+      : localShared?.presetKey
+        ? localShared.presetSnapshot
+        : commonEp?.presetKey
+          ? commonEp.presetSnapshot
+          : commonShared?.presetSnapshot
     : undefined;
   const preset =
     snapshot?.preset ??
     (chosen ? pack.byKey.get(chosen) : matchPreset(pack.byExactId, selection.modelId));
-  const cap = preset?.capabilities.find((c) => c.operation === ep.operation);
-  const sameModel = (row: ConfigRow) =>
-    row.modelId === selection.modelId &&
-    modelEndpointDescriptor(row.protocol).protocolFamily === ep.protocolFamily;
+
   const evidence = resolveModelTypeEvidence({
-    accountRows: configs.account.filter(sameModel),
-    offeringRows: configs.offering.filter(sameModel),
-    remoteOperations: remote?.facts.operations,
+    accountRow: local,
+    offeringRow: common,
+    catalogModel,
+    remoteOperations: remoteFacts.operations,
     preset,
     pack,
     manual,
   });
+  const effectiveModelType = options?.forcedModelType ?? evidence.modelType ?? ep.modelType;
+  const effectiveOperation = operationForModelType(effectiveModelType);
+  const cap = preset?.capabilities.find((c) => c.operation === effectiveOperation);
+
   const layers: ModelFactLayer[] = [];
   let inheritedFacts: Partial<ModelFacts> | undefined;
   if (preset?.inherit && cap) {
-    const series = snapshot ? snapshot.series : seriesFacts(preset, ep.operation, pack);
+    const series = snapshot ? snapshot.series : seriesFacts(preset, effectiveOperation, pack);
     if (series) {
       inheritedFacts = series.facts;
       layers.push({
@@ -367,9 +426,9 @@ export function projectEntry(
     const baselineFacts: Partial<ModelFacts> = {
       ...(inheritedFacts ?? {}),
       ...(cap?.facts ?? {}),
-      ...(remote?.facts ?? {}),
-      ...(o.facts ?? {}),
-      ...(a.facts ?? {}),
+      ...remoteFacts,
+      ...(oFull.facts ?? {}),
+      ...(aFull.facts ?? {}),
     };
     const transformed = applyPolicyChain(
       baselineFacts,
@@ -377,7 +436,7 @@ export function projectEntry(
         providerId: selection.providerId,
         offeringId,
         protocol: ep.protocol,
-        operation: ep.operation,
+        operation: effectiveOperation,
         modelId: selection.modelId,
       },
       [policy.transformModelFacts],
@@ -420,30 +479,34 @@ export function projectEntry(
         referenceUrl: preset.referenceUrl,
       },
     });
-  if (remote && catalog)
+  if (catalogModel && catalog) {
+    const sourceMeta = Object.values(catalog.sources)[0];
     layers.push({
-      facts: remote.facts,
-      prices: remote.prices ?? [],
+      facts: remoteFacts,
+      prices: catalogModel.prices ?? [],
       source: {
         kind: "remote",
-        revision: catalog.revision,
-        checkedAt: catalog.fetchedAt,
+        revision: sourceMeta?.catalogRevision ?? "catalog",
+        checkedAt: catalog.updatedAt,
         referenceUrl: null,
       },
     });
-  const accountOverRemote = local?.document.operations[opKey]?.presetOverRemote;
+  }
+  const accountOverRemote = localEp?.presetOverRemote ?? localShared?.presetOverRemote;
   const overRemote =
     accountOverRemote ??
-    (a.presetKey ? undefined : common?.document.operations[opKey]?.presetOverRemote) ??
+    (aFull.presetKey
+      ? undefined
+      : (commonEp?.presetOverRemote ?? commonShared?.presetOverRemote)) ??
     [];
   const presetFacts = { ...inheritedFacts, ...cap?.facts };
   const overRemoteOptions: Partial<ModelFacts> = {};
-  if (preset && cap && remote)
+  if (preset && cap && catalogModel)
     for (const field of factKeys)
       if (
-        factRole(ep.modelType, field) === "editable" &&
+        factRole(effectiveModelType, field) === "editable" &&
         presetFacts[field] != null &&
-        Object.hasOwn(remote.facts, field)
+        Object.hasOwn(remoteFacts, field)
       )
         Object.assign(overRemoteOptions, { [field]: presetFacts[field] });
   if (preset && cap && overRemote.length) {
@@ -464,51 +527,84 @@ export function projectEntry(
         },
       });
   }
-  for (const [row, scope] of [
-    [common, "offering"],
-    [local, "account"],
-  ] as const) {
-    const v = row?.document.operations[opKey];
-    if (v) {
-      const source = (key: string) => {
-        const stamp = v.stamps?.[key] ?? v;
-        return {
-          kind: "user" as const,
-          scope,
-          revision: stamp.revision,
-          checkedAt: stamp.updatedAt,
-          referenceUrl: null,
-        };
+
+  // Apply user layers in exact precedence order:
+  // offering.shared -> offering.endpointOverrides[P] -> account.shared -> account.endpointOverrides[P]
+  const orderedUserLayers: Array<{
+    layer?: StoredOverrideLayer;
+    scope: "offering" | "account";
+  }> = [
+    { layer: commonShared, scope: "offering" },
+    ...(targetProtocol ? [{ layer: commonEp, scope: "offering" as const }] : []),
+    { layer: localShared, scope: "account" },
+    ...(targetProtocol ? [{ layer: localEp, scope: "account" as const }] : []),
+  ];
+  for (const { layer: v, scope } of orderedUserLayers) {
+    if (!v) continue;
+    const source = (key: string) => {
+      const stamp = v.stamps?.[key] ?? v;
+      return {
+        kind: "user" as const,
+        scope,
+        revision: stamp.revision,
+        checkedAt: stamp.updatedAt,
+        referenceUrl: null,
       };
-      for (const [field, value] of Object.entries(v.facts))
-        layers.push({ facts: { [field]: value }, prices: [], source: source("fact:" + field) });
-      const projection = scope === "account" ? a : o;
-      const cards = projection.rateCards ?? {};
-      if (Object.hasOwn(cards, ratePlanKey)) {
-        const prices = basicCardRows(cards[ratePlanKey]).map(({ key, line }) => ({
-          ...key,
-          amount: line.amount,
-        }));
-        layers.push({ facts: {}, prices, source: source("card:" + ratePlanKey) });
-      }
-      for (const price of projection.prices)
-        layers.push({
-          facts: {},
-          prices: [price],
-          source: source("price:" + ratePlanKey + ":" + priceKey(price)),
-        });
+    };
+    for (const [field, value] of Object.entries(v.facts ?? {}))
+      layers.push({ facts: { [field]: value }, prices: [], source: source("fact:" + field) });
+    const layerCards: Record<string, RateCard> = {};
+    for (const [k, ref] of Object.entries(v.cardRefs ?? {})) {
+      const card = repo.card(ref);
+      if (card) layerCards[k] = card;
     }
+    if (Object.hasOwn(layerCards, ratePlanKey)) {
+      const prices = basicCardRows(layerCards[ratePlanKey]!).map(({ key, line }) => ({
+        ...key,
+        amount: line.amount,
+      }));
+      layers.push({ facts: {}, prices, source: source("card:" + ratePlanKey) });
+    }
+    const prices =
+      ratePlanKey === "default" ? (v.prices ?? []) : (v.planPrices?.[ratePlanKey] ?? []);
+    for (const price of prices)
+      layers.push({
+        facts: {},
+        prices: [price],
+        source: source("price:" + ratePlanKey + ":" + priceKey(price)),
+      });
   }
+
   const effective = resolveModelFacts(
     layers.map((layer) => ({
       ...layer,
       prices: layer.prices.map((p) => ({ ...p, unit: priceUnit(p.unit) })),
     })),
   );
-  applyTypeFacts(effective.fields, ep, evidence);
-  const params = { ...none, ...cap?.parameters, ...o.parameters, ...a.parameters };
+  applyTypeFacts(effective.fields, effectiveModelType, ep, evidence);
+  const baseTemplate =
+    snapshot?.template ?? pack.templates.get(cap?.parameterTemplateRef ?? effectiveOperation)!;
+  const remoteDefaults: Partial<ModelParameters> = {};
+  for (const [key, value] of Object.entries(catalogModel?.catalogParameters ?? {})) {
+    const k = key as keyof ModelParameters;
+    if (!baseTemplate.fields[k] || effective.fields.unsupportedParameters.value?.includes(key))
+      continue;
+    try {
+      checkParameterValues(baseTemplate, { [key]: value });
+    } catch {
+      continue;
+    }
+    Object.assign(remoteDefaults, { [key]: value });
+  }
+  const params = {
+    ...none,
+    ...cap?.parameters,
+    ...remoteDefaults,
+    ...oFull.parameters,
+    ...aFull.parameters,
+  };
   delete (params as { returnFullReasoning?: boolean }).returnFullReasoning;
-  if (ep.operation === "chat") {
+  if (effectiveOperation === "chat") {
     params.thinkingEnabled =
       params.thinkingEnabled !== false && effective.fields.reasoningMode.value !== "none";
     if (!params.thinkingEnabled) params.effort = null;
@@ -516,8 +612,9 @@ export function projectEntry(
   const sources: ModelEntryView["parameterSources"] = {};
   for (const [items, scope] of [
     [cap?.parameters ?? {}, "preset"],
-    [o.parameters, "offering"],
-    [a.parameters, "account"],
+    [remoteDefaults, "remote"],
+    [oFull.parameters, "offering"],
+    [aFull.parameters, "account"],
   ] as const)
     for (const field of Object.keys(items) as (keyof ModelParameters)[]) sources[field] = scope;
   const knownOperations = effective.fields.operations.value;
@@ -526,16 +623,19 @@ export function projectEntry(
     ? { operations: exactVendorMatch.capabilities.map((c) => c.operation) }
     : null;
   function chatAction(): ActionAvailability {
-    if (!evidence.modelTypes.length) return disabled("请先选择模型类型");
+    if (evidence.catalogAnomaly) return disabled("目录模型类型存在冲突，请先确认唯一模型类型");
+    if (
+      policy?.requiresEndpointDeclaration &&
+      !catalogModel?.endpointDeclarations?.some((d) => d.protocols.includes(ep.protocol)) &&
+      !local?.document.endpoints?.selected.includes(ep.protocol)
+    )
+      return disabled("当前目录未声明此端点");
+    if (!evidence.modelType) return disabled("请先选择模型类型");
     if (presence === "missing") return disabled("此型号尚未在当前账号的绑定上发现或登记");
     if (!ep.chatExecutable) return disabled("该协议当前仅支持编辑参数，不能试聊");
-    if (remote?.routeSupport === "unconfirmed" && !manual)
-      return disabled(
-        "当前 Key 可见此型号，站点尚未声明此聊天端点。可在该账号和端点手工登记确认。",
-      );
     if (
       (knownOperations && !knownOperations.includes("chat")) ||
-      (remote?.facts.operations && !remote.facts.operations.includes("chat"))
+      (remoteFacts.operations && !remoteFacts.operations.includes("chat"))
     )
       return disabled("此模型不支持聊天");
     const availability = applyPolicyChain<ActionAvailability, ChatAvailabilityContext>(
@@ -546,7 +646,7 @@ export function projectEntry(
         protocol: ep.protocol,
         modelId: selection.modelId,
         manual,
-        remoteOperations: remote?.facts.operations ?? null,
+        remoteOperations: remoteFacts.operations ?? null,
         exactVendorPreset,
       },
       [policy?.transformChatAvailability],
@@ -555,9 +655,9 @@ export function projectEntry(
     if (
       preset &&
       !cap &&
-      !remote?.facts.operations?.includes("chat") &&
-      !a.facts.operations?.includes("chat") &&
-      !o.facts.operations?.includes("chat")
+      !remoteFacts.operations?.includes("chat") &&
+      !aFull.facts.operations?.includes("chat") &&
+      !oFull.facts.operations?.includes("chat")
     )
       return disabled("该型号的预置未声明聊天能力");
     return availability;
@@ -573,13 +673,12 @@ export function projectEntry(
     },
   ];
   const revision = state.revision;
-  const baseTemplate =
-    snapshot?.template ?? pack.templates.get(cap?.parameterTemplateRef ?? ep.operation)!;
   const defaultEffortChoices = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+  const isOpenRouterOnly =
+    Boolean(catalogModel?.observedBy["openrouter-catalog"]) &&
+    Object.keys(catalogModel?.observedBy ?? {}).length === 1;
   const effortChoices =
-    effective.fields.effortLevels.value && effective.fields.effortLevels.value.length > 0
-      ? [...effective.fields.effortLevels.value]
-      : defaultEffortChoices;
+    effective.fields.effortLevels.value ?? (isOpenRouterOnly ? [] : defaultEffortChoices);
   const parameterTemplate = baseTemplate.fields.effort
     ? {
         ...baseTemplate,
@@ -603,7 +702,7 @@ export function projectEntry(
       !scope ||
       scope.providerId !== selection.providerId ||
       scope.offeringId !== offeringId ||
-      scope.operation !== ep.operation ||
+      scope.operation !== effectiveOperation ||
       (scope.protocol && scope.protocol !== ep.protocol) ||
       (scope.upstreamModelId && scope.upstreamModelId !== selection.modelId) ||
       (scope.planKey && scope.planKey !== ref.planKey)
@@ -611,9 +710,14 @@ export function projectEntry(
       continue;
     presetCards[ref.planKey] = card;
   }
-  const rateCards = { ...presetCards, ...o.rateCards, ...a.rateCards };
+  const rateCards: Record<string, RateCard> = {
+    ...presetCards,
+    ...(catalogModel?.catalogRateCard && { default: catalogModel.catalogRateCard }),
+    ...oFull.rateCards,
+    ...aFull.rateCards,
+  };
   if (Object.hasOwn(rateCards, ratePlanKey)) {
-    rateCards[ratePlanKey] = applyBasicPrices(rateCards[ratePlanKey], effective.prices);
+    rateCards[ratePlanKey] = applyBasicPrices(rateCards[ratePlanKey]!, effective.prices);
   }
   const cardId =
     "base-" +
@@ -631,12 +735,12 @@ export function projectEntry(
     const key = currencies.size === 1 ? "default" : currency;
     if (basic && !Object.hasOwn(rateCards, key)) rateCards[key] = basic;
   }
-  const rateCard = Object.hasOwn(rateCards, ratePlanKey) ? rateCards[ratePlanKey] : null;
+  const rateCard = Object.hasOwn(rateCards, ratePlanKey) ? rateCards[ratePlanKey]! : null;
   return {
     selection,
     displayName:
       local?.document.displayName ??
-      [remote?.displayName, matches.length === 1 ? matches[0]?.displayName : undefined].find(
+      [catalogModel?.displayName, matches.length === 1 ? matches[0]?.displayName : undefined].find(
         (name) => name?.trim() && name !== selection.modelId,
       ) ??
       modelDisplayName(selection.modelId, pack.familyNames),
@@ -647,25 +751,25 @@ export function projectEntry(
       : {}),
     ...(snapshot ? { presetDisplayName: snapshot.preset.displayName } : {}),
     ...effective,
-    modelType: ep.modelType,
+    modelType: effectiveModelType,
     modelTypes: evidence.modelTypes,
     typeSource: evidence.typeSource,
     typeSourceLabel: evidence.typeSourceLabel,
     presetOverRemote: overRemote,
     presetOverRemoteOptions: overRemoteOptions,
-    operation: ep.operation,
+    operation: effectiveOperation,
     ioProfile: ep.ioProfile,
     ioProfiles,
     parameters: params,
-    accountOverrides: a,
-    offeringOverrides: o,
+    accountOverrides: aView,
+    offeringOverrides: oView,
     parameterSources: sources,
     parameterTemplate,
     referencePrices: cap ? (preset?.prices ?? []) : [],
     ratePlanKey,
     rateCards,
     quotes: entryQuotes({ prices: effective.prices, rateCard, rateCards }),
-    routeFacts: remote?.facts ?? {},
+    routeFacts: remoteFacts,
     rateCard,
     settingsRevision: revision,
     actions: { select: use, edit: access, preview: use },
@@ -677,10 +781,11 @@ function typeFixed(revision: string): FieldSource {
 
 function applyTypeFacts(
   fields: ModelEntryView["fields"],
+  modelType: ModelType,
   ep: ModelEndpointDescriptor,
   evidence: ModelTypeEvidence,
 ) {
-  const primary = primaryModalities(ep.modelType);
+  const primary = primaryModalities(modelType);
   const evidenceInputs = fields.inputModalities.value;
   if (evidenceInputs == null) {
     fields.inputModalities = { value: [primary.input], source: typeFixed("primary-input") };

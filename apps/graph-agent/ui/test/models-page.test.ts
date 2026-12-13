@@ -3,19 +3,26 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   EndpointProtocol,
   FieldSource,
-  ProtocolFamily,
+  ModelCatalogSourceKind,
   ProviderManagementSnapshot,
   PublicAccount,
   ServiceResult,
 } from "@astra-conductor/contract/common";
 import type {
+  AccountCatalogSummary,
+  ChangeModelPackRequest,
   CustomProvider,
-  FamilyCatalogView,
   GraphModelSnapshot,
   IGraphAgentService,
-  ModelCatalogView,
+  ListModelsRequest,
+  ModelDetailView,
+  ModelEndpointSupport,
   ModelEntryView,
   ModelFieldValues,
+  ModelListItem,
+  ModelListPage,
+  OpenRouterCandidate,
+  ReadModelDetailRequest,
   RefreshCatalogRequest,
   SaveModelDraftRequest,
 } from "@astra-conductor/contract/graph-agent";
@@ -156,72 +163,167 @@ function createEntry(params: {
   };
 }
 
-function createEndpointCatalog(params: {
+function createAccountCatalog(params: {
   providerId: string;
   offeringId: string;
   accountId: string;
   accountDisplayName: string;
-  protocol: EndpointProtocol;
-  familyBindingRevision?: string;
-  bindingRevision: string;
-  state: ModelCatalogView["catalog"];
-  entries: ModelEntryView[];
-}): ModelCatalogView {
-  const ep = modelEndpointDescriptor(params.protocol);
+  protocols: EndpointProtocol[];
+  bindingRevisions?: Partial<Record<EndpointProtocol, string>>;
+  state: AccountCatalogSummary["catalog"];
+  discoveryMode?: AccountCatalogSummary["discoveryMode"];
+  sources?: AccountCatalogSummary["sources"];
+  refresh?: AccountCatalogSummary["refresh"];
+  register?: AccountCatalogSummary["register"];
+  configuredModels?: AccountCatalogSummary["configuredModels"];
+}): AccountCatalogSummary {
+  const endpoints = params.protocols.map((protocol) => {
+    const ep = modelEndpointDescriptor(protocol);
+    return {
+      protocol,
+      protocolFamily: ep.protocolFamily,
+      label: ep.label,
+      modelType: ep.modelType,
+      operation: ep.operation,
+      bindingRevision: params.bindingRevisions?.[protocol] ?? `brev-${protocol}`,
+      register: params.register ?? { state: "enabled" as const },
+    };
+  });
+  const families = [...new Set(endpoints.map((ep) => ep.protocolFamily))];
+  const sources: AccountCatalogSummary["sources"] =
+    params.sources ??
+    families.map((family) => ({
+      source: family as ModelCatalogSourceKind,
+      state: params.state.state === "ready" ? "ready" : "not-loaded",
+      fetchedAt: params.state.state === "ready" ? params.state.fetchedAt : null,
+      catalogRevision: params.state.state === "ready" ? params.state.catalogRevision : null,
+      modelCount: 0,
+      error: null,
+    }));
   return {
     providerId: params.providerId,
     offeringId: params.offeringId,
     accountId: params.accountId,
     accountDisplayName: params.accountDisplayName,
-    protocol: params.protocol,
-    protocolFamily: ep.protocolFamily,
-    familyBindingRevision: params.familyBindingRevision,
-    bindingRevision: params.bindingRevision,
+    discoveryMode: params.discoveryMode ?? "protocol-native",
     catalog: params.state,
     refreshing: false,
-    lastRefreshError: null,
-    entries: params.entries,
-    publicEntries: [],
-    register: { state: "enabled" },
-    refresh: { state: "enabled" },
+    incomplete: false,
+    sources,
+    families,
+    endpoints,
+    refresh: params.refresh ?? { state: "enabled" },
+    register: params.register ?? { state: "enabled" },
+    configuredModels: params.configuredModels ?? [],
   };
 }
 
-function createFamilyCatalog(params: {
-  providerId: string;
-  offeringId: string;
-  accountId: string;
-  accountDisplayName: string;
-  protocolFamily: ProtocolFamily;
-  familyBindingRevision?: string;
-  state: FamilyCatalogView["catalog"];
-  endpointCatalogs: ModelCatalogView[];
-  models: FamilyCatalogView["models"];
-}): FamilyCatalogView {
+function createEndpointSupport(
+  protocols: EndpointProtocol[],
+  overrides: Partial<ModelEndpointSupport> = {},
+): ModelEndpointSupport {
+  const items = protocols.map((protocol) => ({
+    protocol,
+    protocolFamily: modelEndpointDescriptor(protocol).protocolFamily,
+    bindingRevision: `brev-${protocol}`,
+  }));
   return {
-    providerId: params.providerId,
-    offeringId: params.offeringId,
-    accountId: params.accountId,
-    accountDisplayName: params.accountDisplayName,
-    protocolFamily: params.protocolFamily,
-    familyBindingRevision: params.familyBindingRevision,
-    catalog: params.state,
-    refreshing: false,
-    lastRefreshError: null,
-    refresh: { state: "enabled" },
-    endpoints: params.endpointCatalogs.map((cat) => {
-      const ep = modelEndpointDescriptor(cat.protocol);
-      return {
-        protocol: cat.protocol,
-        label: ep.label,
-        modelType: ep.modelType,
-        operation: ep.operation,
-        bindingRevision: cat.bindingRevision,
-        register: cat.register,
-      };
-    }),
-    models: params.models,
-    publicModels: [],
+    mode: "auto",
+    compatibleEndpoints: items,
+    autoAvailableEndpoints: items,
+    selectedEndpoints: [],
+    effectiveEndpoints: items,
+    executableEndpoints: items,
+    ...overrides,
+  };
+}
+
+function createModelDetail(
+  entry: ModelEntryView,
+  overrides: Partial<ModelDetailView> & {
+    offeringId?: string;
+    scope?: "account" | "offering";
+  } = {},
+): ModelDetailView {
+  const protocol = entry.selection.protocol;
+  return {
+    providerId: entry.selection.providerId,
+    offeringId: overrides.offeringId ?? "openai-api-key",
+    accountId: entry.selection.accountId,
+    scope: overrides.scope ?? "account",
+    modelId: entry.selection.modelId,
+    displayName: entry.displayName,
+    presence: entry.presence,
+    modelType: entry.typeSource === "unverified" ? null : entry.modelType,
+    typeSource: entry.typeSource,
+    typeSourceLabel: entry.typeSourceLabel,
+    isSavedTestModel: false,
+    settingsRevision: entry.settingsRevision,
+    endpointSupport: overrides.endpointSupport ?? createEndpointSupport([protocol]),
+    sharedEntry: "sharedEntry" in overrides ? (overrides.sharedEntry ?? null) : entry,
+    endpointEntries: overrides.endpointEntries ?? { [protocol]: entry },
+    overriddenProtocols: overrides.overriddenProtocols ?? [],
+    sources: overrides.sources ?? [],
+    summaryFields: overrides.summaryFields ?? {},
+    fieldConflicts: overrides.fieldConflicts ?? [],
+    familyVariants: overrides.familyVariants ?? [],
+    endpointDeclarations: overrides.endpointDeclarations ?? [],
+    endpointDeclarationState: overrides.endpointDeclarationState ?? "not-returned",
+    catalogPrices: overrides.catalogPrices ?? [],
+    catalogRateCard: overrides.catalogRateCard ?? null,
+    ...(overrides.catalogAnomaly ? { catalogAnomaly: overrides.catalogAnomaly } : {}),
+  };
+}
+
+function createListPage(
+  accountCatalog: AccountCatalogSummary,
+  items: ModelListItem[],
+  req: Partial<ListModelsRequest> = {},
+): ModelListPage {
+  const filtered = items.filter((item) => {
+    if (
+      req.protocolFamily &&
+      !item.effectiveProtocols.some(
+        (protocol) => modelEndpointDescriptor(protocol).protocolFamily === req.protocolFamily,
+      )
+    ) {
+      return false;
+    }
+    if (req.protocol && !item.effectiveProtocols.includes(req.protocol)) return false;
+    if (req.modelType && item.modelType !== req.modelType) return false;
+    if (req.status === "configured" && !item.configured) return false;
+    if (req.status === "executable" && !item.executable) return false;
+    if (req.status === "anomaly" && !item.catalogAnomaly) return false;
+    if (req.status === "unadapted" && item.unadaptedProtocolCount === 0) return false;
+    if (req.search) {
+      const q = req.search.toLowerCase();
+      if (!item.modelId.toLowerCase().includes(q) && !item.displayName.toLowerCase().includes(q)) {
+        return false;
+      }
+    }
+    return true;
+  });
+  return {
+    providerId: accountCatalog.providerId,
+    offeringId: accountCatalog.offeringId,
+    accountId: accountCatalog.accountId,
+    scope: req.scope ?? "account",
+    discoveryMode: accountCatalog.discoveryMode,
+    catalog: accountCatalog.catalog,
+    refreshing: accountCatalog.refreshing,
+    incomplete: accountCatalog.incomplete,
+    sources: accountCatalog.sources,
+    total: filtered.length,
+    page: req.page ?? 1,
+    pageSize: req.pageSize ?? 200,
+    counts: {
+      all: items.length,
+      configured: items.filter((i) => i.configured).length,
+      executable: items.filter((i) => i.executable).length,
+      anomaly: items.filter((i) => Boolean(i.catalogAnomaly)).length,
+      unadapted: items.filter((i) => i.unadaptedProtocolCount > 0).length,
+    },
+    items: filtered,
   };
 }
 
@@ -266,9 +368,9 @@ function createProviderSnapshot(accounts: PublicAccount[]): ProviderManagementSn
 }
 
 function createModelSnapshot(
-  catalogs: ModelCatalogView[],
-  familyCatalogs: FamilyCatalogView[],
+  accountCatalogs: AccountCatalogSummary[],
   revision = 1,
+  overrides: Partial<GraphModelSnapshot> = {},
 ): GraphModelSnapshot {
   return {
     stamp: { instanceId: "inst-ga", scope: "graph-agent.models", revision },
@@ -277,9 +379,9 @@ function createModelSnapshot(
     settingsRevision: "settings-" + revision,
     pack: { active: "pack-1", previous: null, updateConfigured: false },
     presets: [],
-    catalogs,
-    familyCatalogs,
+    accountCatalogs,
     savedSelection: null,
+    ...overrides,
   };
 }
 
@@ -305,181 +407,159 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
 
   it("auto-loads OpenAI family models immediately without picking an endpoint and switches endpoints in ModelFactsPanel with mayLeave guard", async () => {
     const acc = createAccount();
-    const emptyChat = createEndpointCatalog({
-      providerId: acc.provider,
-      offeringId: acc.offeringId,
-      accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocol: "openai-chat",
-      familyBindingRevision: "frev-openai",
-      bindingRevision: "brev-chat",
-      state: { state: "not-loaded" },
-      entries: [],
-    });
-    const emptyResponses = createEndpointCatalog({
-      providerId: acc.provider,
-      offeringId: acc.offeringId,
-      accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocol: "openai-responses",
-      familyBindingRevision: "frev-openai",
-      bindingRevision: "brev-resp",
-      state: { state: "not-loaded" },
-      entries: [],
-    });
-    const emptyImages = createEndpointCatalog({
-      providerId: acc.provider,
-      offeringId: acc.offeringId,
-      accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocol: "openai-images-generations",
-      familyBindingRevision: "frev-openai",
-      bindingRevision: "brev-img",
-      state: { state: "not-loaded" },
-      entries: [],
-    });
-
+    const protocols: EndpointProtocol[] = [
+      "openai-chat",
+      "openai-responses",
+      "openai-images-generations",
+    ];
+    const bindingRevisions = {
+      "openai-chat": "brev-chat",
+      "openai-responses": "brev-resp",
+      "openai-images-generations": "brev-img",
+    };
     const readyState = {
       state: "ready" as const,
       catalogRevision: "cat-1",
       fetchedAt: "2026-11-30T10:00:00Z",
       stale: false,
     };
-    const readyChat = createEndpointCatalog({
-      ...emptyChat,
-      state: readyState,
-      entries: [
-        createEntry({
-          providerId: acc.provider,
-          accountId: acc.id,
-          protocol: "openai-chat",
-          modelId: "gpt-4.1",
-          displayName: "GPT-4.1",
-          effortChoices: ["low", "high"],
-          configured: true,
-        }),
-        createEntry({
-          providerId: acc.provider,
-          accountId: acc.id,
-          protocol: "openai-chat",
-          modelId: "gpt-image-1",
-          displayName: "GPT Image 1",
-        }),
-      ],
+
+    const initialCatalog = createAccountCatalog({
+      providerId: acc.provider,
+      offeringId: acc.offeringId,
+      accountId: acc.id,
+      accountDisplayName: acc.displayName,
+      protocols,
+      bindingRevisions,
+      state: { state: "not-loaded" },
     });
-    const readyResponses = createEndpointCatalog({
-      ...emptyResponses,
+    const readyCatalog = createAccountCatalog({
+      providerId: acc.provider,
+      offeringId: acc.offeringId,
+      accountId: acc.id,
+      accountDisplayName: acc.displayName,
+      protocols,
+      bindingRevisions,
       state: readyState,
-      entries: [
-        createEntry({
-          providerId: acc.provider,
-          accountId: acc.id,
-          protocol: "openai-responses",
-          modelId: "gpt-4.1",
-          displayName: "GPT-4.1",
-          effortChoices: ["low", "medium", "high"],
-        }),
-        createEntry({
-          providerId: acc.provider,
-          accountId: acc.id,
-          protocol: "openai-responses",
-          modelId: "gpt-image-1",
-          displayName: "GPT Image 1",
-        }),
-      ],
-    });
-    const readyImages = createEndpointCatalog({
-      ...emptyImages,
-      state: readyState,
-      entries: [
-        createEntry({
-          providerId: acc.provider,
-          accountId: acc.id,
-          protocol: "openai-images-generations",
-          modelId: "gpt-4.1",
-          displayName: "GPT-4.1",
-        }),
-        createEntry({
-          providerId: acc.provider,
-          accountId: acc.id,
-          protocol: "openai-images-generations",
-          modelId: "gpt-image-1",
-          displayName: "GPT Image 1",
-        }),
-      ],
     });
 
-    const initialSnap = createModelSnapshot(
-      [emptyChat, emptyResponses, emptyImages],
-      [
-        createFamilyCatalog({
-          providerId: acc.provider,
-          offeringId: acc.offeringId,
-          accountId: acc.id,
-          accountDisplayName: acc.displayName,
-          protocolFamily: "openai",
-          familyBindingRevision: "frev-openai",
-          state: { state: "not-loaded" },
-          endpointCatalogs: [emptyChat, emptyResponses, emptyImages],
-          models: [],
-        }),
-      ],
-      1,
-    );
+    const gpt41Chat = createEntry({
+      providerId: acc.provider,
+      accountId: acc.id,
+      protocol: "openai-chat",
+      modelId: "gpt-4.1",
+      displayName: "GPT-4.1",
+      effortChoices: ["low", "high"],
+      configured: true,
+    });
+    const gpt41Responses = createEntry({
+      providerId: acc.provider,
+      accountId: acc.id,
+      protocol: "openai-responses",
+      modelId: "gpt-4.1",
+      displayName: "GPT-4.1",
+      effortChoices: ["low", "medium", "high"],
+    });
+    const gptImageEntry = createEntry({
+      providerId: acc.provider,
+      accountId: acc.id,
+      protocol: "openai-images-generations",
+      modelId: "gpt-image-1",
+      displayName: "GPT Image 1",
+    });
 
-    const readySnap = createModelSnapshot(
-      [readyChat, readyResponses, readyImages],
-      [
-        createFamilyCatalog({
-          providerId: acc.provider,
-          offeringId: acc.offeringId,
-          accountId: acc.id,
-          accountDisplayName: acc.displayName,
-          protocolFamily: "openai",
-          familyBindingRevision: "frev-openai",
-          state: readyState,
-          endpointCatalogs: [readyChat, readyResponses, readyImages],
-          models: [
-            {
-              modelId: "gpt-4.1",
-              displayName: "GPT-4.1",
-              presence: "remote",
-              availableProtocols: ["openai-chat", "openai-responses", "openai-images-generations"],
-              configuredProtocols: ["openai-chat"],
-              inferredOperations: ["chat"],
-              modelTypes: ["text-llm"],
-              typeSource: "preset",
-              typeSourceLabel: "型号预置",
-              isSavedTestModel: false,
-            },
-            {
-              modelId: "gpt-image-1",
-              displayName: "GPT Image 1",
-              presence: "remote",
-              availableProtocols: ["openai-images-generations"],
-              configuredProtocols: [],
-              inferredOperations: ["image-generation"],
-              modelTypes: ["image"],
-              typeSource: "preset",
-              typeSourceLabel: "型号预置",
-              isSavedTestModel: false,
-            },
-          ],
-        }),
-      ],
-      2,
-    );
+    const listItems: ModelListItem[] = [
+      {
+        modelId: "gpt-4.1",
+        displayName: "GPT-4.1",
+        presence: "remote",
+        configured: true,
+        executable: true,
+        modelType: "text-llm",
+        typeSource: "preset",
+        typeSourceLabel: "型号预置",
+        inputModalities: ["text"],
+        outputModalities: ["text"],
+        effectiveEndpointCount: 2,
+        effectiveProtocols: ["openai-chat", "openai-responses"],
+        configuredProtocols: ["openai-chat"],
+        unadaptedProtocolCount: 0,
+        isSavedTestModel: false,
+      },
+      {
+        modelId: "gpt-image-1",
+        displayName: "GPT Image 1",
+        presence: "remote",
+        configured: false,
+        executable: true,
+        modelType: "image",
+        typeSource: "preset",
+        typeSourceLabel: "型号预置",
+        inputModalities: ["text"],
+        outputModalities: ["image"],
+        effectiveEndpointCount: 1,
+        effectiveProtocols: ["openai-images-generations"],
+        configuredProtocols: [],
+        unadaptedProtocolCount: 0,
+        isSavedTestModel: false,
+      },
+    ];
+
+    const details: Record<string, ModelDetailView> = {
+      "gpt-4.1": createModelDetail(gpt41Chat, {
+        offeringId: acc.offeringId,
+        typeSource: "preset",
+        typeSourceLabel: "型号预置",
+        endpointSupport: createEndpointSupport(["openai-chat", "openai-responses"]),
+        sharedEntry: gpt41Chat,
+        endpointEntries: {
+          "openai-chat": gpt41Chat,
+          "openai-responses": gpt41Responses,
+        },
+        overriddenProtocols: ["openai-chat"],
+      }),
+      "gpt-image-1": createModelDetail(gptImageEntry, {
+        offeringId: acc.offeringId,
+        typeSource: "preset",
+        typeSourceLabel: "型号预置",
+        endpointSupport: createEndpointSupport(["openai-images-generations"]),
+        sharedEntry: gptImageEntry,
+        endpointEntries: { "openai-images-generations": gptImageEntry },
+      }),
+    };
+
+    const initialSnap = createModelSnapshot([initialCatalog], 1);
+    const readySnap = createModelSnapshot([readyCatalog], 2);
 
     let currentSnap = initialSnap;
     const refreshSpy = vi.fn(async (_req: RefreshCatalogRequest) => {
       currentSnap = readySnap;
       return { ok: true as const, value: readySnap };
     });
+    const listSpy = vi.fn(async (req: ListModelsRequest) => ({
+      ok: true as const,
+      value: createListPage(
+        currentSnap.accountCatalogs[0]!,
+        currentSnap === readySnap ? listItems : [],
+        req,
+      ),
+    }));
+    const detailSpy = vi.fn(async (req: ReadModelDetailRequest) => {
+      const found = details[req.modelId];
+      return found
+        ? { ok: true as const, value: found }
+        : {
+            ok: false as const,
+            error: { code: "not-found", message: "模型不存在", retryable: false },
+          };
+    });
     const manualSpy = vi.fn(async (_req: unknown) => ({ ok: true as const, value: readySnap }));
 
     const service = {
       getSnapshot: vi.fn(async () => ({ ok: true as const, value: currentSnap })),
       subscribe: () => () => {},
+      listModels: listSpy,
+      readModelDetail: detailSpy,
       refreshCatalog: refreshSpy,
       editManualModel: manualSpy,
       saveModelDraft: vi.fn(fail),
@@ -505,14 +585,12 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     });
     await flushPromises();
 
-    // 1. 选完供应商与账号后立即自动触发 OpenAI 协议族刷新，不阻塞在协议端点下拉框
+    // 1. 选完供应商与账号后立即自动触发账号目录刷新，不阻塞在协议端点下拉框
     expect(refreshSpy).toHaveBeenCalledOnce();
     expect(refreshSpy).toHaveBeenCalledWith({
       instanceId: "inst-ga",
       contextId: "ctx-ga",
       accountId: "acc-relay",
-      protocolFamily: "openai",
-      expectedFamilyBindingRevision: "frev-openai",
     });
 
     // 顶部作用域栏不含「协议端点」和「协议族」（单协议族自动选中不占位）
@@ -520,22 +598,24 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     expect(scopeText).not.toContain("协议端点");
     expect(scopeText).not.toContain("协议族");
 
-    // 2. 左侧展示去重后的协议族全部模型
+    // 2. 左侧展示去重后的模型列表
     const modelButtons = wrapper.findAll(".catalog-list li button");
     expect(modelButtons).toHaveLength(2);
     expect(modelButtons[0]!.text()).toContain("GPT-4.1");
     expect(modelButtons[1]!.text()).toContain("GPT Image 1");
 
-    // 3. 点击 GPT-4.1 后右侧编辑器顶部只显示文本生成的两个端点
+    // 3. 点击 GPT-4.1 后右侧编辑器顶部显示公共配置 + 文本生成的两个端点
     await modelButtons[0]!.trigger("click");
+    await flushPromises();
     const endpointChips = wrapper.findAll(".endpoint-chip");
     expect(endpointChips.map((b) => b.text().trim())).toEqual([
+      "全部已选端点（公共配置）",
       "OpenAI Chat Completions",
       "OpenAI Responses",
     ]);
     expect(endpointChips[0]!.attributes("aria-pressed")).toBe("true");
-    // OpenAI Chat 上存在配置覆盖圆点
-    expect(endpointChips[0]!.find(".endpoint-dot.is-configured").exists()).toBe(true);
+    // OpenAI Chat 上存在端点专属覆盖圆点
+    expect(endpointChips[1]!.find(".endpoint-dot.is-configured").exists()).toBe(true);
 
     // 验证服务端下发的 effort 候选不包含硬编码兜底项（只应有 low / high）
     const reasoningPanel = wrapper
@@ -559,32 +639,35 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
       .findAll('[role="option"]')
       .find((o) => o.text().trim() === "OpenAI Chat Completions")!;
     await chatFilterOpt.trigger("click");
+    await flushPromises();
     expect(wrapper.findAll(".catalog-list li button")).toHaveLength(1);
     expect(wrapper.get(".catalog-list").text()).toContain("GPT-4.1");
     expect(wrapper.get(".catalog-list").text()).not.toContain("GPT Image 1");
     // 清除筛选恢复完整列表
     await wrapper.get(".catalog-filters .link-action").trigger("click");
+    await flushPromises();
     expect(wrapper.findAll(".catalog-list li button")).toHaveLength(2);
 
     // 4. 修改一个字段，尝试切到 Responses -> 触发 mayLeave 保护对话框
     const maxOutInput = wrapper.get('[data-field="maxOutputTokens"] input');
     await maxOutInput.setValue("4096");
-    await endpointChips[1]!.trigger("click");
+    await endpointChips[2]!.trigger("click");
     expect(wrapper.text()).toContain("离开前保存模型配置？");
 
-    // 点击「继续编辑」保留在 openai-chat
+    // 点击「继续编辑」保留在公共配置
     const continueBtn = wrapper.findAll("button").find((b) => b.text().trim() === "继续编辑")!;
     await continueBtn.trigger("click");
     expect(wrapper.findAll(".endpoint-chip")[0]!.attributes("aria-pressed")).toBe("true");
 
     // 再次切换并选择「放弃修改」-> 切换到 Responses，然后选择图片生成型号
-    await wrapper.findAll(".endpoint-chip")[1]!.trigger("click");
+    await wrapper.findAll(".endpoint-chip")[2]!.trigger("click");
     const discardBtn = wrapper.findAll("button").find((b) => b.text().trim() === "放弃修改")!;
     await discardBtn.trigger("click");
     await flushPromises();
 
-    expect(wrapper.findAll(".endpoint-chip")[1]!.attributes("aria-pressed")).toBe("true");
-    await modelButtons[1]!.trigger("click");
+    expect(wrapper.findAll(".endpoint-chip")[2]!.attributes("aria-pressed")).toBe("true");
+    await wrapper.findAll(".catalog-list li button")[1]!.trigger("click");
+    await flushPromises();
     expect(wrapper.get(".catalog-list .model-type-badge").attributes("aria-label")).toBe(
       "文本生成模型",
     );
@@ -595,19 +678,22 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     expect(wrapper.text()).toContain("尺寸");
     expect(wrapper.text()).toContain("质量");
 
-    // 5. 手工登记支持选择目标端点并写入对应绑定修订号
+    // 5. 手工登记支持多选协议端点并提交统一的 endpointSelection 载荷
     const manualToggle = wrapper
       .findAll(".manual-register .collapsible-trigger")
       .find((b) => b.text().includes("手工登记模型"))!;
     await manualToggle.trigger("click");
     const registerForm = wrapper.get(".manual-register-form");
-    expect(registerForm.text()).toContain("目标端点");
+    expect(registerForm.text()).toContain("支持的协议端点");
+    await registerForm.findAll('input[type="checkbox"]')[1]!.setValue(true);
     await registerForm.get('input[placeholder*="gpt-4.1-mini"]').setValue("custom-vision-1");
     await registerForm.trigger("submit");
     await flushPromises();
     expect(manualSpy).toHaveBeenCalledOnce();
     expect(manualSpy.mock.calls[0]![0]).toMatchObject({
-      expectedBindingRevision: "brev-chat",
+      endpointSelection: {
+        endpoints: ["openai-chat", "openai-responses"],
+      },
       selection: {
         providerId: "custom-relay",
         accountId: "acc-relay",
@@ -619,136 +705,67 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     wrapper.unmount();
   });
 
-  it("shows protocol family switcher for multi-family accounts, loads Anthropic independently, and reuses cached OpenAI snapshot on switch back", async () => {
+  it("shows protocol family switcher for multi-family accounts and filters listModels by family without redundant refreshes", async () => {
     const acc = createAccount();
-    const readyOpenAiState = {
+    const readyState = {
       state: "ready" as const,
-      catalogRevision: "cat-openai",
+      catalogRevision: "cat-multi",
       fetchedAt: "2026-11-30T10:00:00Z",
       stale: false,
     };
-    const readyAnthropicState = {
-      state: "ready" as const,
-      catalogRevision: "cat-anthropic",
-      fetchedAt: "2026-11-30T10:05:00Z",
-      stale: false,
-    };
-
-    const openaiChat = createEndpointCatalog({
+    const accountCatalog = createAccountCatalog({
       providerId: acc.provider,
       offeringId: acc.offeringId,
       accountId: acc.id,
       accountDisplayName: acc.displayName,
-      protocol: "openai-chat",
-      familyBindingRevision: "frev-openai",
-      bindingRevision: "brev-openai",
-      state: readyOpenAiState,
-      entries: [
-        createEntry({
-          providerId: acc.provider,
-          accountId: acc.id,
-          protocol: "openai-chat",
-          modelId: "gpt-4.1",
-          displayName: "GPT-4.1",
-        }),
-      ],
+      protocols: ["openai-chat", "anthropic-messages"],
+      state: readyState,
     });
-    const anthropicNotLoaded = createEndpointCatalog({
-      providerId: acc.provider,
-      offeringId: acc.offeringId,
-      accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocol: "anthropic-messages",
-      familyBindingRevision: "frev-anthropic",
-      bindingRevision: "brev-anthropic",
-      state: { state: "not-loaded" },
-      entries: [],
-    });
-    const anthropicReady = createEndpointCatalog({
-      ...anthropicNotLoaded,
-      state: readyAnthropicState,
-      entries: [
-        createEntry({
-          providerId: acc.provider,
-          accountId: acc.id,
-          protocol: "anthropic-messages",
-          modelId: "claude-sonnet-4",
-          displayName: "Claude Sonnet 4",
-        }),
-      ],
-    });
-
-    const openaiFamily = createFamilyCatalog({
-      providerId: acc.provider,
-      offeringId: acc.offeringId,
-      accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocolFamily: "openai",
-      familyBindingRevision: "frev-openai",
-      state: readyOpenAiState,
-      endpointCatalogs: [openaiChat],
-      models: [
-        {
-          modelId: "gpt-4.1",
-          displayName: "GPT-4.1",
-          presence: "remote",
-          availableProtocols: ["openai-chat"],
-          configuredProtocols: [],
-          inferredOperations: ["chat"],
-          modelTypes: ["text-llm"],
-          typeSource: "preset",
-          typeSourceLabel: "型号预置",
-          isSavedTestModel: false,
-        },
-      ],
-    });
-    const anthropicFamilyEmpty = createFamilyCatalog({
-      providerId: acc.provider,
-      offeringId: acc.offeringId,
-      accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocolFamily: "anthropic",
-      familyBindingRevision: "frev-anthropic",
-      state: { state: "not-loaded" },
-      endpointCatalogs: [anthropicNotLoaded],
-      models: [],
-    });
-    const anthropicFamilyReady = createFamilyCatalog({
-      ...anthropicFamilyEmpty,
-      state: readyAnthropicState,
-      endpointCatalogs: [anthropicReady],
-      models: [
-        {
-          modelId: "claude-sonnet-4",
-          displayName: "Claude Sonnet 4",
-          presence: "remote",
-          availableProtocols: ["anthropic-messages"],
-          configuredProtocols: [],
-          inferredOperations: ["chat"],
-          modelTypes: ["text-llm"],
-          typeSource: "preset",
-          typeSourceLabel: "型号预置",
-          isSavedTestModel: false,
-        },
-      ],
-    });
-
-    const snap1 = createModelSnapshot(
-      [openaiChat, anthropicNotLoaded],
-      [openaiFamily, anthropicFamilyEmpty],
-      1,
-    );
-    const snap2 = createModelSnapshot(
-      [openaiChat, anthropicReady],
-      [openaiFamily, anthropicFamilyReady],
-      2,
-    );
-
-    let currentSnap = snap1;
-    const refreshSpy = vi.fn(async (_req: RefreshCatalogRequest) => {
-      currentSnap = snap2;
-      return { ok: true as const, value: snap2 };
-    });
+    const allItems: ModelListItem[] = [
+      {
+        modelId: "gpt-4.1",
+        displayName: "GPT-4.1",
+        presence: "remote",
+        configured: false,
+        executable: true,
+        modelType: "text-llm",
+        typeSource: "preset",
+        typeSourceLabel: "型号预置",
+        inputModalities: ["text"],
+        outputModalities: ["text"],
+        effectiveEndpointCount: 1,
+        effectiveProtocols: ["openai-chat"],
+        configuredProtocols: [],
+        unadaptedProtocolCount: 0,
+        isSavedTestModel: false,
+      },
+      {
+        modelId: "claude-sonnet-4",
+        displayName: "Claude Sonnet 4",
+        presence: "remote",
+        configured: false,
+        executable: true,
+        modelType: "text-llm",
+        typeSource: "preset",
+        typeSourceLabel: "型号预置",
+        inputModalities: ["text"],
+        outputModalities: ["text"],
+        effectiveEndpointCount: 1,
+        effectiveProtocols: ["anthropic-messages"],
+        configuredProtocols: [],
+        unadaptedProtocolCount: 0,
+        isSavedTestModel: false,
+      },
+    ];
+    const snap = createModelSnapshot([accountCatalog], 1);
+    const refreshSpy = vi.fn(async (_req: RefreshCatalogRequest) => ({
+      ok: true as const,
+      value: snap,
+    }));
+    const listSpy = vi.fn(async (req: ListModelsRequest) => ({
+      ok: true as const,
+      value: createListPage(accountCatalog, allItems, req),
+    }));
 
     const multiFamilyProvider: CustomProvider = {
       ...customProvider,
@@ -765,8 +782,10 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     };
 
     const service = {
-      getSnapshot: vi.fn(async () => ({ ok: true as const, value: currentSnap })),
+      getSnapshot: vi.fn(async () => ({ ok: true as const, value: snap })),
       subscribe: () => () => {},
+      listModels: listSpy,
+      readModelDetail: vi.fn(fail),
       refreshCatalog: refreshSpy,
       customProviders: {
         list: vi.fn(async () => ({ ok: true as const, value: [multiFamilyProvider] })),
@@ -786,12 +805,13 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     });
     await flushPromises();
 
-    // 顶部显示「协议族」切换器，默认选中 OpenAI 且复用已就绪快照不触发刷新
+    // 顶部显示「协议族」切换器，默认视图为「全部」且不重复刷新就绪快照
     expect(wrapper.get(".scope-card").text()).toContain("协议族");
     expect(refreshSpy).not.toHaveBeenCalled();
     expect(wrapper.get(".catalog-list").text()).toContain("GPT-4.1");
+    expect(wrapper.get(".catalog-list").text()).toContain("Claude Sonnet 4");
 
-    // 切换到 Anthropic 协议族 -> 独立拉取 Anthropic 目录
+    // 切换到 Anthropic 协议族 -> 仅按 protocolFamily 重新查询列表
     const familySelect = wrapper
       .findAll(".scope-picker .rich-select")
       .find((s) => s.text().includes("协议族"))!;
@@ -802,17 +822,14 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     await anthropicOpt.trigger("click");
     await flushPromises();
 
-    expect(refreshSpy).toHaveBeenCalledOnce();
-    expect(refreshSpy).toHaveBeenCalledWith({
-      instanceId: "inst-ga",
-      contextId: "ctx-ga",
-      accountId: "acc-relay",
-      protocolFamily: "anthropic",
-      expectedFamilyBindingRevision: "frev-anthropic",
-    });
+    expect(refreshSpy).not.toHaveBeenCalled();
+    expect(listSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ protocolFamily: "anthropic" }),
+    );
     expect(wrapper.get(".catalog-list").text()).toContain("Claude Sonnet 4");
+    expect(wrapper.get(".catalog-list").text()).not.toContain("GPT-4.1");
 
-    // 切回 OpenAI 协议族 -> 复用缓存快照，不再调用 refreshCatalog
+    // 切回 OpenAI 协议族 -> 展示 GPT-4.1，仍不调用 refreshCatalog
     await familySelect.get(".rich-select-trigger").trigger("click");
     const openaiOpt = wrapper
       .findAll('[role="option"]')
@@ -820,73 +837,101 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     await openaiOpt.trigger("click");
     await flushPromises();
 
-    expect(refreshSpy).toHaveBeenCalledOnce();
+    expect(refreshSpy).not.toHaveBeenCalled();
+    expect(listSpy).toHaveBeenLastCalledWith(expect.objectContaining({ protocolFamily: "openai" }));
     expect(wrapper.get(".catalog-list").text()).toContain("GPT-4.1");
+    expect(wrapper.get(".catalog-list").text()).not.toContain("Claude Sonnet 4");
 
     wrapper.unmount();
   });
 
   it("shows the selected image model when the account has no matching endpoint", async () => {
     const acc = createAccount();
-    const chat = createEndpointCatalog({
+    const accountCatalog = createAccountCatalog({
       providerId: acc.provider,
       offeringId: acc.offeringId,
       accountId: acc.id,
       accountDisplayName: acc.displayName,
-      protocol: "openai-chat",
-      bindingRevision: "bind-chat",
+      protocols: ["openai-chat"],
+      bindingRevisions: { "openai-chat": "bind-chat" },
       state: {
         state: "ready",
         catalogRevision: "cat",
         fetchedAt: "2026-12-11T00:00:00Z",
         stale: false,
       },
-      entries: [],
     });
-    const family = createFamilyCatalog({
+    const listItem: ModelListItem = {
+      modelId: "gpt-image-2.5-sunburst",
+      displayName: "gpt-image-2.5-sunburst",
+      presence: "remote",
+      configured: false,
+      executable: false,
+      modelType: "image",
+      typeSource: "preset",
+      typeSourceLabel: "型号预置",
+      inputModalities: ["text"],
+      outputModalities: ["image"],
+      effectiveEndpointCount: 0,
+      effectiveProtocols: [],
+      configuredProtocols: [],
+      unadaptedProtocolCount: 0,
+      isSavedTestModel: false,
+    };
+    const unmatchedDetail: ModelDetailView = {
       providerId: acc.provider,
       offeringId: acc.offeringId,
       accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocolFamily: "openai",
-      state: chat.catalog,
-      endpointCatalogs: [chat],
-      models: [
-        {
-          modelId: "gpt-image-2.5-sunburst",
-          displayName: "gpt-image-2.5-sunburst",
-          presence: "remote",
-          availableProtocols: [],
-          configuredProtocols: [],
-          inferredOperations: ["image-generation"],
-          modelTypes: ["image"],
-          typeSource: "preset",
-          typeSourceLabel: "型号预置",
-          isSavedTestModel: false,
-        },
-      ],
-    });
-    const snapshot = createModelSnapshot([chat], [family]);
+      scope: "account",
+      modelId: "gpt-image-2.5-sunburst",
+      displayName: "gpt-image-2.5-sunburst",
+      presence: "remote",
+      modelType: "image",
+      typeSource: "preset",
+      typeSourceLabel: "型号预置",
+      isSavedTestModel: false,
+      settingsRevision: "settings-1",
+      endpointSupport: createEndpointSupport([]),
+      sharedEntry: null,
+      endpointEntries: {},
+      overriddenProtocols: [],
+      sources: [],
+      summaryFields: {},
+      fieldConflicts: [],
+      familyVariants: [],
+      endpointDeclarations: [],
+      endpointDeclarationState: "not-returned",
+      catalogPrices: [],
+      catalogRateCard: null,
+    };
+    const snapshot = createModelSnapshot([accountCatalog]);
     const wrapper = mount(CatalogPanel, {
       props: {
         snapshot,
-        familyCatalog: family,
-        endpointCatalogs: [chat],
+        accountCatalog,
+        family: "all",
         scope: "account",
       },
       global: {
         provide: {
           [graphServiceKey as symbol]: {
+            listModels: vi.fn(async (req: ListModelsRequest) => ({
+              ok: true as const,
+              value: createListPage(accountCatalog, [listItem], req),
+            })),
+            readModelDetail: vi.fn(async () => ({ ok: true as const, value: unmatchedDetail })),
             refreshCatalog: vi.fn(fail),
             editManualModel: vi.fn(fail),
           },
         },
       },
     });
+    await flushPromises();
     expect(wrapper.text()).toContain("从左侧选择一个模型查看和编辑配置");
     // 目录行不展示模态图标，图标组只在编辑器标题区。
     expect(wrapper.find(".catalog-list .modality-icons").exists()).toBe(false);
     await wrapper.get(".catalog-list li button").trigger("click");
+    await flushPromises();
     expect(wrapper.text()).not.toContain("从左侧选择一个模型查看和编辑配置");
     expect(wrapper.text()).toContain("gpt-image-2.5-sunburst");
     expect(wrapper.text()).toContain("图像生成模型");
@@ -949,55 +994,40 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
       connections: [],
       actions: {},
     };
-    const snap: GraphModelSnapshot = createModelSnapshot(
-      [],
-      [
-        {
-          accountDisplayName: "sw***@gmail.com",
-          providerId: "openai",
-          offeringId: "codex",
-          accountId: unnamedSub.id,
-          protocolFamily: "openai",
-          familyBindingRevision: "frev-1",
-          catalog: {
-            state: "ready",
-            catalogRevision: "crev-1",
-            fetchedAt: "2026-12-07T00:00:00Z",
-            stale: false,
-          },
-          refreshing: false,
-          lastRefreshError: null,
-          refresh: { state: "enabled" },
-          endpoints: [],
-          models: [],
-          publicModels: [],
-        },
-        {
-          accountDisplayName: "主力 Codex",
-          providerId: "openai",
-          offeringId: "codex",
-          accountId: namedSub.id,
-          protocolFamily: "openai",
-          familyBindingRevision: "frev-2",
-          catalog: {
-            state: "ready",
-            catalogRevision: "crev-2",
-            fetchedAt: "2026-12-07T00:00:00Z",
-            stale: false,
-          },
-          refreshing: false,
-          lastRefreshError: null,
-          refresh: { state: "enabled" },
-          endpoints: [],
-          models: [],
-          publicModels: [],
-        },
-      ],
-      1,
-    );
+    const unnamedCatalog = createAccountCatalog({
+      providerId: "openai",
+      offeringId: "codex",
+      accountId: unnamedSub.id,
+      accountDisplayName: "sw***@gmail.com",
+      protocols: [],
+      state: {
+        state: "ready",
+        catalogRevision: "crev-1",
+        fetchedAt: "2026-12-07T00:00:00Z",
+        stale: false,
+      },
+    });
+    const namedCatalog = createAccountCatalog({
+      providerId: "openai",
+      offeringId: "codex",
+      accountId: namedSub.id,
+      accountDisplayName: "主力 Codex",
+      protocols: [],
+      state: {
+        state: "ready",
+        catalogRevision: "crev-2",
+        fetchedAt: "2026-12-07T00:00:00Z",
+        stale: false,
+      },
+    });
+    const snap = createModelSnapshot([unnamedCatalog, namedCatalog], 1);
     const service = {
       getSnapshot: vi.fn(async () => ({ ok: true as const, value: snap })),
       subscribe: () => () => {},
+      listModels: vi.fn(async (req: ListModelsRequest) => ({
+        ok: true as const,
+        value: createListPage(unnamedCatalog, [], req),
+      })),
       customProviders: { list: vi.fn(async () => ({ ok: true as const, value: [] })) },
       providers: {
         getSnapshot: vi.fn(async () => ({ ok: true as const, value: providerSnap })),
@@ -1023,6 +1053,114 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     const namedOpt = wrapper.get(`[role="option"][data-value="${namedSub.id}"]`);
     expect(namedOpt.get(".rich-select-option-label").text()).toBe("主力 Codex");
     expect(namedOpt.get(".rich-select-option-sub").text()).toBe("ma***@gmail.com");
+    wrapper.unmount();
+  });
+
+  it("opens the preset model pack modal from the top bar, runs import/update/rollback actions, and closes cleanly", async () => {
+    let snap = createModelSnapshot([], 1, {
+      pack: { active: "pack-2026.12", previous: "pack-2026.11", updateConfigured: true },
+    });
+    const changeModelPack = vi.fn(async (req: ChangeModelPackRequest) => {
+      if (req.action === "rollback") {
+        snap = createModelSnapshot([], 2, {
+          pack: { active: "pack-2026.11", previous: null, updateConfigured: false },
+        });
+      }
+      return { ok: true as const, value: snap };
+    });
+    const service = {
+      getSnapshot: vi.fn(async () => ({ ok: true as const, value: snap })),
+      subscribe: () => () => {},
+      changeModelPack,
+      customProviders: { list: vi.fn(async () => ({ ok: true as const, value: [] })) },
+      providers: {
+        getSnapshot: vi.fn(async () => ({ ok: true as const, value: createProviderSnapshot([]) })),
+        subscribe: () => () => {},
+      },
+    } as unknown as IGraphAgentService;
+
+    const wrapper = mount(ModelsPage, {
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+    await flushPromises();
+
+    // 打开顶栏「预置模型数据」模态框
+    const trigger = wrapper.findAll("button").find((b) => b.text().trim() === "预置模型数据")!;
+    await trigger.trigger("click");
+    const dialog = wrapper.get("dialog");
+    expect(dialog.text()).toContain("预置模型数据");
+    expect(dialog.text()).toContain("pack-2026.12");
+    expect(dialog.text()).toContain("pack-2026.11");
+    expect(dialog.text()).toContain("已配置");
+
+    // 1. 导入本地 JSON 包
+    const packPayload = {
+      schemaVersion: 2 as const,
+      revision: "pack-local",
+      manifest: [],
+      files: [],
+    };
+    const fileInput = dialog.get<HTMLInputElement>('input[aria-label="本地预置包"]');
+    const mockFile = {
+      name: "pack.json",
+      text: async () => JSON.stringify(packPayload),
+    } as unknown as File;
+    Object.defineProperty(fileInput.element, "files", { value: [mockFile], configurable: true });
+    await fileInput.trigger("change");
+    await flushPromises();
+    expect(changeModelPack).toHaveBeenCalledWith({
+      instanceId: "inst-ga",
+      contextId: "ctx-ga",
+      expectedSettingsRevision: "settings-1",
+      action: "import",
+      pack: packPayload,
+    });
+
+    // 2. 在线检查并启用更新
+    const updateBtn = dialog.findAll("button").find((b) => b.text().trim() === "检查并启用更新")!;
+    await updateBtn.trigger("click");
+    await flushPromises();
+    expect(changeModelPack).toHaveBeenCalledWith({
+      instanceId: "inst-ga",
+      contextId: "ctx-ga",
+      expectedSettingsRevision: "settings-1",
+      action: "update",
+    });
+
+    // 3. 回滚至历史修订并刷新弹窗状态
+    const rollbackBtn = dialog
+      .findAll("button")
+      .find((b) => b.text().includes("回滚至 pack-2026.11"))!;
+    await rollbackBtn.trigger("click");
+    await flushPromises();
+    expect(changeModelPack).toHaveBeenCalledWith({
+      instanceId: "inst-ga",
+      contextId: "ctx-ga",
+      expectedSettingsRevision: "settings-1",
+      action: "rollback",
+    });
+    expect(dialog.text()).toContain("pack-2026.11");
+    expect(dialog.text()).toContain("暂无历史修订");
+    expect(dialog.text()).toContain("尚未配置更新源");
+    expect(
+      dialog
+        .findAll("button")
+        .find((b) => b.text().trim() === "检查并启用更新")!
+        .attributes("disabled"),
+    ).toBeDefined();
+    expect(
+      dialog
+        .findAll("button")
+        .find((b) => b.text().trim() === "回滚")!
+        .attributes("disabled"),
+    ).toBeDefined();
+
+    // 4. 关闭弹窗
+    await dialog
+      .findAll("button")
+      .find((b) => b.text().trim() === "关闭")!
+      .trigger("click");
+    expect(wrapper.find("dialog").exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -1165,7 +1303,7 @@ describe("ModelsPage protocol-family catalog and endpoint switcher (Phase 3B)", 
     const service = {
       getSnapshot: vi.fn(async () => ({
         ok: true as const,
-        value: createModelSnapshot([], [], 1),
+        value: createModelSnapshot([], 1),
       })),
       subscribe: () => () => {},
       customProviders: {
@@ -1315,28 +1453,37 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
 
   function mountEditor(
     entry: ModelEntryView,
-    options: { presets?: GraphModelSnapshot["presets"]; scope?: "account" | "offering" } = {},
+    options: {
+      presets?: GraphModelSnapshot["presets"];
+      scope?: "account" | "offering";
+      protocols?: EndpointProtocol[];
+      detail?: Partial<ModelDetailView>;
+    } = {},
   ) {
-    const catalog = createEndpointCatalog({
+    const scope = options.scope ?? "account";
+    const protocols = options.protocols ?? [entry.selection.protocol];
+    const accountCatalog = createAccountCatalog({
       providerId: entry.selection.providerId,
       offeringId: "openai-api-key",
       accountId: entry.selection.accountId,
       accountDisplayName: "Self",
-      protocol: entry.selection.protocol,
-      familyBindingRevision: "frev-openai",
-      bindingRevision: "brev-chat",
+      protocols,
       state: {
         state: "ready",
         catalogRevision: "cat-1",
         fetchedAt: "2026-12-11T00:00:00Z",
         stale: false,
       },
-      entries: [entry],
     });
-    const snapshot: GraphModelSnapshot = {
-      ...createModelSnapshot([catalog], []),
+    const detail = createModelDetail(entry, {
+      offeringId: accountCatalog.offeringId,
+      scope,
+      endpointSupport: createEndpointSupport(protocols),
+      ...options.detail,
+    });
+    const snapshot: GraphModelSnapshot = createModelSnapshot([accountCatalog], 1, {
       presets: options.presets ?? [],
-    };
+    });
     const saveModelDraft = vi.fn(async (_draft: SaveModelDraftRequest) => ({
       ok: true as const,
       value: snapshot,
@@ -1350,17 +1497,19 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
         },
       }),
     );
+    const matchOpenRouter = vi.fn<IGraphAgentService["matchOpenRouter"]>();
     const service = {
+      matchOpenRouter,
       saveModelDraft,
       previewModelDraft,
       saveModelSelection: vi.fn(fail),
       previewRequest: vi.fn(fail),
     } as unknown as IGraphAgentService;
     const wrapper = mount(ModelFactsPanel, {
-      props: { snapshot, entry, catalog, scope: options.scope ?? "account", readonly: false },
+      props: { snapshot, accountCatalog, detail, scope, readonly: false },
       global: { provide: { [graphServiceKey as symbol]: service } },
     });
-    return { wrapper, saveModelDraft, previewModelDraft };
+    return { wrapper, saveModelDraft, previewModelDraft, matchOpenRouter };
   }
 
   const reference = [
@@ -1384,6 +1533,99 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     await flushPromises();
   }
 
+  const candidate: OpenRouterCandidate = {
+    matchId: "import-a",
+    displayName: "Example",
+    modelId: "fixture/example",
+    modelTypes: ["text-llm"],
+    observedAt: "2026-12-01T00:00:00.000Z",
+    referenceUrl: "https://fixture.invalid/catalog",
+    changes: [{ field: "contextWindow", operation: "set", value: 128000 }],
+    parameterChanges: [{ field: "temperature", operation: "set", value: 0 }],
+    priceChanges: [],
+    skipped: [{ field: "batchSupported", label: "批处理支持", reason: "来源未提供此字段" }],
+  };
+  it("imports equal values as explicit changes without changing the selection or other edits", async () => {
+    const { wrapper, saveModelDraft, matchOpenRouter } = mountEditor(chatEntry());
+    matchOpenRouter.mockImplementation(async (req) => ({
+      ok: true,
+      value: { draftRevision: req.draftRevision, candidates: [candidate] },
+    }));
+    await wrapper.get('[data-field="maxOutputTokens"] input').setValue("1024");
+    await clickButton(wrapper, "从 OpenRouter 匹配");
+    expect(wrapper.get('[data-field="contextWindow"]').text()).toContain("用户覆盖");
+    const feedback = wrapper.get(".match-feedback-card");
+    expect(feedback.text()).toContain("已从 OpenRouter 填入草稿");
+    expect(feedback.text()).toContain("fixture/example");
+    expect(feedback.get(".match-skipped-list").text()).toContain("批处理支持");
+    expect(feedback.get(".match-skipped-list").text()).toContain("来源未提供此字段");
+    await clickButton(wrapper, "保存配置");
+    const draft = saveModelDraft.mock.calls[0]![0];
+    expect(draft.matchId).toBe("import-a");
+    expect(draft.changes).toEqual(
+      expect.arrayContaining([
+        { field: "contextWindow", operation: "set", value: 128000 },
+        { field: "maxOutputTokens", operation: "set", value: 1024 },
+      ]),
+    );
+    expect(draft.parameterChanges).toEqual(candidate.parameterChanges);
+    expect(draft.selection.modelId).toBe("gpt-4.1-mini");
+    expect(draft.endpointSelection).toBeUndefined();
+    wrapper.unmount();
+  });
+  it("requires a choice, rejects incompatible types and leaves the draft intact on errors and misses", async () => {
+    const { wrapper, matchOpenRouter } = mountEditor(chatEntry());
+    matchOpenRouter
+      .mockImplementationOnce(async (req) => ({
+        ok: true,
+        value: { draftRevision: req.draftRevision, candidates: [] },
+      }))
+      .mockImplementationOnce(fail)
+      .mockImplementationOnce(async (req) => ({
+        ok: true,
+        value: {
+          draftRevision: req.draftRevision,
+          candidates: [
+            candidate,
+            { ...candidate, modelId: "fixture/video", matchId: "other", modelTypes: ["video"] },
+          ],
+        },
+      }));
+    await clickButton(wrapper, "从 OpenRouter 匹配");
+    expect(wrapper.text()).toContain("未找到对应模型");
+    await clickButton(wrapper, "从 OpenRouter 匹配");
+    expect(wrapper.text()).toContain("未实现");
+    await clickButton(wrapper, "从 OpenRouter 匹配");
+    expect(wrapper.findAll(".match-choice")).toHaveLength(2);
+    expect(wrapper.find(".dirty-counter").exists()).toBe(false);
+    await wrapper.findAll(".match-choice")[1]!.trigger("click");
+    expect(wrapper.text()).toContain("类型不一致");
+    expect(wrapper.find(".dirty-counter").exists()).toBe(false);
+    wrapper.unmount();
+  });
+  it("ignores late responses after an edit and discards imported changes", async () => {
+    const { wrapper, matchOpenRouter } = mountEditor(chatEntry());
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    matchOpenRouter.mockImplementation(async (req) => {
+      await wait;
+      return { ok: true, value: { draftRevision: req.draftRevision, candidates: [candidate] } };
+    });
+    await wrapper.get(".match-router").trigger("click");
+    expect(wrapper.get(".match-router").attributes("disabled")).toBeDefined();
+    await wrapper.get('[data-field="contextWindow"] input').setValue("512");
+    release();
+    await flushPromises();
+    expect(
+      (wrapper.get('[data-field="contextWindow"] input').element as HTMLInputElement).value,
+    ).toBe("512");
+    await clickButton(wrapper, "从 OpenRouter 匹配");
+    await clickButton(wrapper, "放弃草稿");
+    expect(wrapper.find(".dirty-counter").exists()).toBe(false);
+    wrapper.unmount();
+  });
   it("puts the upstream family first without changing the order within groups or the catalog", async () => {
     const presets = ["GPT", "GLM", "Claude", "GLM"].map((family, i) => ({
       ...reference[0]!,
@@ -1926,63 +2168,68 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
       typeSource: "unverified",
       typeSourceLabel: "待核实",
     };
-    const chat = createEndpointCatalog({
+    const accountCatalog = createAccountCatalog({
       providerId: acc.provider,
       offeringId: acc.offeringId,
       accountId: acc.id,
       accountDisplayName: acc.displayName,
-      protocol: "openai-chat",
-      bindingRevision: "brev-chat",
+      protocols: ["openai-chat"],
+      bindingRevisions: { "openai-chat": "brev-chat" },
       state: {
         state: "ready",
         catalogRevision: "cat",
         fetchedAt: "2026-12-11T00:00:00Z",
         stale: false,
       },
-      entries: [entry],
     });
-    const family = createFamilyCatalog({
-      providerId: acc.provider,
+    const listItem: ModelListItem = {
+      modelId: "unverified-model",
+      displayName: "unverified-model",
+      presence: "remote",
+      configured: false,
+      executable: false,
+      modelType: null,
+      typeSource: "unverified",
+      typeSourceLabel: "待核实",
+      inputModalities: [],
+      outputModalities: [],
+      effectiveEndpointCount: 1,
+      effectiveProtocols: ["openai-chat"],
+      configuredProtocols: [],
+      unadaptedProtocolCount: 0,
+      isSavedTestModel: false,
+    };
+    const detail = createModelDetail(entry, {
       offeringId: acc.offeringId,
-      accountId: acc.id,
-      accountDisplayName: acc.displayName,
-      protocolFamily: "openai",
-      state: chat.catalog,
-      endpointCatalogs: [chat],
-      models: [
-        {
-          modelId: "unverified-model",
-          displayName: "unverified-model",
-          presence: "remote",
-          availableProtocols: ["openai-chat"],
-          configuredProtocols: [],
-          inferredOperations: [],
-          modelTypes: [],
-          typeSource: "unverified",
-          typeSourceLabel: "待核实",
-          isSavedTestModel: false,
-        },
-      ],
+      modelType: null,
+      typeSource: "unverified",
+      typeSourceLabel: "待核实",
     });
-    const previewModelDraft = vi.fn(async () => ({ ok: true, value: base }));
+    const previewModelDraft = vi.fn(async () => ({ ok: true as const, value: base }));
     const saveModelDraft = vi.fn(async () => ({
-      ok: false,
+      ok: false as const,
       error: {
         code: "validation",
         message: "不适用",
+        retryable: false,
         fields: [{ path: "toolCalling", message: "类型不适用" }],
       },
     }));
     const wrapper = mount(CatalogPanel, {
       props: {
-        snapshot: createModelSnapshot([chat], [family]),
-        familyCatalog: family,
-        endpointCatalogs: [chat],
+        snapshot: createModelSnapshot([accountCatalog]),
+        accountCatalog,
+        family: "all",
         scope: "account",
       },
       global: {
         provide: {
           [graphServiceKey as symbol]: {
+            listModels: vi.fn(async (req: ListModelsRequest) => ({
+              ok: true as const,
+              value: createListPage(accountCatalog, [listItem], req),
+            })),
+            readModelDetail: vi.fn(async () => ({ ok: true as const, value: detail })),
             previewModelDraft,
             saveModelDraft,
             refreshCatalog: vi.fn(fail),
@@ -1991,10 +2238,12 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
         },
       },
     });
+    await flushPromises();
     const item = wrapper.get(".catalog-list li button");
     expect(item.text()).toContain("待核实");
     expect(item.find(".modality-icons").exists()).toBe(false);
     await item.trigger("click");
+    await flushPromises();
     const subtitle = wrapper.get(".editor-subtitle-row");
     expect(subtitle.text()).toContain("待核实");
     // 待核实的型号显示问号，不显示端点类型给出的默认模态。
@@ -2027,6 +2276,176 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     expect(wrapper.find('[data-field="toolCalling"] .config-dirty').exists()).toBe(true);
     await clickButton(wrapper, "放弃草稿");
     expect(wrapper.find(".editor-tabs").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("places CatalogEvidence in Basic Info and Price tabs, routes shared vs endpoint target saves, and resets endpoint selection", async () => {
+    const shared = chatEntry("gpt-4.1");
+    const responses = createEntry({
+      providerId: "openai",
+      accountId: "acc-1",
+      protocol: "openai-responses",
+      modelId: "gpt-4.1",
+    });
+    const { wrapper, saveModelDraft } = mountEditor(shared, {
+      protocols: ["openai-chat", "openai-responses"],
+      detail: {
+        endpointEntries: { "openai-chat": shared, "openai-responses": responses },
+        overriddenProtocols: ["openai-chat"],
+        endpointDeclarationState: "returned",
+        endpointDeclarations: [
+          {
+            key: "openai-chat",
+            displayName: "Chat Completions",
+            method: "POST",
+            path: "/v1/chat/completions",
+            source: "site-catalog",
+            protocolFamily: "openai",
+            familyBindingRevision: "frev-openai",
+            addressSource: "remote",
+            adaptation: "adapted",
+            protocols: ["openai-chat"],
+            address: "https://relay.example/v1/chat/completions",
+          },
+          {
+            key: "custom-fx",
+            displayName: "Fancy FX",
+            method: "POST",
+            path: "/v1/fx",
+            source: "site-catalog",
+            protocolFamily: "openai",
+            familyBindingRevision: "frev-openai",
+            addressSource: "remote",
+            adaptation: "unadapted",
+            protocols: [],
+            address: "https://relay.example/v1/fx",
+          },
+        ],
+        summaryFields: {
+          contextWindow: { value: 128000, source: "openai" },
+        },
+        fieldConflicts: [
+          {
+            field: "contextWindow",
+            values: [
+              { value: 128000, source: "openai" },
+              { value: 64000, source: "site-catalog" },
+            ],
+          },
+        ],
+        catalogPrices: [
+          {
+            kind: "input",
+            currency: "USD",
+            unit: "million-tokens",
+            tier: null,
+            amount: "2.5",
+            durationSeconds: null,
+          },
+          {
+            kind: "output",
+            currency: "USD",
+            unit: "million-tokens",
+            tier: null,
+            amount: "10",
+            durationSeconds: null,
+          },
+        ],
+      },
+    });
+
+    // 1. 基础信息页签仅展示「上游协议端点声明」和「目录字段来源与跨源差异」，不展示「上游渠道报价」
+    const factsEvidence = wrapper.get(".catalog-evidence");
+    expect(factsEvidence.text()).toContain("上游协议端点声明");
+    expect(factsEvidence.text()).toContain("目录字段来源与跨源差异");
+    expect(factsEvidence.text()).not.toContain("上游渠道报价");
+    await openPanel(wrapper, "上游协议端点声明");
+    expect(factsEvidence.text()).toContain("协议尚未适配");
+    expect(factsEvidence.text()).toContain("https://relay.example/v1/fx");
+    await openPanel(wrapper, "目录字段来源与跨源差异");
+    expect(factsEvidence.text()).toContain("1 项差异");
+    expect(factsEvidence.text()).toContain("New API 站点目录");
+
+    // 2. 价格页签仅展示「上游渠道报价」，同时基础单价使用新版标签
+    await clickButton(wrapper, "价格");
+    expect(wrapper.text()).toContain("输入单价 / 百万 tokens");
+    const priceEvidence = wrapper.get(".catalog-evidence");
+    expect(priceEvidence.text()).toContain("上游渠道报价");
+    expect(priceEvidence.text()).not.toContain("上游协议端点声明");
+    await openPanel(wrapper, "上游渠道报价");
+    expect(priceEvidence.text()).toContain("USD / 百万 tokens");
+    expect(priceEvidence.text()).toContain("2.5");
+    expect(priceEvidence.text()).toContain("10");
+
+    // 3. 统一「当前编辑范围」切换器：公共配置保存 target="shared"，切到单端点保存 target={ protocol }
+    await clickButton(wrapper, "能力与限制");
+    const scopeBar = wrapper.get('[aria-label="当前编辑范围"]');
+    expect(scopeBar.findAll(".endpoint-chip").map((b) => b.text().trim())).toEqual([
+      "全部已选端点（公共配置）",
+      "OpenAI Chat Completions",
+      "OpenAI Responses",
+    ]);
+    await wrapper.get('[data-field="maxOutputTokens"] input').setValue("4096");
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft.mock.calls[0]![0]).toMatchObject({
+      target: "shared",
+      changes: [{ field: "maxOutputTokens", operation: "set", value: 4096 }],
+    });
+
+    await scopeBar.findAll(".endpoint-chip")[1]!.trigger("click");
+    expect(wrapper.get(".target-scope-hint").text()).toContain("OpenAI Chat Completions");
+    await wrapper.get('[data-field="maxOutputTokens"] input').setValue("2048");
+    expect(wrapper.get('[data-field="maxOutputTokens"] .config-source-badge').text()).toBe(
+      "端点覆盖",
+    );
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft.mock.calls[1]![0]).toMatchObject({
+      target: { protocol: "openai-chat" },
+      changes: [{ field: "maxOutputTokens", operation: "set", value: 2048 }],
+    });
+
+    // 4. 协议端点勾选修改与「恢复目录默认」
+    await openPanel(wrapper, "支持的协议端点");
+    const boxes = wrapper.findAll(".endpoint-choices input[type='checkbox']");
+    await boxes[1]!.setValue(false);
+    expect(wrapper.get(".endpoint-choices").text()).toContain("自定义");
+    await clickButton(wrapper, "恢复目录默认");
+    expect(wrapper.get(".endpoint-choices").text()).toContain("目录默认");
+    await clickButton(wrapper, "保存配置");
+    expect(saveModelDraft.mock.calls[2]![0]).toMatchObject({
+      endpointSelection: null,
+    });
+    wrapper.unmount();
+  });
+
+  it("displays the catalogAnomaly conflict banner and blocks editing until a single model type is chosen", async () => {
+    const entry = chatEntry("ambiguous-model");
+    const { wrapper } = mountEditor(entry, {
+      detail: {
+        catalogAnomaly: {
+          kind: "model-type-conflict",
+          conflicts: [
+            { source: "openai", modelType: "text-llm" },
+            { source: "site-catalog", modelType: "image" },
+          ],
+        },
+        summaryFields: {
+          contextWindow: { value: 32768, source: "openai" },
+        },
+      },
+    });
+
+    const banner = wrapper.get(".anomaly-banner[role='alert']");
+    expect(banner.text()).toContain("目录模型类型冲突");
+    expect(banner.text()).toContain("OpenAI 协议目录：文本生成模型");
+    expect(banner.text()).toContain("New API 站点目录：图像生成模型");
+    expect(wrapper.get(".editor-subtitle-row").text()).toContain("待核实");
+    expect(wrapper.find(".editor-tabs").exists()).toBe(false);
+    expect(wrapper.get(".catalog-evidence").text()).toContain("目录字段来源与跨源差异");
+
+    await wrapper.get(".editor-type .rich-select-trigger").trigger("click");
+    await wrapper.get('[data-value="text-llm"]').trigger("click");
+    expect(wrapper.emitted("selectType")).toEqual([["text-llm"]]);
     wrapper.unmount();
   });
 });
