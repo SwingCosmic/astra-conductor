@@ -5,6 +5,8 @@ import type {
   CredentialManagementStatus,
   ServiceResult,
 } from "@astra-conductor/contract/common";
+import { authMethodLabel, resolveAccountDisplay } from "../presentation";
+import RichSelect, { type RichSelectOption } from "../components/RichSelect.vue";
 import { useCredentialService } from "../ports/services";
 import "../styles/patterns/settings-card.scss";
 
@@ -68,6 +70,36 @@ const installedLabels = {
   incompatible: "不兼容",
   unknown: "无法确认",
 };
+const releaseReuse = ref(false);
+const releaseAccountId = ref("");
+const releaseAccounts = computed(() => status.value?.releaseAuth?.accounts ?? []);
+const releaseAccountOptions = computed<RichSelectOption[]>(() =>
+  releaseAccounts.value.map((account) => {
+    const display = resolveAccountDisplay(account, false);
+    return {
+      value: account.id,
+      label: display.primary,
+      subtitle: display.secondary,
+      iconName: "user",
+      tag: account.authMethodLabel ?? authMethodLabel(account.authMethod),
+      tagTone: authMethodTone(account.authMethod),
+    };
+  }),
+);
+function authMethodTone(method: string): RichSelectOption["tagTone"] {
+  switch (method) {
+    case "browser-oauth":
+      return "brand";
+    case "cli-import":
+      return "blue";
+    case "device-code":
+      return "amber";
+    case "api-key":
+      return "green";
+    default:
+      return "neutral";
+  }
+}
 let disposed = false;
 let request = 0;
 let generation = 0;
@@ -108,6 +140,14 @@ async function load() {
     delivery.value = "";
   }
   status.value = next;
+  if (next.releaseAuth) {
+    releaseReuse.value = next.releaseAuth.enabled;
+    releaseAccountId.value =
+      next.releaseAuth.accountId &&
+      next.releaseAuth.accounts.some((account) => account.id === next.releaseAuth?.accountId)
+        ? next.releaseAuth.accountId
+        : (next.releaseAuth.accounts[0]?.id ?? "");
+  }
   if (
     next.deliveryAcknowledged ||
     (next.migrationState !== "export-ready" && next.migrationState !== "shared")
@@ -303,6 +343,21 @@ function installRelease(cachedOnly = false) {
       clearInterval(timer);
     }
   });
+}
+function saveReleaseAuth(enabled: boolean, accountId: string | null) {
+  void run(async () => {
+    value(await service.setReleaseAuth(enabled, accountId));
+  }, "release-auth");
+}
+function onReleaseReuseChange(event: Event) {
+  const enabled = (event.target as HTMLInputElement).checked;
+  releaseReuse.value = enabled;
+  if (enabled && !releaseAccountId.value) return;
+  saveReleaseAuth(enabled, releaseAccountId.value || null);
+}
+function onReleaseAccountSelect(accountId: string) {
+  releaseAccountId.value = accountId;
+  saveReleaseAuth(releaseReuse.value, accountId || null);
 }
 function uninstall() {
   if (window.confirm("卸载会暂停本机使用该组件的客户端。确认卸载？"))
@@ -732,6 +787,32 @@ onUnmounted(() => {
             卸载组件
           </button>
         </div>
+        <div
+          v-if="desktop && status.downloadState !== 'not-configured' && status.releaseAuth"
+          class="release-auth-row"
+        >
+          <label class="release-auth-toggle">
+            <input
+              type="checkbox"
+              aria-label="复用 GitHub 账号授权检查更新"
+              :checked="releaseReuse"
+              :disabled="busy || !releaseAccounts.length"
+              @change="onReleaseReuseChange"
+            />
+            <span>复用 GitHub 账号授权检查更新</span>
+          </label>
+          <RichSelect
+            class="release-auth-account"
+            aria-label="GitHub 授权账号"
+            :model-value="releaseAccountId"
+            :options="releaseAccountOptions"
+            :disabled="busy || !releaseAccounts.length"
+            placeholder="选择 GitHub 账号"
+            disabled-placeholder="暂无可用的 GitHub 账号"
+            empty-text="暂无可用的 GitHub 账号"
+            @select="onReleaseAccountSelect"
+          />
+        </div>
       </section>
       <p class="setting-hint">服务运行状态 · {{ status.serviceState }}</p>
     </template>
@@ -853,6 +934,36 @@ onUnmounted(() => {
   gap: 8px;
   flex-wrap: wrap;
   margin: 12px 0 4px;
+}
+.release-auth-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 8px 0 4px;
+}
+.release-auth-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.release-auth-toggle:has(input:disabled) {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+.release-auth-account {
+  flex: 0 1 320px;
+  min-width: 200px;
+  margin-left: auto;
+}
+@media (max-width: 520px) {
+  .release-auth-account {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
 }
 .sharing-directory {
   display: grid;

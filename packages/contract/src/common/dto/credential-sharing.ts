@@ -1,3 +1,5 @@
+import type { PublicMetadata } from "./account.js";
+
 export type CredentialMigrationState =
   | "private"
   | "export-ready"
@@ -101,11 +103,27 @@ export interface CredentialImportPreview {
   conflicts?: CredentialAccountPreview[];
 }
 
+export interface CredentialReleaseAuthAccount {
+  id: string;
+  displayName: string;
+  maskedIdentifier: string;
+  authMethod: string;
+  authMethodLabel?: string;
+  publicMetadata: PublicMetadata;
+}
+
+export interface CredentialReleaseAuthStatus {
+  enabled: boolean;
+  accountId: string | null;
+  accounts: CredentialReleaseAuthAccount[];
+}
+
 export interface CredentialManagementStatus extends CredentialSharingStatus {
   role?: "source" | "receiver" | "both";
   privateAvailable?: boolean;
   connected?: boolean;
   accounts?: CredentialAccountPreview[];
+  releaseAuth?: CredentialReleaseAuthStatus;
   capabilities?: Record<string, import("../service.js").ActionAvailability>;
   wizard?: CredentialWizardProjection | null;
   instanceId?: string;
@@ -139,6 +157,7 @@ export interface ICredentialSharingService {
 export interface ICredentialManagementService extends ICredentialSharingService {
   checkRelease(): Promise<ServiceResult<void>>;
   installRelease(cachedOnly?: boolean): Promise<ServiceResult<void>>;
+  setReleaseAuth(enabled: boolean, accountId: string | null): Promise<ServiceResult<void>>;
   getStatus(): Promise<ServiceResult<CredentialManagementStatus>>;
   subscribe(listener: (event: import("../service.js").ProviderChangedEvent) => void): () => void;
   clearExportTarget(operationId: string, vaultId: string): Promise<ServiceResult<void>>;

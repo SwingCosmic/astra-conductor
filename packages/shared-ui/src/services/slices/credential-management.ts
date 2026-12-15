@@ -60,6 +60,12 @@ export const withCredentialManagement = defineServiceSlice(
             credentialOperations.checkRelease,
             this.credentialContext ?? { instanceId: "", contextId: "" },
           ),
+        setReleaseAuth: (enabled, accountId) =>
+          this.transport.request(credentialOperations.setReleaseAuth, {
+            ...(this.credentialContext ?? { instanceId: "", contextId: "" }),
+            enabled,
+            accountId,
+          }),
         installRelease: (cachedOnly = false) =>
           this.transport.request(
             cachedOnly

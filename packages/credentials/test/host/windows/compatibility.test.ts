@@ -361,4 +361,53 @@ suite("component compatibility preflight", () => {
       { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
     );
   });
+
+  it("serializes component inspection and controller commands so status cannot overlap an installation", async () => {
+    const c = await fixture();
+    let active = 0;
+    let maxActive = 0;
+    let releaseStatus!: () => void;
+    const statusGate = new Promise<void>((resolve) => {
+      releaseStatus = resolve;
+    });
+    vi.mocked(spawn).mockImplementation((_exe, args) => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+        stdin: new PassThrough(),
+        kill: vi.fn(),
+      });
+      const command = String(args?.[0]);
+      const finish = (output: string) => {
+        active--;
+        child.stdout.emit("data", Buffer.from(output));
+        child.emit("close", 0);
+      };
+      child.stdin.on("finish", () => {
+        if (command === "status")
+          void statusGate.then(() =>
+            finish(JSON.stringify({ runtime: null, offlineState: "STOPPED" })),
+          );
+        else queueMicrotask(() => finish("{}"));
+      });
+      return child as unknown as ReturnType<typeof spawn>;
+    });
+    const status = c.host.status(path.join(c.root, "vault"));
+    while (vi.mocked(spawn).mock.calls.length < 1)
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    expect(spawn).toHaveBeenCalledOnce();
+    const installing = c.host.install();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(spawn).toHaveBeenCalledOnce();
+    releaseStatus();
+    await expect(status).resolves.toEqual({
+      serviceState: "STOPPED",
+      brokerOwnership: "NOT_CHECKED",
+    });
+    await expect(installing).resolves.toBeUndefined();
+    expect(spawn).toHaveBeenCalledTimes(2);
+    expect(maxActive).toBe(1);
+  });
 });

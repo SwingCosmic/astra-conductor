@@ -105,6 +105,7 @@ function credentials(): ICredentialManagementService {
     selectDirectory: unavailable,
     adoptVault: unavailable,
     checkRelease: unavailable,
+    setReleaseAuth: unavailable,
     installRelease: unavailable,
     install: unavailable,
     uninstall: unavailable,
@@ -387,6 +388,57 @@ describe("shared management pages", () => {
     expect(desktopPage.text()).not.toContain("接入共享目录");
     expect(desktopButton("接入此共享库")).toBeUndefined();
     desktopPage.unmount();
+  });
+  it("reuses a fixed enabled GitHub account for release queries and saves checkbox changes", async () => {
+    const service = credentials();
+    let current: CredentialManagementStatus = {
+      ...status,
+      downloadState: "available",
+      releaseAuth: {
+        enabled: false,
+        accountId: null,
+        accounts: [
+          {
+            id: "github-a",
+            displayName: "octocat",
+            maskedIdentifier: "oc***at",
+            authMethod: "device-code",
+            authMethodLabel: "设备码",
+            publicMetadata: {},
+          },
+          {
+            id: "github-b",
+            displayName: "hubot",
+            maskedIdentifier: "hu***ot",
+            authMethod: "device-code",
+            authMethodLabel: "设备码",
+            publicMetadata: {},
+          },
+        ],
+      },
+    };
+    service.getStatus = async () => ({ ok: true, value: current });
+    const save = vi
+      .spyOn(service, "setReleaseAuth")
+      .mockImplementation(async (enabled, accountId) => {
+        current = { ...current, releaseAuth: { ...current.releaseAuth!, enabled, accountId } };
+        return { ok: true, value: undefined };
+      });
+    const wrapper = page(service);
+    await flushPromises();
+    const checkbox = () => wrapper.get('input[aria-label="复用已添加 GitHub 账号授权"]');
+    expect((checkbox().element as HTMLInputElement).checked).toBe(false);
+    expect(wrapper.get('[role="combobox"]').text()).toContain("oc***at");
+    await checkbox().setValue(true);
+    await flushPromises();
+    expect(save).toHaveBeenLastCalledWith(true, "github-a");
+    expect((checkbox().element as HTMLInputElement).checked).toBe(true);
+    await wrapper.get('[role="combobox"]').trigger("click");
+    await wrapper.get('[role="option"][data-value="github-b"]').trigger("click");
+    await flushPromises();
+    expect(save).toHaveBeenLastCalledWith(true, "github-b");
+    expect(wrapper.get('[role="combobox"]').text()).toContain("hu***ot");
+    wrapper.unmount();
   });
   it("renders product-injected navigation and the purple theme", async () => {
     const wrapper = mount(AppShell, {

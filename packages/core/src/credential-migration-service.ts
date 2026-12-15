@@ -26,6 +26,7 @@ import type {
   CredentialImportPreview,
   CredentialManagementStatus,
   CredentialMigrationState,
+  CredentialReleaseAuthAccount,
   CredentialWizardProjection,
   CredentialWizardStepCode,
 } from "@astra-conductor/contract/common";
@@ -37,6 +38,8 @@ import type { SwitchingCredentialService } from "./credential-service.js";
 import { CredentialVault } from "./credential-vault.js";
 import { MemoryStorage } from "./memory-storage.js";
 import type { CredentialCipherPort, StoragePort } from "./ports.js";
+import type { Account } from "./models.js";
+import { resolveAuthMethodLabel } from "./providers/catalog.js";
 import type { ProviderRegistry } from "./providers/registry.js";
 import {
   SharedCredentialService,
@@ -189,6 +192,7 @@ export class CredentialMigrationService {
   constructor(private readonly options: CredentialMigrationOptions) {
     this.profile = readMigrationProfile(options.cacheDirectory, options.product, options.storage);
     if (this.profile.selectedBackend === "shared") this.selectUnavailable(this.requireBinding());
+    this.options.host.setReleaseTokenProvider?.(() => this.releaseAuthToken());
   }
   private persist(next: MigrationProfile): void {
     writeProfileFile(
@@ -1302,6 +1306,55 @@ export class CredentialMigrationService {
       await this.options.host.checkRelease();
     });
   }
+  setReleaseAuth(enabled: boolean, accountId: string | null) {
+    return this.exclusive(async () => {
+      const accounts = this.releaseAuthAccounts();
+      const selected =
+        accountId !== null && accounts.some((account) => account.id === accountId)
+          ? accountId
+          : null;
+      if (enabled && selected === null)
+        throw new AppError("validation", "请选择未停用的 GitHub 账号");
+      this.save({ releaseAuth: { enabled, accountId: selected } });
+    });
+  }
+  private releaseAuthAccounts(): Account[] {
+    const accounts = this.options.switcher.isShared
+      ? this.shared && this.sharedStorage
+        ? this.sharedStorage.accounts.list().filter((account) => this.visible.has(account.id))
+        : []
+      : this.options.storage.accounts.list();
+    return accounts
+      .filter((account) => account.provider === "github" && account.enabled)
+      .sort(
+        (left, right) =>
+          left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
+      );
+  }
+  private projectReleaseAuthAccount(account: Account): CredentialReleaseAuthAccount {
+    return {
+      id: account.id,
+      displayName: account.displayName,
+      maskedIdentifier: account.maskedIdentifier,
+      authMethod: account.authMethod,
+      authMethodLabel: resolveAuthMethodLabel(account, (offeringId) =>
+        this.options.providers.findOffering(offeringId),
+      ),
+      publicMetadata: { ...account.publicMetadata },
+    };
+  }
+  private async releaseAuthToken(): Promise<string | undefined> {
+    const settings = this.profile.releaseAuth;
+    if (!settings?.enabled || !settings.accountId) return undefined;
+    const account = this.releaseAuthAccounts().find((item) => item.id === settings.accountId);
+    if (!account) return undefined;
+    try {
+      const token = (await this.options.switcher.load(account.id)).secrets.accessToken;
+      return typeof token === "string" && token.length > 0 ? token : undefined;
+    } catch {
+      return undefined;
+    }
+  }
   installRelease(cachedOnly = false) {
     return this.exclusive(async () => {
       if (!this.options.host.installRelease)
@@ -1477,6 +1530,19 @@ export class CredentialMigrationService {
       deliveryAcknowledged,
       connected: !!this.shared,
       accounts: this.shared ? this.previews : (binding?.accounts ?? []),
+      releaseAuth: {
+        enabled: this.profile.releaseAuth?.enabled === true,
+        accountId:
+          this.profile.releaseAuth?.accountId &&
+          this.releaseAuthAccounts().some(
+            (account) => account.id === this.profile.releaseAuth?.accountId,
+          )
+            ? this.profile.releaseAuth.accountId
+            : null,
+        accounts: this.releaseAuthAccounts().map((account) =>
+          this.projectReleaseAuthAccount(account),
+        ),
+      },
       lastError: this.lastError,
       keyCleanupPending,
       sessionCleanupPending,

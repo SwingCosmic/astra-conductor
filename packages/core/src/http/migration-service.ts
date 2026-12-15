@@ -22,6 +22,8 @@ export function migrationHttpService(
     },
     selectDirectory: () => migration.selectDirectory(),
     checkRelease: () => migration.checkRelease(),
+    setReleaseAuth: (enabled: boolean, accountId: string | null) =>
+      migration.setReleaseAuth(enabled, accountId),
     installCachedRelease: () => migration.installRelease(true),
     installRelease: () => migration.installRelease(),
     install: () => migration.install(),

@@ -76,6 +76,7 @@ describe("service mode backend", () => {
         "POST /api/v1/credential-sharing/adopt",
         "POST /api/v1/credential-sharing/install",
         "POST /api/v1/credential-sharing/check-release",
+        "POST /api/v1/credential-sharing/release-auth",
         "POST /api/v1/credential-sharing/install-cached-release",
         "POST /api/v1/credential-sharing/install-release",
         "POST /api/v1/credential-sharing/uninstall",
@@ -158,6 +159,12 @@ describe("service mode backend", () => {
       ["rejoin-shared", { migrationKey: false }],
       ["rejoin-shared", { migrationKey: "wrong-key" }],
       ["rejoin-shared", { migrationKey, masterKey: "must-not-be-accepted" }],
+      ["release-auth", {}],
+      ["release-auth", { enabled: "true", accountId: null }],
+      ["release-auth", { enabled: true, accountId: 5 }],
+      ["release-auth", { enabled: true, accountId: null }],
+      ["release-auth", { enabled: true, accountId: "not-an-account" }],
+      ["release-auth", { enabled: false, accountId: null, unexpected: true }],
     ] as const;
     for (const [action, body] of invalidBodies) {
       const response = await fetch(`${instance.url}/v1/credential-sharing/${action}`, {
@@ -182,6 +189,7 @@ describe("service mode backend", () => {
         { acceptIndependentRefreshRisk: true, offlineSnapshotAt: "2026-11-09T01:00:00Z" },
       ],
       ["rejoin-shared", { migrationKey }],
+      ["release-auth", { enabled: false, accountId: null }],
     ] as const) {
       const response = await fetch(`${instance.url}/v1/credential-sharing/${action}`, {
         method: "POST",

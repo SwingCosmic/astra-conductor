@@ -258,6 +258,7 @@ async function setup() {
     }
     throw new Error("unexpected call");
   });
+  let releaseTokenProvider: (() => Promise<string | undefined>) | undefined;
   const host: BrokerHost = {
     localPackageDirectory: path.join(directory, "download"),
     inspect: async () => ({
@@ -267,6 +268,9 @@ async function setup() {
     }),
     install: async () => undefined,
     uninstall: async () => undefined,
+    setReleaseTokenProvider: (provider) => {
+      releaseTokenProvider = provider;
+    },
     connect: async (selectedVault, clientId) => {
       if (selectedVault !== connectedVaultDirectory) {
         connectedVaultDirectory = selectedVault;
@@ -313,6 +317,7 @@ async function setup() {
     initialize,
     call,
     service,
+    releaseToken: () => releaseTokenProvider?.(),
     disconnected: () => disconnected,
     deleteShared: () => {
       sharedRecords = [];
@@ -739,5 +744,73 @@ describe("profile-local credential migration", () => {
     await f.service.returnToPrivate(true);
     await f.service.switchToPrivate();
     expect(f.storage.accounts.get(account.id)).toBeNull();
+  });
+  it("persists a fixed GitHub account and exposes only its token for release queries", async () => {
+    const f = await setup();
+    const github: Account = {
+      ...account,
+      id: "github-1",
+      provider: "github",
+      offeringId: "github-copilot",
+      authMethod: "device-code",
+      stableIdentity: "github:1",
+      displayName: "octocat",
+      maskedIdentifier: "oc***at",
+      createdAt: "2026-11-06T00:00:00.000Z",
+      updatedAt: "2026-11-06T00:00:00.000Z",
+    };
+    const envelope = {
+      version: 1 as const,
+      accountId: github.id,
+      provider: "github",
+      authMethod: "device-code",
+      expiresAt: null,
+      secrets: { accessToken: "gho_test" },
+    };
+    await f.credentials.saveAccount(github, envelope);
+    await f.credentials.saveAccount(
+      { ...github, id: "github-disabled", stableIdentity: "github:2", enabled: false },
+      { ...envelope, accountId: "github-disabled", secrets: { accessToken: "gho_disabled" } },
+    );
+    expect((await f.service.getStatus()).releaseAuth).toMatchObject({
+      enabled: false,
+      accountId: null,
+      accounts: [
+        {
+          id: "github-1",
+          displayName: "octocat",
+          maskedIdentifier: "oc***at",
+          authMethod: "device-code",
+          authMethodLabel: "设备码",
+        },
+      ],
+    });
+    await expect(f.service.setReleaseAuth(true, "github-disabled")).rejects.toThrow(
+      "请选择未停用的 GitHub 账号",
+    );
+    await f.service.setReleaseAuth(true, github.id);
+    expect((await f.service.getStatus()).releaseAuth).toMatchObject({
+      enabled: true,
+      accountId: github.id,
+    });
+    await expect(f.releaseToken()).resolves.toBe("gho_test");
+
+    await f.service.stop();
+    const restarted = new CredentialMigrationService(f.options);
+    services.push(restarted);
+    await expect(f.releaseToken()).resolves.toBe("gho_test");
+    expect((await restarted.getStatus()).releaseAuth).toMatchObject({
+      enabled: true,
+      accountId: github.id,
+    });
+    await f.credentials.saveAccount({ ...github, enabled: false }, envelope);
+    await expect(f.releaseToken()).resolves.toBeUndefined();
+    await f.credentials.saveAccount(github, envelope);
+    await restarted.setReleaseAuth(false, github.id);
+    await expect(f.releaseToken()).resolves.toBeUndefined();
+    expect((await restarted.getStatus()).releaseAuth).toMatchObject({
+      enabled: false,
+      accountId: github.id,
+    });
   });
 });

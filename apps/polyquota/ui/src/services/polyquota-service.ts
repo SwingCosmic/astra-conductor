@@ -110,6 +110,7 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
     selectDirectory: unavailable,
     adoptVault: unavailable,
     checkRelease: unavailable,
+    setReleaseAuth: unavailable,
     installRelease: unavailable,
     install: unavailable,
     uninstall: unavailable,

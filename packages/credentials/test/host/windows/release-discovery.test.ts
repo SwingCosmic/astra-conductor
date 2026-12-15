@@ -86,3 +86,67 @@ it("discovers each new compatible version, checks again with a warm cache, and r
     await rm(root, { recursive: true, force: true });
   }
 });
+it("authenticates only release-list API requests and falls back anonymously on unavailable or rejected tokens", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "broker-discovery-auth-"));
+  const requests: { url: string; authorization: string | null }[] = [];
+  let rejectToken = false;
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const authorization = new Headers(init?.headers).get("authorization");
+    requests.push({ url: url.href, authorization });
+    if (url.hostname === "api.github.com") {
+      if (rejectToken && authorization) return new Response(null, { status: 401 });
+      return Response.json([
+        {
+          tag_name: "v2.0.0",
+          draft: false,
+          published_at: "2026-01-01",
+          assets: [{ name: "release.json" }],
+        },
+      ]);
+    }
+    if (url.pathname.endsWith("/provenance.json")) return new Response("2.0.0");
+    if (url.pathname.endsWith("/release.json"))
+      return Response.json({
+        name: "broker-win-x64.zip",
+        size: 1,
+        sha256: "0".repeat(64),
+      });
+    return new Response(null, { status: 404 });
+  };
+  try {
+    const release = new BrokerRelease(path.join(root, "manual"), fetcher, true, async () => {
+      return "gho_test_token";
+    });
+    await release.check();
+    expect(requests.filter((item) => item.url.includes("api.github.com"))).toEqual([
+      expect.objectContaining({ authorization: "Bearer gho_test_token" }),
+    ]);
+    expect(
+      requests
+        .filter((item) => !item.url.includes("api.github.com"))
+        .every((item) => item.authorization === null),
+    ).toBe(true);
+
+    requests.length = 0;
+    rejectToken = true;
+    await release.check();
+    const api = requests.filter((item) => item.url.includes("api.github.com"));
+    expect(api.map((item) => item.authorization)).toEqual(["Bearer gho_test_token", null]);
+
+    requests.length = 0;
+    rejectToken = false;
+    release.setApiTokenProvider(async () => {
+      throw new Error("vault unavailable");
+    });
+    await release.check();
+    expect(requests.find((item) => item.url.includes("api.github.com"))?.authorization).toBeNull();
+
+    requests.length = 0;
+    release.setApiTokenProvider(async () => "invalid token\n");
+    await release.check();
+    expect(requests.find((item) => item.url.includes("api.github.com"))?.authorization).toBeNull();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

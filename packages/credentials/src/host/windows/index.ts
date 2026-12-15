@@ -1,4 +1,8 @@
-import { BrokerRelease, type ReleaseDownloadStatus } from "./release.js";
+import {
+  BrokerRelease,
+  type ReleaseApiTokenProvider,
+  type ReleaseDownloadStatus,
+} from "./release.js";
 import { existsSync, readdirSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -73,6 +77,7 @@ export interface BrokerHost {
   ): Promise<string>;
   status?(vault: string): Promise<{ serviceState: string; brokerOwnership: string }>;
   releaseStatus?(): Promise<ReleaseDownloadStatus>;
+  setReleaseTokenProvider?(provider?: ReleaseApiTokenProvider): void;
   checkRelease?(): Promise<void>;
   installRelease?(cachedOnly?: boolean): Promise<void>;
   inspectPackage?(): Promise<LocalPackageState>;
@@ -341,6 +346,7 @@ export class WindowsBrokerHost implements BrokerHost {
   private readonly live = new Map<string, LiveGrant>();
   private readonly authorizationGenerations = new Map<string, number>();
   private authorizationSequence = 0;
+  private componentQueue: Promise<void> = Promise.resolve();
   private readonly release: BrokerRelease;
   constructor(
     readonly home: string,
@@ -348,15 +354,20 @@ export class WindowsBrokerHost implements BrokerHost {
     private readonly clientDirectory: string,
     private readonly existingAuthorizationOnly = false,
     releaseFetch: typeof fetch = fetch,
+    releaseTokenProvider?: ReleaseApiTokenProvider,
   ) {
     this.release = new BrokerRelease(
       localPackageDirectory,
       releaseFetch,
       !existingAuthorizationOnly && process.platform === "win32" && process.arch === "x64",
+      releaseTokenProvider,
     );
   }
   releaseStatus() {
     return this.release.status();
+  }
+  setReleaseTokenProvider(provider?: ReleaseApiTokenProvider) {
+    this.release.setApiTokenProvider(provider);
   }
   async inspectPackage(): Promise<LocalPackageState> {
     if (!(await exists(this.localPackageDirectory))) return "missing";
@@ -367,7 +378,18 @@ export class WindowsBrokerHost implements BrokerHost {
       return "invalid";
     }
   }
-  async inspect(): ReturnType<BrokerHost["inspect"]> {
+  private enqueueComponent<T>(action: () => Promise<T>): Promise<T> {
+    const run = this.componentQueue.then(action);
+    this.componentQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+  inspect(): ReturnType<BrokerHost["inspect"]> {
+    return this.enqueueComponent(() => this.inspectUnlocked());
+  }
+  private async inspectUnlocked(): ReturnType<BrokerHost["inspect"]> {
     const details: Pick<
       ComponentInstallation,
       "installedVersion" | "installationDirectory" | "installedApiLevel"
@@ -420,16 +442,27 @@ export class WindowsBrokerHost implements BrokerHost {
       };
     }
   }
-  private async controller(
+  private controller(
     command: string,
     args: string[] = [],
     input?: unknown,
     external?: string,
     manifestHash?: string,
   ): Promise<unknown> {
+    return this.enqueueComponent(() =>
+      this.controllerUnlocked(command, args, input, external, manifestHash),
+    );
+  }
+  private async controllerUnlocked(
+    command: string,
+    args: string[],
+    input?: unknown,
+    external?: string,
+    manifestHash?: string,
+  ): Promise<unknown> {
     let directory = external ?? this.localPackageDirectory;
     if (!external) {
-      const installed = await this.inspect();
+      const installed = await this.inspectUnlocked();
       requireValue(installed.installState !== "incompatible", "component-incompatible");
       requireValue(
         installed.installState === "installed" && installed.installationDirectory,

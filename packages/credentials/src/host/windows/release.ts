@@ -37,20 +37,47 @@ export interface ReleaseDownloadStatus {
   downloadPercent?: number;
 }
 
+/** Optional GitHub access token provider used only for release-list API requests. */
+export type ReleaseApiTokenProvider = () => Promise<string | undefined>;
+
+function validApiToken(value: unknown): string | undefined {
+  return typeof value === "string" && /^[\x21-\x7e]{1,4096}$/.test(value) ? value : undefined;
+}
+
+async function resolveApiToken(provider?: ReleaseApiTokenProvider): Promise<string | undefined> {
+  if (!provider) return undefined;
+  try {
+    return validApiToken(await provider());
+  } catch {
+    return undefined;
+  }
+}
+
 async function fetchAsset(
   fetcher: typeof fetch,
   url: string,
   limit: number,
   signal: AbortSignal,
   progress?: (received: number) => void,
+  apiToken?: string,
 ) {
   try {
-    const response = await fetcher(url, { credentials: "omit", signal });
+    const request = (token?: string) =>
+      fetcher(url, {
+        credentials: "omit",
+        signal,
+        ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+      });
+    let response = await request(apiToken);
+    if (response.status === 401 && apiToken) {
+      await response.body?.cancel().catch(() => undefined);
+      response = await request();
+    }
     if (
       response.status === 429 ||
       (response.status === 403 && response.headers.get("x-ratelimit-remaining") === "0")
     ) {
-      await response.body?.cancel();
+      await response.body?.cancel().catch(() => undefined);
       throw new BrokerError("release-rate-limited");
     }
     requireValue(response.ok && response.body, "release-download-failed");
@@ -133,11 +160,16 @@ async function verified(
   return { version, asset, bundle, manifest };
 }
 
-export async function findLatestRelease(fetcher: typeof fetch, signal: AbortSignal) {
+export async function findLatestRelease(
+  fetcher: typeof fetch,
+  signal: AbortSignal,
+  tokenProvider?: ReleaseApiTokenProvider,
+) {
+  const apiToken = await resolveApiToken(tokenProvider);
   const versions = new Set<string>();
   for (let page = 1; ; page++) {
     const url = `https://api.github.com/repos/${repository}/releases?per_page=100&page=${page}`;
-    const bytes = await fetchAsset(fetcher, url, 16 * 1024 * 1024, signal);
+    const bytes = await fetchAsset(fetcher, url, 16 * 1024 * 1024, signal, undefined, apiToken);
     let releases: unknown;
     try {
       releases = JSON.parse(bytes.toString("utf8"));
@@ -189,8 +221,13 @@ export class BrokerRelease {
     localPackageDirectory: string,
     private readonly fetcher: typeof fetch,
     private readonly enabled: boolean,
+    private tokenProvider?: ReleaseApiTokenProvider,
   ) {
     this.parent = path.dirname(localPackageDirectory);
+  }
+
+  setApiTokenProvider(provider?: ReleaseApiTokenProvider) {
+    this.tokenProvider = provider;
   }
 
   private async cachedVersions() {
@@ -222,7 +259,11 @@ export class BrokerRelease {
   async check() {
     requireValue(this.enabled, "component-incompatible");
     this.latest = undefined;
-    const release = await findLatestRelease(this.fetcher, AbortSignal.timeout(120_000));
+    const release = await findLatestRelease(
+      this.fetcher,
+      AbortSignal.timeout(120_000),
+      this.tokenProvider,
+    );
     this.latest = release.version;
     return release;
   }

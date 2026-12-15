@@ -76,6 +76,10 @@ export interface RetiredBinding {
   keyCleanupPending: boolean;
   sessionCleanupPending: boolean;
 }
+export interface ReleaseAuthProfile {
+  enabled: boolean;
+  accountId: string | null;
+}
 export interface MigrationProfile {
   formatVersion: 1;
   product: Product;
@@ -86,6 +90,7 @@ export interface MigrationProfile {
   cleanup?: RetiredBinding[];
   previousDirectory?: string;
   lastImportId?: string;
+  releaseAuth?: ReleaseAuthProfile;
 }
 
 export function keyFile(directory: string, keyRef: string): string {
@@ -243,6 +248,12 @@ function parseMigrationProfile(
         !current || (current.keyRef !== task.keyRef && current.clientId !== task.clientId),
       );
     }
+  }
+  if (record.releaseAuth !== undefined) {
+    const releaseAuth = object(record.releaseAuth, ["enabled", "accountId"]);
+    requireValue(typeof releaseAuth.enabled === "boolean");
+    requireValue(releaseAuth.accountId === null || typeof releaseAuth.accountId === "string");
+    if (typeof releaseAuth.accountId === "string") id(releaseAuth.accountId);
   }
   return record as unknown as MigrationProfile;
 }

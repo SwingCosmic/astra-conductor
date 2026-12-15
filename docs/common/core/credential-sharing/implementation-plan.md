@@ -37,6 +37,8 @@ PolyQuota 0.6.1 与 GraphAgent 0.2.1 的桌面凭据管理页通过公共 `insta
 
 宿主使用 Sigstore 公共信任根验证 Fulcio 证书链、透明日志、签名时间及 DSSE 签名，并核对 GitHub Actions OIDC 签发者、官方仓库、`release.yml` 工作流、推送标签与托管 runner。签名声明同时覆盖 `release.json` 和 ZIP 的摘要；资产名称和字节数来自已签名清单。后续版本只需沿用同一工作流发布同格式资产。随客户端分发的信任根来自 Sigstore 公共 TUF 仓库，按签发机构和日志密钥轮换独立维护。[校验实现](../../../../packages/credentials/src/host/windows/release-provenance.ts)
 
+凭据管理页的发行操作下方提供复选框开启授权，右侧账号下拉框列出当前活动凭据后端中所有未停用的 GitHub 账号，默认选中第一个。启用并保存后，本端 credential-sharing profile 固定记录所选账号 ID；发行列表 API 请求携带该账号的 OAuth `accessToken`，仅在 `api.github.com` 上作为 `Authorization: Bearer` 发送。令牌不可用、账号停用或请求返回 401 时回退匿名查询；`release.json`、`provenance.json` 与 ZIP 资产下载不携带该令牌，验签与缓存流程不变。宿主串行执行组件检查与控制器命令；安装期间并发到达的状态查询会等待当前组件操作完成，避免清理旧组件时与旧控制器进程重叠。
+
 ZIP 和签名证据按版本缓存在 `%LOCALAPPDATA%/AstraCredentialBroker/downloads/win-x64/`。离线安装重新验签并核对 ZIP 摘要。只有 ZIP 的旧缓存首次在线校验后会补存证明，内容匹配时复用已有 ZIP。每次安装在独占临时目录解包，检查文件路径、重复项、组件清单及文件摘要后调用独立控制器。下载或校验失败时保留原安装及凭据。手动放置的组件目录继续由“安装本地包”处理。
 
 两端真实下载与共享接入可通过 `pnpm --filter @astra-conductor/polyquota test:credential-sharing-loop --release` 复测。该用例在隔离的 Windows 用户数据目录分别从两款产品页面安装，并验证重装、导出和对端接入。

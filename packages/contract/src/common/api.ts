@@ -153,6 +153,10 @@ export const credentialOperations = {
     void
   >("POST", `${credentialPath}/adopt`, { body, voidResult: true }),
   checkRelease: credentialVoid("check-release", 130_000),
+  setReleaseAuth: apiOperation<
+    CredentialCommandContext & { enabled: boolean; accountId: string | null },
+    void
+  >("POST", `${credentialPath}/release-auth`, { body, voidResult: true }),
   installCachedRelease: credentialVoid("install-cached-release", 180_000),
   installRelease: apiOperation<CredentialCommandContext, void>(
     "POST",

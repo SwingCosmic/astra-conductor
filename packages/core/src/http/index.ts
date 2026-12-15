@@ -52,6 +52,7 @@ export interface CredentialHttpService {
   selectDirectory?(): Awaitable<unknown>;
   adoptVault?(vaultDirectory: string, clientId?: string): Awaitable<unknown>;
   checkRelease?(): Awaitable<unknown>;
+  setReleaseAuth?(enabled: boolean, accountId: string | null): Awaitable<unknown>;
   installCachedRelease?(): Awaitable<unknown>;
   installRelease?(): Awaitable<unknown>;
   install?(): Awaitable<unknown>;
@@ -252,6 +253,14 @@ export function createCredentialRoutes(
     return value;
   };
   route("GET", "/api/v1/credential-sharing/status", () => service.getStatus());
+  route("POST", "/api/v1/credential-sharing/release-auth", async (c) => {
+    const request = await credentialCommand(c, ["enabled", "accountId"]);
+    if (typeof request.enabled !== "boolean") invalid();
+    const accountId = request.accountId === null ? null : parseAccountId(request.accountId);
+    return service.setReleaseAuth
+      ? service.setReleaseAuth(request.enabled, accountId)
+      : unavailable();
+  });
   const actions = {
     "select-directory": "selectDirectory",
     "check-release": "checkRelease",
