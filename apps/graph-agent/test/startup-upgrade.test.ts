@@ -163,9 +163,23 @@ async function seedLegacyGraphAgentProfile(
       `INSERT INTO model_packs (revision, schema_version, digest, content_json) VALUES (?, 2, ?, ?)`,
     ).run(legacyPack.document.revision, legacyPack.digest, JSON.stringify(legacyPack.document));
 
-    db.prepare(
-      `UPDATE model_state SET selected_config_id = 1, protocol = 'gemini-generate-content', binding_revision = 'old-state-rev' WHERE id = 1`,
-    ).run();
+    db.exec(`
+      DROP TABLE model_state;
+      CREATE TABLE model_state (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        settings_revision TEXT NOT NULL,
+        active_pack TEXT NOT NULL,
+        previous_pack TEXT,
+        selected_config_id INTEGER REFERENCES model_configs(id) ON DELETE SET NULL,
+        protocol TEXT,
+        operation_id TEXT,
+        profile_id TEXT,
+        binding_revision TEXT
+      );
+      INSERT INTO model_state(id, settings_revision, active_pack, selected_config_id, protocol, binding_revision)
+      VALUES (1, '0', '$bundled', 1, 'gemini-generate-content', 'old-state-rev');
+      DELETE FROM schema_migrations WHERE version = 7;
+    `);
 
     db.prepare(
       `INSERT INTO business_cache (source, kind, entry_key, value_json) VALUES ('shared:v1', 'projection', 'k1', '{}')`,
@@ -423,5 +437,20 @@ describe("GraphAgent startup upgrader", () => {
       expect(webRes.status.error?.canSwitchToPrivate).toBe(false);
     }
     expect(existsSync(path.join(webDir, "data-version.json"))).toBe(false);
+  });
+
+  it("opens a v7 database whose model_state has retired test-binding columns without error", async () => {
+    const dir = createTempDir("ga-v7-upgrade-");
+    const db = new GraphBusinessDatabase(dir);
+    db.db.close();
+
+    const res = await new StartupUpgradeRunner(
+      createGraphAgentUpgradePlan({
+        directory: dir,
+        hasPrivateStorage: true,
+        activate: async () => "ready",
+      }),
+    ).run({ emit: () => undefined });
+    expect(res.kind).toBe("ready");
   });
 });

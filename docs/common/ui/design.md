@@ -17,7 +17,8 @@
 | 代码 | 目标位置与责任 |
 | --- | --- |
 | 壳、导航、表单、交互控制 | `shared-ui` 内按 shell、components、providers、credentials、ports 等目录组织。接入页和凭据页共用目录驱动的表单、操作反馈和订阅实现。Vue 使用工作区统一的 peer 依赖 |
-| 产品页面 | 各自的 `apps/<product>/ui/src/pages/`。阶段一已把共用部分抽到 `packages/shared-ui`，用量、通知设置和产品装配留在 PolyQuota 应用。GraphAgent 的主页、模型配置及后续业务页由 GraphAgent 应用注册。每个产品的 Web 与 Electron 使用同一个 UI 入口 |
+| 产品页面 | 各自的 `apps/<product>/ui/src/pages/`，只放由应用入口直接挂载的页面。阶段一已把共用部分抽到 `packages/shared-ui`，用量、通知设置和产品装配留在 PolyQuota 应用。GraphAgent 的主页、模型配置及后续业务页由 GraphAgent 应用注册。每个产品的 Web 与 Electron 使用同一个 UI 入口 |
+| 页面专属的业务组件 | 各自的 `apps/<product>/ui/src/components/<业务域>/`，例如 GraphAgent 的 `test-chat`、`models` 和 `custom-providers`；跨页面复用的通用组件直接放在 `components/` 根目录，避免与页面平铺在 `pages/` |
 | 线上接口与组件接口 | 请求、响应、事件、错误和格式校验取自 `contract/common` 及本产品的契约子入口。页面控制器和 Vue 注入键放在 `shared-ui`，通过浏览器端的 fetch/SSE 适配器调用 Hono。规则判定、持久化和操作授权在服务侧完成 |
 
 供应商方案阶段一已完成统一契约、页面与构建入口迁移，并清理旧包；共用组件已抽出，两端使用同一供应商与凭据页。[产品服务契约](../../../packages/contract/src/polyquota/service.ts)

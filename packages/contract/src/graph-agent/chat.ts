@@ -1,50 +1,15 @@
 import {
   protocolFamilyDescriptors,
-  type BillingEstimate,
+  resolveEndpointProtocol,
+  parseAccountId,
   type JsonValue,
+  type ModelFacts,
+  type ModelSelection,
 } from "../common/index.js";
 import { apiOperation } from "../common/api.js";
 import type { ServiceResult } from "../common/dto/errors.js";
 import type { CommandContext } from "../common/service.js";
 import { exact, fail, object, parseCommandContext } from "../common/validation/request.js";
-
-export interface TestChatRequest extends CommandContext {
-  expectedSettingsRevision: string;
-  expectedBindingRevision: string;
-  prompt: string;
-}
-
-export interface TestChatUsage {
-  inputTokens?: number;
-  outputTokens?: number;
-  cacheReadTokens?: number;
-  cacheWriteTokens?: number;
-  reasoningTokens?: number;
-}
-export interface ChatCharge {
-  rateCard?: { id: string; revision: string };
-  status: BillingEstimate["status"] | "actual";
-  currency: string | null;
-  amount: string | null;
-  estimate: BillingEstimate | null;
-}
-export interface ChatResultRequest extends CommandContext {
-  callId: string;
-}
-export interface TestChatResult {
-  text: string;
-  callId: string;
-  usage?: TestChatUsage;
-  charge: ChatCharge;
-}
-
-export interface IGraphAgentChatService {
-  nativeChat(input: NativeChatRequest, signal?: AbortSignal): Promise<Response>;
-  nativeModels(input: NativeModelsRequest, signal?: AbortSignal): Promise<Response>;
-  getChatCharge(input: ChatResultRequest): Promise<ServiceResult<ChatCharge>>;
-  closeChatResult(input: ChatResultRequest): Promise<ServiceResult<void>>;
-  testChat(input: TestChatRequest, signal?: AbortSignal): Promise<ServiceResult<TestChatResult>>;
-}
 
 const proxy = "/api/v1/graph-agent/proxy";
 export const nativeChatPaths = {
@@ -53,32 +18,101 @@ export const nativeChatPaths = {
   "anthropic-messages": proxy + "/anthropic/v1/messages",
 } as const;
 export type NativeChatProtocol = keyof typeof nativeChatPaths;
-export interface NativeChatRequest extends Omit<TestChatRequest, "prompt"> {
+
+export function isNativeChatProtocol(value: string): value is NativeChatProtocol {
+  return Object.hasOwn(nativeChatPaths, value);
+}
+
+export interface ChatThinkingOverride {
+  thinkingEnabled?: boolean;
+  effort?: string | null;
+}
+
+export interface PrepareChatRequest extends CommandContext {
+  selection: ModelSelection;
+  expectedSettingsRevision: string;
+  expectedBindingRevision: string;
+  thinking?: ChatThinkingOverride;
+  previewOnly?: boolean;
+}
+
+export interface ChatEnvironmentSnapshot {
+  localTime: string;
+  timeZone: string;
+  platform: string;
+  arch: string;
+  hostRuntime: "desktop" | "web";
+  mode: "chat";
+  securityPolicy: "chat-restricted";
+  providerId: string;
+  offeringId: string;
+  modelId: string;
+  protocol: NativeChatProtocol;
+  contextWindow: number | null;
+  maxOutputTokens: number | null;
+}
+
+export interface PrepareChatResult {
+  prepareId?: string;
+  expiresAt?: string;
+  instanceId: string;
+  contextId: string;
+  selection: ModelSelection;
+  bindingRevision: string;
+  settingsRevision: string;
+  protocol: NativeChatProtocol;
+  method: "POST";
+  baseUrl: string;
+  relativePath: string;
+  upstreamModelId: string;
+  consumedParameters: ("effort" | "window")[];
+  effectiveThinking: {
+    reasoningMode: ModelFacts["reasoningMode"];
+    thinkingEnabled: boolean;
+    effort: string | null;
+  };
+  systemPrompt: string;
+  environment: ChatEnvironmentSnapshot;
+  headers: Record<string, string>;
+  body: Record<string, JsonValue>;
+  warnings: { code: string; message: string }[];
+}
+
+export interface NativeChatRequest {
+  prepareId: string;
   protocol: NativeChatProtocol;
   body: Record<string, JsonValue>;
 }
+
 export interface NativeModelsRequest extends CommandContext {
   family: "openai" | "anthropic" | "gemini";
   accountId: string;
   familyBindingRevision: string;
   query?: Record<string, string>;
 }
+
+export interface IGraphAgentChatService {
+  prepareChat(input: PrepareChatRequest): Promise<ServiceResult<PrepareChatResult>>;
+  nativeChat(input: NativeChatRequest, signal?: AbortSignal): Promise<Response>;
+  nativeModels(input: NativeModelsRequest, signal?: AbortSignal): Promise<Response>;
+}
+
 const localHeaders = (input: CommandContext) => ({
   "X-GraphAgent-Instance-Id": input.instanceId,
   "X-GraphAgent-Context-Id": input.contextId,
 });
+
 export const nativeChatOperation = {
   method: "POST" as const,
   path: (input: NativeChatRequest) => nativeChatPaths[input.protocol],
   headers: (input: NativeChatRequest) => ({
-    ...localHeaders(input),
-    "X-GraphAgent-Settings-Revision": input.expectedSettingsRevision,
-    "X-GraphAgent-Binding-Revision": input.expectedBindingRevision,
+    "X-GraphAgent-Prepare-Id": input.prepareId,
     "Content-Type": "application/json",
     Accept: input.body.stream === true ? "text/event-stream, application/json" : "application/json",
   }),
   body: (input: NativeChatRequest) => input.body,
 };
+
 export const nativeModelsOperation = {
   method: "GET" as const,
   path: (input: NativeModelsRequest) => {
@@ -96,54 +130,86 @@ export const nativeModelsOperation = {
   }),
 };
 
-export function parseTestChatRequest(value: unknown): TestChatRequest {
-  const request = object(value, "testChat");
-  exact(
-    request,
-    ["instanceId", "contextId", "expectedSettingsRevision", "expectedBindingRevision", "prompt"],
-    "testChat",
-  );
-  const revision = (key: "expectedSettingsRevision" | "expectedBindingRevision") => {
-    const field = request[key];
-    if (typeof field !== "string" || !field || field.length > 256 || /[\s\x00-\x1f]/.test(field))
-      return fail(key);
-    return field;
-  };
+function label(value: unknown, path: string, max = 256): string {
   if (
-    typeof request.prompt !== "string" ||
-    !request.prompt.trim() ||
-    request.prompt.length > 16_384
-  ) {
-    return fail("prompt");
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.length > max ||
+    /[\x00-\x1f\x7f]/.test(value)
+  )
+    return fail(path);
+  return value;
+}
+
+function revision(
+  request: Record<string, unknown>,
+  key: "expectedSettingsRevision" | "expectedBindingRevision",
+) {
+  const field = request[key];
+  if (typeof field !== "string" || !field || field.length > 256 || /[\s\x00-\x1f]/.test(field))
+    return fail(key);
+  return field;
+}
+
+function parseChatSelection(value: unknown): ModelSelection {
+  const row = object(value, "selection");
+  exact(row, ["accountId", "providerId", "protocol", "protocolFamily", "modelId"], "selection");
+  const protocol = resolveEndpointProtocol(row.protocol, row.protocolFamily);
+  if (!isNativeChatProtocol(protocol)) return fail("selection.protocol");
+  return {
+    accountId: parseAccountId(row.accountId),
+    providerId: label(row.providerId, "selection.providerId"),
+    protocol,
+    modelId: label(row.modelId, "selection.modelId", 512),
+  };
+}
+
+function parseThinkingOverride(value: unknown): ChatThinkingOverride {
+  const row = object(value, "thinking");
+  exact(row, ["thinkingEnabled", "effort"], "thinking");
+  if (row.thinkingEnabled !== undefined && typeof row.thinkingEnabled !== "boolean")
+    return fail("thinking.thinkingEnabled");
+  if (row.effort !== undefined && row.effort !== null) {
+    label(row.effort, "thinking.effort", 64);
   }
   return {
-    ...parseCommandContext(request),
-    expectedSettingsRevision: revision("expectedSettingsRevision"),
-    expectedBindingRevision: revision("expectedBindingRevision"),
-    prompt: request.prompt,
+    ...(typeof row.thinkingEnabled === "boolean" && { thinkingEnabled: row.thinkingEnabled }),
+    ...(row.effort !== undefined && { effort: row.effort as string | null }),
   };
 }
 
-export const testChatPath = "/api/v1/graph-agent/chat";
-export const testChatOperation = apiOperation<TestChatRequest, TestChatResult>(
-  "POST",
-  testChatPath,
-  { body: (input) => input, parseInput: parseTestChatRequest, timeoutMs: 125_000 },
-);
-
-function parseResultRequest(value: unknown): ChatResultRequest {
-  const row = object(value, "chatResult");
-  exact(row, ["instanceId", "contextId", "callId"], "chatResult");
-  if (typeof row.callId !== "string" || !/^[-a-f0-9]{36}$/.test(row.callId)) return fail("callId");
-  return { ...parseCommandContext(row), callId: row.callId };
+export function parsePrepareChatRequest(value: unknown): PrepareChatRequest {
+  const request = object(value, "prepareChat");
+  exact(
+    request,
+    [
+      "instanceId",
+      "contextId",
+      "selection",
+      "expectedSettingsRevision",
+      "expectedBindingRevision",
+      "thinking",
+      "previewOnly",
+    ],
+    "prepareChat",
+  );
+  if (request.previewOnly !== undefined && typeof request.previewOnly !== "boolean")
+    return fail("previewOnly");
+  return {
+    ...parseCommandContext(request),
+    selection: parseChatSelection(request.selection),
+    expectedSettingsRevision: revision(request, "expectedSettingsRevision"),
+    expectedBindingRevision: revision(request, "expectedBindingRevision"),
+    ...(request.thinking !== undefined && { thinking: parseThinkingOverride(request.thinking) }),
+    ...(request.previewOnly !== undefined && { previewOnly: request.previewOnly }),
+  };
 }
-export const getChatChargeOperation = apiOperation<ChatResultRequest, ChatCharge>(
+
+export const chatPath = "/api/v1/graph-agent/chat";
+export const prepareChatPath = chatPath + "/prepare";
+
+export const prepareChatOperation = apiOperation<PrepareChatRequest, PrepareChatResult>(
   "POST",
-  testChatPath + "/charge",
-  { body: (i) => i, parseInput: parseResultRequest },
-);
-export const closeChatResultOperation = apiOperation<ChatResultRequest, void>(
-  "POST",
-  testChatPath + "/close",
-  { body: (i) => i, parseInput: parseResultRequest },
+  prepareChatPath,
+  { body: (input) => input, parseInput: parsePrepareChatRequest },
 );

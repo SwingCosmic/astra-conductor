@@ -28,6 +28,7 @@ import type {
   ModelDraftTarget,
   ModelRefSelection,
   ChangeModelPackRequest,
+  ChatCandidatesSnapshot,
   ModelPack,
   SaveModelDraftRequest,
   EstimateModelCostRequest,
@@ -46,7 +47,6 @@ import type {
   PreviewModelRequest,
   ReadModelDetailRequest,
   RefreshCatalogRequest,
-  SaveModelSelectionRequest,
   SelectPresetRequest,
   ModelEndpointSupport,
   ReadEndpointSelectionRequest,
@@ -644,6 +644,7 @@ const readModelDetailOperation = {
 };
 export const graphModelOperations = {
   getSnapshot: apiOperation<void, GraphModelSnapshot>("GET", root + "snapshot"),
+  listChatCandidates: apiOperation<void, ChatCandidatesSnapshot>("GET", root + "chat-candidates"),
   listModels: listModelsOperation,
   readModelDetail: readModelDetailOperation,
   estimateModelCost: command<EstimateModelCostRequest, BillingEstimate>(
@@ -796,26 +797,6 @@ export const graphModelOperations = {
       )
         return fail("duplicate changes");
       return { ...bound(row), expectedSettingsRevision: baseline(row), changes, priceChanges };
-    },
-  ),
-  saveModelSelection: command<SaveModelSelectionRequest, GraphModelSnapshot>(
-    "selection/save",
-    [...contextKeys, "expectedSettingsRevision", "choice"],
-    (row) => {
-      const common = { ...parseCommandContext(row), expectedSettingsRevision: baseline(row) };
-      if (row.choice === null) return { ...common, choice: null };
-      const item = object(row.choice, "choice");
-      exact(item, ["selection", "expectedBindingRevision", "parameters"], "choice");
-      return {
-        ...common,
-        choice: {
-          selection: selection(item.selection),
-          expectedBindingRevision: label(item.expectedBindingRevision, "expectedBindingRevision"),
-          ...(item.parameters !== undefined && {
-            parameters: parseModelParameters(item.parameters),
-          }),
-        },
-      };
     },
   ),
   readEndpointSelection: command<ReadEndpointSelectionRequest, ModelEndpointSupport>(

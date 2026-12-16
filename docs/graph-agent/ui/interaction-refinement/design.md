@@ -147,7 +147,7 @@
 **现状根因**：
 1. [ProvidersPage.vue](../../../../packages/shared-ui/src/providers/ProvidersPage.vue) 的 `.provider-account-row` 在 `styles.css` 中定义了 7 列固定 Grid（`auto minmax(190px, 1fr) minmax(110px, auto) minmax(100px, auto) auto auto auto`），但模板把多达 5 个带 `v-if` 的条件按钮（含 `#account-actions` 插槽里的「模型配置」）直接作为平级子元素放入 Grid，实际子元素数在 5–9 个之间变化。多于 7 个时末尾按钮直接换行掉到头像下方；少于 7 个时按钮左偏错位。
 2. `.provider-summary` 定义为 5 列 Grid，当「添加账号」隐藏时，右侧展开箭头向中间漂移；描述文字与 `.method-chips` 争抢空间。
-3. [CustomProvidersPanel.vue](../../../../apps/graph-agent/ui/src/pages/CustomProvidersPanel.vue) 的 `.custom-account-row` 同时叠加了 Grid 类 `.provider-account-row` 与 Flex 类 `.custom-account-row`，且内置行使用 `.account-state`（圆点+文字）、自定义行使用 `.status-pill`（底色徽章），按钮高度在 `24px / 28px / 30px / 34px` 间参差不齐。
+3. [CustomProvidersPanel.vue](../../../../apps/graph-agent/ui/src/components/custom-providers/CustomProvidersPanel.vue) 的 `.custom-account-row` 同时叠加了 Grid 类 `.provider-account-row` 与 Flex 类 `.custom-account-row`，且内置行使用 `.account-state`（圆点+文字）、自定义行使用 `.status-pill`（底色徽章），按钮高度在 `24px / 28px / 30px / 34px` 间参差不齐。
 
 **调整方案**：内置与自定义供应商卡片及账号行共用一套确定性三段布局：
 
@@ -328,7 +328,6 @@ flowchart LR
        configuredProtocols: EndpointProtocol[];
        /** 若远端或预置已声明，可直接用于目录筛选 */
        inferredOperations: ProviderOperation[];
-       isSavedTestModel: boolean;
      }
 
      export interface FamilyCatalogView {
@@ -411,9 +410,9 @@ export interface CredentialWizardProjection {
    - 在 `packages/contract/src/common/dto/provider.ts` 的 `ProviderSummary` / `AccountConnectionSummary` 中显式下发 `isCustom: boolean`（`true` 表示本地自定义供应商，不再在前端用 `providerId.startsWith("custom-")` 或 `provider === "compatible-api-key"` 猜测）与 `authMethodLabel: string`（服务端结合 offering 认证说明生成，消除自定义行写死「API Key」）。
 2. **推理强度候选随目录条目下发与标签表收口**：
    - 在 `ModelEntryView.parameterTemplate.fields.effort.choices`（或 `fields.effortLevels`）由服务端下发可用推理档位，删除 `ModelFactsPanel.vue` 内硬编码的候选数组。
-   - 将分散在 `ModelFactsPanel.vue` 中的来源短签与费用状态文案统一归并到 [catalog-labels.ts](../../../../apps/graph-agent/ui/src/pages/catalog-labels.ts)。
+   - 将分散在 `ModelFactsPanel.vue` 中的来源短签与费用状态文案统一归并到 [catalog-labels.ts](../../../../apps/graph-agent/ui/src/components/models/catalog-labels.ts)。
 3. **自定义供应商编辑器按协议族聚合根地址（消除重复输入框）**：
-   - 现状：[CustomProviderEditor.vue](../../../../apps/graph-agent/ui/src/pages/CustomProviderEditor.vue) 在每个明细端点行（`openai-chat`、`openai-responses`、`openai-images-generations`）都渲染一个「API 根地址」输入框，修改任一个会悄悄同步覆写同族其他行，用户难以理解为何同族出现多个相同的地址框。
+   - 现状：[CustomProviderEditor.vue](../../../../apps/graph-agent/ui/src/components/custom-providers/CustomProviderEditor.vue) 在每个明细端点行（`openai-chat`、`openai-responses`、`openai-images-generations`）都渲染一个「API 根地址」输入框，修改任一个会悄悄同步覆写同族其他行，用户难以理解为何同族出现多个相同的地址框。
    - 调整：编辑器内每个 offering 按**协议族卡片**组织——顶部填一次「协议族 API 根地址」（如 OpenAI 族 `https://relay.example/v1`）与折叠的「协议族认证与公共参数」，下方以勾选芯片/子行列表启用该族下的具体明细端点（如 `Chat Completions`、`Responses`、`图片生成`）并按需展开单端点的专属参数（`chatOutputLimitField`、`requestRule`）。底层保存仍产出相同的 `CustomOffering.routes` 与 `familyPolicies`，无需破坏现有 SQLite 表结构。
 
 ---

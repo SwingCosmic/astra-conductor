@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 import type { ModelEntryView, RateCard } from "@astra-conductor/contract/graph-agent";
 import { entryQuotes } from "../src/server/model-quotes.js";
-import { compareAmount } from "../ui/src/pages/amounts.js";
 
 const card: RateCard = {
   rateCardId: "media",
@@ -77,11 +76,4 @@ it("quotes flat prices only when no effective card covers them", () => {
     "prices" | "rateCard" | "rateCards"
   >;
   expect(entryQuotes(covered).every((r) => r.planKey === "default")).toBe(true);
-});
-it("orders exact decimal amounts including zero without IEEE-754 rounding", () => {
-  expect(compareAmount("000.10", "0.1")).toBe(0);
-  expect(compareAmount("0", "0.00000000000000000001")).toBeLessThan(0);
-  expect(compareAmount("10000000000000000000000.11", "10000000000000000000000.10")).toBeGreaterThan(
-    0,
-  );
 });

@@ -17,9 +17,16 @@ import {
   withStartupUpgrade,
 } from "@astra-conductor/shared-ui/services";
 import { withGraphModels } from "./model-management.js";
-import type { InjectionKey } from "vue";
+import { inject, type InjectionKey } from "vue";
 
 export const graphServiceKey: InjectionKey<IGraphAgentService> = Symbol("graphAgentService");
+
+/** 取组件树中注入的 GraphAgent 服务；未提供时立即报错，而不是带着 undefined 继续渲染。 */
+export function useGraphService(): IGraphAgentService {
+  const service = inject(graphServiceKey);
+  if (!service) throw new Error("GraphAgent service was not provided");
+  return service;
+}
 
 const GraphAgentServiceBase = mixin(
   ServiceClientBase,

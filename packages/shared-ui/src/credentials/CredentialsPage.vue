@@ -432,12 +432,7 @@ onUnmounted(() => {
           <div class="field-group">
             <label for="cred-web-directory">共享目录</label>
             <div class="input-with-action">
-              <input
-                id="cred-web-directory"
-                v-model.trim="directory"
-                aria-label="共享目录"
-                :disabled="busy"
-              />
+              <input id="cred-web-directory" v-model.trim="directory" :disabled="busy" />
               <button
                 v-if="status.directorySelectionAvailable"
                 type="button"
@@ -450,7 +445,7 @@ onUnmounted(() => {
             </div>
           </div>
           <label
-            >客户端身份<input v-model="clientId" aria-label="客户端身份" :disabled="busy"
+            >客户端身份<input id="cred-web-client-id" v-model="clientId" :disabled="busy"
           /></label>
           <div class="sharing-actions">
             <button class="primary-action" :disabled="busy || !directory">
@@ -487,7 +482,7 @@ onUnmounted(() => {
               <input
                 id="cred-desktop-directory"
                 v-model.trim="directory"
-                :aria-label="form === 'export' ? '导出目录' : '导入目录'"
+                :data-form-mode="form"
                 :disabled="busy || !!status.operation?.vaultDirectory"
                 @input="preview = null"
               />
@@ -507,10 +502,10 @@ onUnmounted(() => {
           </p>
           <label v-else
             >迁移密钥<input
+              id="cred-import-key"
               v-model="inputKey"
               type="password"
               autocomplete="off"
-              aria-label="导入迁移密钥"
               :disabled="busy"
           /></label>
           <div class="sharing-actions">
@@ -533,7 +528,12 @@ onUnmounted(() => {
             </button>
           </div>
         </form>
-        <section v-if="preview" class="key-delivery" aria-label="导入预览">
+        <section
+          v-if="preview"
+          class="key-delivery"
+          data-section="import-preview"
+          aria-label="导入预览"
+        >
           <h3>导入预览</h3>
           <p>{{ preview.storageVersion }} · {{ preview.recordCount }} 条记录</p>
           <ul>
@@ -656,9 +656,7 @@ onUnmounted(() => {
         >
           <h3>迁移密钥交付</h3>
           <template v-if="delivery"
-            ><label
-              >迁移密钥<textarea readonly :value="delivery" aria-label="本次迁移密钥" />
-            </label>
+            ><label>迁移密钥<textarea readonly :value="delivery" /></label>
             <button
               class="outline-action"
               :disabled="busy"
@@ -794,7 +792,7 @@ onUnmounted(() => {
           <label class="release-auth-toggle">
             <input
               type="checkbox"
-              aria-label="复用 GitHub 账号授权检查更新"
+              data-action="release-auth-reuse"
               :checked="releaseReuse"
               :disabled="busy || !releaseAccounts.length"
               @change="onReleaseReuseChange"

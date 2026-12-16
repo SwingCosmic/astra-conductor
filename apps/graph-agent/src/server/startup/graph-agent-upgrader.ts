@@ -646,28 +646,30 @@ function inspectGraphSqlite(
       null;
     if (hasTable(db, "model_state")) {
       const stateCols = tableColumns(db, "model_state");
-      const state = db
-        .prepare(
-          stateCols.has("protocol")
-            ? "SELECT selected_config_id, protocol, binding_revision FROM model_state WHERE id = 1"
-            : "SELECT selected_config_id, NULL AS protocol, binding_revision FROM model_state WHERE id = 1",
-        )
-        .get() as (GraphModelStateRow & { protocol: string | null }) | undefined;
-      if (state && state.selected_config_id !== null) {
-        const migrated = migratedConfigById.get(state.selected_config_id);
-        const routeId = migrated?.routeId || state.protocol || "";
-        if (migrated && routeId) {
-          const nextBindingRevision = resolveBuiltinRouteRevision(
-            providers,
-            migrated.accountId !== null ? accountMap.get(migrated.accountId) : undefined,
-            migrated.providerId,
-            migrated.offeringId,
-            routeId,
-          );
-          modelStateUpdate = {
-            selectedConfigId: state.selected_config_id,
-            nextBindingRevision,
-          };
+      if (stateCols.has("selected_config_id") && stateCols.has("binding_revision")) {
+        const state = db
+          .prepare(
+            stateCols.has("protocol")
+              ? "SELECT selected_config_id, protocol, binding_revision FROM model_state WHERE id = 1"
+              : "SELECT selected_config_id, NULL AS protocol, binding_revision FROM model_state WHERE id = 1",
+          )
+          .get() as (GraphModelStateRow & { protocol: string | null }) | undefined;
+        if (state && state.selected_config_id !== null) {
+          const migrated = migratedConfigById.get(state.selected_config_id);
+          const routeId = migrated?.routeId || state.protocol || "";
+          if (migrated && routeId) {
+            const nextBindingRevision = resolveBuiltinRouteRevision(
+              providers,
+              migrated.accountId !== null ? accountMap.get(migrated.accountId) : undefined,
+              migrated.providerId,
+              migrated.offeringId,
+              routeId,
+            );
+            modelStateUpdate = {
+              selectedConfigId: state.selected_config_id,
+              nextBindingRevision,
+            };
+          }
         }
       }
     }

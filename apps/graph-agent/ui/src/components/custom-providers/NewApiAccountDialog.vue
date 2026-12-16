@@ -7,7 +7,7 @@ import type {
   NewApiKeyPage,
   NewApiUsage,
 } from "@astra-conductor/contract/graph-agent";
-import { graphServiceKey } from "../services/graph-agent-service";
+import { graphServiceKey } from "../../services/graph-agent-service";
 const props = defineProps<{
   target: NewApiOfferingRequest | NewApiAccountRequest;
   label: string;

@@ -11,11 +11,13 @@ apps/
   polyquota/
     ui/                    本产品 Web 与 Electron 共用的前端入口
       src/pages/           用量页和产品设置
+      src/components/      跨页面复用的通用组件
     src/server/            本产品 Hono 应用、用量投影、轮询和通知服务
     src/platform/          Electron 桌面宿主、开发测试用 Node 宿主
   graph-agent/
     ui/                    本产品 Web 与 Electron 共用的前端入口
       src/pages/           主页、模型配置及后续业务页
+      src/components/      页面专属的业务组件按业务域分子目录，根目录放通用组件
     src/server/            本产品 Hono 应用、模型配置和产品业务服务
     src/platform/          正式 Node/Web 宿主和 Electron 桌面宿主
 packages/
@@ -64,7 +66,7 @@ flowchart LR
 
 - `IPolyQuotaService` 组合公共管理接口（`.providers`、`.credentials`）与 PolyQuota 用量接口；`IGraphAgentService` 组合相同公共管理接口与 GraphAgent 模型及后续业务接口。
 - 公共与产品专属客户端复用单一 `IServiceTransport`（负责 fetch、SSE 握手、重连、错误转换与取消），客户端内部按业务切片组合并由产品契约接口校验。详见[产品 Service 与传输组合设计](./common/contract/service-composition.md)。
-- **GraphAgent 原生协议代理**：Web 与 Electron 共用同一 Hono 应用，按协议族提供原生代理入口（OpenAI `/models`、Chat Completions、Responses 与 Anthropic `/models`、Messages），Core 负责解析所选账号的认证与公共附加参数。详见[协议与推理端口设计](./common/core/provider/protocol-design.md#41-单轮试聊使用同协议代理)。
+- **GraphAgent 原生协议代理**：Web 与 Electron 共用同一 Hono 应用，按协议族提供原生代理入口（OpenAI `/models`、Chat Completions、Responses，Anthropic `/models`、Messages 与 Gemini `/models`），Core 负责解析所选账号的认证与公共附加参数。详见[GraphAgent 原生协议透明代理设计](./graph-agent/design/native-proxy.md)与[协议与推理端口设计](./common/core/provider/protocol-design.md#4-规范消息与协议编解码边界)。
 - **供应商策略依赖方向**：公共请求入口依赖 Core 能力接口，各供应商策略由组合根统一注册；公共模型、认证、传输、计量和界面代码不直接按厂商分支。详见[供应商请求策略设计](./common/core/provider/policy-refactor/design.md)。
 
 ### 2.2 公共与专属 Hono 子应用

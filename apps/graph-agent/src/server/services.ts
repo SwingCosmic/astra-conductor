@@ -216,6 +216,7 @@ async function assembleGraphServices(
     repository: business.models,
     visibilityRef: () => storage.visibilityRef,
     connectionProviders: providers.routeSource,
+    customProviders,
     storage,
     credentials,
     refresh,

@@ -13,11 +13,7 @@ import {
   RichSelect,
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
-import type {
-  EndpointProtocol,
-  ProtocolFamily,
-  PublicProviderDescriptor,
-} from "@astra-conductor/contract/common";
+import type { ProtocolFamily, PublicProviderDescriptor } from "@astra-conductor/contract/common";
 import type {
   AccountCatalogSummary,
   ChangeModelPackRequest,
@@ -25,12 +21,12 @@ import type {
   ProviderManagementSnapshot,
   PublicAccount,
 } from "@astra-conductor/contract/graph-agent";
-import { useModelView } from "./model-view";
-import { authTagTone, protocolFamilyLabel } from "./catalog-labels";
-import CatalogPanel from "./CatalogPanel.vue";
+import { useModelView } from "../components/models/model-view";
+import { authTagTone, protocolFamilyLabel } from "../components/models/catalog-labels";
+import CatalogPanel from "../components/models/CatalogPanel.vue";
 
 const props = defineProps<{ initialAccount?: PublicAccount }>();
-const emit = defineEmits<{ providers: []; chat: [] }>();
+const emit = defineEmits<{ providers: [] }>();
 const { service, snapshot, loadError, reload } = useModelView();
 const management = ref<ProviderManagementSnapshot | null>(null),
   custom = ref<CustomProvider[]>([]);
@@ -38,9 +34,7 @@ const owner = ref(props.initialAccount?.provider ?? ""),
   offering = ref(props.initialAccount?.offeringId ?? "");
 const account = ref(props.initialAccount?.id ?? ""),
   family = ref<ProtocolFamily | "all" | "">("all"),
-  source = ref(""),
-  initialModel = ref(""),
-  initialProtocol = ref<EndpointProtocol | "">("");
+  source = ref("");
 const panel = ref<InstanceType<typeof CatalogPanel>>();
 const controlsError = ref(""),
   packDialogOpen = ref(false),
@@ -330,8 +324,6 @@ async function change(kind: "owner" | "offering" | "account" | "family" | "sourc
   }
   if (!(await mayLeave())) return;
   controlsError.value = "";
-  initialModel.value = "";
-  initialProtocol.value = "";
   if (kind === "owner") {
     owner.value = value;
     offering.value = "";
@@ -352,28 +344,6 @@ async function change(kind: "owner" | "offering" | "account" | "family" | "sourc
     sources.set(sampleKey(), value);
   }
   applyDefaults();
-}
-
-async function enterSample(accountId: string, modelId: string, protocol?: EndpointProtocol) {
-  if (!(await mayLeave())) return;
-  account.value = accountId;
-  initialModel.value = modelId;
-  initialProtocol.value = protocol ?? "";
-}
-
-async function openSaved() {
-  const sel = snapshot.value?.savedSelection?.selection;
-  if (!sel) return;
-  const acc = accountCatalogs.value.find(
-    (c) => c.accountId === sel.accountId && c.providerId === sel.providerId,
-  );
-  if (!acc || !(await mayLeave())) return;
-  owner.value = acc.providerId;
-  offering.value = acc.offeringId;
-  account.value = acc.accountId;
-  family.value = "all";
-  initialModel.value = sel.modelId;
-  initialProtocol.value = sel.protocol;
 }
 
 const panelKey = computed(() =>
@@ -486,9 +456,6 @@ async function pack(action: ChangeModelPackRequest["action"], file?: File) {
         <h1>模型配置</h1>
       </div>
       <div class="header-actions">
-        <button v-if="snapshot?.savedSelection" class="outline-action" @click="openSaved">
-          打开当前测试模型
-        </button>
         <button class="outline-action" @click="emit('providers')">管理供应商</button>
         <button
           v-if="snapshot"
@@ -590,11 +557,7 @@ async function pack(action: ChangeModelPackRequest["action"], file?: File) {
       :family="family || 'all'"
       :scope="publicScope ? 'offering' : 'account'"
       :breadcrumb="breadcrumb"
-      :initial-model="initialModel"
-      :initial-protocol="initialProtocol"
       @reload="reload"
-      @chat="emit('chat')"
-      @pick-account="enterSample"
     />
 
     <div v-else class="scope-empty-state">

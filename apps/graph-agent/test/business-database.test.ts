@@ -55,12 +55,25 @@ describe("profile business database", () => {
     expect(initial.db.db.prepare("SELECT creation_hash FROM custom_providers").get()).toEqual({
       creation_hash: "7dfeca7a215697bfab6cfc28746d118a9046b42490884d6c0ae57bbfadb9d9f4",
     });
-    initial.db.db.exec("ALTER TABLE custom_providers DROP COLUMN template_kind");
-    initial.db.db.exec("ALTER TABLE custom_providers DROP COLUMN family_policies_json");
-    initial.db.db.exec(
-      "DROP TABLE model_catalogs; ALTER TABLE legacy_model_catalogs RENAME TO model_catalogs;",
-    );
-    initial.db.db.prepare("DELETE FROM schema_migrations WHERE version>=3").run();
+    initial.db.db.exec(`
+      ALTER TABLE custom_providers DROP COLUMN template_kind;
+      ALTER TABLE custom_providers DROP COLUMN family_policies_json;
+      DROP TABLE model_catalogs;
+      ALTER TABLE legacy_model_catalogs RENAME TO model_catalogs;
+      DROP TABLE model_state;
+      CREATE TABLE model_state (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        settings_revision TEXT NOT NULL,
+        active_pack TEXT NOT NULL,
+        previous_pack TEXT,
+        selected_config_id INTEGER REFERENCES model_configs(id) ON DELETE SET NULL,
+        operation_id TEXT,
+        profile_id TEXT,
+        binding_revision TEXT
+      );
+      INSERT INTO model_state(id, settings_revision, active_pack) VALUES (1, '0', '$bundled');
+      DELETE FROM schema_migrations WHERE version>=3;
+    `);
     initial.db.db.close();
     open.delete(initial.db);
     const { p } = fixture(initial.root);
@@ -136,9 +149,24 @@ describe("profile business database", () => {
     first.db.db
       .prepare("UPDATE custom_providers SET offerings_json=?")
       .run(JSON.stringify([{ offeringId: "cn", name: "Conflicting", routes }]));
-    first.db.db.exec(
-      "ALTER TABLE custom_providers DROP COLUMN family_policies_json; DROP TABLE model_catalogs; ALTER TABLE legacy_model_catalogs RENAME TO model_catalogs; DELETE FROM schema_migrations WHERE version>=4;",
-    );
+    first.db.db.exec(`
+      ALTER TABLE custom_providers DROP COLUMN family_policies_json;
+      DROP TABLE model_catalogs;
+      ALTER TABLE legacy_model_catalogs RENAME TO model_catalogs;
+      DROP TABLE model_state;
+      CREATE TABLE model_state (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        settings_revision TEXT NOT NULL,
+        active_pack TEXT NOT NULL,
+        previous_pack TEXT,
+        selected_config_id INTEGER REFERENCES model_configs(id) ON DELETE SET NULL,
+        operation_id TEXT,
+        profile_id TEXT,
+        binding_revision TEXT
+      );
+      INSERT INTO model_state(id, settings_revision, active_pack) VALUES (1, '0', '$bundled');
+      DELETE FROM schema_migrations WHERE version>=4;
+    `);
     first.db.db.close();
     open.delete(first.db);
     const { p } = fixture(first.root);
@@ -436,7 +464,23 @@ describe("profile business database", () => {
     initial.db.db
       .prepare("UPDATE custom_providers SET offerings_json=? WHERE provider_id=?")
       .run(JSON.stringify(legacyOfferings), provider.providerId);
-    initial.db.db.prepare("DELETE FROM schema_migrations WHERE version>=5").run();
+    initial.db.db.exec(`
+      CREATE TABLE model_state_v4 (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        settings_revision TEXT NOT NULL,
+        active_pack TEXT NOT NULL,
+        previous_pack TEXT,
+        selected_config_id INTEGER REFERENCES model_configs(id) ON DELETE SET NULL,
+        operation_id TEXT,
+        profile_id TEXT,
+        binding_revision TEXT
+      );
+      INSERT INTO model_state_v4(id, settings_revision, active_pack, previous_pack)
+        SELECT id, settings_revision, active_pack, previous_pack FROM model_state;
+      DROP TABLE model_state;
+      ALTER TABLE model_state_v4 RENAME TO model_state;
+      DELETE FROM schema_migrations WHERE version>=5;
+    `);
     initial.db.db.close();
     open.delete(initial.db);
 
@@ -473,7 +517,6 @@ describe("profile business database", () => {
 
     // Rewind model_configs, model_catalogs, and model_state to v5 schema and seed two endpoint rows for one model.
     initial.db.db.exec(`
-      UPDATE model_state SET selected_config_id = NULL, protocol = NULL WHERE id = 1;
       DROP TABLE model_configs;
       CREATE TABLE model_configs (
         id INTEGER PRIMARY KEY,
@@ -486,6 +529,19 @@ describe("profile business database", () => {
         model_type TEXT NOT NULL,
         config_json TEXT NOT NULL
       );
+      DROP TABLE model_state;
+      CREATE TABLE model_state (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        settings_revision TEXT NOT NULL,
+        active_pack TEXT NOT NULL,
+        previous_pack TEXT,
+        selected_config_id INTEGER REFERENCES model_configs(id) ON DELETE SET NULL,
+        protocol TEXT,
+        operation_id TEXT,
+        profile_id TEXT,
+        binding_revision TEXT
+      );
+      INSERT INTO model_state(id, settings_revision, active_pack) VALUES (1, '0', '$bundled');
       DELETE FROM schema_migrations WHERE version >= 6;
     `);
     initial.db.db
@@ -539,7 +595,7 @@ describe("profile business database", () => {
         v: number;
       }
     ).v;
-    expect(maxVersion).toBe(6);
+    expect(maxVersion).toBe(7);
 
     const rows = reopened.db.models.listForOffering(provider.providerId, "cn", "acc-v5");
     expect(rows).toHaveLength(1);
@@ -563,8 +619,58 @@ describe("profile business database", () => {
       temperature: 0.2,
     });
 
-    const state = reopened.db.models.state();
-    expect(state.selectedId).toBe(merged.id);
-    expect(state.protocol).toBe("openai-responses");
+    const stateCols = (
+      reopened.db.db.prepare("PRAGMA table_info(model_state)").all() as { name: string }[]
+    ).map((c) => c.name);
+    expect(stateCols).toEqual(["id", "settings_revision", "active_pack", "previous_pack"]);
+  });
+
+  it("migrates v6 to v7 by dropping global test-binding columns and cleaning orphan empty model_configs rows", () => {
+    const initial = fixture();
+    const sqlite = initial.db.db;
+
+    // Rewind to a v6 schema containing global test-binding columns + one orphan empty row + one valid configured row
+    sqlite.pragma("foreign_keys = OFF");
+    sqlite.exec(`
+      DELETE FROM schema_migrations WHERE version = 7;
+      DROP TABLE model_state;
+      CREATE TABLE model_state (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        settings_revision TEXT NOT NULL,
+        active_pack TEXT NOT NULL,
+        previous_pack TEXT,
+        selected_config_id INTEGER REFERENCES model_configs(id) ON DELETE SET NULL,
+        protocol TEXT,
+        operation_id TEXT,
+        profile_id TEXT,
+        binding_revision TEXT
+      );
+      INSERT INTO model_configs(id, provider_id, offering_id, upstream_model_id, account_id, account_identity, model_type, config_json)
+      VALUES
+        (10, 'openai', 'openai-api-key', 'orphan-empty-model', 'acc-1', 'id-1', NULL, '{}'),
+        (11, 'openai', 'openai-api-key', 'kept-configured-model', 'acc-1', 'id-1', 'text-llm', '{"endpoints":{"selected":["openai-responses"]}}');
+      INSERT INTO model_state(id, settings_revision, active_pack, previous_pack, selected_config_id, protocol, operation_id, profile_id, binding_revision)
+      VALUES (1, 'rev-v6', '$bundled', NULL, 10, 'openai-chat', 'chat', 'text-chat', 'bind-1');
+    `);
+    sqlite.pragma("foreign_keys = ON");
+    sqlite.close();
+
+    const upgraded = fixture(initial.root);
+    const maxVersion = (
+      upgraded.db.db.prepare("SELECT MAX(version) AS v FROM schema_migrations").get() as {
+        v: number;
+      }
+    ).v;
+    expect(maxVersion).toBe(7);
+
+    const stateCols = (
+      upgraded.db.db.prepare("PRAGMA table_info(model_state)").all() as { name: string }[]
+    ).map((c) => c.name);
+    expect(stateCols).toEqual(["id", "settings_revision", "active_pack", "previous_pack"]);
+    expect(upgraded.db.models.state().revision).toBe("rev-v6");
+
+    const rows = upgraded.db.models.listForOffering("openai", "openai-api-key", "acc-1");
+    expect(rows.map((r) => r.modelId)).toEqual(["kept-configured-model"]);
+    expect(rows[0]!.document.endpoints?.selected).toEqual(["openai-responses"]);
   });
 });

@@ -88,22 +88,22 @@ flowchart LR
 
 ### 阶段 3A：供应商接入页三段布局与局部 Loading
 
-1. 重构 [ProvidersPage.vue](../../../../packages/shared-ui/src/providers/ProvidersPage.vue) 与 [CustomProvidersPanel.vue](../../../../apps/graph-agent/ui/src/pages/CustomProvidersPanel.vue)：
+1. 重构 [ProvidersPage.vue](../../../../packages/shared-ui/src/providers/ProvidersPage.vue) 与 [CustomProvidersPanel.vue](../../../../apps/graph-agent/ui/src/components/custom-providers/CustomProvidersPanel.vue)：
    - 统一供应商头部 `.provider-summary` 右侧操作组与固定贴右展开箭头，行内「添加账号」改用 `.accent-action`。
    - 删除 7 列固定 Grid，内置与自定义账号行统一采用三段 Flex 布局（左身份、中元数据、右 `.account-row-actions`），所有条件按钮与 `#account-actions` 插槽均放入 `.account-row-actions`。
    - 操作项超过 4 个时引入紧凑「⋯」更多菜单收纳低频运维动作（见 [设计第 2.3 节](./design.md#23-供应商接入页-flexgrid-布局重构与账号行对齐)）。
 2. 将两页单一全局 `busy` 替换为按实体隔离的 `pendingAccountActions` / `pendingProviders` 映射表，在触发按钮上展示 Spinner 与进行中文案，非冲突行保持可点击（见 [设计第 2.2 节](./design.md#22-分层细粒度-loading-与非阻塞状态反馈)）。
-3. 调整 [CustomProviderEditor.vue](../../../../apps/graph-agent/ui/src/pages/CustomProviderEditor.vue)，按协议族聚合展示单个 API 根地址与族公共参数，族内勾选启用具体明细端点（见 [设计第 4.3 节](./design.md#43-消除前端硬编码与自定义供应商协议族建模一致化)）。
+3. 调整 [CustomProviderEditor.vue](../../../../apps/graph-agent/ui/src/components/custom-providers/CustomProviderEditor.vue)，按协议族聚合展示单个 API 根地址与族公共参数，族内勾选启用具体明细端点（见 [设计第 4.3 节](./design.md#43-消除前端硬编码与自定义供应商协议族建模一致化)）。
 
 ### 阶段 3B：模型配置页按协议族加载目录与端点下沉
 
 1. 重构 [ModelsPage.vue](../../../../apps/graph-agent/ui/src/pages/ModelsPage.vue)，改为消费 `snapshot.familyCatalogs`：
    - 顶部作用域精简为「供应商 → 接入点（多选时）→ 账号 → 协议族（多族时）」。
    - 选定账号且协议族确定后立即触发族目录加载与列表渲染，不再阻塞于「选择协议端点」。
-2. 重构 [CatalogPanel.vue](../../../../apps/graph-agent/ui/src/pages/CatalogPanel.vue) 与 [ModelFactsPanel.vue](../../../../apps/graph-agent/ui/src/pages/ModelFactsPanel.vue)：
+2. 重构 [CatalogPanel.vue](../../../../apps/graph-agent/ui/src/components/models/CatalogPanel.vue) 与 [ModelFactsPanel.vue](../../../../apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue)：
    - 左侧列表渲染去重后的协议族模型，支持按「适用端点 / 用途 / 模态 / 价格」筛选。
    - 右侧模型编辑器顶部增加「调用端点」切换条，按所选模型与端点加载对应 `ModelEntryView`（草稿、参数、价卡、请求预览、设为测试模型），切换端点前执行 `mayLeave()` 保护。
-   - 移除硬编码推理强度数组与 ID 前缀猜测，统一文案到 [catalog-labels.ts](../../../../apps/graph-agent/ui/src/pages/catalog-labels.ts)。
+   - 移除硬编码推理强度数组与 ID 前缀猜测，统一文案到 [catalog-labels.ts](../../../../apps/graph-agent/ui/src/components/models/catalog-labels.ts)。
 
 ### 批次 3 验收
 

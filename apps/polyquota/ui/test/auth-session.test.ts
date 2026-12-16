@@ -91,7 +91,7 @@ describe("auth session restoration", () => {
     sessionStorage.setItem(key, pending.sessionId);
     const wrapper = open();
     await flushPromises();
-    await wrapper.get('button[aria-label="关闭"]').trigger("click");
+    await wrapper.get('button[data-action="close-dialog"]').trigger("click");
     expect(cancel).toHaveBeenCalledWith(pending.sessionId);
     expect(sessionStorage.getItem(key)).toBeNull();
     wrapper.unmount();
@@ -167,7 +167,7 @@ describe("auth session restoration", () => {
       .find((button) => button.text().includes("设备码"))!;
     await tab.trigger("click");
     await wrapper.get("footer .primary-action").trigger("click");
-    await wrapper.get('button[aria-label="关闭"]').trigger("click");
+    await wrapper.get('button[data-action="close-dialog"]').trigger("click");
     wrapper.unmount();
     resolve({
       ok: true,

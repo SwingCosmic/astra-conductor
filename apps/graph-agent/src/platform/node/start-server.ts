@@ -70,11 +70,11 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
                       new URL(request.url).pathname,
                     );
                   return fetch(request, {
-                    signal: AbortSignal.any([
-                      request.signal,
-                      controller.signal,
-                      AbortSignal.timeout(modelCall ? 120_000 : 30_000),
-                    ]),
+                    signal: AbortSignal.any(
+                      modelCall
+                        ? [request.signal, controller.signal]
+                        : [request.signal, controller.signal, AbortSignal.timeout(30_000)],
+                    ),
                   });
                 },
               },
@@ -125,6 +125,7 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
         },
         () => resolve(listening),
       );
+      if ("requestTimeout" in listening) listening.requestTimeout = 0;
       listening.once("error", reject);
     });
   } catch (error) {

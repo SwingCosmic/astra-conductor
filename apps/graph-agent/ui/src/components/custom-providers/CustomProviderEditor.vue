@@ -30,7 +30,7 @@ import type {
   CustomProviderTemplateKind,
 } from "@astra-conductor/contract/graph-agent";
 import ModelRequestRuleEditor from "./ModelRequestRuleEditor.vue";
-import { graphServiceKey } from "../services/graph-agent-service";
+import { graphServiceKey } from "../../services/graph-agent-service";
 
 const props = defineProps<{
   provider?: CustomProvider;

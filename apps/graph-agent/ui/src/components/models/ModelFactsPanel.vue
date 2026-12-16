@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { modelFamily } from "../../../src/model-family";
+import { modelFamily } from "../../../../src/model-family";
 import {
   callLevelParameters,
   factEnabled,
@@ -14,7 +14,6 @@ import {
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import {
   ActionButton,
-  AppIcon,
   CollapsiblePanel,
   ConfigField,
   FormDialog,
@@ -42,7 +41,7 @@ import type {
   RateCard,
   SaveModelDraftRequest,
 } from "@astra-conductor/contract/graph-agent";
-import { graphServiceKey } from "../services/graph-agent-service";
+import { graphServiceKey } from "../../services/graph-agent-service";
 import {
   basicPriceKinds,
   catalogSourceLabel,
@@ -75,7 +74,6 @@ const props = defineProps<{
   typeOptions?: RichSelectOption[];
   typeDraft?: boolean;
   candidateEntry?: ModelEntryView;
-  initialProtocol?: EndpointProtocol | "";
   switching?: boolean;
   readonly: boolean;
   removable?: boolean;
@@ -87,8 +85,6 @@ const emit = defineEmits<{
   saved: [];
   cancelType: [];
   reload: [];
-  chat: [];
-  pickAccount: [accountId: string, modelId: string, protocol: EndpointProtocol];
   removeManual: [];
 }>();
 
@@ -190,19 +186,11 @@ const targetBarEndpoints = computed(() => {
       ordered.push(p);
     }
   }
-  const saved = props.snapshot.savedSelection?.selection;
   return ordered.map((protocol) => ({
     protocol,
     label: endpointLabel(protocol),
     overridden: props.detail.overriddenProtocols.includes(protocol),
     selected: chosen.value.includes(protocol),
-    isSavedTest: Boolean(
-      saved &&
-        saved.accountId === props.detail.accountId &&
-        saved.providerId === props.detail.providerId &&
-        saved.protocol === protocol &&
-        saved.modelId === props.detail.modelId,
-    ),
   }));
 });
 
@@ -250,14 +238,13 @@ const planKey = ref<string>();
 const baseline = ref(props.snapshot.settingsRevision),
   packRevision = ref(props.snapshot.pack.active);
 const currency = ref("USD"),
-  pendingAction = ref<"save" | "preview" | "inherit" | "test" | null>(null),
+  pendingAction = ref<"save" | "preview" | "inherit" | null>(null),
   message = ref(""),
   error = ref<PublicError | null>(null),
   preview = ref<ModelRequestPreview | null>(null);
 const busy = computed(() => pendingAction.value !== null || !!props.switching);
 const form = ref<HTMLElement>(),
-  leaveOpen = ref(false),
-  publicTest = ref(false);
+  leaveOpen = ref(false);
 let decide: ((ok: boolean) => void) | undefined;
 let alive = true;
 
@@ -1371,47 +1358,6 @@ onBeforeUnmount(() => {
   closeDecision(false);
 });
 
-const testEndpoint = computed(() => {
-  const exec = support.value.executableEndpoints;
-  if (editTarget.value !== "shared") {
-    return exec.find((e) => e.protocol === editTarget.value) ?? null;
-  }
-  return exec.find((e) => e.protocol === activeProtocol.value) ?? exec[0] ?? null;
-});
-
-async function chooseTest() {
-  if (props.scope === "offering") {
-    publicTest.value = true;
-    return;
-  }
-  const ep = testEndpoint.value;
-  if (busy.value || dirty.value || stale.value || !ep || !ep.bindingRevision) return;
-  pendingAction.value = "test";
-  try {
-    const r = await service.saveModelSelection({
-      ...context.value,
-      expectedSettingsRevision: baseline.value,
-      choice: {
-        selection: {
-          providerId: props.detail.providerId,
-          accountId: props.detail.accountId,
-          protocol: ep.protocol,
-          modelId: props.detail.modelId,
-        },
-        expectedBindingRevision: ep.bindingRevision,
-      },
-    });
-    if (!alive) return;
-    if (!r.ok) report(r.error);
-    else {
-      message.value = "已设为测试模型";
-      emit("reload");
-    }
-  } finally {
-    pendingAction.value = null;
-  }
-}
-
 async function previewDraft() {
   if (busy.value) return;
   const rev =
@@ -1447,17 +1393,6 @@ async function previewDraft() {
     pendingAction.value = null;
   }
 }
-
-const isSelected = computed(() => {
-  const v = props.snapshot.savedSelection?.selection;
-  if (!v) return false;
-  return (
-    v.accountId === props.detail.accountId &&
-    v.providerId === props.detail.providerId &&
-    v.modelId === props.detail.modelId &&
-    (editTarget.value === "shared" || v.protocol === editTarget.value)
-  );
-});
 </script>
 
 <template>
@@ -1467,7 +1402,6 @@ const isSelected = computed(() => {
         <p v-if="editorBreadcrumb" class="editor-breadcrumb">{{ editorBreadcrumb }}</p>
         <div class="editor-title-row">
           <h2>{{ detail.displayName }}</h2>
-          <span v-if="isSelected" class="status-pill is-brand">当前测试模型</span>
         </div>
         <div class="editor-subtitle-row">
           <code v-if="detail.displayName !== detail.modelId" class="model-id-code">{{
@@ -1632,16 +1566,9 @@ const isSelected = computed(() => {
           >
             <span>{{ ep.label }}</span>
             <span
-              v-if="ep.isSavedTest"
-              class="endpoint-dot is-test"
-              title="当前测试端点"
-              aria-label="当前测试端点"
-            />
-            <span
-              v-else-if="ep.overridden"
+              v-if="ep.overridden"
               class="endpoint-dot is-configured"
               title="存在端点专属覆盖"
-              aria-label="存在端点专属覆盖"
             />
           </button>
         </div>
@@ -1815,7 +1742,6 @@ const isSelected = computed(() => {
                   <template v-else-if="supportFields.includes(k)">
                     <input
                       type="checkbox"
-                      :aria-label="factLabels[k]"
                       :checked="fact(k) === 'supported'"
                       :indeterminate="fact(k) == null || fact(k) === 'unknown'"
                       :disabled="disabled(k)"
@@ -2107,9 +2033,7 @@ const isSelected = computed(() => {
       {{ entry.actions.edit.state === "disabled" ? entry.actions.edit.reason : "当前范围只读" }}
     </p>
 
-    <pre v-if="preview" class="request-preview-box" aria-label="请求预览">{{
-      JSON.stringify(preview, null, 2)
-    }}</pre>
+    <pre v-if="preview" class="request-preview-box">{{ JSON.stringify(preview, null, 2) }}</pre>
 
     <footer class="editor-sticky-footer">
       <div class="footer-status">
@@ -2128,21 +2052,6 @@ const isSelected = computed(() => {
         >
           预览请求
         </ActionButton>
-        <ActionButton
-          v-if="!unverified && entry.operation === 'chat'"
-          variant="outline"
-          :loading="pendingAction === 'test'"
-          loading-label="设置中…"
-          :disabled="
-            busy || stale || dirty || !testEndpoint || entry.actions.select.state !== 'enabled'
-          "
-          @click="chooseTest"
-        >
-          用于测试对话
-        </ActionButton>
-        <button v-if="isSelected" type="button" class="outline-action" @click="emit('chat')">
-          前往测试对话 <AppIcon name="arrow-right" :size="14" />
-        </button>
         <button
           type="button"
           class="outline-action"
@@ -2189,22 +2098,6 @@ const isSelected = computed(() => {
           "
         >
           保存并离开
-        </button>
-      </footer>
-    </FormDialog>
-
-    <FormDialog v-if="publicTest" title="选择具体测试账号" @close="publicTest = false">
-      <p>使用取样账号 {{ accountCatalog.accountDisplayName }} 的协议和参数进行测试。</p>
-      <footer>
-        <button @click="publicTest = false">取消</button>
-        <button
-          class="primary-action"
-          @click="
-            emit('pickAccount', accountCatalog.accountId, detail.modelId, activeProtocol);
-            publicTest = false;
-          "
-        >
-          进入该账号配置
         </button>
       </footer>
     </FormDialog>

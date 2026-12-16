@@ -1,443 +1,342 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import type {
-  ChatCharge,
-  ChatResultRequest,
-  ModelEntryView,
-  TestChatUsage,
-} from "@astra-conductor/contract/graph-agent";
-import {
-  OmniChat,
-  type ChatMessage,
-  type InputContext,
-  type MessageOperations,
-  type MessageSegment,
-} from "@lovekicher/omnichat";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import type { ChatCandidatesSnapshot } from "@astra-conductor/contract/graph-agent";
+import { OmniChat } from "@lovekicher/omnichat";
 import "@lovekicher/omnichat/dist/omnichat.css";
-import { AppIcon } from "@astra-conductor/shared-ui";
-import { disabledReason, routeLabel, sameAccount, useModelView } from "./model-view";
-import { chargeStatusLabels } from "./catalog-labels";
-import ActivityPanel from "./ActivityPanel.vue";
-import { appendDelta, finishContent, type ActivityState } from "./chat-content";
-import { readNativeReply } from "../services/native-chat-reply";
+import ActivityPanel from "../components/test-chat/ActivityPanel.vue";
+import ChatComposer from "../components/test-chat/ChatComposer.vue";
+import ChatPreviewDrawer from "../components/test-chat/ChatPreviewDrawer.vue";
+import { useChatSelection } from "../components/test-chat/use-chat-selection";
+import { useChatSession } from "../components/test-chat/use-chat-session";
+import { useGraphService } from "../services/graph-agent-service";
 
 const emit = defineEmits<{ configure: [] }>();
-const { service, snapshot, loadError, reload } = useModelView();
-const choice = computed(() => snapshot.value?.savedSelection);
-const accountCatalog = computed(() =>
-  snapshot.value?.accountCatalogs.find((item) => sameAccount(item, choice.value?.selection)),
-);
-const bindingRevision = computed(() => choice.value?.bindingRevision ?? null);
+const service = useGraphService();
+
+const candidates = shallowRef<ChatCandidatesSnapshot | null>(null);
+const loadError = ref("");
+const loading = ref(true);
+const refreshingAccounts = ref<Record<string, boolean>>({});
+const previewOpen = ref(false);
+
+const selection = useChatSelection(candidates, () => session.controller.value !== null);
 const blocked = computed(
-  () =>
-    !!loadError.value ||
-    !snapshot.value ||
-    !accountCatalog.value ||
-    !bindingRevision.value ||
-    choice.value?.availability.state !== "enabled",
+  () => Boolean(loadError.value) || !candidates.value || !selection.active.value,
 );
-const chosenEntry = shallowRef<ModelEntryView | null>(null);
-const messages = shallowRef<ChatMessage[]>([]);
-const draft = ref("");
-const state = ref("");
-const charge = shallowRef<ChatCharge | null>(null),
-  usage = shallowRef<TestChatUsage | null>(null),
-  currentCall = shallowRef<ChatResultRequest | null>(null);
-const chargeLabels = chargeStatusLabels;
-let receiptGeneration = 0;
-let keepAlive: ReturnType<typeof setInterval> | undefined;
-function releaseResult() {
-  receiptGeneration++;
-  clearInterval(keepAlive);
-  keepAlive = undefined;
-  const c = currentCall.value;
-  currentCall.value = null;
-  charge.value = null;
-  usage.value = null;
-  if (c) void service.closeChatResult(c).catch(() => {});
-}
-async function readCharge() {
-  const c = currentCall.value;
-  if (!c) return;
-  const run = ++receiptGeneration;
+const session = useChatSession({
+  service,
+  candidates,
+  active: selection.active,
+  thinkingOverride: selection.thinkingOverride,
+  isBlocked: () => blocked.value,
+  onStale: () => void loadCandidates(),
+});
+
+const { active, pickModel, pickProtocol, selected, setThinking, thinkingOverride } = selection;
+const {
+  controller,
+  currentUser,
+  draft,
+  error,
+  isActivityExpanded,
+  lastSentMeta,
+  messages,
+  operations,
+  resetConversation,
+  statusText,
+  stop,
+  submit,
+  toggleActivity,
+  users,
+} = session;
+
+const backendKey = computed(() =>
+  candidates.value ? `${candidates.value.instanceId}:${candidates.value.contextId}` : "loading",
+);
+
+const unloadedRefreshableAccounts = computed(() =>
+  (candidates.value?.accounts ?? []).filter(
+    (a) =>
+      a.discoveryMode !== "manual-only" &&
+      a.catalog.state === "not-loaded" &&
+      a.refresh.state === "enabled",
+  ),
+);
+const firstRefreshableAccount = computed(() => unloadedRefreshableAccounts.value[0]);
+
+const emptyStateReason = computed(() => {
+  if (loading.value) return "正在读取可用模型…";
+  if (loadError.value) return loadError.value;
+  const accs = candidates.value?.accounts ?? [];
+  if (!accs.length) return "当前没有可用的模型账号，请先在供应商或模型配置中完成配置。";
+  if (unloadedRefreshableAccounts.value.length > 0) {
+    return "部分账号尚未读取远端模型目录，可点击下方按钮按需读取，或在模型选择器中刷新对应账号。";
+  }
+  if (accs.every((a) => a.access.state !== "enabled")) {
+    return "当前账号授权不可用或凭据存储未就绪，请检查账号授权状态。";
+  }
+  return "当前没有可用于对话的文本模型（可能未确认文本类型、存在目录异常或端点尚未适配）。";
+});
+
+let loadSeq = 0;
+async function loadCandidates() {
+  const seq = ++loadSeq;
+  loading.value = !candidates.value;
   try {
-    const r = await service.getChatCharge(c);
-    if (run === receiptGeneration && currentCall.value === c && r.ok) charge.value = r.value;
-  } catch {
-    /* A subsequent event or reconnect re-reads the projection. */
+    const res = await service.listChatCandidates();
+    if (seq !== loadSeq) return;
+    if (!res.ok) {
+      loadError.value = res.error.message;
+      return;
+    }
+    loadError.value = "";
+    const previous = candidates.value;
+    candidates.value = res.value;
+    if (previous && previous.contextId !== res.value.contextId) {
+      session.clear();
+      selection.reset();
+    }
+    selection.reconcile(res.value);
+  } catch (err) {
+    if (seq === loadSeq) {
+      loadError.value = err instanceof Error ? err.message : "读取可用模型失败";
+    }
+  } finally {
+    if (seq === loadSeq) loading.value = false;
   }
 }
-let stopReceipts: undefined | (() => void);
+
+async function refreshAccountCatalog(accountId: string) {
+  const snap = candidates.value;
+  if (!snap || refreshingAccounts.value[accountId]) return;
+  refreshingAccounts.value = { ...refreshingAccounts.value, [accountId]: true };
+  try {
+    const res = await service.refreshCatalog({
+      instanceId: snap.instanceId,
+      contextId: snap.contextId,
+      accountId,
+    });
+    if (!res.ok) {
+      error.value = res.error.message;
+    } else {
+      await loadCandidates();
+    }
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : "读取模型目录失败";
+  } finally {
+    const next = { ...refreshingAccounts.value };
+    delete next[accountId];
+    refreshingAccounts.value = next;
+  }
+}
+
+let stopEvents: undefined | (() => void);
 onMounted(() => {
-  window.addEventListener("pagehide", leave);
-  stopReceipts = service.subscribe((e) => {
-    if (e.resync || e.reasons.includes("charge")) void readCharge();
+  window.addEventListener("pagehide", session.cancel);
+  void loadCandidates();
+  stopEvents = service.subscribe((event) => {
+    if (
+      event.resync ||
+      event.reasons.includes("bindings") ||
+      event.reasons.includes("catalogs") ||
+      event.reasons.includes("model-settings")
+    ) {
+      void loadCandidates();
+    }
   });
 });
-const error = ref("");
-const controller = shallowRef<AbortController | null>(null);
-const textarea = ref<HTMLTextAreaElement>();
-const currentUser = { id: "user", name: "你" };
-const users = [currentUser, { id: "assistant", name: "AI 助手" }];
-const identity = computed(() =>
-  JSON.stringify([
-    snapshot.value?.stamp.instanceId,
-    snapshot.value?.backend.contextId,
-    choice.value?.selection,
-    snapshot.value?.settingsRevision,
-    bindingRevision.value,
-    choice.value?.availability.state,
-  ]),
-);
 
-let detailSeq = 0;
-async function loadChosenEntry() {
-  const acc = accountCatalog.value;
-  const saved = choice.value;
-  if (!acc || !saved) {
-    chosenEntry.value = null;
-    return null;
-  }
-  const seq = ++detailSeq;
-  try {
-    const res = await service.readModelDetail({
-      providerId: acc.providerId,
-      offeringId: acc.offeringId,
-      accountId: acc.accountId,
-      scope: "account",
-      modelId: saved.selection.modelId,
-    });
-    if (seq !== detailSeq) return chosenEntry.value;
-    if (!res.ok) {
-      chosenEntry.value = null;
-      return null;
-    }
-    const found = res.value.endpointEntries[saved.selection.protocol] ?? res.value.sharedEntry;
-    chosenEntry.value = found;
-    return found;
-  } catch {
-    if (seq === detailSeq) chosenEntry.value = null;
-    return null;
-  }
-}
-
-// Adapted from OmniChat's AIChatExample and AiComposer. Each submit replaces the displayed pair.
-function cancel() {
-  controller.value?.abort();
-  controller.value = null;
-}
-watch(
-  identity,
-  () => {
-    cancel();
-    releaseResult();
-    draft.value = "";
-    messages.value = [];
-    error.value = "";
-    state.value = "";
-    void loadChosenEntry();
-  },
-  { flush: "sync", immediate: true },
-);
-function resize() {
-  if (!textarea.value) return;
-  textarea.value.style.height = "auto";
-  textarea.value.style.height = `${Math.min(200, Math.max(64, textarea.value.scrollHeight))}px`;
-}
-watch(draft, resize, { flush: "post" });
-function keydown(event: KeyboardEvent, context: InputContext) {
-  if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
-  event.preventDefault();
-  void submit(context);
-}
-const expanded = ref<Record<string, boolean>>({});
-let generation = 0;
-function finish(state: ActivityState) {
-  messages.value = messages.value.map((m) =>
-    m.role === "assistant" ? { ...m, content: finishContent(m.content, state) } : m,
-  );
-}
-async function submit(context: InputContext) {
-  const prompt = draft.value.trim();
-  if (blocked.value || controller.value || !prompt) return;
-  const guard = identity.value;
-  releaseResult();
-  expanded.value = {};
-  messages.value = [];
-  error.value = "";
-  await nextTick();
-  if (guard !== identity.value || blocked.value || controller.value) return;
-  context.currentText = prompt;
-  await context.sendMessage();
-}
-const operations: MessageOperations = {
-  async sendMessage(input) {
-    const view = snapshot.value,
-      acc = accountCatalog.value,
-      rev = bindingRevision.value,
-      saved = choice.value;
-    const text = input.content.find((s) => s.type === "text")?.data.text;
-    if (!view || !acc || !rev || !saved || blocked.value || controller.value || !text) return null;
-    const run = ++generation;
-    const user: ChatMessage = {
-      ...input,
-      createUser: currentUser.id,
-      id: "user-" + run,
-      role: "user",
-      timestamp: Date.now(),
-    };
-    const request = new AbortController();
-    controller.value = request;
-    state.value = "正在等待模型回复…";
-    draft.value = "";
-    const protocol = saved.selection.protocol;
-    const baseline = {
-      instanceId: view.stamp.instanceId,
-      contextId: view.backend.contextId,
-      expectedBindingRevision: rev,
-      expectedSettingsRevision: view.settingsRevision,
-    };
-    const entry = chosenEntry.value ?? (await loadChosenEntry());
-    const display = {
-      thinkingEnabled:
-        saved.parameters.thinkingEnabled !== false && entry?.fields.reasoningMode.value !== "none",
-      mode: entry?.fields.reasoningOutputMode?.value ?? ("unknown" as const),
-    };
-    async function receive() {
-      try {
-        if (
-          protocol !== "openai-chat" &&
-          protocol !== "openai-responses" &&
-          protocol !== "anthropic-messages"
-        )
-          throw Error("该端点不支持测试对话");
-        const preview = await service.previewRequest({
-          ...baseline,
-          selection: saved!.selection,
-          operation: "chat",
-          parameters: saved!.parameters,
-        });
-        if (request.signal.aborted || generation !== run) return;
-        if (!preview.ok) throw Error(preview.error.message);
-        const body = { ...preview.value.body };
-        if (!entry?.fields.unsupportedParameters.value?.includes("stream")) body.stream ??= true;
-        const native =
-          protocol === "openai-responses"
-            ? { ...body, input: [{ role: "user", content: [{ type: "input_text", text: text! }] }] }
-            : {
-                ...body,
-                messages: [{ role: "user", content: text! }],
-                ...(protocol === "openai-chat" &&
-                  body.stream &&
-                  !entry?.fields.unsupportedParameters.value?.includes("stream_options") && {
-                    stream_options: {
-                      include_usage: true,
-                      ...((preview.value.body.stream_options as Record<string, boolean>) ?? {}),
-                    },
-                  }),
-              };
-        const response = await service.nativeChat(
-          { ...baseline, protocol, body: native },
-          request.signal,
-        );
-        const callId = response.headers.get("X-GraphAgent-Call-Id");
-        const call = callId
-          ? { instanceId: baseline.instanceId, contextId: baseline.contextId, callId }
-          : null;
-        if (request.signal.aborted || generation !== run) {
-          if (call) void service.closeChatResult(call).catch(() => {});
-          await response.body?.cancel();
-          return;
-        }
-        if (call) {
-          currentCall.value = call;
-          keepAlive = setInterval(() => void readCharge(), 60_000);
-        }
-        let content: MessageSegment[] = [];
-        const reply: ChatMessage = {
-          id: "assistant-" + run,
-          createUser: "assistant",
-          role: "assistant",
-          timestamp: Date.now(),
-          content,
-        };
-        const result = await readNativeReply(
-          protocol,
-          response,
-          display,
-          (change) => {
-            if (request.signal.aborted || generation !== run) return;
-            content = appendDelta(content, change);
-            messages.value = [user, { ...reply, content }];
-            state.value = "正在回复…";
-          },
-          request.signal,
-        );
-        if (request.signal.aborted || generation !== run) return;
-        finish("completed");
-        state.value = result.notice;
-        usage.value = result.usage;
-      } catch (reason) {
-        if (!request.signal.aborted && generation === run) {
-          finish("failed");
-          state.value = "";
-          error.value = reason instanceof Error ? reason.message : "无法读取模型回复";
-          void reload();
-        }
-      } finally {
-        if (controller.value === request) {
-          controller.value = null;
-          void readCharge();
-        }
-      }
-    }
-    void receive();
-    return user;
-  },
-};
-function stop() {
-  cancel();
-  finish("cancelled");
-  state.value = "已停止等待回复";
-  releaseResult();
-}
-function leave() {
-  cancel();
-  releaseResult();
-}
 onBeforeUnmount(() => {
-  leave();
-  window.removeEventListener("pagehide", leave);
-  stopReceipts?.();
+  session.cancel();
+  window.removeEventListener("pagehide", session.cancel);
+  stopEvents?.();
 });
 </script>
+
 <template>
   <section class="content-page graph-chat">
     <header class="content-header">
-      <div>
-        <h1>测试对话</h1>
-        <p>每次只发送一个问题，页面仅保留本次问答。</p>
-      </div>
-      <button class="outline-action" @click="emit('configure')">模型配置</button>
-    </header>
-    <p v-if="loadError" class="form-message" role="alert">
-      {{ loadError }} <button class="outline-action" @click="reload">重新读取</button>
-    </p>
-    <div class="graph-chat-panel">
-      <header class="graph-card-header">
-        <div>
-          <h2>{{ choice?.selection.modelId ?? "未选择模型" }}</h2>
-          <span v-if="accountCatalog && choice" class="setting-hint">{{
-            routeLabel(accountCatalog, choice.selection.protocol)
-          }}</span>
+      <div class="chat-title-block">
+        <div class="chat-title-row">
+          <h1>对话</h1>
+          <span class="chat-mode-badge">Chat 模式</span>
         </div>
-        <span v-if="state" class="setting-hint" role="status">{{ state }}</span>
-      </header>
-      <p v-if="charge" class="chat-charge-bar setting-hint" role="status">
-        <strong>本轮费用 · {{ chargeLabels[charge.status] }}</strong> {{ charge.amount ?? "" }}
-        {{ charge.currency ?? "" }}
-        <span v-if="usage">
-          · 输入 {{ usage.inputTokens ?? "未知" }} / 输出
-          {{ usage.outputTokens ?? "未知" }} tokens</span
-        >
-      </p>
-      <p v-if="error" class="form-message" role="alert">{{ error }}</p>
-      <div v-if="!messages.length" class="chat-empty">
-        <h3>{{ choice ? "开始测试对话" : "选择测试模型" }}</h3>
-        <p v-if="blocked" class="setting-hint">
-          {{ disabledReason(choice?.availability) ?? "请先在模型配置中保存一个可调用的模型。" }}
-        </p>
-        <button v-if="blocked" class="outline-action" @click="emit('configure')">
-          前往模型配置
-        </button>
+        <p>单轮独立问答（自动附带 Chat 模式提示词与宿主环境快照，暂不保留多轮历史与工具调用）。</p>
       </div>
+      <div class="header-actions">
+        <button
+          v-if="messages.length"
+          type="button"
+          class="outline-action"
+          @click="resetConversation"
+        >
+          新对话
+        </button>
+        <button
+          type="button"
+          class="outline-action"
+          :aria-expanded="previewOpen"
+          :disabled="!active"
+          @click="previewOpen = !previewOpen"
+        >
+          环境与请求预览
+        </button>
+        <button type="button" class="outline-action" @click="emit('configure')">模型配置</button>
+      </div>
+    </header>
+
+    <p v-if="loadError" class="form-message" role="alert">
+      {{ loadError }}
+      <button type="button" class="outline-action" @click="loadCandidates">重新读取</button>
+    </p>
+
+    <ChatPreviewDrawer
+      :open="previewOpen"
+      :snapshot="candidates"
+      :active="active"
+      :thinking="thinkingOverride"
+      @close="previewOpen = false"
+    />
+
+    <div class="graph-chat-panel">
+      <header v-if="lastSentMeta || statusText" class="graph-card-header chat-meta-header">
+        <div v-if="lastSentMeta" class="sent-meta-strip">
+          <strong>{{ lastSentMeta.modelDisplayName }}</strong>
+          <span class="setting-hint">
+            {{ lastSentMeta.providerDisplayName }} · {{ lastSentMeta.accountDisplayName }} ·
+            {{ lastSentMeta.endpointLabel }}
+            <template v-if="lastSentMeta.thinkingSummary">
+              · {{ lastSentMeta.thinkingSummary }}
+            </template>
+          </span>
+        </div>
+        <div v-else />
+        <span v-if="statusText" class="setting-hint" role="status">{{ statusText }}</span>
+      </header>
+
+      <p v-if="error" class="form-message" role="alert">{{ error }}</p>
+
+      <div v-if="!messages.length" class="chat-empty">
+        <h3>{{ active ? "开始对话" : "暂无可用模型" }}</h3>
+        <p v-if="active" class="setting-hint">
+          当前已选 {{ active.model.displayName }}（{{ active.account.accountDisplayName }} ·
+          {{ active.endpoint.label }}）
+        </p>
+        <template v-else>
+          <p class="setting-hint empty-reason">{{ emptyStateReason }}</p>
+          <div class="empty-actions">
+            <button
+              v-if="firstRefreshableAccount"
+              type="button"
+              class="outline-action"
+              :disabled="Boolean(refreshingAccounts[firstRefreshableAccount.accountId])"
+              @click="refreshAccountCatalog(firstRefreshableAccount.accountId)"
+            >
+              读取 {{ firstRefreshableAccount.accountDisplayName }} 目录
+            </button>
+            <button type="button" class="outline-action" @click="emit('configure')">
+              前往模型配置
+            </button>
+          </div>
+        </template>
+      </div>
+
       <OmniChat
-        :key="identity"
+        :key="backendKey"
         v-model="messages"
         :current-user="currentUser"
         :users="users"
         :operations="operations"
-        :send-disabled="blocked || !!controller"
+        :send-disabled="blocked || Boolean(controller)"
         :options="{ allowEditMessage: false, allowRecallMessage: false }"
       >
-        <template #message-text="{ message: segment }"
-          ><span class="chat-text">{{ segment.data.text }}</span></template
-        >
+        <template #message-text="{ message: segment }">
+          <span class="chat-text">{{ segment.data.text }}</span>
+        </template>
         <template #message-ai-activity="{ message: segment }">
           <ActivityPanel
             :activity="segment.data"
-            :expanded="!!expanded[segment.id!]"
-            @toggle="expanded[segment.id!] = !expanded[segment.id!]"
+            :expanded="isActivityExpanded(segment.id)"
+            @toggle="toggleActivity(segment.id)"
           />
         </template>
         <template #input="{ context }">
-          <form class="ai-composer-wrap" @submit.prevent="submit(context)">
-            <div class="ai-composer">
-              <textarea
-                ref="textarea"
-                v-model="draft"
-                aria-label="消息草稿"
-                placeholder="输入问题…"
-                rows="2"
-                maxlength="16384"
-                @keydown="keydown($event, context)"
-              />
-              <div class="ai-composer-toolbar">
-                <small>Enter 发送 · Shift + Enter 换行</small>
-                <button
-                  v-if="controller"
-                  class="ai-send-button"
-                  type="button"
-                  aria-label="停止回复"
-                  title="停止回复"
-                  @click="stop"
-                >
-                  <AppIcon name="stop" :size="15" />
-                </button>
-                <button
-                  v-else
-                  class="ai-send-button"
-                  :disabled="blocked || !draft.trim()"
-                  aria-label="发送消息"
-                  title="发送消息"
-                >
-                  <AppIcon name="arrow-up" :size="18" :stroke-width="2.1" />
-                </button>
-              </div>
-            </div>
-          </form>
+          <ChatComposer
+            v-model:draft="draft"
+            :accounts="candidates?.accounts ?? []"
+            :selected="selected"
+            :active-account="active?.account ?? null"
+            :active-model="active?.model ?? null"
+            :active-endpoint="active?.endpoint ?? null"
+            :thinking-override="thinkingOverride"
+            :streaming="Boolean(controller)"
+            :blocked="blocked"
+            :refreshing-accounts="refreshingAccounts"
+            @select-model="pickModel"
+            @select-protocol="pickProtocol"
+            @update:thinking-override="setThinking"
+            @refresh-account="refreshAccountCatalog($event.accountId)"
+            @submit="submit(context)"
+            @stop="stop"
+          />
         </template>
       </OmniChat>
     </div>
   </section>
 </template>
+
 <style scoped>
 .graph-chat {
   max-width: 1050px;
+}
+.chat-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chat-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--brand-selected);
+  color: var(--brand-accent);
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .graph-chat-panel {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-card);
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   min-height: 450px;
   height: calc(100dvh - 150px);
 }
-.graph-chat-panel > header {
-  padding: 12px 18px;
+.chat-meta-header {
+  padding: 10px 18px;
   margin: 0;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-subtle);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
 }
-.chat-charge-bar {
-  margin: 0;
-  padding: 7px 18px;
-  background: var(--surface-subtle);
-  border-bottom: 1px solid var(--border-subtle);
-  font-variant-numeric: tabular-nums;
+.sent-meta-strip {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 .graph-chat-panel > .form-message {
   margin: 12px 20px 0;
@@ -447,6 +346,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-content: center;
   justify-items: center;
+  gap: 8px;
   padding: 20px;
   text-align: center;
 }
@@ -454,10 +354,20 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 18px;
 }
+.empty-reason {
+  max-width: 520px;
+  margin: 0;
+}
+.empty-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
 .graph-chat :deep(.omnichat) {
   flex: 1;
   min-height: 0;
   height: auto;
+  overflow: visible;
   --omnichat-bg-color: var(--surface);
   --omnichat-text-color: var(--text-primary);
   --omnichat-name-color: var(--text-muted);
@@ -491,56 +401,5 @@ onBeforeUnmount(() => {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.7;
-}
-.ai-composer-wrap {
-  padding: 10px 20px 16px;
-}
-.ai-composer {
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
-}
-.ai-composer:focus-within {
-  border-color: var(--brand-accent);
-}
-.ai-composer textarea {
-  width: 100%;
-  display: block;
-  min-height: 64px;
-  max-height: 200px;
-  resize: none;
-  padding: 4px;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  line-height: 1.6;
-}
-.ai-composer-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--text-muted);
-}
-.ai-send-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--brand-accent);
-  color: var(--text-on-brand);
-  cursor: pointer;
-}
-.ai-send-button:hover:not(:disabled) {
-  background: var(--brand-hover);
-}
-.ai-send-button:disabled {
-  background: var(--control-disabled-bg);
 }
 </style>

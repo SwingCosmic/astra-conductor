@@ -31,6 +31,7 @@ import type {
   UpstreamEndpointDeclaration,
   ViewStamp,
 } from "../common/index.js";
+import type { NativeChatProtocol } from "./chat.js";
 
 /** Wire inputs may select the single registered endpoint of a specialised family. */
 export type ModelCommandInput<T> = {
@@ -128,7 +129,6 @@ export interface ModelListItem {
   effectiveProtocols: EndpointProtocol[];
   configuredProtocols: EndpointProtocol[];
   unadaptedProtocolCount: number;
-  isSavedTestModel: boolean;
 }
 export interface ModelListPage {
   providerId: string;
@@ -171,7 +171,6 @@ export interface ModelDetailView {
   typeSource: ModelTypeSource;
   typeSourceLabel: string;
   catalogAnomaly?: CatalogAnomaly;
-  isSavedTestModel: boolean;
   settingsRevision: string;
   endpointSupport: ModelEndpointSupport;
   sharedEntry: ModelEntryView | null;
@@ -203,7 +202,58 @@ export interface AccountCatalogSummary {
   register: ActionAvailability;
   configuredModels: Array<{ modelId: string; displayName: string }>;
 }
+export interface ChatCandidateEndpoint {
+  protocol: NativeChatProtocol;
+  protocolFamily: ProtocolFamily;
+  label: string;
+  relativePath: string;
+  bindingRevision: string;
+  reasoningMode: ModelFacts["reasoningMode"];
+  reasoningOutputMode: ModelFacts["reasoningOutputMode"];
+  effortLevels: string[];
+  defaultEffort: string | null;
+  defaultThinkingEnabled: boolean;
+  contextWindow: number | null;
+  maxOutputTokens: number | null;
+  parameters: ModelParameters;
+}
+
+export interface ChatCandidateModel {
+  modelId: string;
+  displayName: string;
+  presence: "remote" | "manual" | "remote-and-manual";
+  endpoints: ChatCandidateEndpoint[];
+}
+
+export interface ChatCandidateAccount {
+  providerId: string;
+  providerDisplayName: string;
+  providerIconKey?: string | null;
+  providerIcon?: string | null;
+  providerTemplateKind?: string | null;
+  offeringId: string;
+  offeringDisplayName: string;
+  accountId: string;
+  accountDisplayName: string;
+  discoveryMode: CatalogDiscoveryMode;
+  catalog: CatalogState;
+  refreshing: boolean;
+  incomplete: boolean;
+  access: ActionAvailability;
+  refresh: ActionAvailability;
+  models: ChatCandidateModel[];
+}
+
+export interface ChatCandidatesSnapshot {
+  instanceId: string;
+  contextId: string;
+  settingsRevision: string;
+  generatedAt: string;
+  accounts: ChatCandidateAccount[];
+}
+
 export interface IGraphAgentModelService {
+  listChatCandidates(): Promise<ServiceResult<ChatCandidatesSnapshot>>;
   listModels(input: ListModelsRequest): Promise<ServiceResult<ModelListPage>>;
   readModelDetail(input: ReadModelDetailRequest): Promise<ServiceResult<ModelDetailView>>;
   matchOpenRouter(
@@ -234,9 +284,6 @@ export interface IGraphAgentModelService {
   ): Promise<ServiceResult<GraphModelSnapshot>>;
   editModelOverrides(
     input: ModelCommandInput<EditModelOverrideRequest>,
-  ): Promise<ServiceResult<GraphModelSnapshot>>;
-  saveModelSelection(
-    input: ModelCommandInput<SaveModelSelectionRequest>,
   ): Promise<ServiceResult<GraphModelSnapshot>>;
   previewRequest(
     input: ModelCommandInput<PreviewModelRequest>,
@@ -415,7 +462,6 @@ export interface FamilyModelItem {
   modelTypes: ModelType[];
   typeSource: ModelTypeSource;
   typeSourceLabel: string;
-  isSavedTestModel: boolean;
   /** 完整的上游端点声明，含未适配协议；未适配项的 adaptation 为 "unadapted"。 */
   endpointDeclarations?: UpstreamEndpointDeclaration[];
   endpointDeclarationState?: EndpointDeclarationState;
@@ -526,12 +572,6 @@ export interface GraphModelSnapshot {
   })[];
   /** 账号级目录与路由元信息摘要（不再全量下发重型模型树）。 */
   accountCatalogs: AccountCatalogSummary[];
-  savedSelection: {
-    selection: ModelSelection;
-    bindingRevision: string | null;
-    parameters: ModelParameters;
-    availability: ActionAvailability;
-  } | null;
 }
 
 export interface BoundModelCommand extends CommandContext {
@@ -653,15 +693,6 @@ export interface ChangeModelPackRequest extends CommandContext {
   pack?: ModelPack;
 }
 
-export interface SaveModelSelectionRequest extends CommandContext {
-  expectedSettingsRevision: string;
-  choice: {
-    selection: ModelSelection;
-    expectedBindingRevision: string;
-    parameters?: ModelParameters;
-  } | null;
-}
-
 /** 端点选择按供应商、接入点、账号与模型 ID 定位；协议族不在定位键中。 */
 export interface EndpointSelectionTarget extends CommandContext {
   accountId: string;
@@ -727,11 +758,6 @@ export interface ModelRequestPreview {
   body: Record<string, JsonValue>;
   warnings: { code: string; message: string }[];
 }
-export type GraphModelChangeReason =
-  | "bindings"
-  | "catalogs"
-  | "model-settings"
-  | "selection"
-  | "charge";
+export type GraphModelChangeReason = "bindings" | "catalogs" | "model-settings";
 export type GraphModelChangedEvent = ChangedEvent<"graph-agent.models", GraphModelChangeReason>;
 export type GraphReadyEvent = ReadyEvent<CommonViewScope | "graph-agent.models">;

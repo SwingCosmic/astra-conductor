@@ -53,11 +53,7 @@ export class FetchServiceTransport implements IServiceTransport {
       body: operation.body && JSON.stringify(operation.body(input)),
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.any([
-        this.lifetime.signal,
-        AbortSignal.timeout(125_000),
-        ...(signal ? [signal] : []),
-      ]),
+      signal: AbortSignal.any([this.lifetime.signal, ...(signal ? [signal] : [])]),
     });
   }
 

@@ -233,7 +233,6 @@ interface StoredCatalogModel {
 | `modelType`、`typeSource`、`typeSourceLabel`、`catalogAnomaly` | 单一模型类型（未确定或冲突时为空）、类型来源及目录异常标记 |
 | `inputModalities`、`outputModalities` | 列表图标展示所需的输入/输出模态摘要 |
 | `effectiveEndpointCount`、`effectiveProtocols`、`configuredProtocols`、`unadaptedProtocolCount` | 跨族去重有效端点数、有效端点清单、存在独立覆盖的端点清单与未适配协议数 |
-| `isSavedTestModel` | 过渡期测试模型标识（试聊选型实施后退役） |
 
 2. **模型详情接口（`POST /api/v1/graph-agent/models/detail`，按需加载）**：选中单个模型时按 `(providerId, offeringId, accountId, scope, modelId)` 读取完整的 `ModelDetailView`，包含：
    - 完整来源观测 `sources`、主事实 `summaryFields`、稀疏冲突 `fieldConflicts` 与按需派生的协议族变体 `familyVariants`；
@@ -377,7 +376,7 @@ flowchart LR
    - 改变勾选即进入自定义模式；「恢复目录默认」删除本层 `endpoints` 覆盖，重新沿用继承值或自动集合。自定义模式下后续目录新增端点保持未勾，界面明确标识当前模式。
 3. **「当前编辑范围」切换条**（与勾选集合正交，切换不丢勾选草稿）：
    - **默认选中「全部已选端点（公共配置）」**：在此视图下修改能力、参数、参考型号或价格并保存，写入 `config_json.shared`，一次保存对该模型所有已选协议端点统一生效。
-   - **按需切换具体端点**：紧随其后列出当前已勾选的有效端点，以及已存有独立覆盖但暂时取消勾选的端点（标注「已停用」）；存在专属覆盖的端点显示圆点标记。切换到某个具体端点（如 `openai-images-edits` 或 `openai-responses`）时，仅修改的字段写入 `config_json.endpointOverrides[protocol]`，其余字段标注「继承公共配置」，并可单字段回退公共配置；「预览请求」与「用于测试对话」针对具体端点执行。
+   - **按需切换具体端点**：紧随其后列出当前已勾选的有效端点，以及已存有独立覆盖但暂时取消勾选的端点（标注「已停用」）；存在专属覆盖的端点显示圆点标记。切换到某个具体端点（如 `openai-images-edits` 或 `openai-responses`）时，仅修改的字段写入 `config_json.endpointOverrides[protocol]`，其余字段标注「继承公共配置」，并可单字段回退公共配置；「预览请求」针对具体端点执行。
 4. **只读上游目录信息按语义归位至对应页签**（所有枚举值、模态、计费项与数字均使用中文标签与千分位格式）：
    - **模型基本信息页签（「能力与限制」页签）**：在可编辑能力与限制下方折叠展示只读的「上游协议端点声明」与「目录字段来源与跨源差异」对照表；缺少 `method` 或 `path` 时省略对应项，未返回声明时展示统一空提示。
    - **价格页签（「生效价格」页签）**：上半区展示用户可编辑的生效单价；下半区折叠展示只读的「上游渠道报价」（含 New API 多分组渠道报价与 OpenRouter 条件费率），与上半区用户保存的生效价格隔离呈现。
@@ -428,13 +427,12 @@ CREATE UNIQUE INDEX model_configs_account
 | --- | --- | --- | --- |
 | `model_catalogs` | `(visibility_ref, provider_id, offering_id, account_id)` | 每账号 1 份去重聚合目录（`sources_json` + `models_json`，差异字段稀疏嵌套） | 主键收口至账号级，按账号保存单份聚合目录 |
 | `model_configs` | `(provider_id, offering_id, upstream_model_id, account_id)`；`account_id IS NULL` 表示「全部账号」 | 模型级 `displayName`、`manual`、`endpoints`、`shared`（公共覆盖）与 `endpointOverrides`（按协议端点稀疏覆盖） | 取消 `route_id` 拆行，改为模型级单行并内置 `endpoints` 多选 |
-| `model_state` | 固定单行 `id = 1` | 过渡期增加 `protocol TEXT` 列，与 `selected_config_id` 共同指向具体测试端点 | 增加 `protocol` 列（试聊选型实施后统一退役） |
+| `model_state` | 固定单行 `id = 1` | 仅保留 `settings_revision`、`active_pack`、`previous_pack` | v6 过渡期增列后已由 v7 迁移正式退役全局测试绑定列 |
 
 ```mermaid
 erDiagram
     accounts ||--o{ model_catalogs : "每账号 1 份聚合目录（级联删除）"
     accounts |o..o{ model_configs : "每模型 1 行统一配置（可空表示全部账号，级联删除）"
-    model_configs |o..o| model_state : "过渡期测试选择（selected_config_id + protocol）"
     model_rate_cards |o..o{ model_configs : "价卡引用（shared 或 endpointOverrides）"
 ```
 

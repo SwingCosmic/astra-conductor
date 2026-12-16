@@ -146,10 +146,6 @@
   border-radius: 50%;
   flex-shrink: 0;
 
-  &.is-test {
-    background: var(--brand-accent);
-  }
-
   &.is-configured {
     background: var(--status-success);
   }

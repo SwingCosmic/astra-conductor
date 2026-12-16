@@ -708,14 +708,22 @@ describe("Contract naming refactor and simplified request validation", () => {
 
     expect(
       nativeChatOperation.path({
-        instanceId: "inst-1",
-        contextId: "ctx-1",
-        expectedBindingRevision: "rev-1",
-        expectedSettingsRevision: "set-1",
+        prepareId: "00000000-0000-4000-8000-000000000001",
         protocol: "anthropic-messages",
         body: { model: "claude-3" },
       }),
     ).toBe("/api/v1/graph-agent/proxy/anthropic/v1/messages");
+    expect(
+      nativeChatOperation.headers({
+        prepareId: "00000000-0000-4000-8000-000000000001",
+        protocol: "anthropic-messages",
+        body: { model: "claude-3", stream: true },
+      }),
+    ).toEqual({
+      "X-GraphAgent-Prepare-Id": "00000000-0000-4000-8000-000000000001",
+      "Content-Type": "application/json",
+      Accept: "text/event-stream, application/json",
+    });
   });
 
   it("declares the baseline model types supported by all 15 endpoints", () => {

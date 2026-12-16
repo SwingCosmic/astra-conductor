@@ -188,11 +188,6 @@ export interface ModelState {
   revision: string;
   active: string;
   previous: string | null;
-  selectedId: number | null;
-  protocol: EndpointProtocol | null;
-  operation: string | null;
-  ioProfile: string | null;
-  bindingRevision: string | null;
 }
 
 export function settingsConflict(): never {
@@ -214,7 +209,7 @@ export class GraphModelRepository {
   private rawState(): ModelState {
     return this.db
       .prepare(
-        `SELECT settings_revision AS revision,active_pack AS active,previous_pack AS previous,selected_config_id AS selectedId,protocol AS protocol,operation_id AS operation,profile_id AS ioProfile,binding_revision AS bindingRevision FROM model_state WHERE id=1`,
+        `SELECT settings_revision AS revision,active_pack AS active,previous_pack AS previous FROM model_state WHERE id=1`,
       )
       .get() as ModelState;
   }
@@ -385,44 +380,8 @@ export class GraphModelRepository {
         .run({ ...key, accountIdentity, modelType, json }).lastInsertRowid,
     );
   }
-  /** Ensure a lightweight row exists for model_state.selected_config_id FK without writing user overrides or modelType. */
-  ensureRow(key: ConfigKey, accountIdentity: string | null): number {
-    const existing = this.get(key);
-    if (existing) {
-      if (existing.accountIdentity !== accountIdentity)
-        throw new AppError("conflict", "保存配置的账号身份与当前账号不符");
-      return existing.id;
-    }
-    return Number(
-      this.db
-        .prepare(
-          "INSERT INTO model_configs(provider_id,offering_id,upstream_model_id,account_id,account_identity,model_type,config_json) VALUES(@providerId,@offeringId,@modelId,@accountId,@accountIdentity,NULL,'{}')",
-        )
-        .run({ ...key, accountIdentity }).lastInsertRowid,
-    );
-  }
   remove(id: number) {
     this.db.prepare("DELETE FROM model_configs WHERE id=?").run(id);
-  }
-  select(
-    id: number | null,
-    protocol: EndpointProtocol | null,
-    operation: string | null,
-    profile: string | null,
-    binding: string | null,
-  ) {
-    const prevId = this.rawState().selectedId;
-    this.db
-      .prepare(
-        "UPDATE model_state SET selected_config_id=?,protocol=?,operation_id=?,profile_id=?,binding_revision=? WHERE id=1",
-      )
-      .run(id, protocol, operation, profile, binding);
-    if (prevId !== null && prevId !== id) {
-      const prev = this.byId(prevId);
-      if (prev && isConfigEmpty(prev.document, prev.modelType)) {
-        this.remove(prevId);
-      }
-    }
   }
   card(ref?: [string, string]): RateCard | undefined {
     if (!ref) return;

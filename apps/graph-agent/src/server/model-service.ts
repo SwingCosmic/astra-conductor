@@ -3,6 +3,7 @@ import {
   ContractValidationError,
   familyVersion,
   factRole,
+  isNativeChatProtocol,
   modelEndpointDescriptor,
   modelEndpointDescriptors,
   modelModalities,
@@ -14,6 +15,11 @@ import {
   type AccountCatalogSummary,
   type CatalogSourceSummary,
   type ChangeModelPackRequest,
+  type ChatCandidateAccount,
+  type ChatCandidateEndpoint,
+  type ChatCandidateModel,
+  type ChatCandidatesSnapshot,
+  type ChatThinkingOverride,
   type CommandContext,
   type EditManualModelRequest,
   type EditModelOverrideRequest,
@@ -47,9 +53,7 @@ import {
   type RouteBindingRequest,
   type SaveEndpointSelectionRequest,
   type SaveModelDraftRequest,
-  type SaveModelSelectionRequest,
   type SelectPresetRequest,
-  type TestChatRequest,
 } from "@astra-conductor/contract/graph-agent";
 import {
   AppError,
@@ -134,6 +138,15 @@ interface Options {
   registry: ProviderRegistry;
   mutations: CredentialMutationGate;
   connectionProviders?: ConnectionProviderSource;
+  customProviders?: {
+    list(): ReadonlyArray<{
+      providerId: string;
+      name: string;
+      icon: string | null;
+      templateKind?: string;
+      offerings: ReadonlyArray<{ offeringId: string; name: string }>;
+    }>;
+  };
   visibilityRef(): string;
   visible(): ReadonlySet<string> | null;
   publish(reason: GraphModelChangeReason): void;
@@ -143,6 +156,54 @@ function endpoint(protocol: EndpointProtocol): ModelEndpointDescriptor {
   const item = modelEndpointDescriptors.find((ep) => ep.protocol === protocol);
   if (!item) throw new AppError("validation", "未注册的模型端点");
   return item;
+}
+
+const EFFORT_ORDER: readonly string[] = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+];
+
+function sortEffortLevels(levels: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const level of levels) {
+    if (!level || seen.has(level)) continue;
+    seen.add(level);
+    unique.push(level);
+  }
+  return unique
+    .map((level, index) => ({
+      level,
+      rank: EFFORT_ORDER.indexOf(level.toLowerCase()),
+      index,
+    }))
+    .sort((a, b) => {
+      const ra = a.rank === -1 ? EFFORT_ORDER.length : a.rank;
+      const rb = b.rank === -1 ? EFFORT_ORDER.length : b.rank;
+      return ra - rb || a.index - b.index;
+    })
+    .map((item) => item.level);
+}
+
+function resolveEffortLevels(entry: ModelEntryView): string[] {
+  const mode = entry.fields.reasoningMode.value;
+  if (mode !== "effort") return [];
+  const templateChoices = entry.parameterTemplate.fields.effort?.choices;
+  if (Array.isArray(templateChoices) && templateChoices.length > 0) {
+    return sortEffortLevels(
+      templateChoices.filter((c): c is string => typeof c === "string" && c.length > 0),
+    );
+  }
+  const modelLevels = entry.fields.effortLevels.value;
+  if (Array.isArray(modelLevels) && modelLevels.length > 0) {
+    return sortEffortLevels(modelLevels.filter((c) => typeof c === "string" && c.length > 0));
+  }
+  return ["low", "medium", "high"];
 }
 
 function available(action: ActionAvailability) {
@@ -676,55 +737,6 @@ export class GraphModelService {
     return endpoint("openai-chat");
   }
 
-  private resolveSavedSelection(state: ReturnType<GraphModelRepository["state"]>) {
-    if (state.selectedId === null || !state.protocol) return null;
-    const row = this.repo.byId(state.selectedId);
-    if (!row || !row.accountId) return null;
-    const account = this.options.storage.accounts.get(row.accountId);
-    if (!account || this.options.visible()?.has(account.id) === false) return null;
-    if (identity(account) !== row.accountIdentity || account.offeringId !== row.offeringId)
-      return null;
-    const real = this.realRoutes(account);
-    const route = real.find((r) => r.protocol === state.protocol);
-    const sel: ModelSelection = {
-      providerId: row.providerId,
-      accountId: row.accountId,
-      protocol: state.protocol,
-      modelId: row.modelId,
-    };
-    const ep = endpoint(state.protocol);
-    const catalog = this.readAccountCatalog(account);
-    const catalogModel = catalog?.models.find((m) => m.modelId === row.modelId);
-    const common = isPublicOffering(row.providerId)
-      ? this.repo.get(this.configKey(sel, account.offeringId, true))
-      : undefined;
-    const entry = projectEntry(
-      this.repo,
-      sel,
-      account.offeringId,
-      ep,
-      this.options.visibilityRef(),
-      this.access(account),
-      row,
-      common,
-      catalogModel,
-      catalog,
-      state,
-      this.policyContext(account.provider, account.offeringId),
-      { target: state.protocol },
-    );
-    const bindingOk = Boolean(route && route.bindingRevision === state.bindingRevision);
-    const availability = !bindingOk
-      ? disabled("所选测试模型的连接绑定已变更，请重新选择")
-      : entry.actions.select;
-    return {
-      selection: sel,
-      bindingRevision: route?.bindingRevision ?? state.bindingRevision,
-      parameters: entry.parameters,
-      availability,
-    };
-  }
-
   getSnapshot(): GraphModelSnapshot {
     const backend = this.options.providers.getBackend();
     const state = this.repo.state();
@@ -846,7 +858,252 @@ export class GraphModelService {
         operations: p.capabilities.map((c) => c.operation),
       })),
       accountCatalogs,
-      savedSelection: this.resolveSavedSelection(state),
+    };
+  }
+
+  async listChatCandidates(): Promise<ChatCandidatesSnapshot> {
+    const backend = this.options.providers.getBackend();
+    const state = this.repo.state();
+    const pack = this.repo.activePack(state.active);
+    const vis = this.options.visibilityRef();
+    const visible = this.options.visible();
+    const providerSnap = await this.options.providers.getSnapshot();
+    const providerNameById = new Map<string, string>();
+    const providerIconKeyById = new Map<string, string | null>();
+    const providerCustomIconById = new Map<
+      string,
+      { icon: string | null; templateKind?: string }
+    >();
+    const offeringNameByKey = new Map<string, string>();
+    for (const p of providerSnap.providers) {
+      providerNameById.set(p.provider, p.displayName);
+      providerIconKeyById.set(p.provider, p.iconKey ?? null);
+      for (const o of p.offerings) {
+        offeringNameByKey.set(`${p.provider}:${o.id}`, o.displayName);
+      }
+    }
+    for (const cp of this.options.customProviders?.list() ?? []) {
+      providerNameById.set(cp.providerId, cp.name);
+      providerCustomIconById.set(cp.providerId, {
+        icon: cp.icon ?? null,
+        templateKind: cp.templateKind,
+      });
+      for (const o of cp.offerings) {
+        offeringNameByKey.set(`${cp.providerId}:${o.offeringId}`, o.name);
+      }
+    }
+
+    const accounts = this.options.storage.accounts
+      .list()
+      .filter((a) => !visible || visible.has(a.id));
+
+    const result: ChatCandidateAccount[] = [];
+    for (const account of accounts) {
+      const policy = this.getPolicy(account.provider, account.offeringId);
+      const real = this.realRoutes(account);
+      const routes = this.catalogRoutes(account);
+      if (!routes.length && !policy?.discoveryMode) continue;
+      const mode = this.discoveryMode(account, real);
+      const catalog = this.readAccountCatalog(account, routes);
+      const sources = this.buildSourceSummaries(account, catalog, real);
+      const refreshing = this.isAccountRefreshing(account);
+      const incomplete =
+        sources.some((s) => s.state === "error") ||
+        Object.values(catalog?.sources ?? {}).some((s) => s?.incomplete);
+      const anyReady = sources.some((s) => Boolean(s.catalogRevision));
+      const catalogState: ChatCandidateAccount["catalog"] =
+        mode === "manual-only"
+          ? { state: "unavailable", reason: "该接入点使用手工模型登记" }
+          : anyReady && catalog
+            ? {
+                state: "ready",
+                catalogRevision:
+                  Object.values(catalog.sources)
+                    .map((s) => s?.catalogRevision ?? "")
+                    .filter(Boolean)
+                    .join(":") || catalog.updatedAt,
+                fetchedAt: catalog.updatedAt,
+                stale: incomplete,
+              }
+            : { state: "not-loaded" };
+
+      const access = this.access(account);
+      const refresh =
+        mode === "manual-only" ? disabled("该接入点无远程目录接口，请手工登记模型") : access;
+      const display = resolveAccountDisplay(
+        account,
+        isLocalKeyAccount(account, (id) => this.options.registry.findOffering(id)),
+      );
+
+      const candidateModels: ChatCandidateModel[] = [];
+      if (access.state === "enabled") {
+        const realSet = new Set(real.map((r) => r.protocol));
+        const availableEndpoints = this.availableEndpointsFor(account, routes, realSet);
+        const accId = identity(account);
+        const accountRows = new Map(
+          this.repo
+            .listForOffering(account.provider, account.offeringId, account.id)
+            .filter((r) => r.accountIdentity === accId)
+            .map((r) => [r.modelId, r]),
+        );
+        const offeringRows = isPublicOffering(account.provider)
+          ? new Map(
+              this.repo
+                .listForOffering(account.provider, account.offeringId, null)
+                .map((r) => [r.modelId, r]),
+            )
+          : new Map<string, ConfigRow>();
+
+        const catalogMap = new Map((catalog?.models ?? []).map((m) => [m.modelId, m]));
+        const allIds = new Set<string>(catalogMap.keys());
+        for (const [id, row] of accountRows.entries()) {
+          if (row.document.manual?.visibilityRef === vis) allIds.add(id);
+        }
+
+        const sortedIds = [...allIds].sort((a, b) => a.localeCompare(b));
+        for (const modelId of sortedIds) {
+          const catModel = catalogMap.get(modelId);
+          const localRow = accountRows.get(modelId);
+          const commonRow = offeringRows.get(modelId);
+          const manual = localRow?.document.manual?.visibilityRef === vis;
+          if (!catModel && !manual) continue;
+          const presence: ChatCandidateModel["presence"] = catModel
+            ? manual
+              ? "remote-and-manual"
+              : "remote"
+            : "manual";
+
+          const chosenPresetKey =
+            localRow?.document.shared?.presetKey ?? commonRow?.document.shared?.presetKey;
+          const preset = chosenPresetKey
+            ? pack.byKey.get(chosenPresetKey)
+            : matchPreset(pack.byExactId, modelId);
+          const evidence = resolveModelTypeEvidence({
+            accountRow: localRow,
+            offeringRow: commonRow,
+            catalogModel: catModel,
+            preset,
+            pack,
+            manual,
+          });
+          if (evidence.modelType !== "text-llm" || evidence.catalogAnomaly) continue;
+
+          const batchSupported =
+            (localRow?.document.shared?.facts?.batchSupported ??
+              commonRow?.document.shared?.facts?.batchSupported ??
+              catModel?.facts.batchSupported) === "supported";
+
+          const support = computeModelEndpointSupport({
+            modelType: evidence.modelType,
+            batchSupported,
+            availableEndpoints,
+            catalogModel: catModel,
+            manual,
+            savedSelection: localRow?.document.endpoints?.selected,
+            inheritedSelection: commonRow?.document.endpoints?.selected,
+            scope: "account",
+          });
+
+          const endpoints: ChatCandidateEndpoint[] = [];
+          for (const exe of support.executableEndpoints) {
+            if (!exe.bindingRevision || !isNativeChatProtocol(exe.protocol)) continue;
+            const epDesc = endpoint(exe.protocol);
+            if (epDesc.modelType !== "text-llm" || epDesc.operation !== "chat") continue;
+            const sel: ModelSelection = {
+              providerId: account.provider,
+              accountId: account.id,
+              protocol: exe.protocol,
+              modelId,
+            };
+            const entry = projectEntry(
+              this.repo,
+              sel,
+              account.offeringId,
+              epDesc,
+              vis,
+              access,
+              localRow,
+              commonRow,
+              catModel,
+              catalog,
+              state,
+              this.policyContext(account.provider, account.offeringId),
+              { target: exe.protocol },
+            );
+            if (entry.actions.select.state !== "enabled") continue;
+            const reasoningMode = entry.fields.reasoningMode.value;
+            const effortLevels = resolveEffortLevels(entry);
+            const defaultThinkingEnabled =
+              reasoningMode === "none" ? false : (entry.parameters.thinkingEnabled ?? true);
+            const defaultEffort = defaultThinkingEnabled
+              ? (entry.parameters.effort ?? entry.fields.defaultEffort.value ?? null)
+              : null;
+            endpoints.push({
+              protocol: exe.protocol,
+              protocolFamily: epDesc.protocolFamily,
+              label: epDesc.label,
+              relativePath: epDesc.relativePath,
+              bindingRevision: exe.bindingRevision,
+              reasoningMode,
+              reasoningOutputMode: entry.fields.reasoningOutputMode.value,
+              effortLevels,
+              defaultEffort,
+              defaultThinkingEnabled,
+              contextWindow: entry.parameters.contextWindow ?? entry.fields.contextWindow.value,
+              maxOutputTokens:
+                entry.parameters.maxOutputTokens ?? entry.fields.maxOutputTokens.value,
+              parameters: entry.parameters,
+            });
+          }
+
+          if (!endpoints.length) continue;
+
+          const matches = pack.byExactId.get(modelId) ?? [];
+          const displayName =
+            localRow?.document.displayName ??
+            [
+              catModel?.displayName,
+              matches.length === 1 ? matches[0]?.displayName : undefined,
+            ].find((n) => n?.trim() && n !== modelId) ??
+            modelDisplayName(modelId, pack.familyNames);
+
+          candidateModels.push({
+            modelId,
+            displayName,
+            presence,
+            endpoints,
+          });
+        }
+      }
+
+      const customIconMeta = providerCustomIconById.get(account.provider);
+      result.push({
+        providerId: account.provider,
+        providerDisplayName: providerNameById.get(account.provider) ?? account.provider,
+        providerIconKey: providerIconKeyById.get(account.provider) ?? null,
+        providerIcon: customIconMeta?.icon ?? null,
+        providerTemplateKind: customIconMeta?.templateKind ?? null,
+        offeringId: account.offeringId,
+        offeringDisplayName:
+          offeringNameByKey.get(`${account.provider}:${account.offeringId}`) ?? account.offeringId,
+        accountId: account.id,
+        accountDisplayName: display.primary,
+        discoveryMode: mode,
+        catalog: catalogState,
+        refreshing,
+        incomplete,
+        access,
+        refresh,
+        models: candidateModels,
+      });
+    }
+
+    return {
+      instanceId: this.options.providers.instanceId,
+      contextId: backend.contextId,
+      settingsRevision: state.revision,
+      generatedAt: new Date().toISOString(),
+      accounts: result,
     };
   }
 
@@ -883,15 +1140,6 @@ export class GraphModelService {
       for (const id of accountRows.keys()) allIds.add(id);
     }
     for (const id of offeringRows.keys()) allIds.add(id);
-
-    const savedRow = state.selectedId !== null ? this.repo.byId(state.selectedId) : undefined;
-    const savedModelId =
-      savedRow &&
-      savedRow.accountId === account.id &&
-      savedRow.providerId === account.provider &&
-      savedRow.offeringId === account.offeringId
-        ? savedRow.modelId
-        : null;
 
     const items: ModelListItem[] = [];
     for (const modelId of allIds) {
@@ -989,7 +1237,6 @@ export class GraphModelService {
         effectiveProtocols: support.effectiveEndpoints.map((e) => e.protocol),
         configuredProtocols,
         unadaptedProtocolCount,
-        isSavedTestModel: savedModelId === modelId,
       });
     }
 
@@ -1272,14 +1519,6 @@ export class GraphModelService {
     }
 
     const evidenceView = buildCatalogEvidenceView(catalog, catModel);
-    const savedRow = state.selectedId !== null ? this.repo.byId(state.selectedId) : undefined;
-    const isSavedTestModel = Boolean(
-      savedRow &&
-        savedRow.accountId === account.id &&
-        savedRow.providerId === account.provider &&
-        savedRow.offeringId === account.offeringId &&
-        savedRow.modelId === input.modelId,
-    );
 
     const matches = pack.byExactId.get(input.modelId) ?? [];
     const displayName =
@@ -1301,7 +1540,6 @@ export class GraphModelService {
       typeSource: evidence.typeSource,
       typeSourceLabel: evidence.typeSourceLabel,
       ...(evidence.catalogAnomaly ? { catalogAnomaly: evidence.catalogAnomaly } : {}),
-      isSavedTestModel,
       settingsRevision: state.revision,
       endpointSupport,
       sharedEntry,
@@ -2207,26 +2445,6 @@ export class GraphModelService {
     });
   }
 
-  saveModelSelection(input: SaveModelSelectionRequest) {
-    this.settings(input);
-    this.repo.edit(input.expectedSettingsRevision, () => {
-      const c = input.choice;
-      if (!c) {
-        this.repo.select(null, null, null, null, null);
-        return;
-      }
-      const account = this.validateBoundSelection(input, c.selection, c.expectedBindingRevision);
-      const ep = endpoint(c.selection.protocol);
-      const entry = this.resolveEntryForView(account, c.selection, "account", c.selection.protocol);
-      available(entry.actions.select);
-      const key = this.configKey(c.selection, account.offeringId, false);
-      const id = this.repo.ensureRow(key, identity(account));
-      this.repo.select(id, ep.protocol, ep.operation, ep.ioProfile, c.expectedBindingRevision);
-    });
-    this.changed("selection");
-    return this.getSnapshot();
-  }
-
   async changeModelPack(input: ChangeModelPackRequest) {
     this.settings(input);
     let pack: ValidatedPack | undefined;
@@ -2318,29 +2536,134 @@ export class GraphModelService {
     });
   }
 
-  readSavedCall(input: Omit<TestChatRequest, "prompt">) {
+  readChatCall(
+    input: CommandContext & {
+      selection: ModelSelection;
+      expectedSettingsRevision: string;
+      expectedBindingRevision: string;
+      thinking?: ChatThinkingOverride;
+    },
+  ) {
     this.settings(input);
     const state = this.repo.state();
-    const row = this.repo.byId(state.selectedId);
-    if (
-      !row ||
-      !row.accountId ||
-      !state.protocol ||
-      state.bindingRevision !== input.expectedBindingRevision
-    )
-      settingsConflict();
-    const sel: ModelSelection = {
-      providerId: row.providerId,
-      accountId: row.accountId,
-      protocol: state.protocol,
-      modelId: row.modelId,
-    };
+    const sel = input.selection;
+    if (!isNativeChatProtocol(sel.protocol)) {
+      throw new AppError("capability-unavailable", "所选端点暂不支持原生对话代理");
+    }
+    const protocol = sel.protocol;
     const account = this.validateBoundSelection(input, sel, input.expectedBindingRevision);
-    if (identity(account) !== row.accountIdentity || account.offeringId !== row.offeringId)
-      settingsConflict();
+    const ep = endpoint(sel.protocol);
+    if (ep.modelType !== "text-llm" || ep.operation !== "chat") {
+      throw new AppError("capability-unavailable", "所选端点不支持文本对话");
+    }
+
+    const pack = this.repo.activePack(state.active);
+    const vis = this.options.visibilityRef();
+    const real = this.realRoutes(account);
+    const routes = this.catalogRoutes(account);
+    const catalog = this.readAccountCatalog(account, routes);
+    const catModel = catalog?.models.find((m) => m.modelId === sel.modelId);
+    const localRow = this.repo.get(this.configKey(sel, account.offeringId, false));
+    const commonRow = isPublicOffering(account.provider)
+      ? this.repo.get(this.configKey(sel, account.offeringId, true))
+      : undefined;
+    const manual =
+      localRow?.accountIdentity === identity(account) &&
+      localRow?.document.manual?.visibilityRef === vis;
+    const chosenPresetKey =
+      localRow?.document.shared?.presetKey ?? commonRow?.document.shared?.presetKey;
+    const preset = chosenPresetKey
+      ? pack.byKey.get(chosenPresetKey)
+      : matchPreset(pack.byExactId, sel.modelId);
+    const evidence = resolveModelTypeEvidence({
+      accountRow: localRow?.accountIdentity === identity(account) ? localRow : undefined,
+      offeringRow: commonRow,
+      catalogModel: catModel,
+      preset,
+      pack,
+      manual,
+    });
+    if (evidence.modelType !== "text-llm" || evidence.catalogAnomaly) {
+      throw new AppError("capability-unavailable", "所选模型当前不可用于文本对话");
+    }
+    const batchSupported =
+      (localRow?.document.shared?.facts?.batchSupported ??
+        commonRow?.document.shared?.facts?.batchSupported ??
+        catModel?.facts.batchSupported) === "supported";
+    const availableEndpoints = this.availableEndpointsFor(
+      account,
+      routes,
+      new Set(real.map((r) => r.protocol)),
+    );
+    const support = computeModelEndpointSupport({
+      modelType: evidence.modelType,
+      batchSupported,
+      availableEndpoints,
+      catalogModel: catModel,
+      manual,
+      savedSelection:
+        localRow?.accountIdentity === identity(account)
+          ? localRow?.document.endpoints?.selected
+          : undefined,
+      inheritedSelection: commonRow?.document.endpoints?.selected,
+      scope: "account",
+    });
+    if (!support.executableEndpoints.some((e) => e.protocol === sel.protocol)) {
+      throw new AppError("capability-unavailable", "当前端点未启用或缺少可执行连接");
+    }
+
     const entry = this.resolveEntryForView(account, sel, "account", sel.protocol);
     available(entry.actions.select);
-    validateParameters(entry, entry.parameters);
+
+    const reasoningMode = entry.fields.reasoningMode.value;
+    const effortLevels = resolveEffortLevels(entry);
+    let thinkingEnabled =
+      reasoningMode === "none" ? false : (entry.parameters.thinkingEnabled ?? true);
+    let effort: string | null = thinkingEnabled ? entry.parameters.effort : null;
+
+    if (input.thinking) {
+      if (reasoningMode === "none") {
+        if (
+          input.thinking.thinkingEnabled === true ||
+          (input.thinking.effort !== undefined && input.thinking.effort !== null)
+        ) {
+          throw new AppError("validation", "该模型不支持思考控制");
+        }
+        thinkingEnabled = false;
+        effort = null;
+      } else {
+        if (input.thinking.thinkingEnabled !== undefined) {
+          thinkingEnabled = input.thinking.thinkingEnabled;
+        }
+        if (!thinkingEnabled) {
+          if (input.thinking.effort !== undefined && input.thinking.effort !== null) {
+            throw new AppError("validation", "关闭思考时不能同时指定思考强度");
+          }
+          effort = null;
+        } else if (input.thinking.effort !== undefined) {
+          if (input.thinking.effort === null) {
+            effort = null;
+          } else {
+            if (reasoningMode !== "effort") {
+              throw new AppError("validation", "该模型不支持思考强度档位");
+            }
+            if (effortLevels.length > 0 && !effortLevels.includes(input.thinking.effort)) {
+              throw new AppError("validation", "所选思考强度超出模型支持范围");
+            }
+            effort = input.thinking.effort;
+          }
+        }
+      }
+    }
+    if (!thinkingEnabled) effort = null;
+
+    const parameters: ModelParameters = {
+      ...entry.parameters,
+      thinkingEnabled,
+      effort,
+    };
+    validateParameters(entry, parameters);
+
     const policy = this.resolvePolicy(account.provider, account.offeringId);
     const facts = extractEntryFacts(entry);
     const catalogModels = this.catalogModelHints(account);
@@ -2350,7 +2673,6 @@ export class GraphModelService {
       input.expectedBindingRevision,
       policy,
     );
-    const receiptPolicies = this.receiptPoliciesFor(policy);
     const routeInput: RouteBindingRequest = {
       instanceId: input.instanceId,
       contextId: input.contextId,
@@ -2358,10 +2680,11 @@ export class GraphModelService {
       protocol: sel.protocol,
       expectedBindingRevision: input.expectedBindingRevision,
     };
+    const accountIdentity = identity(account);
     const source = this.options.connectionProviders;
     const check = () => {
       const current = this.boundAccount(routeInput);
-      if (current.offeringId !== row.offeringId || identity(current) !== row.accountIdentity)
+      if (current.offeringId !== account.offeringId || identity(current) !== accountIdentity)
         settingsConflict();
     };
     const compilePlan = (route: ModelRoute): RequestPlan => {
@@ -2371,7 +2694,7 @@ export class GraphModelService {
         route,
         localModelId: sel.modelId,
         facts,
-        parameters: entry.parameters,
+        parameters,
         policy,
         catalogModels,
       });
@@ -2382,25 +2705,18 @@ export class GraphModelService {
       account,
       entry,
       policy,
-      receiptPolicies,
       facts,
       catalogModels,
       localRoute,
+      selection: sel,
+      protocol,
+      bindingRevision: input.expectedBindingRevision,
+      settingsRevision: state.revision,
       modelId: sel.modelId,
-      parameters: entry.parameters,
+      parameters,
+      reasoningMode,
       compilePlan,
       check,
-      checkSelection: () => {
-        check();
-        const selected = this.repo.state();
-        if (
-          selected.selectedId !== state.selectedId ||
-          selected.protocol !== state.protocol ||
-          selected.bindingRevision !== input.expectedBindingRevision
-        )
-          settingsConflict();
-        available(this.resolveEntryForView(account, sel, "account", sel.protocol).actions.select);
-      },
       source,
       route: (envelope: CredentialEnvelope) => {
         check();

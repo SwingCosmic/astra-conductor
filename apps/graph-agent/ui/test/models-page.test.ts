@@ -25,8 +25,8 @@ import type {
 } from "@astra-conductor/contract/graph-agent";
 import { modelEndpointDescriptor } from "@astra-conductor/contract/common";
 import ModelsPage from "../src/pages/ModelsPage.vue";
-import CatalogPanel from "../src/pages/CatalogPanel.vue";
-import ModelFactsPanel from "../src/pages/ModelFactsPanel.vue";
+import CatalogPanel from "../src/components/models/CatalogPanel.vue";
+import ModelFactsPanel from "../src/components/models/ModelFactsPanel.vue";
 import { graphServiceKey } from "../src/services/graph-agent-service";
 
 const fail = <T>(): Promise<ServiceResult<T>> =>
@@ -254,7 +254,6 @@ function createModelDetail(
     modelType: entry.typeSource === "unverified" ? null : entry.modelType,
     typeSource: entry.typeSource,
     typeSourceLabel: entry.typeSourceLabel,
-    isSavedTestModel: false,
     settingsRevision: entry.settingsRevision,
     endpointSupport: overrides.endpointSupport ?? createEndpointSupport([protocol]),
     sharedEntry: "sharedEntry" in overrides ? (overrides.sharedEntry ?? null) : entry,
@@ -377,7 +376,6 @@ function createModelSnapshot(
     pack: { active: "pack-1", previous: null, updateConfigured: false },
     presets: [],
     accountCatalogs,
-    savedSelection: null,
     ...overrides,
   };
 }
@@ -427,7 +425,7 @@ describe("ModelsPage preset model pack modal (Phase 6)", () => {
       manifest: [],
       files: [],
     };
-    const fileInput = dialog.get<HTMLInputElement>('input[aria-label="本地预置包"]');
+    const fileInput = dialog.get<HTMLInputElement>("input.file-picker");
     const mockFile = {
       name: "pack.json",
       text: async () => JSON.stringify(packPayload),
@@ -580,7 +578,6 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
       matchOpenRouter,
       saveModelDraft,
       previewModelDraft,
-      saveModelSelection: vi.fn(fail),
       previewRequest: vi.fn(fail),
     } as unknown as IGraphAgentService;
     const wrapper = mount(ModelFactsPanel, {
@@ -918,14 +915,23 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     for (const key of ["toolCalling", "structuredOutput", "reasoningMode", "promptCacheRead"])
       expect(wrapper.find(`[data-field="${key}"]`).exists()).toBe(false);
     expect(wrapper.get('[data-field="primaryOutput"] input').attributes("disabled")).toBeDefined();
-    expect(wrapper.get('[aria-label="输出：音频（主输出）"]').element.tagName).toBe("SPAN");
+    expect(
+      wrapper.get('.modality-badge[data-direction="output"][data-modality="audio"]').element
+        .tagName,
+    ).toBe("SPAN");
     const group = wrapper.get('[data-field="inputModalities"]');
-    await group.get('[aria-label="输入：文本（主输入）"]').trigger("click");
+    await group
+      .get('.modality-badge[data-direction="input"][data-modality="text"]')
+      .trigger("click");
     await clickButton(wrapper, "保存配置");
     expect(saveModelDraft).not.toHaveBeenCalled();
     expect(wrapper.get('[role="alert"]').text()).toContain("至少保留一项");
-    await group.get('[aria-label="输入：文本（未选）"]').trigger("click");
-    await group.get('[aria-label="输入：音频（未选）"]').trigger("click");
+    await group
+      .get('.modality-badge[data-direction="input"][data-modality="text"]')
+      .trigger("click");
+    await group
+      .get('.modality-badge[data-direction="input"][data-modality="audio"]')
+      .trigger("click");
     expect(wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label")).toContain(
       "音频（可选）",
     );
@@ -1163,7 +1169,6 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
       effectiveProtocols: ["openai-chat"],
       configuredProtocols: [],
       unadaptedProtocolCount: 0,
-      isSavedTestModel: false,
     };
     const detail = createModelDetail(entry, {
       offeringId: acc.offeringId,
@@ -1236,7 +1241,7 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     const { wrapper } = mountEditor(chatEntry(), {
       protocols: ["openai-chat", "openai-responses"],
     });
-    const chips = () => wrapper.get('[aria-label="当前编辑范围"]').findAll(".endpoint-chip");
+    const chips = () => wrapper.get(".editor-endpoint-bar").findAll(".endpoint-chip");
     const responses = () => chips().find((chip) => chip.text().includes("OpenAI Responses"))!;
     const maxOutputTokens = () =>
       wrapper.get<HTMLInputElement>('[data-field="maxOutputTokens"] input').element.value;
@@ -1363,7 +1368,7 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
 
     // 3. 统一「当前编辑范围」切换器：公共配置保存 target="shared"，切到单端点保存 target={ protocol }
     await clickButton(wrapper, "能力与限制");
-    const scopeBar = wrapper.get('[aria-label="当前编辑范围"]');
+    const scopeBar = wrapper.get(".editor-endpoint-bar");
     expect(scopeBar.findAll(".endpoint-chip").map((b) => b.text().trim())).toEqual([
       "全部已选端点（公共配置）",
       "OpenAI Chat Completions",

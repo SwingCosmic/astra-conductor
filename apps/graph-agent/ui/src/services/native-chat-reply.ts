@@ -1,4 +1,4 @@
-import type { NativeChatProtocol, TestChatUsage } from "@astra-conductor/contract/graph-agent";
+import type { NativeChatProtocol } from "@astra-conductor/contract/graph-agent";
 import { readEventStream } from "@astra-conductor/shared-ui/services";
 
 export interface ReasoningDisplay {
@@ -52,17 +52,8 @@ export async function readNativeReply(
     display.thinkingEnabled && (display.mode === "full" || display.mode === "unknown");
   const thinking = display.thinkingEnabled && display.mode !== "none";
   const parts = new Map<string, string>();
-  const usage: TestChatUsage = {};
   let ended = false,
     notice = "";
-  function measure(raw: unknown) {
-    const u = row(raw);
-    for (const [key, n] of [
-      ["inputTokens", u.input_tokens ?? u.prompt_tokens],
-      ["outputTokens", u.output_tokens ?? u.completion_tokens],
-    ] as const)
-      if (typeof n === "number" && Number.isSafeInteger(n) && n >= 0) usage[key] = n;
-  }
   function part(
     key: string,
     kind: ReplyDelta["kind"],
@@ -95,7 +86,6 @@ export async function readNativeReply(
     part("choice-" + chatSequence, kind, value);
   }
   function chat(data: Row, snapshot: boolean) {
-    measure(data.usage);
     const choice = list(data.choices).find((c) => index(c.index) === 0);
     if (!choice) return;
     const m = row(snapshot ? choice.message : choice.delta);
@@ -127,7 +117,6 @@ export async function readNativeReply(
   }
   function anthropic(type: string, data: Row) {
     const i = index(data.index);
-    if (type === "message_start") measure(row(data.message).usage);
     if (type === "content_block_start") {
       const block = row(data.content_block);
       blockTypes.set(i, block.type);
@@ -140,7 +129,6 @@ export async function readNativeReply(
     }
     if (type === "content_block_stop") anthropicBlock(i, {}, false, true);
     if (type === "message_delta") {
-      measure(data.usage);
       notice = stopNotice(row(data.delta).stop_reason);
     }
     if (type === "message_stop") ended = true;
@@ -194,7 +182,6 @@ export async function readNativeReply(
     if (type === "response.completed" || type === "response.incomplete") {
       const terminal = row(data.response);
       list(terminal.output).forEach((item, n) => responseItem(item, n, true));
-      measure(terminal.usage);
       if (type === "response.incomplete")
         notice = stopNotice(row(terminal.incomplete_details).reason) || "模型回复未完成";
       ended = true;
@@ -235,7 +222,6 @@ export async function readNativeReply(
         blockTypes.set(i, block.type);
         anthropicBlock(i, block, true, true);
       });
-      measure(data.usage);
       notice = stopNotice(data.stop_reason);
       ended = true;
     }
@@ -243,5 +229,5 @@ export async function readNativeReply(
   signal.throwIfAborted();
   if (!ended) throw new Error("模型回复意外中断，已保留收到的内容");
   if (!parts.size && !notice) notice = "模型未返回可展示的内容";
-  return { notice, usage: Object.keys(usage).length ? usage : null };
+  return { notice };
 }

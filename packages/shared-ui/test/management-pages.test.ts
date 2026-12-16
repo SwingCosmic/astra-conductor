@@ -203,9 +203,9 @@ describe("shared management pages", () => {
       });
     await flushPromises();
     await button("导入凭据").trigger("click");
-    expect(wrapper.find('[aria-label="导出目录"]').exists()).toBe(false);
-    await wrapper.get('[aria-label="导入目录"]').setValue("C:/new");
-    await wrapper.get('[aria-label="导入迁移密钥"]').setValue("fictional");
+    expect(wrapper.find('#cred-desktop-directory[data-form-mode="export"]').exists()).toBe(false);
+    await wrapper.get('#cred-desktop-directory[data-form-mode="import"]').setValue("C:/new");
+    await wrapper.get("#cred-import-key").setValue("fictional");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe("");
@@ -214,7 +214,7 @@ describe("shared management pages", () => {
     await button("确认导入").trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("保存失败");
-    expect(wrapper.find('[aria-label="导入预览"]').exists()).toBe(true);
+    expect(wrapper.find('[data-section="import-preview"]').exists()).toBe(true);
     await button("确认导入").trigger("click");
     await flushPromises();
     expect(confirm.mock.calls).toEqual([["preview"], ["preview"]]);
@@ -234,17 +234,18 @@ describe("shared management pages", () => {
     service.getStatus = async () => ({ ok: true, value: current });
     const wrapper = page(service);
     await flushPromises();
-    expect(wrapper.find('[aria-label="导入预览"]').exists()).toBe(true);
+    expect(wrapper.find('[data-section="import-preview"]').exists()).toBe(true);
     current = { ...current, importPreview: null };
     await wrapper
       .findAll("button")
       .find((item) => item.text() === "重新检查")!
       .trigger("click");
     await flushPromises();
-    expect(wrapper.find('[aria-label="导入预览"]').exists()).toBe(false);
-    expect((wrapper.get('[aria-label="导入目录"]').element as HTMLInputElement).value).toBe(
-      "C:/chosen",
-    );
+    expect(wrapper.find('[data-section="import-preview"]').exists()).toBe(false);
+    expect(
+      (wrapper.get('#cred-desktop-directory[data-form-mode="import"]').element as HTMLInputElement)
+        .value,
+    ).toBe("C:/chosen");
     wrapper.unmount();
   });
 
@@ -364,17 +365,17 @@ describe("shared management pages", () => {
     service.selectDirectory = async () => ({ ok: true, value: "D:/shared/acme-vault" });
     await button("选择目录").trigger("click");
     await flushPromises();
-    const directory = wrapper.get('[aria-label="共享目录"]').element as HTMLInputElement;
+    const directory = wrapper.get("#cred-web-directory").element as HTMLInputElement;
     expect(directory.value).toBe("D:/shared/acme-vault");
-    await wrapper.get('[aria-label="客户端身份"]').setValue("   ");
+    await wrapper.get("#cred-web-client-id").setValue("   ");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(adopt).toHaveBeenLastCalledWith("D:/shared/acme-vault", undefined);
-    await wrapper.get('[aria-label="客户端身份"]').setValue("  graph-agent-demo  ");
+    await wrapper.get("#cred-web-client-id").setValue("  graph-agent-demo  ");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(adopt).toHaveBeenLastCalledWith("D:/shared/acme-vault", "graph-agent-demo");
-    expect((wrapper.get('[aria-label="客户端身份"]').element as HTMLInputElement).value).toBe("");
+    expect((wrapper.get("#cred-web-client-id").element as HTMLInputElement).value).toBe("");
     expect(button("更换共享目录")).toBeTruthy();
     wrapper.unmount();
 
@@ -426,7 +427,7 @@ describe("shared management pages", () => {
       });
     const wrapper = page(service);
     await flushPromises();
-    const checkbox = () => wrapper.get('input[aria-label="复用已添加 GitHub 账号授权"]');
+    const checkbox = () => wrapper.get('input[data-action="release-auth-reuse"]');
     expect((checkbox().element as HTMLInputElement).checked).toBe(false);
     expect(wrapper.get('[role="combobox"]').text()).toContain("oc***at");
     await checkbox().setValue(true);

@@ -16,6 +16,7 @@ New API 模板的公开目录由 `service.customProviders.listSiteModels` 读取
 
 ```ts
 interface IGraphAgentModelService {
+  listChatCandidates(): Promise<ServiceResult<ChatCandidatesSnapshot>>;
   listModels(input: ListModelsRequest): Promise<ServiceResult<ModelListPage>>;
   readModelDetail(input: ReadModelDetailRequest): Promise<ServiceResult<ModelDetailView>>;
   matchOpenRouter(input: MatchOpenRouterRequest): Promise<ServiceResult<OpenRouterMatches>>;
@@ -35,11 +36,19 @@ interface IGraphAgentModelService {
   editManualModel(input: EditManualModelRequest): Promise<ServiceResult<GraphModelSnapshot>>;
   selectPreset(input: SelectPresetRequest): Promise<ServiceResult<GraphModelSnapshot>>;
   editModelOverrides(input: EditModelOverrideRequest): Promise<ServiceResult<GraphModelSnapshot>>;
-  saveModelSelection(input: SaveModelSelectionRequest): Promise<ServiceResult<GraphModelSnapshot>>;
   previewRequest(input: PreviewModelRequest): Promise<ServiceResult<ModelRequestPreview>>;
 }
 
-interface IGraphAgentService extends ICommonProductService, IGraphAgentModelService {}
+interface IGraphAgentChatService {
+  prepareChat(input: PrepareChatRequest): Promise<ServiceResult<PrepareChatResult>>;
+  nativeChat(input: NativeChatRequest, signal?: AbortSignal): Promise<Response>;
+  nativeModels(input: NativeModelsRequest, signal?: AbortSignal): Promise<Response>;
+}
+
+interface IGraphAgentService
+  extends ICommonProductService,
+    IGraphAgentModelService,
+    IGraphAgentChatService {}
 ```
 
 `HttpGraphAgentService` 由公共管理及模型目录、配置、预览等独立切片类通过[泛型 mixin](../../common/contract/service-composition.md#11-通过泛型-mixin-合成功能切片类)合成，`createGraphAgentService(transport)` 只实例化最终类。模型方法对应第 4 节路由；公共分组、生命周期和单一传输沿用共享规则，页面注入该门面。
@@ -173,7 +182,6 @@ interface ModelDetailView {
   typeSource: ModelTypeSource;
   typeSourceLabel: string;
   catalogAnomaly?: CatalogAnomaly;
-  isSavedTestModel: boolean;
   settingsRevision: string;
   endpointSupport: ModelEndpointSupport;
   sharedEntry: ModelEntryView | null;
@@ -202,12 +210,6 @@ interface GraphModelSnapshot {
     operations: ProviderOperation[];
   })[];
   accountCatalogs: AccountCatalogSummary[];
-  savedSelection: {
-    selection: ModelSelection;
-    bindingRevision: string | null;
-    parameters: ModelParameters;
-    availability: ActionAvailability;
-  } | null;
 }
 
 interface ModelPresetOption {
@@ -361,15 +363,16 @@ interface ModelRequestPreview {
 
 手工条目使用用户输入的精确上游 ID 或部署名；同路由按完整 ID 合并发现结果。移除手工来源不删除同 ID 的远端事实、其他覆盖或已保存选择。预置选择只接受快照 `presets` 中已登记的 `key`，其版本和依据可供核对。`presetKey: null` 清除显式关联，恢复唯一精确命中的自动规则；有歧义时保持无关联。覆盖的 `set` 可以主动设为未知值，`clear` 才是删除用户层并恢复下层事实。同一命令重复指定一个事实字段或同一计价键被拒绝，`changes` 与 `priceChanges` 至少一个非空。普通字段中的枚举、模态等数组整项覆盖；价格只按 `priceChanges` 给出的键设置或清除金额覆盖，不替换其他报价。清除输入价覆盖后恢复该键的远端或预置金额，输出与缓存价及其来源不变。
 
-`savedSelection` 只保存配置页选择与参数，不授权 Agent 执行或改写进行中的任务；模板和任务的模型策略由 01/03 另行校验、绑定，前端不创建 `ModelLease` 或执行句柄。
+对话页选型由 `GET /api/v1/graph-agent/models/chat-candidates` 聚合返回，每次发送按当次 `selection` 与可选思考覆写向 `POST /api/v1/graph-agent/chat/prepare` 准备上下文，不再持久化全局测试选择；模板和任务的模型策略由 01/03 另行校验、绑定，前端不创建 `ModelLease` 或执行句柄。
 
 预览以已登记的选择、操作和参数运行 Core 固定 4 步管道的 Step 1–3，使用固定虚构消息返回允许展示的结构和 `<redacted>` 秘密占位。页面不能提交任意 URL、消息、Header 或待代发 Body；预览零供应商请求，本地自定义供应商与内置路由免读凭据，严格输出 `ModelRequestPreview` 声明字段。规则经自定义供应商配置维护，实际执行仅由受信任运行时调用。预览展示实际上游模型 ID、`consumedParameters` 与 `ruleSources`。[请求策略与 4 步管道](../../common/core/provider/policy-refactor/design.md#3-固定-4-步请求准备与执行管道)
 
-### 单轮测试聊天
+### 正式 Chat 单轮准备与原生透明代理
 
-`POST /api/v1/graph-agent/chat` 接收当前上下文、绑定和配置修订及一个 `prompt`。服务端从 profile 业务库读取所选账号、协议、上游 ID 和最新已保存的参数，为当次请求固定参数和价卡。响应含 `callId`、`text`、上游实际提供的 `usage` 与本轮 `charge`。同一笔实扣按回执标识替换估算；当前页面经 SSE 收到通知后，通过 `POST /api/v1/graph-agent/chat/charge` 回读。关闭本轮时释放费用投影。问题和回答均不写入业务库。[单轮接口与费用 DTO](../../../packages/contract/src/graph-agent/chat.ts)
-
-试聊按 `protocolFamily` 设置代理根。`/api/v1/graph-agent/proxy/openai/v1` 提供 `GET /models`、`POST /chat/completions` 和 `POST /responses`；`/api/v1/graph-agent/proxy/anthropic/v1` 提供 `GET /models` 和 `POST /messages`。模型页快照向获准账号投影可见族、`familyBindingRevision` 及明细端点归属。目录 GET 带账号与族修订，原生返回一页；聊天 POST 带测试选择修订和明细有效绑定修订，原生返回 JSON 或 SSE。服务端显式区分这两个同名目录，账号尚未选择测试模型时也可列出可用模型。[请求样例](./test-chat-streaming.md#原生请求与绑定) · [目录绑定与本地头](./test-chat-streaming.md#选择模型前读取族目录)
+- **候选读取**：`GET /api/v1/graph-agent/models/chat-candidates` 直接从各可见账号已保存的聚合目录与有效手工登记读取可执行文本端点，不自动发起远端目录刷新。
+- **准备与上下文初始化**：`POST /api/v1/graph-agent/chat/prepare` 接收当前上下文、`selection`、绑定/配置修订及可选临时思考覆写 `thinking`（以及可选 `previewOnly`），服务端按 `Admit → Compose → Prepare` 组合权威 Chat 模式提示词与宿主环境快照、编译原生请求体模板，非预览模式下签发短生命周期、单次消费的 `prepareId`。
+- **单状态头原生透明代理**：聊天代理路径位于 `/api/v1/graph-agent/proxy/openai/v1/chat/completions`、`/proxy/openai/v1/responses` 与 `/proxy/anthropic/v1/messages`，仅携带唯一本地控制头 `X-GraphAgent-Prepare-Id` 与纯原生协议请求体，出站前剥离该控制头并透传原生 JSON 或 SSE（本轮不做旁路 `usage` 解析或费用结算）。目录代理 `GET /models` 继续按协议族携带账号与族绑定修订。[原生协议透明代理](./native-proxy.md)
+- **单轮 JSON 兼容入口**：`POST /api/v1/graph-agent/chat` 接收当前上下文、`selection`、绑定和配置修订、可选 `thinking` 及 `prompt`，走同一套 Chat 上下文与准备管线并返回 `{ text }`，问题和回答均不写入业务库。[聊天契约](../../../packages/contract/src/graph-agent/chat.ts)
 
 ## 5. 校验、错误与并发写入
 

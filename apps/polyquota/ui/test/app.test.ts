@@ -695,9 +695,7 @@ describe("desktop account UI", () => {
     });
     await flushPromises();
     expect(wrapper.text()).toContain("令牌到期：");
-    const refreshButton = wrapper
-      .findAll("button")
-      .find((button) => button.attributes("aria-label") === "刷新令牌")!;
+    const refreshButton = wrapper.get('button[data-action="refresh-credentials"]');
     await refreshButton.trigger("click");
     await flushPromises();
     expect(refreshCredentials).toHaveBeenCalledWith(account.id);
@@ -1227,12 +1225,10 @@ describe("desktop account UI", () => {
       .find((button) => button.text().includes("供应商"));
     await providersButton!.trigger("click");
     await flushPromises();
-    const refreshButton = wrapper
-      .findAll("button")
-      .find((button) => button.attributes("aria-label") === "刷新令牌");
-    expect(refreshButton).toBeDefined();
-    expect(refreshButton!.attributes("disabled")).toBeUndefined();
-    await refreshButton!.trigger("click");
+    const refreshButton = wrapper.find('button[data-action="refresh-credentials"]');
+    expect(refreshButton.exists()).toBe(true);
+    expect(refreshButton.attributes("disabled")).toBeUndefined();
+    await refreshButton.trigger("click");
 
     await vi.waitFor(() => expect(refreshCredentials).toHaveBeenCalledWith(oauthAccount.id));
     await vi.waitFor(() => expect(wrapper.text()).toContain("令牌已刷新"));

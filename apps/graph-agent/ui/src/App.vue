@@ -15,7 +15,7 @@ import icon from "../../assets/icons/graphagent.svg";
 import { graphServiceKey } from "./services/graph-agent-service.js";
 import TestChatPage from "./pages/TestChatPage.vue";
 import ModelsPage from "./pages/ModelsPage.vue";
-import CustomProvidersPanel from "./pages/CustomProvidersPanel.vue";
+import CustomProvidersPanel from "./components/custom-providers/CustomProvidersPanel.vue";
 import SettingsPage from "./pages/SettingsPage.vue";
 import "./styles/index.scss";
 
@@ -40,7 +40,7 @@ const prepareStartup =
     : undefined;
 
 const navigation = [
-  { id: "home", label: "测试对话", icon: "chat" },
+  { id: "home", label: "对话", icon: "chat" },
   { id: "models", label: "模型配置", icon: "models" },
   { id: "providers", label: "供应商", icon: "providers" },
   { id: "credentials", label: "凭据管理", icon: "credentials" },
@@ -109,7 +109,6 @@ async function navigate(id: string, fromAccount?: PublicAccount) {
         ref="editor"
         :initial-account="account"
         @providers="navigate('providers')"
-        @chat="navigate('home')"
       />
       <TestChatPage v-else @configure="navigate('models')" />
     </AppShell>

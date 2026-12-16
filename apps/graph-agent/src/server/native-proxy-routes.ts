@@ -108,17 +108,15 @@ export function createNativeProxyRoutes(services: GraphServices) {
   ) => {
     try {
       const h = request.headers;
-      const context = { instanceId: header(h, "Instance-Id"), contextId: header(h, "Context-Id") };
       const input: NativeInput = protocol
         ? {
-            ...context,
+            prepareId: header(h, "Prepare-Id"),
             protocol,
-            expectedSettingsRevision: header(h, "Settings-Revision"),
-            expectedBindingRevision: header(h, "Binding-Revision"),
             ...(await readChat(request, protocol)),
           }
         : {
-            ...context,
+            instanceId: header(h, "Instance-Id"),
+            contextId: header(h, "Context-Id"),
             family,
             accountId: header(h, "Account-Id"),
             revision: header(h, "Family-Binding-Revision"),

@@ -40,7 +40,7 @@ GraphAgent 新建的私有凭据文件只保存账号 ID、供应商 ID、账号
 | `model_packs` | `revision` 主键，`schema_version, digest, content_json` | 仅保存用户手动导入或在线更新的预置包，含型号、精确 ID、操作、输入输出组合、模板、来源及随包报价；随应用打包的默认预置直接从资源目录 `resources/model-presets/` 读取（manifest.json 携带修订与逐片哈希），不再复制写入数据库。导入失败保留原包。 |
 | `model_catalogs` | `visibility_ref, provider_id, offering_id, account_id` 联合主键，另存 `updated_at, sources_json, models_json`。`account_id` 引用账号，级联删除。 | 一行是当前账号下与协议无关的共用去重模型目录。`sources_json` 记录各目录源的拉取状态、修订、时间、绑定修订与错误；`models_json` 按唯一 `modelId` 存一份公共事实（`facts` + `fieldSources`）、仅在跨源取值不一致时写入稀疏 `fieldDiffs`、各源观测记录 `observedBy`，以及按目录源隔离的原始专属字段 `sourceExtras`（如 New API 的原始 `endpointTypes` 与 `billing`、OpenRouter 的 `canonicalSlug`）。部分目录源失败时保留已有源快照并标记未完整。 |
 | `model_configs` | `id` 主键，`provider_id, offering_id, upstream_model_id, account_id, account_identity, model_type, config_json`。非空 `account_id` 引用账号，`account_identity` 记录该账号覆盖所属的已核验身份。`model_type` 可空，仅在用户显式确认类型时写入。 | 模型级统一配置行，一个模型在同一作用域内只占一行。公共默认行用于内置 offering，`account_id IS NULL`。`config_json` 保存 `displayName`、与路由绑定修订解耦的 `manual`（`{ visibilityRef, registeredAt }`）、纯协议列表 `endpoints`（`{ mode: "custom", selected: EndpointProtocol[] }`）、公共覆写层 `shared`（统一作用于全部已选端点）与稀疏端点覆写字典 `endpointOverrides[protocol]`。空配置行自动清理；单纯浏览远端目录不写行。 |
-| `model_state` | 固定单行，`settings_revision, active_pack, previous_pack, selected_config_id, operation_id, profile_id, protocol, binding_revision`。`active_pack`/`previous_pack` 使用 `$bundled` 指向随包资源或引用用户导入包修订，选择引用 `model_configs` 并通过 `protocol` 指定测试端点。 | 空库默认指向 `$bundled`（直接读取打包资源）且未选模型。选择指向具体模型行、测试协议端点、操作及输入输出组合，不复制预算、价格或其他参数。启用及回滚包在事务内更新引用。草稿保存与更改测试选择使用 `settings_revision` 做并发检查。 |
+| `model_state` | 固定单行，`id, settings_revision, active_pack, previous_pack`。`active_pack`/`previous_pack` 使用 `$bundled` 指向随包资源或引用用户导入包修订。 | 空库默认指向 `$bundled`（直接读取打包资源）。启用及回滚包在事务内更新引用；草稿与端点配置保存使用 `settings_revision` 做并发检查。SQLite 第 7 号迁移已重建表移除历史全局测试绑定列并清理孤儿空配置行。 |
 
 除可空的 `account_id` 外，两个唯一索引的组成列均为 `NOT NULL`。公共默认和账号覆盖各有一个唯一索引，用部分索引处理 SQLite 唯一约束中 NULL 可重复的情况。内置公共范围的写入仍须有当前可取样的账号；自定义供应商只允许账号级模型配置。
 
@@ -62,7 +62,6 @@ erDiagram
     accounts ||--o{ model_catalogs : "账号级统一目录快照（级联删除）"
     accounts |o..o{ model_configs : "模型级统一配置（可空，级联删除）"
     model_packs ||..o| model_state : "活动与上一预置"
-    model_configs |o..o| model_state : "已保存测试选择与 protocol（置空级联）"
     model_rate_cards |o..o{ model_configs : "价卡引用（经 config_json）"
 ```
 
@@ -101,9 +100,9 @@ erDiagram
 | --- | --- |
 | 族绑定与修订 | `familyBindingRevision` 标识当前供应商、offering、账号上实际采用的族连接配置与授权状态。修改族根地址、认证机制、凭据或公共参数时，重算受影响账号的族修订，对应目录源的绑定失效并触发重拉。只改明细端点属性时，更新该端点的有效 `bindingRevision`。 |
 | 账号级统一目录 | SQLite v6 将 `model_catalogs` 唯一键迁至 `(visibility_ref, provider_id, offering_id, account_id)`。账号内各目录源（平台专属目录与协议目录）按各自发现模式拉取后合并为一份去重模型清单，差异字段稀疏记入 `fieldDiffs`，目录源专属原始字段保存在 `sourceExtras`。单源失败不抹除其他已成功源。 |
-| 模型级统一配置与选择 | SQLite v6 将 `model_configs` 合并为模型级一行（去除 `route_id` 列，公共/账号各建唯一索引），原有单端点或多端点行分别归并到 `shared` 与稀疏 `endpointOverrides[protocol]`，`model_state.protocol` 记录当前测试选择的协议端点。列表刷新失败、返回空列表或更换 API Key 均不删除已保存配置、手工登记与端点选择。 |
+| 模型级统一配置与选择 | SQLite v6 将 `model_configs` 合并为模型级一行（去除 `route_id` 列，公共/账号各建唯一索引），原有单端点或多端点行分别归并到 `shared` 与稀疏 `endpointOverrides[protocol]`；SQLite v7 进一步移除 `model_state` 的历史全局测试绑定列并清理 `model_configs` 中 `model_type IS NULL` 的孤儿空行。列表刷新失败、返回空列表或更换 API Key 均不删除已保存配置、手工登记与端点选择。 |
 
-**默认路由的持久化。** 写入前将专用族输入的缺省或 `null` 解析为注册表中的具体路由 ID。读写 `model_configs.route_id` 时沿用现有 `NOT NULL` 列和公共／账号两个部分唯一索引，因此显式及默认两种输入在同一作用域内更新同一行。`selected_config_id` 继续引用该行，既有显式 ID 原样保留。族默认声明的变化计入绑定修订；提交前复核原修订，过期的空选择需重读。族扩为多端点后仍按持久化的原 ID 读取部署；原端点禁用或已删除时显示失效，保留原配置供用户重新选择。
+**默认路由与端点选择。** 写入前将专用族输入的缺省或 `null` 解析为注册表中的具体协议端点。族默认声明的变化计入绑定修订；提交前复核原修订。族扩为多端点后仍按持久化的已选端点与覆盖读取部署；原端点禁用或已删除时保留原配置供用户重新调整。
 
 业务库 v4 将旧目录保存在 `legacy_model_catalogs`，为 `custom_providers` 添加 `family_policies_json`，并按旧连接原有行为显式保存 OpenAI Chat 输出上限字段。宿主按注册声明映射旧路由，保留已发布迁移的校验和。仅当同组旧路由的根地址、版本、认证机制与公共额外参数等效时才生成一份有效的族配置。旧值冲突或路由归属未知时保留原值与引用，配置页列出差异，由有权用户明确族配置或拆为不同 offering。选择完成前，受影响的新族入口不取得可用绑定。旧端点快照可以重新发现，升级时使其失效，避免把部分端点的旧结果当作一次完整的族发现。模型覆盖、价卡、已选账号和端点仍可回读。测试选择及手工确认只有在同一账号、授权与实际目标核实后才可按新修订使用。配置及目录键升级与迁移版本登记在同一事务内完成。[业务库迁移入口](../../../apps/graph-agent/src/platform/business-database.ts)
 

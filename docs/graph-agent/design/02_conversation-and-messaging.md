@@ -17,11 +17,26 @@
 
 消息只决定如何到达员工；模型与工具 step 由[03 Agent Loop](./03_agent-loop-dispatch-and-execution.md)执行。
 
-### 单轮试聊与正式会话的衔接
+### 正式 Chat 模式单轮切片、流式呈现与完整会话的演进
 
-模型配置中的测试对话只验证一个已保存的绑定。它可以先交付 Markdown 正文、模型公开的思考块和增量渲染。测试页按绑定协议发送原生请求，显示使用 OmniChat 的正文与活动节点。正式会话可以复用这些组件；本地 IM 适配器提交带发送者、会话、线程和回复目标的消息，经下节接纳规则送入员工收件箱。
+当前已落地的「对话（Chat）」页面作为正式 `Chat` 模式的首个可用切片，先交付服务端 Chat 提示词与环境快照准备、输入区跨账号选模型/端点与思考强度调整、各协议原生透明代理，以及 Markdown 正文与公开思考增量渲染；多轮会话历史、消息持久化、费用结算与上下文 Token 统计、附件、Agent Loop 与工具调用按后续阶段接入。[正式 Chat 模式升级与输入区选型](../test-chat-selection/design.md) · [原生协议透明代理](./native-proxy.md)
 
-同一个 Loop turn 可以包含多个模型调用。`callId` 只定位某次执行，`messageId` 定位沿原会话或线程发布的消息。执行中的块只进入获准观察者的草稿视图。待本轮选定回复、通过发布检查后，消息服务写入一次正文引用，通知仍按接收者权限投影。试聊的停止按钮取消当前请求，作业控制继续由应用管理入口发起。[测试对话重构设计](./test-chat-streaming.md)
+演进到完整会话层时，对话 UI 复用同一套原生流式渲染与 OmniChat 组件：本地 IM 适配器提交带发送者、会话、线程和回复目标的消息，经下节接纳规则送入员工收件箱。同一个 Loop turn 可包含多个模型调用：`callId` 定位某次模型执行，`messageId` 定位沿原会话或线程发布的消息。执行中的流式草稿只进入获准观察者的视图，待本轮选定回复并通过发布检查后写入一次正文引用，通知按接收者权限投影。对话页面的停止按钮取消当前模型请求，作业级挂起/恢复/停止仍由应用管理入口发起。
+
+#### 原生响应流解析与 OmniChat 呈现
+
+前端按本次调用固定的协议与模型可见性配置读取原生响应（`apps/graph-agent/ui/src/services/native-chat-reply.ts`），本轮仅提取正文、公开思考与结束原因，不做 Token 统计或费用结算解析。`thinkingEnabled = false` 时只更新正文；启用思考且 `reasoningOutputMode` 为 `full` 或 `unknown` 时将思考全文送入思考节点；为 `summary` 时仅展示标为摘要的内容；为 `activity-only` 时仅展示原生阶段信号。展示策略不修改代理透传字节。对话页只负责读取候选与编排：模型选择与思考覆盖的本地记忆、单轮会话收发分别是 `apps/graph-agent/ui/src/components/test-chat/` 下的 `use-chat-selection.ts` 与 `use-chat-session.ts`；实际生效的思考开关与档位由同目录 `chat-thinking.ts` 统一解析，与服务端 `readChatCall` 采用同一规则；发往代理的请求体由 `apps/graph-agent/ui/src/services/native-chat-body.ts` 在准备结果上写入本轮输入。[思考参数与可见输出](../../common/core/provider/model-structure.md#思考参数与可见输出)
+
+| 协议 | 正文与公开思考的原生提取来源 | 结束判定 |
+| --- | --- | --- |
+| OpenAI Chat Completions | `choices[0].delta.content`（或整包 `message.content` / `refusal`）进入正文；启用思考且模式为全文或未知时拼接 `reasoning_content`（摘要模式不送入全文） | 记录 `finish_reason`，读至 `[DONE]` 结束 |
+| OpenAI Responses | `response.output_text.delta` 进入正文，`response.reasoning_summary_text.delta` 标识摘要；公开全文时读取 `response.reasoning_text.delta`。同项 `done`/终态快照只补缺失后缀；整包按 `output` 顺序读取 `output_text` 与 `reasoning.summary[]` | 分别处理 `response.completed`、`response.incomplete`、`response.failed` 与 `error` |
+| Anthropic Messages | 按 `content_block` 索引配对：`text_delta` 进入正文，`thinking_delta.thinking` 按全文或摘要语义进入活动，`content_block_stop` 封口；整包按 `content[]` 顺序读取 `text` 与 `thinking` 块 | `message_delta` 提供停止原因，`message_stop` 结束本轮 |
+| Gemini GenerateContent（后续独立阶段） | 逐候选读取 `candidates[0].content.parts[]`：`part.thought === true` 按思考模式进入活动，其余 `part.text` 进入正文 | 以最终块 `finishReason` 及流正常结束判定 |
+
+- **续写材料隔离**：签名、`encrypted_content` 等续写字段仅在当次调用读取器边界内处理，不进入界面消息段、普通日志或持久历史。
+- **OmniChat 0.4.5 接线**：外层 `<OmniChat>` 绑定 `v-model` 与 `operations`（仅按后端 `instanceId + contextId` 建 key，切换模型不重建组件）。用户消息使用 `text` 段；正文增量经 `appendDelta(content, "text", delta)` 更新 `stream` 段（默认 Markdown 渲染）；思考增量经 `appendDelta(content, "reasoning", delta)` 生成 `kind: "reasoning"` 的 `ai-activity` 段，通过 `#message-ai-activity` 挂接 `ActivityPanel`（按段 ID 独立展开，默认折叠，标题「思考过程」）。
+- **状态收尾与元信息固定**：思考转正文时封口当前活动；正常结束、失败与主动中止分别调用 `finishContent`，保留已输出正文与活动状态，并对限长、过滤、工具调用停止及提前 EOF 给出原因提示。每轮回复固定标注发送时的模型、账号、供应商/接入点、协议端点与思考参数，不随后续改选模型变化。[参考实现映射](../reference-code-map.md#单轮试聊的原生代理与展示)
 
 ## 2. 私聊、群聊与接收目标
 

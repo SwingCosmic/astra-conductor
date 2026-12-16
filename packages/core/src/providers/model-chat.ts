@@ -43,6 +43,7 @@ export interface ModelChatOptions {
   readonly receiptPolicies?: readonly ProviderOfferingModelPolicy[];
   readonly catalogModels?: RequestPlanContext["catalogModels"];
   readonly outputMode?: ModelFacts["reasoningOutputMode"];
+  readonly systemPrompt?: string;
 }
 
 function normalizeChatOptions(
@@ -82,6 +83,7 @@ export function encodeProtocolDraft(
   route: ModelRoute,
   prompt: string,
   facts: Partial<ModelFacts> = {},
+  systemPrompt?: string,
 ): ProtocolRequestDraft {
   const { maxOutputTokens, temperature, topP } = plan.parameters;
   const effort =
@@ -89,7 +91,11 @@ export function encodeProtocolDraft(
       ? plan.parameters.effort
       : null;
   const outputMode = facts.reasoningOutputMode;
-  const messages = [{ role: "user", content: prompt }];
+  const trimmedSystem = systemPrompt?.trim() ? systemPrompt : undefined;
+  const messages = [
+    ...(trimmedSystem ? [{ role: "system", content: trimmedSystem }] : []),
+    { role: "user", content: prompt },
+  ];
   const body: Record<string, JsonValue> = { model: plan.upstreamModelId };
   let relativePath: string;
 
@@ -104,6 +110,7 @@ export function encodeProtocolDraft(
       break;
     case "openai-responses":
       relativePath = "responses";
+      if (trimmedSystem) body.instructions = trimmedSystem;
       body.input = [{ role: "user", content: [{ type: "input_text", text: prompt }] }];
       body.store = false;
       if (effort !== null) body.reasoning = { effort };
@@ -119,7 +126,8 @@ export function encodeProtocolDraft(
       break;
     case "anthropic-messages":
       relativePath = "messages";
-      body.messages = messages;
+      if (trimmedSystem) body.system = trimmedSystem;
+      body.messages = [{ role: "user", content: prompt }];
       body.max_tokens = maxOutputTokens ?? 1024;
       if (effort !== null) body.output_config = { effort };
       if (plan.thinkingActive && !plan.suppressSummaryRequest && outputMode === "summary") {
@@ -200,7 +208,7 @@ function compileChatRequest(
   });
 
   // Step 3: Encode standard protocol draft and run transformProtocolRequest chain
-  const baseDraft = encodeProtocolDraft(plan, route, prompt, facts);
+  const baseDraft = encodeProtocolDraft(plan, route, prompt, facts, options.systemPrompt);
   const draftContext: ProtocolRequestContext = {
     providerId: account.provider,
     offeringId: account.offeringId,

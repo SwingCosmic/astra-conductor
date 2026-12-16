@@ -135,6 +135,8 @@ function items(side: "input" | "output") {
             item.primary ? 'is-primary' : item.active ? 'is-optional' : 'is-off',
             { 'is-interactive': item.interactive },
           ]"
+          :data-direction="direction"
+          :data-modality="item.key"
           :type="item.interactive ? 'button' : undefined"
           :disabled="item.interactive && disabled"
           :aria-pressed="item.interactive ? item.active : undefined"

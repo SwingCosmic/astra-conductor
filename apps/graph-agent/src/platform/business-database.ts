@@ -397,6 +397,35 @@ function migrateV5ToV6ModelStorage(db: Database.Database) {
   }
 }
 
+const retireGlobalTestSelectionSchema = `
+CREATE TABLE model_state_next (
+  id INTEGER PRIMARY KEY CHECK(id=1),
+  settings_revision TEXT NOT NULL,
+  active_pack TEXT NOT NULL,
+  previous_pack TEXT
+);
+INSERT INTO model_state_next(id, settings_revision, active_pack, previous_pack)
+  SELECT id, settings_revision, active_pack, previous_pack FROM model_state;
+DROP TABLE model_state;
+ALTER TABLE model_state_next RENAME TO model_state;
+`;
+
+function cleanupOrphanEmptyModelConfigs(db: Database.Database): void {
+  const rows = db
+    .prepare("SELECT id, config_json FROM model_configs WHERE model_type IS NULL")
+    .all() as { id: number; config_json: string }[];
+  const remove = db.prepare("DELETE FROM model_configs WHERE id=?");
+  for (const row of rows) {
+    let doc: ModelConfigDocument;
+    try {
+      doc = JSON.parse(row.config_json) as ModelConfigDocument;
+    } catch {
+      continue;
+    }
+    if (isConfigEmpty(doc, null)) remove.run(row.id);
+  }
+}
+
 interface AccountRow {
   account_id: string;
   provider_id: string;
@@ -431,6 +460,7 @@ export class GraphBusinessDatabase {
         familyCatalogSchema,
         enumNamingMigrationSchema,
         unifiedModelStorageSchema,
+        retireGlobalTestSelectionSchema,
       ];
       this.models = db.transaction(() => {
         db.exec(
@@ -452,6 +482,7 @@ export class GraphBusinessDatabase {
           if (index === 3) freezeLegacyChatFields(db);
           if (index === 4) migrateLegacyEnumDocuments(db);
           if (index === 5) migrateV5ToV6ModelStorage(db);
+          if (index === 6) cleanupOrphanEmptyModelConfigs(db);
           db.prepare("INSERT INTO schema_migrations VALUES (?,?,?)").run(
             index + 1,
             hash,

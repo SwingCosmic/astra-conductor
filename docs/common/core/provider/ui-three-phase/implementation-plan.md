@@ -125,7 +125,7 @@
 - [x] **供应商列表与创建模板。** 将 GraphAgent 旧的「兼容 Key → 添加账号」入口改为「创建自定义供应商」。每个已保存实例单独展示并可编辑或删除，账号在该实例的具体 offering 下接入。用同一模板连续创建两个具有同名 offering 的供应商，检查改名、重启、删除引用提示和解绑后删除；模型选择器按实例更新。PolyQuota 不展示这套本地供应商管理动作。[UI 清单](../../../../graph-agent/ui/model-configuration/ui-implementation-plan.md#第二步布局和交互)
 
 - [x] **两条入口。** `ProvidersPage` 供 GraphAgent 注入账号行动作，带稳定的 provider、offering、账号 ID 和返回位置；PolyQuota 使用原导航。从侧栏进入 `ModelsPage` 时移除当前自动选测试绑定或第一条路由的行为，先选带图标的供应商，多 offering 时明确选择，再选带认证标签的账号／公共范围和协议。「打开当前测试模型」单独定位。两条入口用同名 Codex／官方 API 账号核对，返回后焦点回到原行。[供应商页](../../../../../packages/shared-ui/src/providers/ProvidersPage.vue) · [模型页](../../../../../apps/graph-agent/ui/src/pages/ModelsPage.vue)
-- [x] **目录与表单。** 目录注明协议、取样账号、时间、手工来源及状态；模型折叠按稳定 ID，输入、输出与用途必须在同一部署、操作和同一 profile 上匹配。将现有目录和通用字段编辑面板改为「能力与限制」「调用参数」「价格」三个页签；每个字段就地显示有效值、来源、覆盖和恢复操作。能力与参数区分硬上限、推荐预算、协议默认和数值 0。仅为现有聊天执行器提供试调用。验收「某聊天路由收图、另一嵌入路由出向量」不能命中「图像 → 向量」，兼容网关目录 404 后仍可手工登记并试聊。[目录面板](../../../../../apps/graph-agent/ui/src/pages/CatalogPanel.vue) · [字段面板](../../../../../apps/graph-agent/ui/src/pages/ModelFactsPanel.vue) · [筛选样例](../../../../graph-agent/ui/model-configuration/interaction.md#筛选验收)
+- [x] **目录与表单。** 目录注明协议、取样账号、时间、手工来源及状态；模型折叠按稳定 ID，输入、输出与用途必须在同一部署、操作和同一 profile 上匹配。将现有目录和通用字段编辑面板改为「能力与限制」「调用参数」「价格」三个页签；每个字段就地显示有效值、来源、覆盖和恢复操作。能力与参数区分硬上限、推荐预算、协议默认和数值 0。仅为现有聊天执行器提供试调用。验收「某聊天路由收图、另一嵌入路由出向量」不能命中「图像 → 向量」，兼容网关目录 404 后仍可手工登记并试聊。[目录面板](../../../../../apps/graph-agent/ui/src/components/models/CatalogPanel.vue) · [字段面板](../../../../../apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue) · [筛选样例](../../../../graph-agent/ui/model-configuration/interaction.md#筛选验收)
 - [x] **草稿与错误。** 跨页签保留同一份草稿；离开作用域时提供保存、放弃和继续编辑。字段错误定位到页签；普通配置冲突保留草稿供对照重读，撤权或切换后端清除旧详情并丢弃迟到回包。预览草稿、保存配置、设置测试模型分别验证。价格页首轮只写同币种的普通输入／输出每百万 tokens 单价，其他行显示只读提示。页面同时接入预置导入、更新、回滚和失败回读。[布局与交互验收](../../../../graph-agent/ui/model-configuration/ui-implementation-plan.md#第二步布局和交互)
 - [x] **第二步退出。** 两个宿主都能用键盘在窄窗完成账号行跳转、跨页签修改、一次保存和返回；服务端重启后字段来源与基础价格可回读。确认未保存草稿不改变实际出站、单字段恢复继承保留其他报价后，再扩展价格编辑器。
 
@@ -176,20 +176,20 @@ Electron 页面烟测覆盖供应商创建、绑定和按引用阻止删除，�
 
 全仓构建、类型与格式检查通过，543 项自动化测试全部通过。隔离 broker 的双向迁移及并发检查通过 20 项，模型连接专项通过 10 项，另验证按账号缓存的用量请求。两个 Windows NSIS 安装包均已生成。以发行包内的可执行文件启动，GraphAgent 在空 profile 加载离线预置、创建本地供应商，重启后回读同一记录；PolyQuota 通过 SQLite、现有密文和桌面回归。[共享联调](../../../../../apps/polyquota/scripts/run-credential-sharing-loop.mjs) · [GraphAgent 发行包验证](../../../../../apps/graph-agent/scripts/run-distribution-smoke.mjs) · [PolyQuota 发行包验证](../../../../../apps/polyquota/scripts/run-distribution-smoke.mjs)
 
-**2B 代码审查记录（2026-11-15）。** 对本变更集（含暂存与未跟踪文件）做独立审查：类型检查与全仓 543 项自动化测试通过，本文所记各阶段状态与实现一致；凭据预览脱敏、业务库版本迁移、按引用阻止删除与迟到结果丢弃等边界均有对应测试。审查记录的实现偏差中两项已收敛：Grok 型号推理强度特判、DeepSeek 主机名的 `max_tokens` 参数名与 OpenRouter 回执查询已下沉到 `packages/core/src/providers/grok-build/model-profile.ts`、`model-destination.ts` 与 `model-chat-receipt.ts`；目录报价已改由服务端投影（`apps/graph-agent/src/server/model-quotes.ts`）随 DTO 下发，界面不再重复展开规则命中。阶段三开工前仍待收敛：`model-chat.ts` 仍以单模块 switch 承载三种协议方言与 codex/grok/目的地请求差异，当前试聊以[同协议代理](../protocol-design.md#41-单轮试聊使用同协议代理)拆开入口，未来推理层的编解码另行设计；`model-resolution.ts` 对同一计量输出 `million-tokens` 与 `1M tokens` 两种单位拼写；价卡解析暂不接受示例中的 `scope.serviceTier`，覆盖规则的 `applyTo` 仅在累进规则保留 `accountBillingCycle`；`ModelRequestPreview.consumedParameters` 恒为空数组。上述偏差不影响 2B 已验收行为，随阶段三收敛。
+**2B 代码审查记录（2026-11-15）。** 对本变更集（含暂存与未跟踪文件）做独立审查：类型检查与全仓 543 项自动化测试通过，本文所记各阶段状态与实现一致；凭据预览脱敏、业务库版本迁移、按引用阻止删除与迟到结果丢弃等边界均有对应测试。审查记录的实现偏差中两项已收敛：Grok 型号推理强度特判、DeepSeek 主机名的 `max_tokens` 参数名与 OpenRouter 回执查询已下沉到 `packages/core/src/providers/grok-build/model-profile.ts`、`model-destination.ts` 与 `model-chat-receipt.ts`；目录报价已改由服务端投影（`apps/graph-agent/src/server/model-quotes.ts`）随 DTO 下发，界面不再重复展开规则命中。阶段三开工前仍待收敛：`model-chat.ts` 仍以单模块 switch 承载三种协议方言与 codex/grok/目的地请求差异，当前试聊以[同协议代理](../../../../graph-agent/design/native-proxy.md)拆开入口，未来推理层的编解码另行设计；`model-resolution.ts` 对同一计量输出 `million-tokens` 与 `1M tokens` 两种单位拼写；价卡解析暂不接受示例中的 `scope.serviceTier`，覆盖规则的 `applyTo` 仅在累进规则保留 `accountBillingCycle`；`ModelRequestPreview.consumedParameters` 恒为空数组。上述偏差不影响 2B 已验收行为，随阶段三收敛。
 
 ## 测试对话与协议重构
 
-本阶段先将阶段 2B 的逐端点配置和逐端点目录升级为族配置与族目录，再交付两个族的原生目录 GET、三个聊天 POST 和单轮测试页。页面可并行使用原生样本接入 OmniChat，最后在两个宿主的产品入口联验。[协议设计](../protocol-design.md#41-单轮试聊使用同协议代理) · [架构决定](../../../../architecture.md#21-产品-service-与共享传输) · [参考源码取舍](../../../../graph-agent/reference-code-map.md#单轮试聊的原生代理与展示)
+本阶段先将阶段 2B 的逐端点配置和逐端点目录升级为族配置与族目录，再交付两个族的原生目录 GET、三个聊天 POST 和单轮测试页。页面可并行使用原生样本接入 OmniChat，最后在两个宿主的产品入口联验。[协议设计](../protocol-design.md#4-规范消息与协议编解码边界) · [原生透明代理](../../../../graph-agent/design/native-proxy.md) · [架构决定](../../../../architecture.md#21-产品-service-与共享传输) · [参考源码取舍](../../../../graph-agent/reference-code-map.md#单轮试聊的原生代理与展示)
 
 ### 步骤一 · 族绑定、目录与原生代理
 
 - [x] 公共契约注册 `protocolFamilyId` 与明细归属，服务端为同一供应商的族维护一份认证机制和公共附加参数。用同一账号的 OpenAI 列表、Chat、Responses 三次请求验证公共头和查询参数均来自同一配置；换账号须获取各自获准的凭据。保留声明的目录专用参数，GET 不带 Body。[族契约](../../../contract/common-api.md#21-协议族与明细协议枚举)
-- [x] 在 OpenAI 与 Anthropic 的独立根下分别请求 `GET /models`。使用同一网关域名、不同目录 JSON 与分页样本，断言各自命中正确的上游、返回完整原生单页；Anthropic 的后续游标在本族继续请求。尚未保存测试模型时可用。对仅有私有目录方言的接入点，验收管理发现成功、标准列表返回能力不可用。未知族、跨族绑定、过期族修订均零出站。[原生目录入口](../../../../graph-agent/design/test-chat-streaming.md#选择模型前读取族目录)
+- [x] 在 OpenAI 与 Anthropic 的独立根下分别请求 `GET /models`。使用同一网关域名、不同目录 JSON 与分页样本，断言各自命中正确的上游、返回完整原生单页；Anthropic 的后续游标在本族继续请求。尚未保存测试模型时可用。对仅有私有目录方言的接入点，验收管理发现成功、标准列表返回能力不可用。未知族、跨族绑定、过期族修订均零出站。[原生目录入口](../../../../graph-agent/design/native-proxy.md#2-协议族原生目录代理)
 - [x] 对同一账号并发打开 Chat 与 Responses 的管理目录，观察一次族刷新（每页一次上游请求）。修改族认证或公共参数会使该绑定下的旧目录与在途调用失效；只改明细端点特有设置则保留仍有效的族目录。迁移时保留已有模型、价卡、手工登记与选择。旧同族端点地址不同时保留两份原值，确认配置或拆分 offering 后启用，旧缓存按新键重新发现。[族连接与存量升级](../connections-and-models.md#协议族连接与存量升级)
 
-- [x] 在两个族命名空间的 Hono 子路由注册 Chat Completions、Responses、Anthropic Messages 各自的 POST。分别发送该协议的原生请求（含额外字段、嵌套块和原格式空白），断言受控上游收到同一份实体字节，只带绑定允许的地址和请求头。错协议、错模型或过期修订的请求零出站。旧单轮 JSON 和配置预览用例继续通过。[请求样例](../../../../graph-agent/design/test-chat-streaming.md#原生请求与绑定)
-- [x] 比对三个聊天 POST 的原生 SSE 和整包 JSON 响应。正常样本保留事件名、顺序、字节、未知扩展、空 choices 用量帧及思考签名。覆盖拆开的 UTF-8、慢消费、认证拒绝、流中失败、撤权和取消。已知秘密跨网络块或原生文本片段回显时，在任何受影响字节发出前阻断。错误按所选协议返回，凭据和上游错误体不进入公开结果。[转发边界](../../../../graph-agent/design/test-chat-streaming.md#转发与错误)
+- [x] 在两个族命名空间的 Hono 子路由注册 Chat Completions、Responses、Anthropic Messages 各自的 POST。分别发送该协议的原生请求（含额外字段、嵌套块和原格式空白），断言受控上游收到同一份实体字节，只带绑定允许的地址和请求头。错协议、错模型或过期修订的请求零出站。旧单轮 JSON 和配置预览用例继续通过。[请求样例](../../../../graph-agent/design/native-proxy.md#1-原生聊天代理入口与上下文状态-id)
+- [x] 比对三个聊天 POST 的原生 SSE 和整包 JSON 响应。正常样本保留事件名、顺序、字节、未知扩展、空 choices 用量帧及思考签名。覆盖拆开的 UTF-8、慢消费、认证拒绝、流中失败、撤权和取消。已知秘密跨网络块或原生文本片段回显时，在任何受影响字节发出前阻断。错误按所选协议返回，凭据和上游错误体不进入公开结果。[转发边界](../../../../graph-agent/design/native-proxy.md#3-转发边界安全校验与错误处理)
 
 - [x] 验证默认端点。专用非 LLM 单业务端点族显式登记默认后，省略和 `null` 解析为同一个稳定路由，保存后重启可回读原端点。为该族增加第二个业务端点时新输入须明确选择，旧记录仍指向原路由。通用 LLM 在供应商仅开一个端点、没有 `/models` 的情况下，省略路由仍返回校验错误。[输入规则](../../../contract/common-api.md#专用单端点族的默认选择)
 - [x] 注册内置 DeepSeek，覆盖官方族根与显式自定义 endpoint，检查它们使用同一厂商字段处理且账号凭据各自隔离。同地址的旧通用供应商保留原身份与兼容参数。验证目录、原生请求、思考字段和输出上限字段，以及普通 Key 的用量资格。[DeepSeek 接入](../core-design.md#46-deepseek-内置-api-key-绑定)
@@ -197,7 +197,7 @@ Electron 页面烟测覆盖供应商创建、绑定和按引用阻止删除，�
 ### 步骤二 · 原生响应与 OmniChat 示例
 
 - [x] 为三种原生客户端接入公开正文、思考和结束原因。在上游扣住终止帧时，已到达的 Markdown 和思考活动均可见；仅有计量或密文时无臆造的思考文字。终态全文与已收 delta 同时出现时回答只显示一次，JSON 响应一次显示。
-- [x] 将产品依赖更新到 AI 示例所用版本，使用发布包内置的 `stream` 渲染器，在外层 `OmniChat` 接 `#message-ai-activity`，沿用示例的 `ActivityPanel`、`appendDelta` 与 `finishContent`。跨帧的列表、强调与代码围栏正常显示，节点默认折叠且可独立展开。停止或断流保留本轮已显示文字，活动状态与实际结束原因一致。[页面接线与示例源码](../../../../graph-agent/design/test-chat-streaming.md#从原生响应更新-omnichat)
+- [x] 将产品依赖更新到 AI 示例所用版本，使用发布包内置的 `stream` 渲染器，在外层 `OmniChat` 接 `#message-ai-activity`，沿用示例的 `ActivityPanel`、`appendDelta` 与 `finishContent`。跨帧的列表、强调与代码围栏正常显示，节点默认折叠且可独立展开。停止或断流保留本轮已显示文字，活动状态与实际结束原因一致。[页面接线与示例源码](../../../../graph-agent/design/02_conversation-and-messaging.md#原生响应流解析与-omnichat-呈现)
 
 - [x] 模型配置先显示默认开启的「支持思考」。关闭后保存并预览，确认没有生效的 effort 或全文选项；开启后分别试验公开全文、仅摘要和只报告活动的型号。以 DeepSeek Chat 的 `reasoning_content`、DeepSeek Responses 的全文事件以及 Anthropic 的思考块做 JSON 与 SSE 夹具。关闭全文后即使上游送出全文，试聊也只显示可用摘要／阶段。[思考参数与可见输出](../model-structure.md#思考参数与可见输出)
 - [x] 对同一输入比对原生预览与实际出站。分别覆盖厂商硬性参数冲突、用户默认、别名模板消费 effort、族公共 header 生效于目录，以及原生代理 Body 保真。用户规则或供应商默认不能绕过已关闭的思考门控。[请求参数分层](../protocol-design.md#5-请求参数的转换映射与自定义调整)
@@ -205,7 +205,7 @@ Electron 页面烟测覆盖供应商创建、绑定和按引用阻止删除，�
 ### 步骤三 · 双宿主联验
 
 - [x] 独立 Web 和 Electron 从同一测试页、同一已保存选择发起请求，在首段正文与末段之间停住上游，先确认前段已显示，再分别验证放行、停止和切换绑定。下一题只使用本次问题；旧请求不能更新新气泡。
-- [x] 服务端按本轮价卡、原生计量和实际回执更新费用，重复或延迟回执只关联原调用。计量读取失败时正文照常显示。关闭本轮后费用到期或主动释放，公共事件流中只出现视图失效通知。[费用生命周期](../../../../graph-agent/design/test-chat-streaming.md#转发与错误)
+- [x] 服务端按本轮价卡、原生计量和实际回执更新费用，重复或延迟回执只关联原调用。计量读取失败时正文照常显示。关闭本轮后费用到期或主动释放，公共事件流中只出现视图失效通知。[费用生命周期](../../../../graph-agent/design/native-proxy.md#4-后续预算与计量扩展边界)
 
 ## 阶段三 · 接入新 UI，完成双产品联调
 

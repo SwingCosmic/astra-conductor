@@ -4,7 +4,7 @@ import {
   type ReasoningDisplay,
   type ReplyDelta,
 } from "../ui/src/services/native-chat-reply.js";
-import { appendDelta, finishContent } from "../ui/src/pages/chat-content.js";
+import { appendDelta, finishContent } from "../ui/src/components/test-chat/chat-content.js";
 import type { MessageSegment } from "@lovekicher/omnichat/types/types/message.js";
 
 const full: ReasoningDisplay = { thinkingEnabled: true, mode: "full" };
@@ -61,7 +61,6 @@ describe("native test chat replies", () => {
     source.close();
     expect(await reading).toEqual({
       notice: "已达到输出长度上限",
-      usage: { inputTokens: 8, outputTokens: 4 },
     });
   });
   it("merges Responses deltas, item snapshots and terminal output without repeating either kind of text", async () => {

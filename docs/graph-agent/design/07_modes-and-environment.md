@@ -323,6 +323,9 @@ flowchart TD
    - **Agent 临时目录（可读写）**：每个 Chat 会话由宿主在托管数据目录下分配唯一 `agentTempDir`（`<graphAgentDataRoot>/chat-temp/<conversationId>/`），规范化路径根锁定、禁止符号链接逃逸，Agent 可在其中读写草稿、整理笔记或生成导出产物供用户下载。
 5. **禁止 Subagent**：强制 `DelegationPolicy.mayDelegate = false`，不向模型暴露任何用工请求、派单或群聊任务工具，固定由单个 Agent 完成交互。
 6. **向 Work 模式升级**：用户在 Chat 中若需进入代码修改、终端执行或多 Agent 协作，可通过显式动作“转为 Work 任务”选择目标 Project（或默认项目），新建关联的 Work 会话并将必要附件/temp 产物显式复制为输入引用，不原地放宽原 Chat 上下文权限。
+7. **首个单轮正式切片与提示词/环境快照**：在多轮会话持久化、附件、`agentTempDir` 与工具循环落地前，正式 `Chat` 页面先交付单轮纯文本切片（详见[正式 Chat 模式升级与输入区选型](../test-chat-selection/design.md)）：
+   - 保持无项目绑定、`chat-restricted` 固定生效且 UI 隐藏安全策略选择器；
+   - 由服务端权威生成 `Chat` 模式系统提示词（身份、受限安全边界及显式声明当前阶段未挂载任何工具/文件/终端/联网能力）与脱敏宿主环境快照（本地日期时间与时区、OS 与宿主形态、当前模式、所选模型与端点摘要），直接编码至所选协议原生系统指令槽位后经各自原生透明代理发送。
 
 ### 3.3 Work 工作模式与三大附加子模式
 

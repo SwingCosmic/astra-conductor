@@ -2,8 +2,8 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import type { ServiceResult } from "@astra-conductor/contract/common";
 import type { CustomProvider, IGraphAgentService } from "@astra-conductor/contract/graph-agent";
-import CustomProviderEditor from "../src/pages/CustomProviderEditor.vue";
-import NewApiAccountDialog from "../src/pages/NewApiAccountDialog.vue";
+import CustomProviderEditor from "../src/components/custom-providers/CustomProviderEditor.vue";
+import NewApiAccountDialog from "../src/components/custom-providers/NewApiAccountDialog.vue";
 import { graphServiceKey } from "../src/services/graph-agent-service";
 
 /** 端点芯片上的路径文本。读取未修剪的 textContent，模板换行不会混入空白。 */

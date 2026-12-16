@@ -1,5 +1,5 @@
 import type { MessageSegment } from "@lovekicher/omnichat/types/types/message.js";
-import type { ReplyDelta } from "../services/native-chat-reply.js";
+import type { ReplyDelta } from "../../services/native-chat-reply.js";
 
 export type ActivityState = "running" | "completed" | "failed" | "cancelled";
 export interface Activity {

@@ -30,6 +30,8 @@ export async function graphUiResource(root: string, pathname: string): Promise<R
     return new Response(bytes, {
       headers: {
         "Content-Type": mime[path.extname(filename)] ?? "application/octet-stream",
+        "Cache-Control":
+          relative === "index.html" ? "no-store" : "public, max-age=31536000, immutable",
         "Content-Security-Policy":
           "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
         "X-Content-Type-Options": "nosniff",

@@ -91,7 +91,7 @@ browser use 首版改选按需安装的 Chrome DevTools MCP：复用产品 Elect
 
 六个参考项目中与同构链式策略回调、生成/原生校验分离及调用生命周期相关的取舍另见[请求管道的扩展点取舍与出站契约](../common/core/provider/policy-refactor/request-hooks.md#1-为何收敛为同构链式回调设计取舍)。
 
-下表按主仓库登记的六个 gitlink 核对与本阶段直接相关的实现。服务端参考原生转发、响应生命周期和计量，前端的组件接线以产品所用 OmniChat 的 AI 示例为准。[单轮测试对话设计](./design/test-chat-streaming.md)
+下表按主仓库登记的六个 gitlink 核对与本阶段直接相关的实现。服务端参考原生转发与响应生命周期，前端的组件接线以产品所用 OmniChat 的 AI 示例为准。[原生协议透明代理设计](./design/native-proxy.md)
 
 | 参考项目与固定提交 | 源码行为 | 本阶段采用的部分 |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ browser use 首版改选按需安装的 Chrome DevTools MCP：复用产品 Elect
 | DeepSeek Harness · `477b4f4` | 浏览器夹具在 Markdown 代码围栏尚未闭合时暂停生成，待页面断言通过后再放行后续内容。 | 用可控上游证明 OmniChat 在调用完成前已渲染，而非仅对最终文本做快照。[分段渲染测试](../../references/deepseek-harness/apps/web/tests/streaming-fence-highlight.e2e.ts) |
 | New API · `669d774` | 站点价表、携带推理 Key 的模型清单、个人令牌管理和额度查询具有各自的权限和响应结构。 | [New API 中转站模板](../common/core/provider/new-api-template.md)按站点和接入账号分别显示目录。[站点价表](../../references/new-api/controller/pricing.go) · [模型清单](../../references/new-api/controller/model.go) · [个人令牌](../../references/new-api/controller/token.go) |
 
-GraphAgent 试聊以 OmniChat AI 示例提交 `6441602` 对应的组件版本为实施基线。升级后外层插槽直接挂接 `StreamMessage` 和 `ActivityPanel`，消息段由示例的 `appendDelta` 与 `finishContent` 更新。[页面接线](./design/test-chat-streaming.md#从原生响应更新-omnichat)
+GraphAgent 对话页以 OmniChat AI 示例提交 `6441602` 对应的组件版本为实施基线。升级后外层插槽直接挂接 `StreamMessage` 和 `ActivityPanel`，消息段由示例的 `appendDelta` 与 `finishContent` 更新。[页面接线](./design/02_conversation-and-messaging.md#原生响应流解析与-omnichat-呈现)
 
 ## 模式与环境参考核对
 

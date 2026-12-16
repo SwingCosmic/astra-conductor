@@ -29,7 +29,7 @@ import type {
 import CustomProviderEditor from "./CustomProviderEditor.vue";
 import NewApiSiteCatalog from "./NewApiSiteCatalog.vue";
 import NewApiAccountDialog from "./NewApiAccountDialog.vue";
-import { graphServiceKey } from "../services/graph-agent-service";
+import { graphServiceKey } from "../../services/graph-agent-service";
 import "@astra-conductor/shared-ui/styles/patterns/provider-list";
 
 type ProviderPendingAction = "references" | "remove" | "detach";
@@ -235,7 +235,6 @@ function references(provider: CustomProvider) {
     ]);
     impact.value = {};
     if (models.ok) {
-      const chosen = models.value.savedSelection?.selection;
       for (const c of models.value.accountCatalogs.filter(
         (c) => c.providerId === provider.providerId,
       )) {
@@ -243,8 +242,6 @@ function references(provider: CustomProvider) {
         for (const m of c.configuredModels) {
           rows.push(m.displayName);
         }
-        if (chosen?.accountId === c.accountId)
-          rows.push("当前测试模型 · " + chosen.modelId + " · " + chosen.protocol);
       }
     }
     if (!r.ok) throw Error(r.error.message);

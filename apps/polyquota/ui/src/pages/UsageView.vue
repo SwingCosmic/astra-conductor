@@ -180,7 +180,7 @@ function clearFilters(): void {
         />
       </div>
 
-      <div v-if="visible.length" class="quota-grid" aria-label="账号用量">
+      <div v-if="visible.length" class="quota-grid">
         <QuotaCard
           v-for="account in visible"
           :key="account.id"

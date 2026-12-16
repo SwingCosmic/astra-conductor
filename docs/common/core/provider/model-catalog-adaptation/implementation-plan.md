@@ -4,7 +4,7 @@
 
 ## 总体顺序
 
-工作项按硬依赖分阶段推进，最后一阶段统一联调与交付；阶段 6 只涉及模型配置页顶部入口与弹框布局，可与阶段 3、4、5 并行。试聊选型单独见[试聊选型实施计划](../../../../graph-agent/test-chat-selection/implementation-plan.md)：该计划依赖本计划的阶段 1、3，可与阶段 4 之后的各阶段并行。
+工作项按硬依赖分阶段推进，最后一阶段统一联调与交付；阶段 6 只涉及模型配置页顶部入口与弹框布局，可与阶段 3、4、5 并行。试聊选型见[试聊选型实施计划](../../../../graph-agent/test-chat-selection/implementation-plan.md)：本计划已交付其所需的账号级聚合目录、五个端点集合和模型级配置。试聊选型在本计划之后实施，并退役本计划留下的全局测试绑定。
 
 ```mermaid
 flowchart LR
@@ -128,19 +128,19 @@ flowchart LR
 
 1. **列表分页、按需详情与左侧栏状态呈现**：
    - `apps/graph-agent/ui/src/pages/ModelsPage.vue`：顶部协议族下拉框首项「全部」作为纯视图筛选；刷新按钮触发账号级目录刷新；
-   - `apps/graph-agent/ui/src/pages/CatalogPanel.vue`：
+   - `apps/graph-agent/ui/src/components/models/CatalogPanel.vue`：
      - 接入分页模型列表接口（默认每页 200 条，底部分页栏支持翻页与 50/100/200/500 页大小切换及服务端筛选），选中模型后按需拉取模型详情；
      - 默认展示全部模型，提供「全部 / 可调用 / 已配置 / 异常 / 未适配」快捷筛选，对存在 `catalogAnomaly` 的模型展示异常徽标；
      - 来源状态呈现：所有来源正常就绪时在刷新按钮旁显示单枚状态胶囊（点击展开各来源同步详情）；存在失败或降级时露出紧凑告警条，展示失败来源、可读失败说明与单源重试入口；
      - 列表端点口径按设计 4.3 展示：有效端点数为 0 且存在未知协议时直接显示「协议尚未适配」。
 2. **端点复选、异常引导与统一编辑范围控件**：
-   - `apps/graph-agent/ui/src/pages/ModelFactsPanel.vue`：
+   - `apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue`：
      - 存在 `catalogAnomaly` 时在标题下方展示跨源类型冲突异常条，列出各源冲突类型并引导确认唯一 `modelType` 与重选端点；
      - 「支持的协议端点」复选区列出全部 `compatibleEndpoints`（按协议族分组），自动模式默认勾选 `autoAvailableEndpoints` 并标「目录默认」，无远端声明项标「手动可选」，支持「恢复目录默认」与模式标识；
      - 「当前编辑范围」切换条首项为「全部已选端点（公共配置）」（默认选中，保存写入 `shared` 一次生效），其后列出当前已勾选有效端点以及虽已取消勾选但存在历史 `endpointOverrides` 的端点（标「已停用」）；切换编辑范围保留端点勾选草稿；
      - 表单字段显示补齐来源（如「站点目录补齐」）与继承关系，单端点视图可按字段回退公共配置。
 3. **只读目录证据页签归位与本地化**：
-   - `apps/graph-agent/ui/src/pages/CatalogEvidence.vue`、`catalog-labels.ts` 与 `ModelFactsPanel.vue`：
+   - `apps/graph-agent/ui/src/components/models/CatalogEvidence.vue`、`catalog-labels.ts` 与 `ModelFactsPanel.vue`：
      - 统一使用中文标签映射与千分位数字格式化展示字段值、模态、思考档位与计费项；
      - 按页签语义拆分挂载只读折叠区：「能力与限制（模型基本信息）」页签内折叠展示「上游协议端点声明」与「目录字段来源与跨源差异」；「生效价格」页签内折叠展示只读「上游渠道报价」（New API 多分组报价表与 OpenRouter 条件费率表），与上半区用户可编辑生效价格隔离呈现；仅含未适配协议、无编辑页签的只读模型直接在未适配提示下方展示完整只读证据；
      - 缺少 `method` 或 `path` 时省略对应项，未返回端点声明时展示统一空提示，跨源冲突项以对照表呈现。
@@ -169,7 +169,7 @@ flowchart LR
 3. 图标：`packages/shared-ui/src/presentation.ts` 的 `ICON_ASSET_META` 增加 `openrouter` 及对应素材。
 4. 匹配命令与结构化跳过反馈：
    - `apps/graph-agent/src/server/model-matching.ts` 与 `model-service.ts` 处理 `matchOpenRouter` 命令，跳过原因以本地化字段标签与结构化数组返回；
-   - `apps/graph-agent/ui/src/pages/ModelFactsPanel.vue` 在参考型号行右侧提供「从OpenRouter匹配」按钮，支持加载态、防重、多候选选择弹框、结构化跳过提示、迟到响应核对，以及写入当前编辑范围（公共或指定端点）草稿。
+   - `apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue` 在参考型号行右侧提供「从OpenRouter匹配」按钮，支持加载态、防重、多候选选择弹框、结构化跳过提示、迟到响应核对，以及写入当前编辑范围（公共或指定端点）草稿。
 5. 测试：
    - `packages/core/test/openrouter-model-discovery.test.ts`：覆盖匿名完整拉取、非文本模型与未适配端点、单价换算与稳定 `rateCardId`、`top_provider.context_length` 归属 `openrouter-catalog` 并保留于 `sourceExtras`、读取失败保留旧快照；
    - `packages/core/test/providers-catalog.test.ts`、`providers-registry.test.ts`：供应商注册校验；

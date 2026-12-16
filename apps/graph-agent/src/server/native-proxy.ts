@@ -15,7 +15,7 @@ import {
   type CommandContext,
   type ModelRoute,
 } from "@astra-conductor/contract/common";
-import type { NativeChatProtocol, TestChatRequest } from "@astra-conductor/contract/graph-agent";
+import type { NativeChatProtocol } from "@astra-conductor/contract/graph-agent";
 import { approvedProxyBytes } from "./native-proxy-body.js";
 
 export interface NativeDirectory extends CommandContext {
@@ -24,7 +24,8 @@ export interface NativeDirectory extends CommandContext {
   revision: string;
   query: URLSearchParams;
 }
-export interface NativeChat extends Omit<TestChatRequest, "prompt"> {
+export interface NativeChat {
+  prepareId: string;
   protocol: NativeChatProtocol;
   bytes: ArrayBuffer;
   body: Record<string, unknown>;
@@ -44,6 +45,9 @@ export class UpstreamStatus extends AppError {
   }
 }
 
+const DEFAULT_CHAT_IDLE_TIMEOUT_MS = 180_000;
+const DEFAULT_DIRECTORY_TIMEOUT_MS = 45_000;
+
 interface Transfer {
   http: HttpPort;
   account: Account;
@@ -54,13 +58,12 @@ interface Transfer {
   url: URL;
   modelId?: string;
   ruleHeaders?: Record<string, string>;
+  bodyBytes?: ArrayBuffer;
   signal: AbortSignal;
   requestSignal: AbortSignal;
-  callId?: string;
+  idleTimeoutMs?: number;
   check(): void;
   open(response: Response): void;
-  observe(value: unknown): void;
-  finish(): void;
   abort(): void;
 }
 
@@ -119,24 +122,50 @@ export async function transferNative(input: NativeInput, options: Transfer) {
     "Accept",
     chat && input.body.stream === true ? "text/event-stream, application/json" : "application/json",
   );
-  signal.throwIfAborted();
+  const idleAbort = new AbortController();
+  const effectiveSignal = AbortSignal.any([signal, idleAbort.signal]);
+  const idleTimeoutMs =
+    options.idleTimeoutMs ?? (chat ? DEFAULT_CHAT_IDLE_TIMEOUT_MS : DEFAULT_DIRECTORY_TIMEOUT_MS);
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearIdleTimer = () => {
+    if (idleTimer !== undefined) {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    }
+  };
+  const armIdleTimer = () => {
+    clearIdleTimer();
+    if (idleTimeoutMs > 0 && Number.isFinite(idleTimeoutMs)) {
+      idleTimer = setTimeout(() => {
+        idleAbort.abort(new AppError("network", "上游模型响应超时（长时间未收到数据）", true));
+      }, idleTimeoutMs);
+    }
+  };
+  effectiveSignal.throwIfAborted();
+  armIdleTimer();
   let response: Response;
   try {
     response = await options.http.fetch(url, {
       method: chat ? "POST" : "GET",
-      ...(chat && { body: input.bytes }),
+      ...(chat && { body: options.bodyBytes ?? input.bytes }),
       headers: outgoing,
       credentials: "omit",
       redirect: "manual",
-      signal,
+      signal: effectiveSignal,
     });
   } catch {
+    clearIdleTimer();
+    if (idleAbort.signal.aborted && idleAbort.signal.reason instanceof AppError) {
+      throw idleAbort.signal.reason;
+    }
     throw new AppError("network", "无法连接上游接口", true);
   }
+  armIdleTimer();
   const secrets = Object.values(envelope.secrets).filter(
     (s): s is string => typeof s === "string" && !!s,
   );
   if (!response.ok) {
+    clearIdleTimer();
     const types = [
       "invalid_request_error",
       "authentication_error",
@@ -179,11 +208,12 @@ export async function transferNative(input: NativeInput, options: Transfer) {
   const media = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   const stream = media === "text/event-stream";
   if (!response.body || !(media === "application/json" || (chat && stream))) {
+    clearIdleTimer();
     await response.body?.cancel().catch(() => {});
     throw new AppError("upstream", "上游返回的媒体类型与协议不符");
   }
   const reader = response.body.getReader();
-  const bytes = approvedProxyBytes(reader, stream, secrets, signal, (value) => {
+  const bytes = approvedProxyBytes(reader, stream, secrets, effectiveSignal, (value) => {
     if (!chat) {
       const list = value as {
         data?: unknown;
@@ -200,15 +230,11 @@ export async function transferNative(input: NativeInput, options: Transfer) {
               : typeof list.has_more === "boolean");
       if (!valid) throw new AppError("upstream", "上游响应不符合该协议族的模型目录格式");
     }
-    options.observe(value);
   });
   const headers = new Headers({
     "content-type": media!,
     "cache-control": "no-store, no-transform",
   });
-  if (options.callId) headers.set("X-GraphAgent-Call-Id", options.callId);
-  // Writers, the credential callback and the mutation gate stay alive until the consumer
-  // finishes or cancels. Report cancellation through the upstream reader even for mocked fetches.
   let resolve!: () => void, reject!: (error: unknown) => void;
   const done = new Promise<void>((ok, bad) => {
     resolve = ok;
@@ -217,9 +243,10 @@ export async function transferNative(input: NativeInput, options: Transfer) {
   void done.catch(() => {});
   let downstream: ReadableStreamDefaultController<Uint8Array> | undefined;
   const cancel = () => {
+    clearIdleTimer();
     if (
       options.requestSignal.aborted ||
-      (signal.reason instanceof Error && signal.reason.name === "AbortError")
+      (effectiveSignal.reason instanceof Error && effectiveSignal.reason.name === "AbortError")
     ) {
       try {
         downstream?.close();
@@ -228,17 +255,23 @@ export async function transferNative(input: NativeInput, options: Transfer) {
       }
     } else downstream?.error(new Error("模型响应已中止"));
     void reader.cancel().catch(() => {});
-    reject(new AppError("network", "模型请求已取消或超时", true));
+    if (idleAbort.signal.aborted && idleAbort.signal.reason instanceof AppError) {
+      reject(idleAbort.signal.reason);
+    } else {
+      reject(new AppError("network", "模型请求已取消或超时", true));
+    }
   };
-  signal.addEventListener("abort", cancel, { once: true });
+  effectiveSignal.addEventListener("abort", cancel, { once: true });
   try {
     if (!stream) {
-      // JSON is published only after the complete bounded entity passes inspection.
       const chunks: Uint8Array[] = [];
-      for await (const chunk of bytes) chunks.push(chunk);
-      signal.throwIfAborted();
+      for await (const chunk of bytes) {
+        armIdleTimer();
+        chunks.push(chunk);
+      }
+      clearIdleTimer();
+      effectiveSignal.throwIfAborted();
       options.check();
-      options.finish();
       options.open(new Response(Buffer.concat(chunks), { status: response.status, headers }));
       resolve();
     } else {
@@ -253,19 +286,24 @@ export async function transferNative(input: NativeInput, options: Transfer) {
               async pull(controller) {
                 try {
                   const part = await bytes.next();
-                  signal.throwIfAborted();
+                  effectiveSignal.throwIfAborted();
                   options.check();
                   if (part.done) {
-                    options.finish();
+                    clearIdleTimer();
                     controller.close();
                     resolve();
-                  } else controller.enqueue(part.value);
+                  } else {
+                    armIdleTimer();
+                    controller.enqueue(part.value);
+                  }
                 } catch (err) {
+                  clearIdleTimer();
                   controller.error(new Error("无法继续读取模型响应"));
                   reject(err);
                 }
               },
               cancel() {
+                clearIdleTimer();
                 options.abort();
               },
             },
@@ -275,10 +313,11 @@ export async function transferNative(input: NativeInput, options: Transfer) {
         ),
       );
     }
-    if (signal.aborted) cancel();
+    if (effectiveSignal.aborted) cancel();
     await done;
   } finally {
-    signal.removeEventListener("abort", cancel);
+    clearIdleTimer();
+    effectiveSignal.removeEventListener("abort", cancel);
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }

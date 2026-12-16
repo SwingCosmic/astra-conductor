@@ -524,6 +524,7 @@ const connectedCount = computed(
                   v-if="hasRefreshableToken(account)"
                   variant="icon"
                   icon="refresh"
+                  data-action="refresh-credentials"
                   aria-label="刷新令牌"
                   :loading="accountPending(account.id) === 'refresh'"
                   :disabled="

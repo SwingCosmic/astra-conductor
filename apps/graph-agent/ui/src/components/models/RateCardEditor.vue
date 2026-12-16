@@ -16,7 +16,7 @@ import type {
   RateRule,
 } from "@astra-conductor/contract/graph-agent";
 import { modelMeterLabels as moneyMeters } from "@astra-conductor/contract/graph-agent";
-import { graphServiceKey } from "../services/graph-agent-service";
+import { graphServiceKey } from "../../services/graph-agent-service";
 import {
   defaultMeterForOperation,
   defaultUnitForMeter,

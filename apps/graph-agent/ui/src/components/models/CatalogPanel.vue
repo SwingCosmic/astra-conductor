@@ -28,10 +28,9 @@ import type {
   ModelListPage,
   ModelListStatusFilter,
 } from "@astra-conductor/contract/graph-agent";
-import { graphServiceKey } from "../services/graph-agent-service";
+import { graphServiceKey } from "../../services/graph-agent-service";
 import {
   catalogSourceLabel,
-  endpointLabel,
   modalityLabels,
   presenceLabels,
   stripErrorPrefix,
@@ -46,15 +45,9 @@ const props = defineProps<{
   family: ProtocolFamily | "all";
   scope: "account" | "offering";
   breadcrumb?: string;
-  initialModel?: string;
-  initialProtocol?: EndpointProtocol | "";
 }>();
 
-const emit = defineEmits<{
-  reload: [];
-  chat: [];
-  pickAccount: [id: string, modelId: string, protocol: EndpointProtocol];
-}>();
+const emit = defineEmits<{ reload: [] }>();
 
 const service = inject(graphServiceKey)!;
 
@@ -69,7 +62,7 @@ const listPage = shallowRef<ModelListPage | null>(null);
 const listLoading = ref(false);
 const listError = ref("");
 
-const selectedModelId = ref(props.initialModel ?? "");
+const selectedModelId = ref("");
 const detail = shallowRef<ModelDetailView | null>(null);
 const detailLoading = ref(false);
 const detailError = ref("");
@@ -284,19 +277,6 @@ watch(
       void fetchDetail(selectedModelId.value);
     }
   },
-);
-
-watch(
-  () => props.initialModel,
-  (nextModel) => {
-    if (nextModel) {
-      candidateEntry.value = undefined;
-      candidateType.value = undefined;
-      selectedModelId.value = nextModel;
-      void fetchDetail(nextModel);
-    }
-  },
-  { immediate: true },
 );
 
 async function mayLeave() {
@@ -589,7 +569,6 @@ async function handleSaved() {
             class="source-health-pill"
             :class="sourcePillTone"
             :aria-expanded="sourceDetailsOpen"
-            aria-label="目录源状态"
             @click="sourceDetailsOpen = !sourceDetailsOpen"
           >
             <i aria-hidden="true" />
@@ -754,7 +733,6 @@ async function handleSaved() {
               <span class="catalog-item-badges">
                 <span v-if="item.catalogAnomaly" class="mini-badge is-warning">异常</span>
                 <span v-if="item.configured" class="mini-badge">已配置</span>
-                <span v-if="item.isSavedTestModel" class="mini-badge is-brand">测试中</span>
               </span>
             </span>
             <small v-if="item.displayName !== item.modelId">{{ item.modelId }}</small>
@@ -890,7 +868,6 @@ async function handleSaved() {
       :type-options="typeOptions"
       :type-draft="Boolean(candidateEntry)"
       :candidate-entry="candidateEntry"
-      :initial-protocol="initialProtocol"
       :switching="switching"
       :readonly="frozen"
       :removable="!candidateEntry && detail.presence.includes('manual') && scope === 'account'"
@@ -899,8 +876,6 @@ async function handleSaved() {
       @cancel-type="cancelType"
       @saved="handleSaved"
       @reload="emit('reload')"
-      @chat="emit('chat')"
-      @pick-account="(accId, mId, proto) => emit('pickAccount', accId, mId, proto)"
       @remove-manual="mutateManual('remove')"
     />
 

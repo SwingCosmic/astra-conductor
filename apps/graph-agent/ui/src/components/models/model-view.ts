@@ -1,32 +1,9 @@
-import { inject, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
-import type {
-  AccountCatalogSummary,
-  ActionAvailability,
-  GraphModelSnapshot,
-  ModelSelection,
-} from "@astra-conductor/contract/graph-agent";
-import { graphServiceKey } from "../services/graph-agent-service";
-import { endpointLabel } from "./catalog-labels";
-
-export function routeLabel(
-  account: Pick<AccountCatalogSummary, "accountId" | "accountDisplayName">,
-  protocol: string,
-) {
-  return `${account.accountDisplayName || account.accountId} · ${endpointLabel(protocol)}`;
-}
-export function sameAccount(
-  account: Pick<AccountCatalogSummary, "providerId" | "accountId">,
-  selection?: ModelSelection | null,
-) {
-  return account.providerId === selection?.providerId && account.accountId === selection?.accountId;
-}
-export function disabledReason(action?: ActionAvailability) {
-  return action?.state === "disabled" ? action.reason : undefined;
-}
+import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import type { GraphModelSnapshot } from "@astra-conductor/contract/graph-agent";
+import { useGraphService } from "../../services/graph-agent-service";
 
 export function useModelView() {
-  const service = inject(graphServiceKey);
-  if (!service) throw new Error("GraphAgent service was not provided");
+  const service = useGraphService();
   const snapshot = shallowRef<GraphModelSnapshot | null>(null);
   const loadError = ref("");
   let generation = 0;
@@ -40,7 +17,7 @@ export function useModelView() {
     // Retry an older snapshot observed during an SSE invalidation. A failed resync stays
     // visible and can be retried without submitting a command against stale data.
     for (let attempt = 0; attempt < 2; attempt++) {
-      const result = await service!.getSnapshot();
+      const result = await service.getSnapshot();
       if (disposed || token !== generation) return;
       if (!result.ok) {
         loadError.value = result.error.message;
@@ -65,14 +42,6 @@ export function useModelView() {
   onMounted(() => {
     unsubscribe = service.subscribe((event) => {
       const instance = event.stamp.instanceId;
-      if (
-        !event.resync &&
-        instance === observedInstance &&
-        event.contextId === observedContext &&
-        event.reasons.length &&
-        event.reasons.every((reason) => reason === "charge")
-      )
-        return;
       if (
         instance !== observedInstance ||
         (event.contextId && event.contextId !== observedContext)

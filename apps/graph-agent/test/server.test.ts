@@ -23,16 +23,16 @@ import { startGraphServer } from "../src/platform/node/start-server.js";
 import { claimGraphProfile } from "../src/platform/storage.js";
 import { createGraphBrokerHost } from "../src/platform/broker-host.js";
 import {
-  testChatPath,
+  chatPath,
   type EndpointProtocol,
   type GraphModelSnapshot,
   type ListModelsRequest,
   type ModelDetailView,
   type ModelEntryView,
   type ModelListPage,
+  type PrepareChatResult,
   type PublicConnection,
   type ReadModelDetailRequest,
-  type TestChatRequest,
 } from "@astra-conductor/contract/graph-agent";
 
 const roots: string[] = [];
@@ -868,28 +868,24 @@ describe("New API account operations", () => {
         { condition: "standard", amount: "8" },
       ],
     });
-    await command("selection/save", {
-      expectedSettingsRevision: verified.settingsRevision,
-      choice: { selection, expectedBindingRevision },
-    });
     confirmed = false;
     const unconfirmed = await refresh();
     expect((await detail()).sharedEntry).toMatchObject({
       presence: "remote",
       actions: { select: { state: "disabled" }, preview: { state: "disabled" } },
     });
-    expect(unconfirmed.savedSelection?.availability.state).toBe("disabled");
     expect(
       (
-        await graph.command(testChatPath, {
+        await graph.command(chatPath + "/prepare", {
+          selection,
           expectedSettingsRevision: unconfirmed.settingsRevision,
           expectedBindingRevision,
-          prompt: "test",
+          previewOnly: true,
         })
       ).status,
     ).not.toBe(200);
     expect(upstream).toHaveBeenCalledTimes(4);
-    const registered = await command("entries/edit", {
+    await command("entries/edit", {
       selection,
       expectedBindingRevision,
       expectedSettingsRevision: unconfirmed.settingsRevision,
@@ -899,7 +895,6 @@ describe("New API account operations", () => {
       presence: "remote-and-manual",
       actions: { select: { state: "enabled" }, preview: { state: "enabled" } },
     });
-    expect(registered.savedSelection?.availability.state).toBe("enabled");
   });
 
   it("uses only the inference Key for usage and switches by token ID without returning credentials", async () => {
@@ -1973,11 +1968,12 @@ describe("GraphAgent single-turn chat route", () => {
           })
         ).json()
       ).value;
-      const saved = (
+      const prepared = (
         await (
-          await graph.command(root + "selection/save", {
+          await graph.command(chatPath + "/prepare", {
+            selection,
+            ...binding,
             expectedSettingsRevision: registered.settingsRevision,
-            choice: { selection, ...binding },
           })
         ).json()
       ).value;
@@ -1990,10 +1986,7 @@ describe("GraphAgent single-turn chat route", () => {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-GraphAgent-Instance-Id": saved.stamp.instanceId,
-            "X-GraphAgent-Context-Id": saved.backend.contextId,
-            "X-GraphAgent-Settings-Revision": saved.settingsRevision,
-            "X-GraphAgent-Binding-Revision": binding.expectedBindingRevision,
+            "X-GraphAgent-Prepare-Id": prepared.prepareId,
           },
           body: JSON.stringify({
             model: "tcp/model",
@@ -2146,37 +2139,56 @@ describe("GraphAgent single-turn chat route", () => {
           })
         ).json()
       ).value;
-      const saved = (
-        await (
-          await graph.command(models + "selection/save", {
-            expectedSettingsRevision: registered.settingsRevision,
-            choice: { selection, ...binding },
-          })
-        ).json()
-      ).value;
-      h.set("X-GraphAgent-Settings-Revision", saved.settingsRevision);
-      h.set("X-GraphAgent-Binding-Revision", binding.expectedBindingRevision);
-      h.set("content-type", "application/json");
-      const post = (payload = body) =>
-        graph.app.request(base + path, { method: "POST", headers: h, body: payload });
-      expect((await post(body.replace("native/model", "other"))).status).toBe(409);
-      h.set("X-GraphAgent-Settings-Revision", "stale");
-      expect((await post()).status).toBe(409);
-      h.set("X-GraphAgent-Settings-Revision", saved.settingsRevision);
+      const prepare = async () => {
+        const res = await graph.command(chatPath + "/prepare", {
+          selection,
+          ...binding,
+          expectedSettingsRevision: registered.settingsRevision,
+        });
+        expect(res.status).toBe(200);
+        return (await res.json()).value.prepareId as string;
+      };
+      const post = async (payload = body, prepareId?: string) => {
+        const id = prepareId ?? (await prepare());
+        return graph.app.request(base + path, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "X-GraphAgent-Prepare-Id": id,
+          },
+          body: payload,
+        });
+      };
+      expect((await post(body.replace("native/model", "other"))).status).toBe(400);
+      expect((await post(body, "00000000-0000-4000-8000-000000000000")).status).toBe(409);
       if (family === "openai") {
         const wrong = await graph.app.request("/api/v1/graph-agent/proxy/anthropic/v1/messages", {
           method: "POST",
-          headers: h,
+          headers: {
+            "content-type": "application/json",
+            "X-GraphAgent-Prepare-Id": await prepare(),
+          },
           body: JSON.stringify({ model: "native/model", messages: [] }),
         });
         expect(wrong.status).toBe(409);
         expect((await wrong.json()).type).toBe("error");
       }
       expect(sent).toBe(1);
-      const response = await post();
+      const streamAbort = new AbortController();
+      const streamPrepareId = await prepare();
+      const response = await graph.app.request(base + path, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-GraphAgent-Prepare-Id": streamPrepareId,
+        },
+        body,
+        signal: streamAbort.signal,
+      });
       expect(response.headers.get("set-cookie")).toBeNull();
       expect(response.status).toBe(200);
-      const callId = response.headers.get("x-graphagent-call-id")!;
+      // prepareId is single-use: replaying it must be rejected
+      expect((await post(body, streamPrepareId)).status).toBe(409);
       const first = 'event: extension\r\ndata: {"value":"你好","nested":{ "x":42 }}\r\n\r\n';
       const reader = response.body!.getReader();
       const raw = bytes.encode(first);
@@ -2190,33 +2202,21 @@ describe("GraphAgent single-turn chat route", () => {
         receivedBytes += part.value!.byteLength;
       }
       expect(Uint8Array.from(Buffer.concat(chunks))).toEqual(raw);
-      expect((await graph.command(testChatPath + "/close", { callId })).status).toBe(200);
-      expect((await reader.read()).done).toBe(true);
-      expect(stopped).toBe(true);
+      streamAbort.abort();
+      await vi.waitFor(() => expect(stopped).toBe(true));
       const result = await post();
-      const charge = {
-        usage: { input_tokens: 8, output_tokens: 4 },
-        billing: { actual_charge: { amount: "0.12", currency: "USD", event_id: "once" } },
-      };
+      const payload = { ok: true };
       const event =
         routeId === "openai-responses"
-          ? { type: "response.completed", response: charge }
+          ? { type: "response.completed", response: payload }
           : routeId === "anthropic-messages"
-            ? { type: "message_delta", ...charge }
-            : { choices: [], ...charge };
+            ? { type: "message_delta", ...payload }
+            : { choices: [], ...payload };
       const frame = "data: " + JSON.stringify(event) + "\n\n";
       incoming.enqueue(bytes.encode(frame + frame));
       incoming.close();
       expect(await result.text()).toBe(frame + frame);
-      const priced = await graph.command(testChatPath + "/charge", {
-        callId: result.headers.get("x-graphagent-call-id"),
-      });
-      expect((await priced.json()).value).toMatchObject({
-        status: "actual",
-        amount: "0.12",
-        currency: "USD",
-      });
-      jsonAnswer = JSON.stringify({ ...charge, unknown: { nested: "你好" } }, null, 2);
+      jsonAnswer = JSON.stringify({ unknown: { nested: "你好" } }, null, 2);
       const json = await post();
       expect(await json.text()).toBe(jsonAnswer);
       jsonAnswer = JSON.stringify({ unknown: fictionalSecret });
@@ -2235,7 +2235,7 @@ describe("GraphAgent single-turn chat route", () => {
       expect(sent).toBe(6);
     },
   );
-  it("uses the saved binding, discards stale replies and persists no prompts or answers", async () => {
+  it("uses the saved binding, validates chat prepare and cancels in-flight native calls when the binding changes", async () => {
     const directory = await temporaryDirectory();
     const delivered: unknown[] = [];
     let inFlightSignal: AbortSignal | null = null;
@@ -2248,7 +2248,11 @@ describe("GraphAgent single-turn chat route", () => {
         fetch: async (url, init) => {
           expect(String(url)).toBe("https://relay.example/prefix/v1/chat/completions");
           expect(new Headers(init?.headers).get("authorization")).toBe("Bearer " + fictionalSecret);
-          const body = JSON.parse(String(init?.body));
+          const body = JSON.parse(
+            typeof init?.body === "string"
+              ? init.body
+              : new TextDecoder().decode(init?.body as BufferSource),
+          );
           delivered.push(body.messages);
           if (delivered.length === 2) {
             inFlightSignal = init!.signal!;
@@ -2265,7 +2269,7 @@ describe("GraphAgent single-turn chat route", () => {
       command,
       "Isolated relay",
       "https://relay.example/prefix/v1",
-      "testChat",
+      "isolated-relay",
     );
     const root = "/api/v1/graph-agent/models/";
     const snapshot = (await (await app.request(root + "snapshot")).json())
@@ -2287,39 +2291,35 @@ describe("GraphAgent single-turn chat route", () => {
         })
       ).json()
     ).value as GraphModelSnapshot;
-    const saved = (
-      await (
-        await command(root + "selection/save", {
-          expectedSettingsRevision: registered.settingsRevision,
-          choice: {
-            selection,
-            expectedBindingRevision,
-            parameters: { effort: null, contextWindow: null, maxOutputTokens: null },
-          },
-        })
-      ).json()
-    ).value as GraphModelSnapshot;
-    const input: TestChatRequest = {
-      instanceId: saved.stamp.instanceId,
-      contextId: saved.backend.contextId,
-      expectedSettingsRevision: saved.settingsRevision,
+    const input = {
+      selection,
+      expectedSettingsRevision: registered.settingsRevision,
       expectedBindingRevision,
-      prompt: "fictional first question",
     };
-    const send = (changes: Partial<TestChatRequest> = {}) =>
-      command(testChatPath, { ...input, ...changes });
-    expect((await send({ expectedBindingRevision: "changed" })).status).toBe(409);
-    expect((await command(testChatPath, { ...input, url: "https://another.example" })).status).toBe(
-      400,
-    );
-    expect((await send({ prompt: " " })).status).toBe(400);
+    expect(
+      (await command(chatPath + "/prepare", { ...input, expectedBindingRevision: "changed" }))
+        .status,
+    ).toBe(409);
+    expect((await command(chatPath + "/prepare", { ...input, prompt: "hello" })).status).toBe(400);
     expect(delivered).toHaveLength(0);
-    expect(await (await send()).json()).toMatchObject({
-      ok: true,
-      value: { text: "fictional answer from the gateway" },
-    });
+    const prepare = async () => {
+      const res = await command(chatPath + "/prepare", input);
+      expect(res.status).toBe(200);
+      return (await res.json()).value as PrepareChatResult;
+    };
+    const send = async (prepared: PrepareChatResult) =>
+      app.request("/api/v1/graph-agent/proxy/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-GraphAgent-Prepare-Id": prepared.prepareId!,
+        },
+        body: JSON.stringify(prepared.body),
+      });
+    const completed = await send(await prepare());
+    expect(completed.status).toBe(200);
 
-    const pending = send({ prompt: "fictional second question" });
+    const pending = send(await prepare());
     try {
       await waiting;
       const changed = await editUrl("https://new.example/v1");
@@ -2329,15 +2329,20 @@ describe("GraphAgent single-turn chat route", () => {
       release();
     }
     expect((await pending).status).toBe(409);
-    expect(delivered).toEqual([
-      [{ role: "user", content: "fictional first question" }],
-      [{ role: "user", content: "fictional second question" }],
+    expect(delivered).toMatchObject([
+      [
+        { role: "system", content: expect.stringContaining("GraphAgent Chat mode") },
+        { role: "user", content: "Hello from GraphAgent." },
+      ],
+      [
+        { role: "system", content: expect.stringContaining("GraphAgent Chat mode") },
+        { role: "user", content: "Hello from GraphAgent." },
+      ],
     ]);
     const database = await readFile(path.join(directory, "private-business.json"), "utf8");
     for (const content of [
       fictionalSecret,
-      input.prompt,
-      "fictional second question",
+      "Hello from GraphAgent.",
       "fictional answer from the gateway",
     ]) {
       expect(database).not.toContain(content);
@@ -2428,22 +2433,20 @@ describe("GraphAgent model configuration", () => {
   });
   it("returns field diagnostics for invalid settings before looking up a credential", async () => {
     const graph = await fixture(await temporaryDirectory(), cipher());
-    const response = await graph.command(prefix + "selection/save", {
+    const response = await graph.command(chatPath + "/prepare", {
       expectedSettingsRevision: "0",
-      choice: {
-        selection: {
-          accountId: "account",
-          providerId: "provider",
-          modelId: "model",
-          protocol: "openai-chat",
-        },
-        expectedBindingRevision: "1",
-        parameters: { maxOutputTokens: -1, effort: null, contextWindow: null },
+      expectedBindingRevision: "1",
+      selection: {
+        accountId: "account",
+        providerId: "provider",
+        modelId: "model",
+        protocol: "openai-chat",
       },
+      thinking: { thinkingEnabled: "yes" },
     });
     expect(response.status).toBe(400);
     expect((await response.json()).error.fields).toMatchObject([
-      { path: "maxOutputTokens", code: "invalid-value" },
+      { path: "thinking.thinkingEnabled", code: "invalid-value" },
     ]);
     expect(graph.upstream).not.toHaveBeenCalled();
   });
@@ -2542,12 +2545,10 @@ describe("GraphAgent model configuration", () => {
         parameterChanges: [{ field: "maxOutputTokens", operation: "set", value: 64 }],
       })
     ).value;
-    const selected = await command("selection/save", {
-      expectedSettingsRevision: snap.settingsRevision,
-      choice: { ...bound, parameters: { ...parameters, maxOutputTokens: 32 } },
+    const stale = await edit("entries/edit", {
+      expectedSettingsRevision: "stale-rev",
+      change: { operation: "remove" },
     });
-    expect(selected.value.savedSelection.availability.state).toBe("enabled");
-    const stale = await edit("entries/edit", { change: { operation: "remove" } });
     expect(stale.error.code).toBe("conflict");
     scenario = "failed";
     expect((await command("catalogs/refresh", scope)).ok).toBe(false);
@@ -2558,19 +2559,22 @@ describe("GraphAgent model configuration", () => {
     scenario = "empty";
     snap = (await command("catalogs/refresh", scope)).value;
     expect((await readDetail()).presence).toBe("missing");
-    expect(snap.savedSelection?.availability.state).toBe("disabled");
+    expect((await readDetail()).endpointEntries["openai-chat"]?.actions.select.state).toBe(
+      "disabled",
+    );
     snap = (
       await edit("entries/edit", {
         change: { operation: "upsert", displayName: "Manual deployment" },
       })
     ).value;
-    expect(snap.savedSelection?.availability.state).toBe("enabled");
+    expect((await readDetail()).endpointEntries["openai-chat"]?.actions.select.state).toBe(
+      "enabled",
+    );
     await first.services.stop();
     const restored = await fixture(directory, protection, { http: { fetch: upstream } });
     const next = await (await restored.app.request(prefix + "snapshot")).json();
     expect(next.value).toMatchObject({
       settingsRevision: snap.settingsRevision,
-      savedSelection: { selection, parameters, availability: { state: "enabled" } },
     });
     const changed = await restored.command(
       "/api/v1/accounts/" + scope.accountId + "/connection/edit",
@@ -2590,7 +2594,6 @@ describe("GraphAgent model configuration", () => {
     });
     // Manual registration is decoupled from route bindingRevision and survives API key rotation.
     expect((await readDetail(restored)).presence).toBe("manual");
-    expect(rebound.savedSelection?.availability.state).toBe("disabled");
   });
   it("coalesces concurrent refreshes and discards a response arriving after the endpoint changes", async () => {
     let release!: () => void;
@@ -2660,7 +2663,11 @@ describe("2B model configuration transactions", () => {
             return Response.json({
               data: [{ id: "gpt-4.1-mini" }, { id: "unverified-model" }, { id: "gpt-image-1" }],
             });
-          const payload = JSON.parse(String(init?.body));
+          const payload = JSON.parse(
+            typeof init?.body === "string"
+              ? init.body
+              : new TextDecoder().decode(init?.body as BufferSource),
+          );
           budgets.push(payload.max_completion_tokens ?? payload.max_tokens);
           if (budgets.length === 1) {
             started();
@@ -2779,16 +2786,23 @@ describe("2B model configuration transactions", () => {
     const entry = async (c: PublicConnection) =>
       (await readDetail(c, "gpt-4.1-mini")).endpointEntries["openai-chat"]!;
     expect((await entry(b)).parameters.maxOutputTokens).toBe(2048);
-    s = await command("selection/save", {
-      expectedSettingsRevision: s.settingsRevision,
-      choice: { selection: sel(b), expectedBindingRevision: route(b) },
-    });
-    const send = (s: GraphModelSnapshot) =>
-      graph.command(testChatPath, {
+    const send = async (s: GraphModelSnapshot) => {
+      const res = await graph.command(chatPath + "/prepare", {
+        selection: sel(b),
         expectedSettingsRevision: s.settingsRevision,
         expectedBindingRevision: route(b),
-        prompt: "test",
       });
+      expect(res.status).toBe(200);
+      const prepared = (await res.json()).value as PrepareChatResult;
+      return graph.app.request("/api/v1/graph-agent/proxy/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-GraphAgent-Prepare-Id": prepared.prepareId!,
+        },
+        body: JSON.stringify(prepared.body),
+      });
+    };
     const first = send(s);
     try {
       await pending;
@@ -2809,25 +2823,9 @@ describe("2B model configuration transactions", () => {
     } finally {
       finish();
     }
-    const answered = await (await first).json();
-    expect(answered.ok).toBe(true);
+    expect((await first).status).toBe(200);
     expect((await send(s)).status).toBe(200);
     expect(budgets).toEqual([2048, 1024]);
-    const callId = answered.value.callId;
-    graph.services.chat.applyReceipt(callId, {
-      amount: "0.015",
-      currency: "USD",
-      eventId: "event-1",
-    });
-    graph.services.chat.applyReceipt(callId, {
-      amount: "0.015",
-      currency: "USD",
-      eventId: "event-1",
-    });
-    const result = await graph.command(testChatPath + "/charge", { callId });
-    expect((await result.json()).value).toMatchObject({ amount: "0.015", status: "actual" });
-    expect((await graph.command(testChatPath + "/close", { callId })).status).toBe(200);
-    expect((await graph.command(testChatPath + "/charge", { callId })).status).toBe(404);
   });
   it("validates media model/endpoint pairs and stores the same upstream ID independently on generation and edits", async () => {
     const graph = await fixture(await temporaryDirectory(), cipher());
@@ -4074,31 +4072,28 @@ describe("single-turn receipt lookup", () => {
       parameterChanges: [],
       rateCard,
     });
-    await graph.command(root + "selection/save", {
-      expectedSettingsRevision: await get(),
-      choice: bind,
-    });
-    const answer = (
+    const prepared = (
       await (
-        await graph.command(testChatPath, {
+        await graph.command(chatPath + "/prepare", {
+          selection: bind.selection,
           expectedSettingsRevision: await get(),
           expectedBindingRevision: bind.expectedBindingRevision,
-          prompt: "question",
         })
       ).json()
-    ).value;
-    expect(answer.charge).toMatchObject({ amount: "0.02", status: "estimated" });
-    await vi.waitFor(
-      async () => {
-        const r = await graph.command(testChatPath + "/charge", { callId: answer.callId });
-        expect((await r.json()).value).toMatchObject({ status: "actual", amount: "0.015" });
+    ).value as PrepareChatResult;
+    const answer = await graph.app.request("/api/v1/graph-agent/proxy/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-GraphAgent-Prepare-Id": prepared.prepareId!,
       },
-      { timeout: 4500, interval: 125 },
-    );
-    expect(urls).toEqual(["/api/v1/chat/completions", "/api/v1/generation"]);
-    expect((await graph.command(testChatPath + "/close", { callId: answer.callId })).status).toBe(
-      200,
-    );
+      body: JSON.stringify(prepared.body),
+    });
+    expect(answer.status).toBe(200);
+    expect(
+      ((await answer.json()) as { choices: { message: { content: string } }[] }).choices,
+    ).toMatchObject([{ message: { content: "done" } }]);
+    expect(urls).toEqual(["/api/v1/chat/completions"]);
   });
 });
 
@@ -4385,26 +4380,22 @@ describe("provider request policy, preview and proxy boundaries", () => {
         })
       ).json()
     ).value as GraphModelSnapshot;
-    const saved = (
-      await (
-        await graph.command(modelRoot + "selection/save", {
-          expectedSettingsRevision: registered.settingsRevision,
-          choice: { selection, expectedBindingRevision: bindingRevision },
-        })
-      ).json()
-    ).value as GraphModelSnapshot;
-
-    const headers = {
-      "Content-Type": "application/json",
-      "X-GraphAgent-Instance-Id": saved.stamp.instanceId,
-      "X-GraphAgent-Context-Id": saved.backend.contextId,
-      "X-GraphAgent-Settings-Revision": saved.settingsRevision,
-      "X-GraphAgent-Binding-Revision": bindingRevision,
+    const prepare = async () => {
+      const res = await graph.command(chatPath + "/prepare", {
+        selection,
+        expectedSettingsRevision: registered.settingsRevision,
+        expectedBindingRevision: bindingRevision,
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()).value.prepareId as string;
     };
-    const send = (payload: string) =>
+    const send = async (payload: string) =>
       graph.app.request("/api/v1/graph-agent/proxy/openai/v1/chat/completions", {
         method: "POST",
-        headers,
+        headers: {
+          "Content-Type": "application/json",
+          "X-GraphAgent-Prepare-Id": await prepare(),
+        },
         body: payload,
       });
 
@@ -4412,7 +4403,7 @@ describe("provider request policy, preview and proxy boundaries", () => {
     const invalidModel = await send(
       JSON.stringify({ model: "wrong/model", messages: [{ role: "user", content: "hi" }] }),
     );
-    expect(invalidModel.status).toBe(409);
+    expect(invalidModel.status).toBe(400);
     expect(decrypt).not.toHaveBeenCalled();
     expect(upstreamCalls).toBe(0);
 

@@ -4,9 +4,9 @@
 
 ## 2B 界面交付与验证
 
-GraphAgent 的供应商页已接入本地自定义供应商管理。通过模板可创建含多个 offering 的实例。账号仍有引用时，页面列出所属接入点和可见的模型影响，用户可以移走或解绑账号。对于只有凭据、缺少本地供应商定义的账号，页面提供「配置此账号的供应商」，宿主核实凭据身份后以原供应商 ID 建立定义，再由用户明确选择 offering。[供应商页](../../../../apps/graph-agent/ui/src/pages/CustomProvidersPanel.vue)
+GraphAgent 的供应商页已接入本地自定义供应商管理。通过模板可创建含多个 offering 的实例。账号仍有引用时，页面列出所属接入点和可见的模型影响，用户可以移走或解绑账号。对于只有凭据、缺少本地供应商定义的账号，页面提供「配置此账号的供应商」，宿主核实凭据身份后以原供应商 ID 建立定义，再由用户明确选择 offering。[供应商页](../../../../apps/graph-agent/ui/src/components/custom-providers/CustomProvidersPanel.vue)
 
-模型编辑器按供应商、offering、账号范围和端点定位模型。能力与限制、调用参数、价格三个页签使用同一份草稿。参数控件由操作模板生成，价格页支持按套餐编辑价卡、设置阶梯与时段、订阅权益和试算。保存后可单独设置测试模型。共用表单字段、供应商图标与原生弹窗已用于两个产品的界面。[模型编辑器](../../../../apps/graph-agent/ui/src/pages/ModelFactsPanel.vue) · [条件价卡](../../../../apps/graph-agent/ui/src/pages/RateCardEditor.vue) · [共用控件](../../../../packages/shared-ui/src/index.ts)
+模型编辑器按供应商、offering、账号范围和端点定位模型。能力与限制、调用参数、价格三个页签使用同一份草稿。参数控件由操作模板生成，价格页支持按套餐编辑价卡、设置阶梯与时段、订阅权益和试算。保存后可单独设置测试模型。共用表单字段、供应商图标与原生弹窗已用于两个产品的界面。[模型编辑器](../../../../apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue) · [条件价卡](../../../../apps/graph-agent/ui/src/components/models/RateCardEditor.vue) · [共用控件](../../../../packages/shared-ui/src/index.ts)
 
 2026-11-15 的 Electron 烟测经过沙箱 Vue 页面、产品 Hono 服务和隔离的 SQLite profile。测试在同一 offering 配置两个图片端点并绑定相同模型 ID，峰时 HD 五张图试算 0.40 USD，排除日历命中后为 0.30 USD。文本模型保存基础价格和调用参数后完成预览、选用、单轮问答和费用展示，实扣样本为 0.015 USD。停用账号仍阻止删除供应商，解绑后可删除并通过原账号显式重建、重新绑定。在 640 × 840 窗口通过 Enter、Tab、Escape 验证弹窗焦点以及从模型配置返回原账号行。上述协议响应由受控上游提供。公共组件 14 项和 PolyQuota 界面 65 项回归通过。[Electron 烟测](../../../../apps/graph-agent/test/desktop-smoke.mjs) · [价目投影测试](../../../../apps/graph-agent/test/model-quotes.test.ts)
 

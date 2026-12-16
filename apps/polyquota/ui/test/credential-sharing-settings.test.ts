@@ -103,7 +103,7 @@ describe("credential sharing settings", () => {
       .find((button) => button.text().includes("凭据管理"))!
       .trigger("click");
     await flushPromises();
-    expect(appWrapper.find('[aria-label="凭据存储管理"]').exists()).toBe(true);
+    expect(appWrapper.find(".credential-storage-manager").exists()).toBe(true);
     expect(
       appWrapper.findAll("button").find((button) => button.text().trim() === "返回设置"),
     ).toBeUndefined();

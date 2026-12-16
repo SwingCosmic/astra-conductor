@@ -94,7 +94,7 @@ describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
     });
 
     // Switch to fixed light mode -> notice clears, clicking a dark theme switches immediately to dark
-    const modeRadios = panel.get('[aria-label="外观模式"]').findAll('[role="radio"]');
+    const modeRadios = panel.get(".theme-mode-control").findAll('[role="radio"]');
     await modeRadios[1]!.trigger("click"); // "浅色"
     expect(panel.find('[role="status"]').exists()).toBe(false);
 
