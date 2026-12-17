@@ -5,7 +5,6 @@ import type {
   ProtocolFamilyPolicy,
 } from "@astra-conductor/contract/common";
 import type { Account, CredentialEnvelope } from "../src/models.js";
-import { openRouterReceiptPolicy } from "../src/providers/openrouter-receipt.js";
 import {
   previewModelChat,
   sendModelChat,
@@ -106,73 +105,6 @@ describe("single-turn model calls", () => {
         new AbortController().signal,
       ),
     ).resolves.toBe("ok");
-  });
-  it("looks up a late OpenRouter receipt only for the original generation and route", async () => {
-    const [route] = bindModelRoutes(
-      [{ protocol: "openai-chat", baseUrl: "https://openrouter.ai/api/v1" }],
-      envelope.secrets.apiKey!,
-    );
-    const bound = {
-      ...account,
-      publicMetadata: { [routeRevisionKey("openai-chat")]: route.bindingRevision },
-    };
-    const credentials = { ...envelope, modelRoutes: [route] };
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(
-        Response.json({
-          id: "gen-verified-1",
-          choices: [{ message: { content: "answer" } }],
-          usage: {
-            prompt_tokens: 1000,
-            completion_tokens: 10,
-            prompt_tokens_details: { cached_tokens: 300 },
-          },
-        }),
-      )
-      .mockResolvedValueOnce(Response.json({ data: { id: "gen-other", total_cost: 2 } }))
-      .mockResolvedValueOnce(
-        Response.json({ data: { id: "gen-verified-1", total_cost: 0.0000007 } }),
-      );
-    const signal = new AbortController().signal;
-    const result = await sendModelChatDetailed(
-      { fetch },
-      bound,
-      credentials,
-      route,
-      "model",
-      parameters,
-      "prompt",
-      signal,
-    );
-    expect(result).toMatchObject({
-      responseId: "gen-verified-1",
-      usage: { inputTokens: 1000, cacheReadTokens: 300, outputTokens: 10 },
-    });
-    const receipt = (r = route, id = "gen-verified-1") =>
-      openRouterReceiptPolicy.transformReceipt!(null, {
-        http: { fetch },
-        account: bound,
-        envelope: credentials,
-        route: r,
-        modelId: "model",
-        generationId: id,
-        signal,
-        headers: modelAuthorization(bound, credentials, route, "model", "chat"),
-      });
-    expect(await receipt({ ...route, baseUrl: "https://relay.example/api/v1" })).toBeNull();
-    expect(await receipt(route, "../gen-other")).toBeNull();
-    expect(await receipt()).toBeNull();
-    expect(await receipt()).toEqual({
-      amount: "0.0000007",
-      currency: "USD",
-      eventId: "gen-verified-1",
-    });
-    expect(fetch).toHaveBeenCalledTimes(3);
-    const [url, init] = fetch.mock.calls[2];
-    expect(String(url)).toBe("https://openrouter.ai/api/v1/generation?id=gen-verified-1");
-    expect(init?.redirect).toBe("error");
-    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fictional-test-key");
   });
   it("takes a relocated decision route's credential header from its family policy", () => {
     const [route] = bindModelRoutes(

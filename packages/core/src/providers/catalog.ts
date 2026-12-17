@@ -4,7 +4,6 @@ import type { AuthMethod, ProviderId } from "../models.js";
 import {
   builtInProviderDescriptors,
   builtInProviderModelPolicies,
-  builtInReceiptPolicies,
   customTemplatePolicies,
 } from "./contributions.js";
 import {
@@ -454,10 +453,6 @@ export function getBuiltInModelPolicy(binding: {
   } catch {
     return null;
   }
-}
-
-export function getBuiltInReceiptPolicies(): readonly ProviderOfferingModelPolicy[] {
-  return builtInReceiptPolicies;
 }
 
 export function matchOfferingPlan(

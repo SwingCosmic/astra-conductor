@@ -38,7 +38,12 @@ import {
   type EndpointProtocol,
   type ModelType,
 } from "../src/common/index";
-import { graphModelOperations, nativeChatOperation } from "../src/graph-agent/index";
+import {
+  graphModelOperations,
+  nativeChatOperation,
+  nativeChatPaths,
+  isNativeChatPath,
+} from "../src/graph-agent/index";
 
 /**
  * 请求侧（renderer → main）校验用例。响应方向零运行期解析（2026-10 校验
@@ -705,6 +710,13 @@ describe("Contract naming refactor and simplified request validation", () => {
       protocolFamily: "openai",
       expectedFamilyBindingRevision: "frev-1",
     });
+
+    for (const pathname of Object.values(nativeChatPaths)) {
+      expect(isNativeChatPath(pathname)).toBe(true);
+    }
+    expect(isNativeChatPath("/custom/gateway/chat/completions")).toBe(true);
+    expect(isNativeChatPath("/custom/v1/models")).toBe(false);
+    expect(isNativeChatPath("/custom/v1/responses/metadata")).toBe(false);
 
     expect(
       nativeChatOperation.path({

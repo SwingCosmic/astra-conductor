@@ -8,9 +8,9 @@ GraphAgent 的供应商页已接入本地自定义供应商管理。通过模板
 
 模型编辑器按供应商、offering、账号范围和端点定位模型。能力与限制、调用参数、价格三个页签使用同一份草稿。参数控件由操作模板生成，价格页支持按套餐编辑价卡、设置阶梯与时段、订阅权益和试算。保存后可单独设置测试模型。共用表单字段、供应商图标与原生弹窗已用于两个产品的界面。[模型编辑器](../../../../apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue) · [条件价卡](../../../../apps/graph-agent/ui/src/components/models/RateCardEditor.vue) · [共用控件](../../../../packages/shared-ui/src/index.ts)
 
-2026-11-15 的 Electron 烟测经过沙箱 Vue 页面、产品 Hono 服务和隔离的 SQLite profile。测试在同一 offering 配置两个图片端点并绑定相同模型 ID，峰时 HD 五张图试算 0.40 USD，排除日历命中后为 0.30 USD。文本模型保存基础价格和调用参数后完成预览、选用、单轮问答和费用展示，实扣样本为 0.015 USD。停用账号仍阻止删除供应商，解绑后可删除并通过原账号显式重建、重新绑定。在 640 × 840 窗口通过 Enter、Tab、Escape 验证弹窗焦点以及从模型配置返回原账号行。上述协议响应由受控上游提供。公共组件 14 项和 PolyQuota 界面 65 项回归通过。[Electron 烟测](../../../../apps/graph-agent/test/desktop-smoke.mjs) · [价目投影测试](../../../../apps/graph-agent/test/model-quotes.test.ts)
+2026-11-15 的 Electron 烟测经过沙箱 Vue 页面、产品 Hono 服务和隔离的 SQLite profile。测试在同一 offering 配置两个图片端点并绑定相同模型 ID，峰时 HD 五张图试算 0.40 USD，排除日历命中后为 0.30 USD。文本模型保存基础价格和调用参数后完成预览、选用、单轮问答和费用展示，实扣样本为 0.015 USD。停用账号仍阻止删除供应商，解绑后可删除并通过原账号显式重建、重新绑定。在 640 × 840 窗口通过 Enter、Tab、Escape 验证弹窗焦点以及从模型配置返回原账号行。上述协议响应由受控上游提供。公共组件 14 项和 PolyQuota 界面 65 项回归通过。[Electron 烟测](../../../../apps/graph-agent/test/desktop-smoke.mjs) · [价目投影测试](../../../../apps/graph-agent/test/models/quotes.test.ts)
 
-同日的代码审查确认界面交互与 [interaction.md](./interaction.md) 及 [前端契约](../../design/frontend-contract.md)一致。审查记录的四项待收敛中，目录报价展开已改由服务端投影（`model-quotes.ts`）随 DTO 下发，界面仅做筛选与排序；其余三项仍待收敛：`ModelFactsPanel` 的来源短签、费用状态文案与 `catalog-labels.ts` 分散多处，宜归并为一处标签表；推理强度候选值写死在编辑器，应随目录条目的 `effortLevels` 下发；自定义供应商行依赖 `"custom-"` ID 前缀判断并写死 `API Key` 认证标签，应由 DTO 显式标记。
+同日的代码审查确认界面交互与 [interaction.md](./interaction.md) 及 [前端契约](../../design/frontend-contract.md)一致。审查记录的四项待收敛中，目录报价展开已改由服务端投影（`models/quotes.ts`）随 DTO 下发，界面仅做筛选与排序；其余三项仍待收敛：`ModelFactsPanel` 的来源短签、费用状态文案与 `catalog-labels.ts` 分散多处，宜归并为一处标签表；推理强度候选值写死在编辑器，应随目录条目的 `effortLevels` 下发；自定义供应商行依赖 `"custom-"` ID 前缀判断并写死 `API Key` 认证标签，应由 DTO 显式标记。
 
 ## 第一步的交接条件
 

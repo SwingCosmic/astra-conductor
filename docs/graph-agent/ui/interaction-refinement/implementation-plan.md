@@ -55,7 +55,7 @@ flowchart LR
 
 1. 更新 [model-endpoint.ts](../../../../packages/contract/src/common/dto/model-endpoint.ts)，为 `ProtocolFamilyDescriptor` 增加 `label` 与 `supportsCatalog`，补齐 `gemini-generate-content` 协议与 `gemini` 族 `catalogPath: "models"`，按 [设计第 4.1 节](./design.md#41-核心调整模型目录加载与协议族解耦不再依赖具体协议端点) 收口发现资格到协议族层；新增内置供应商 `gemini`（`gemini-api-key`）并接入协议族目录与对话编译。
 2. 更新 [model-discovery.ts](../../../../packages/core/src/providers/model-discovery.ts)，支持 Gemini `/v1beta/models` 响应与分页解析，调整 `projectDiscoveredModels` 使非 `chat` 端点可消费同族发现结果。
-3. 扩展 [models.ts](../../../../packages/contract/src/graph-agent/models.ts) 与 [model-service.ts](../../../../apps/graph-agent/src/server/model-service.ts)，在 `GraphModelSnapshot` 中输出 `familyCatalogs: FamilyCatalogView[]`，并让 `refreshCatalog` 以 `FamilyCatalogRequest` 为主路径直接按协议族拉取，不再依赖特定 `EndpointProtocol` 入口。
+3. 扩展 [models.ts](../../../../packages/contract/src/graph-agent/models.ts) 与 [models/service.ts](../../../../apps/graph-agent/src/server/models/service.ts)，在 `GraphModelSnapshot` 中输出 `familyCatalogs: FamilyCatalogView[]`，并让 `refreshCatalog` 以 `FamilyCatalogRequest` 为主路径直接按协议族拉取，不再依赖特定 `EndpointProtocol` 入口。
 4. 在 `packages/contract/src/common/dto/` 公共投影中补充 `isCustom`、`authMethodLabel` 字段，并将推理强度候选 `effort` 选项随 `parameterTemplate.fields.effort.choices` 下发（对应 [设计第 4.3 节](./design.md#43-消除前端硬编码与自定义供应商协议族建模一致化)）。
 5. 同步更新 [前端服务契约](../../design/frontend-contract.md) 中 `GraphModelSnapshot` 与 `RefreshCatalogRequest` 的接口定义。
 

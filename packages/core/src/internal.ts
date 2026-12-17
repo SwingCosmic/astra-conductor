@@ -55,11 +55,6 @@ export * from "./shared-credential-service.js";
 export * from "./provider-application-service.js";
 export * from "./providers/model-chat.js";
 export {
-  isOpenRouterGenerationId,
-  isOpenRouterReceiptRoute,
-  openRouterReceiptPolicy,
-} from "./providers/openrouter-receipt.js";
-export {
   MigrationProfileUpgradeRequired,
   readSelectedSharedBinding,
 } from "./credential-migration-profile.js";

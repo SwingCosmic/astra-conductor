@@ -1,3 +1,4 @@
+import { mergeChatThinking } from "@astra-conductor/contract/graph-agent";
 import type {
   ChatCandidateEndpoint,
   ChatThinkingOverride,
@@ -17,7 +18,7 @@ type ThinkingEndpoint = Pick<
 
 /**
  * 解析一次调用实际生效的思考开关与强度：用户覆盖优先，其次取端点默认值。
- * 档位顺序沿用服务端返回的 effortLevels（已由低到高排列）。
+ * 未指定默认档位时保留空值，由上游采用默认行为。
  */
 export function resolveEffectiveThinking(
   endpoint: ThinkingEndpoint | null | undefined,
@@ -26,15 +27,11 @@ export function resolveEffectiveThinking(
   if (!endpoint || endpoint.reasoningMode === "none") {
     return { thinkingEnabled: false, effort: null };
   }
-  const thinkingEnabled = override?.thinkingEnabled ?? endpoint.defaultThinkingEnabled;
-  if (!thinkingEnabled || endpoint.reasoningMode !== "effort") {
-    return { thinkingEnabled, effort: null };
-  }
-  const effort =
-    override?.effort !== undefined
-      ? override.effort
-      : (endpoint.defaultEffort ?? endpoint.effortLevels[0] ?? null);
-  return { thinkingEnabled, effort };
+  return mergeChatThinking(
+    endpoint.reasoningMode,
+    { thinkingEnabled: endpoint.defaultThinkingEnabled, effort: endpoint.defaultEffort },
+    override,
+  );
 }
 
 /** 思考强度的展示文案；没有具体档位时显示“默认”。 */

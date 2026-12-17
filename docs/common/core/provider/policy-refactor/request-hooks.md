@@ -25,7 +25,7 @@
 
 ## 2. 调用级与尝试级执行契约
 
-“**调用（Call）**”指一次目录读取、配置预览、旧单轮对话或原生试聊请求；“**尝试（Attempt）**”指调用内的一次实际 HTTP 出站。
+“**调用（Call）**”指一次目录读取、配置预览、Core 单轮发送或原生试聊请求；“**尝试（Attempt）**”指调用内的一次实际 HTTP 出站。
 
 | 环节 | 归属层级 | 执行次数 | 输入与回调链产出 | 失败与副作用语义 |
 | --- | --- | --- | --- | --- |
@@ -33,8 +33,8 @@
 | 2. 准备计划与草稿（Step 1–3） | Core 纯函数 + 策略回调链 | 每调用 **最多 1 次** | 运行 `buildBaseRequestPlan` → `transformRequestPlan` 链得到 `RequestPlan`。原生代理路径直接执行 `validateNativeBody(parsedBody, plan)`；生成与预览路径继续运行 `encodeProtocolDraft` → `transformProtocolRequest` 链得到 `ProtocolRequestDraft`。 | 纯计算，无 I/O、不接触凭据；每个回调返回新对象，不原地污染入参。校验失败返回字段级 `validation` 错误，零凭据读取、零出站。 |
 | 3. 取凭据与认证头链 | 宿主凭据回调 + `transformAuthHeaders` 链 | 每次尝试 1 次 | 在 `withModelCredential` 内取当前凭据，经 `applyPolicyChain` 依次生成协议标准认证头、策略专用头并合并非秘密 `draft.headers` 与 `query`。 | 认证失败（401）且该 offering 支持主动刷新（如 OAuth 订阅）时，**仅在尚未开流且未发布响应前**刷新凭据并重试第 2 次尝试；普通 API Key 401 直接失败，零刷新。重试复用环节 2 的计划与草稿，不重复编译。 |
 | 4. 发送与响应检查 | 宿主出站端口 | 每次尝试 1 次 | 禁用自动重定向（`redirect: "manual"`），携带合并取消信号（请求取消 + 绑定失效 + 超时）。检查 HTTP 状态码、媒体类型、大小上限与轻量凭据防回显滑窗。 | 非 2xx 映射为脱敏协议错误，原始上游错误体不离开宿主。开流后遇到网络中断、取消或撤权，保留客户端已收到的可见内容并终止流，不重放请求。 |
-| 5. 旁路计量与回执链 | Core 计量器 + `transformUsage` / `transformReceipt` 链 | 响应完成时 1 次（延迟回执按需异步） | 从已检查的原生 JSON 或 SSE 终止帧提取标准化用量后经 `transformUsage` 链补充；若尚无实扣且策略链含 `transformReceipt`，宿主在原调用仍开放时另起受限回查，按 `(callId, eventId)` 去重。 | 计量或回执失败不影响已成功的正文回答，费用状态回退为估算或未知。调用关闭、撤权或改绑立即取消回查。 |
-| 6. 统一收尾 | 宿主 | 每调用恰好 1 次 | 释放流读取器、解除绑定监听、清理超时器；未发布响应的失败调用立即释放费用占位记录。 | 正常完成、报错、撤权与用户取消竞争时保证幂等，清理只执行一次。 |
+| 5. 单轮响应计量 | Core `transformUsage` 链 | 单轮响应完成时 1 次 | 从响应提取用量和实付信息，策略可补充用量。 | 原生 Chat 代理跳过计量。 |
+| 6. 统一收尾 | 宿主 | 每调用恰好 1 次 | 释放流读取器、解除绑定监听、清理超时器。 | 正常完成、报错、撤权与用户取消竞争时保证幂等，清理只执行一次。 |
 
 ```mermaid
 flowchart TD
@@ -42,7 +42,7 @@ flowchart TD
   B -->|配置预览| P["Step 1–3 链式纯计算<br/>返回脱敏预览（零上游请求）"]
   B -->|原生目录 GET| D["transformCatalogQuery 链构造目录 URL"]
   B -->|原生试聊 POST| N["Step 1–2（transformRequestPlan 链）→ validateNativeBody<br/>（每调用 1 次，零凭据读取）"]
-  B -->|旧单轮 POST /chat| G["Step 1–3（Plan 链 + Draft 链）编码原生 Body<br/>（每调用 1 次）"]
+  B -->|Core 单轮发送| G["Step 1–3（Plan 链 + Draft 链）编码原生 Body<br/>（每调用 1 次）"]
   D --> ATT["3. 进入出站尝试<br/>取凭据 + transformAuthHeaders 链"]
   N --> ATT
   G --> ATT
@@ -50,8 +50,10 @@ flowchart TD
   SEND -->|401 且支持刷新且未开流| REFRESH["刷新凭据后重试一次<br/>复用已准备计划"]
   REFRESH --> ATT
   SEND -->|非 2xx 或网络失败| ERR["映射为脱敏错误"]
-  SEND -->|2xx 接受| STREAM["轻量防回显检查 + 透传/解码<br/>旁路运行 transformUsage 链"]
-  STREAM -->|完成| DONE["5. 更新费用估算/实扣<br/>必要时异步运行 transformReceipt 链"]
+  SEND -->|原生代理成功| STREAM["防回显检查与透传"]
+  SEND -->|Core 单轮发送成功| USAGE["解码响应并运行 transformUsage 链"]
+  USAGE --> FIN
+  STREAM -->|完成| DONE["5. 结束原生代理转发"]
   STREAM -->|断流 / 取消 / 撤权| STOP["保留已交付内容，不重放"]
   ERR --> FIN["6. 统一收尾（幂等执行一次）"]
   DONE --> FIN
@@ -60,6 +62,6 @@ flowchart TD
 
 ## 3. 安全与隔离不变量
 
-1. **凭据不进入纯策略回调**：`transformModelFacts`、`transformChatAvailability`、`transformCatalogQuery`、`transformCatalogPage`、`transformRequestPlan`、`transformProtocolRequest` 与 `validateNativeBody` 均不接收 `CredentialEnvelope` 或密钥字符串；只有 `transformAuthHeaders`（及凭据刷新、`transformReceipt`）在宿主的凭据回调作用域内接触解密材料。
+1. **凭据不进入纯策略回调**：`transformModelFacts`、`transformChatAvailability`、`transformCatalogQuery`、`transformCatalogPage`、`transformRequestPlan`、`transformProtocolRequest` 与 `validateNativeBody` 均不接收 `CredentialEnvelope` 或密钥字符串；只有 `transformAuthHeaders`和凭据刷新在宿主的凭据回调作用域内接触解密材料。
 2. **预览默认零凭据读取**：内置供应商与 GraphAgent 本地自定义供应商的路由均不存储在加密凭据内，`previewRequest` 无需读取凭据即可完成完整预览；只有历史 v2 兼容连接在迁移前仍需读取旧加密路由。
 3. **不可变返回与确定性取消**：所有策略回调不得原地修改共享配置或模型事实对象；账号撤权、换 Key、改绑或切换凭据后端立即通过 `AbortSignal` 中止在途尝试并丢弃迟到结果。

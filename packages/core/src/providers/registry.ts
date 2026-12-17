@@ -66,7 +66,6 @@ export interface ProviderContribution {
 
 export interface ProviderRegistryOptions {
   templatePolicies?: Readonly<Record<string, ProviderOfferingModelPolicy>>;
-  receiptPolicies?: readonly ProviderOfferingModelPolicy[];
 }
 
 export interface ModelPolicyBinding {
@@ -93,7 +92,6 @@ export class ProviderRegistry {
   readonly descriptors: readonly ProviderDescriptor[];
   private readonly modelPolicyIndex = new Map<string, ProviderOfferingModelPolicy>();
   private readonly templatePolicyIndex = new Map<string, ProviderOfferingModelPolicy>();
-  private readonly receiptPolicies: readonly ProviderOfferingModelPolicy[];
 
   constructor(
     contributions: readonly ProviderContribution[],
@@ -114,19 +112,6 @@ export class ProviderRegistry {
       if (policy.routeConfig) validateOfferingRouteConfig(policy.offeringId, policy.routeConfig);
       this.templatePolicyIndex.set(kind, policy);
     }
-
-    const rawReceiptPolicies = options.receiptPolicies ?? attachedExtras?.receiptPolicies ?? [];
-    const seenReceiptIds = new Set<string>();
-    for (const policy of rawReceiptPolicies) {
-      if (seenReceiptIds.has(policy.offeringId)) {
-        throw new Error(
-          `Provider registry declares duplicate receipt policy: ${policy.offeringId}`,
-        );
-      }
-      seenReceiptIds.add(policy.offeringId);
-      if (policy.routeConfig) validateOfferingRouteConfig(policy.offeringId, policy.routeConfig);
-    }
-    this.receiptPolicies = [...rawReceiptPolicies];
 
     const byProvider = new Map<ProviderId, ProviderContribution>();
     for (const contribution of this.contributions) {
@@ -260,18 +245,6 @@ export class ProviderRegistry {
 
   listModelPolicies(): readonly ProviderOfferingModelPolicy[] {
     return [...this.modelPolicyIndex.values(), ...this.templatePolicyIndex.values()];
-  }
-
-  listReceiptPolicies(): readonly ProviderOfferingModelPolicy[] {
-    return this.receiptPolicies;
-  }
-
-  resolveReceiptPolicy(offeringId: string): ProviderOfferingModelPolicy {
-    const policy = this.receiptPolicies.find((item) => item.offeringId === offeringId);
-    if (!policy) {
-      throw new AppError("capability-unavailable", `未注册的回执策略：${offeringId}`);
-    }
-    return policy;
   }
 
   getAccount(providerId: ProviderId): ProviderAccountCapability | null {

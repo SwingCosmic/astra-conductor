@@ -38,7 +38,7 @@
 | **聚合目录快照（`model_catalogs`）** | 按账号保存 **1 份**去重模型列表，主事实存 1 份，跨来源差异字段用稀疏嵌套字典记录 | `model_catalogs`（账号级单行） |
 | **模型统一配置（`model_configs`）** | 按「供应商 + 接入点 + 账号/全部账号 + 模型 ID」保存 **1 行**，含 `endpoints`（多选支持集合）、`shared`（公共配置）与 `endpointOverrides`（按端点稀疏覆盖） | `model_configs`（模型级单行） |
 
-核心入口：[目录与模型服务](../../../../../apps/graph-agent/src/server/model-service.ts)、[配置存储](../../../../../apps/graph-agent/src/server/model-repository.ts)、[NewAPI 解析](../../../../../packages/core/src/providers/new-api/model-catalog.ts)、[NewAPI 策略](../../../../../packages/core/src/providers/new-api/model-policy.ts)、[OpenRouter 目录](../../../../../packages/core/src/providers/openrouter/model-catalog.ts)。
+核心入口：[目录与模型服务](../../../../../apps/graph-agent/src/server/models/service.ts)、[配置存储](../../../../../apps/graph-agent/src/server/models/repository.ts)、[NewAPI 解析](../../../../../packages/core/src/providers/new-api/model-catalog.ts)、[NewAPI 策略](../../../../../packages/core/src/providers/new-api/model-policy.ts)、[OpenRouter 目录](../../../../../packages/core/src/providers/openrouter/model-catalog.ts)。
 
 ```mermaid
 flowchart TD
@@ -272,7 +272,7 @@ NewAPI 站点目录与 OpenRouter 平台目录互斥启用：NewAPI 模板固定
 
 按[项目架构](../../../../architecture.md#21-产品-service-与共享传输)的供应商策略依赖方向，公共模型、认证、传输、计量和界面代码不按厂商分支。OpenRouter 的主机地址、公开目录读取、解析与 ID 对应规则位于 `packages/core/src/providers/openrouter/`，图标素材映射位于 `packages/shared-ui/src/presentation.ts`。目录数据中用 `providerId: "openrouter"` 和来源取值 `openrouter-catalog` 标识来源。
 
-账号连接采用 OpenRouter 官方 API 根地址 `https://openrouter.ai/api/v1`。首批开放 `openai-chat` 和 `openai-responses`，默认勾选集合取这两项与远端 `endpoints` 声明的交集，其余端点按 3.2 规则展示为未适配。回执处理复用现有 [OpenRouter 实扣回执策略](../../../../../packages/core/src/providers/openrouter-receipt.ts)：同一笔实扣只累加一次。该接入点的用量数据只来自实扣回执（`supportsSubscriptionUsage: false`）。
+账号连接采用 OpenRouter 官方 API 根地址 `https://openrouter.ai/api/v1`。首批开放 `openai-chat` 和 `openai-responses`，默认勾选集合取这两项与远端 `endpoints` 声明的交集，其余端点按 3.2 规则展示为未适配。不提供订阅用量查询（`supportsSubscriptionUsage: false`）。
 
 OpenRouter 采用 `vendor-full` 目录发现模式，通过 Core 的 HTTP 端口匿名读取 `GET https://openrouter.ai/api/v1/models?output_modalities=all`（不带账号 Key、`credentials: "omit"`、`redirect: "error"`），作为独立来源 `openrouter-catalog` 写入目录，不请求推理协议族的 `/models` 接口。`output_modalities=all` 使结果包含非文本输出模型；只有完整请求的结果可替换缓存。参见[官方模型列表结构](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties)与[完整输出类别查询规则](https://openrouter.ai/docs/guides/overview/models#output_modalities)。
 
@@ -519,6 +519,6 @@ flowchart TD
 | 模型类型与列表分页 | 一个模型仅允许单一 `modelType` 与自动派生的唯一 `operation`，允许多个 `outputModalities`；目录类型冲突时标记 `catalogAnomaly` 并引导按支持端点重选。模型列表与模型详情拆分为独立接口，列表仅含基础字段并支持分页（默认 200 条）。 |
 | NewAPI 协议映射 | 在 `sourceExtras["site-catalog"]` 保留原始 `endpointTypes`；映射 `gemini` → `gemini-generate-content` / `gemini-tts`，路径解析与校验兼容 `{model}` 占位符与 `/v1beta` 前缀。 |
 | 端点可选池与默认勾选 | 凡是模型类型可用且供应商已提供的端点均可选，无论远端模型数据是否包含；远端数据包含的默认勾选；`endpoints.selected` 仅存 `EndpointProtocol[]`。 |
-| OpenRouter 首批可执行端点 | 开放 `openai-chat` 与 `openai-responses`，共用现有实扣回执策略，其他路径保留在目录详情。 |
+| OpenRouter 首批可执行端点 | 开放 `openai-chat` 与 `openai-responses`，其他路径保留在目录详情。 |
 | 模型配置与匹配界面 | 默认编辑「全部已选端点（公共配置）」，按需切换已勾选端点做稀疏覆盖；切换编辑范围保留勾选集合；左侧来源状态正常时收口为状态胶囊，失败时露出紧凑告警条与单源重试；匹配多候选时由用户核对完整 ID 和名称后选择，跳过原因结构化本地化展示。 |
 | 只读目录信息页签归位 | 「能力与限制（模型基本信息）」页签内折叠展示只读「上游协议端点声明」与「目录字段来源与跨源差异」；「生效价格」页签内折叠展示只读「上游渠道报价」（与用户编辑价格隔离）；仅含未适配协议的无页签模型在提示下方直接展示完整只读证据。 |

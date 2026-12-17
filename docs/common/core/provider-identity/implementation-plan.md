@@ -55,7 +55,7 @@ flowchart LR
 2. 按[设计 §1.2](./design.md#12-内置供应商重构对照表)重构 `packages/core/src/providers/` 下的 10 家内置供应商目录与声明，并在 `contributions.ts` 统一注册：
    - `openai`（`codex` + `openai-api-key`）、`anthropic`（`claude-code`）、`google`（合并 `antigravity` + `gemini-api-key` 及对应策略，见[设计 §1.3](./design.md#13-google-合并结构与-core-内部耦合收敛)）、`zai`、`xai`、`moonshot`（保持 `provider.kimi.deviceId` 不变）、`deepseek`、`github`、`opencode`、`compatible-api-key`。
 3. 改造 `packages/core/src/providers/credential-reuse-policy.ts` 与 `packages/core/src/shared-credential-service.ts`，将刷新提前窗口与 `subscriptionClaims` 改为按 `offeringId` 索引，并显式映射到 vendored `getRefreshLeadMs` 上游键。
-4. 更新 `apps/graph-agent/src/server/model-resolution.ts`（`matchesVendor` 优先按 `providerId === vendor` 匹配）与随包预置 `apps/graph-agent/resources/model-presets/families/openai.json`（`scope.providerId` 改为 `"openai"`），同步刷新 `manifest.json` 并更新 `packages/core/test/` 单测。
+4. 更新 `apps/graph-agent/src/server/models/resolution.ts`（`matchesVendor` 优先按 `providerId === vendor` 匹配）与随包预置 `apps/graph-agent/resources/model-presets/families/openai.json`（`scope.providerId` 改为 `"openai"`），同步刷新 `manifest.json` 并更新 `packages/core/test/` 单测。
 
 验收：
 
@@ -106,7 +106,7 @@ flowchart LR
    - PolyQuota Electron（`apps/polyquota/src/platform/electron/main.ts`）与 GraphAgent Electron（`apps/graph-agent/src/platform/electron/main.ts`）：出窗前仅保留单实例锁、Profile 锁、热切换协议处理器与 CSP，建窗后异步执行代理配置（无代理环境变量时跳过系统代理设置）、安全存储检测、Phase 0 探测、数据升级与运行时启动，PolyQuota 将托盘与单次 `applyQuotaChrome()` 延后至运行时激活后执行；
    - PolyQuota / GraphAgent Node 宿主（`start-server.ts`）：先挂载启动门控并监听 HTTP 端口，后台异步初始化并热切换完整业务路由，返回句柄暴露 `ready: Promise<void>`；
    - 双产品前端（`main.ts`、`App.vue`）：移除提前执行的 `hydrateTheme()`，接入 `StartupGate` 并在 `prepare` 钩子内完成主题水合、能力/SSE 与首屏快照加载。
-4. 在 `packages/core/test/startup-upgrade-gate.test.ts`、`apps/polyquota/test/startup-upgrade.test.ts`、`apps/graph-agent/test/startup-upgrade.test.ts` 与 `packages/shared-ui/test/startup-upgrade.test.ts` 补齐自动化回归，并完成全仓格式、类型、单测、构建与双产品桌面打包验证。
+4. 在 `packages/core/test/startup-upgrade-gate.test.ts`、`apps/polyquota/test/startup-upgrade.test.ts`、`apps/graph-agent/test/platform/startup-upgrade.test.ts` 与 `packages/shared-ui/test/startup-upgrade.test.ts` 补齐自动化回归，并完成全仓格式、类型、单测、构建与双产品桌面打包验证。
 
 验收：
 

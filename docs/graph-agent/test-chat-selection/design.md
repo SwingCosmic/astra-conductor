@@ -55,7 +55,7 @@
 - **原生代理未携带按次选择与临时参数**：`readSavedCall` 从 `model_state` 读取绑定，无法表达单次请求临时调整后的思考开关/思考强度，若前端修改强度会导致 `validateNativeBody` 与模型默认 `RequestPlan` 冲突。
 - **协议接入现状**：`nativeChatPaths` 已登记 `openai-chat`、`openai-responses`、`anthropic-messages`；`gemini-generate-content` 已有 Core 基础编码和目录映射，代理入口与响应流解析延后至最后独立阶段补齐。
 
-现状入口：[聊天契约](../../../packages/contract/src/graph-agent/chat.ts)、[调用解析](../../../apps/graph-agent/src/server/model-service.ts)、[聊天服务](../../../apps/graph-agent/src/server/chat-service.ts)、[原生代理入口](../../../apps/graph-agent/src/server/native-proxy-routes.ts)、[配置存储](../../../apps/graph-agent/src/server/model-repository.ts)、[业务库迁移](../../../apps/graph-agent/src/platform/business-database.ts)、[启动升级器](../../../apps/graph-agent/src/server/startup/graph-agent-upgrader.ts)、[对话页面](../../../apps/graph-agent/ui/src/pages/TestChatPage.vue)。
+现状入口：[聊天契约](../../../packages/contract/src/graph-agent/chat.ts)、[调用解析](../../../apps/graph-agent/src/server/models/service.ts)、[聊天服务](../../../apps/graph-agent/src/server/chat/service.ts)、[原生代理入口](../../../apps/graph-agent/src/server/native-proxy/routes.ts)、[配置存储](../../../apps/graph-agent/src/server/models/repository.ts)、[业务库迁移](../../../apps/graph-agent/src/platform/business-database.ts)、[启动升级器](../../../apps/graph-agent/src/server/startup/graph-agent-upgrader.ts)、[对话页面](../../../apps/graph-agent/ui/src/pages/TestChatPage.vue)。
 
 ## 3. 移除全局测试绑定与数据库迁移（v7）
 

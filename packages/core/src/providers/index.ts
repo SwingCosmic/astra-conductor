@@ -27,10 +27,8 @@ export {
   validateProviderCatalog,
   resolveBuiltInModelPolicy,
   getBuiltInModelPolicy,
-  getBuiltInReceiptPolicies,
 } from "./catalog.js";
 export type {
-  ActualChargeReceipt,
   AsyncPolicyTransform,
   AuthHeadersContext,
   CatalogCandidatesContext,
@@ -47,7 +45,6 @@ export type {
   ProtocolRequestDraft,
   ProviderContributionExtras,
   ProviderOfferingModelPolicy,
-  ReceiptContext,
   RequestPlan,
   RequestPlanConstraints,
   RequestPlanContext,
@@ -73,11 +70,9 @@ export { ProviderRegistry } from "./registry.js";
 export {
   builtInProviderDescriptors,
   builtInProviderModelPolicies,
-  builtInReceiptPolicies,
   createProviderContributions,
   customTemplatePolicies,
 } from "./contributions.js";
-export { openRouterReceiptPolicy } from "./openrouter-receipt.js";
 export { deepSeekDescriptor, deepSeekModelPolicy, deepSeekRouteConfig } from "./deepseek/index.js";
 export {
   codexModelPolicy,

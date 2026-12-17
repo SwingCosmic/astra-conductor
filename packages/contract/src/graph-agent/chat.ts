@@ -12,10 +12,21 @@ import type { CommandContext } from "../common/service.js";
 import { exact, fail, object, parseCommandContext } from "../common/validation/request.js";
 
 const proxy = "/api/v1/graph-agent/proxy";
+const chatOperations = {
+  "openai-chat": "/chat/completions",
+  "openai-responses": "/responses",
+  "anthropic-messages": "/messages",
+} as const;
+
+// Provider base URLs may include custom prefixes or omit the API version.
+export function isNativeChatPath(pathname: string): boolean {
+  return Object.values(chatOperations).some((operation) => pathname.endsWith(operation));
+}
+
 export const nativeChatPaths = {
-  "openai-chat": proxy + "/openai/v1/chat/completions",
-  "openai-responses": proxy + "/openai/v1/responses",
-  "anthropic-messages": proxy + "/anthropic/v1/messages",
+  "openai-chat": proxy + "/openai/v1" + chatOperations["openai-chat"],
+  "openai-responses": proxy + "/openai/v1" + chatOperations["openai-responses"],
+  "anthropic-messages": proxy + "/anthropic/v1" + chatOperations["anthropic-messages"],
 } as const;
 export type NativeChatProtocol = keyof typeof nativeChatPaths;
 
@@ -26,6 +37,17 @@ export function isNativeChatProtocol(value: string): value is NativeChatProtocol
 export interface ChatThinkingOverride {
   thinkingEnabled?: boolean;
   effort?: string | null;
+}
+
+export function mergeChatThinking(
+  reasoningMode: ModelFacts["reasoningMode"],
+  defaults: { thinkingEnabled?: boolean; effort: string | null },
+  override?: ChatThinkingOverride | null,
+) {
+  const thinkingEnabled =
+    reasoningMode !== "none" && (override?.thinkingEnabled ?? defaults.thinkingEnabled ?? true);
+  const effort = override?.effort === undefined ? defaults.effort : override.effort;
+  return { thinkingEnabled, effort: thinkingEnabled && reasoningMode === "effort" ? effort : null };
 }
 
 export interface PrepareChatRequest extends CommandContext {

@@ -67,7 +67,7 @@ Core 按接入点声明和账号适用性计算“可查询订阅用量”，供
 
 ## 2. 从协议目录得到可用模型
 
-现有管理目录按族绑定合并刷新任务与快照，按明细端点投影使用资格。`discoverRouteModels` 和 `projectFamilyModels` 仍直接处理私有目录和模板差异；迁移后，刷新与读缓存共用该绑定登记的目录策略。[现有发现实现](../../../../packages/core/src/providers/model-discovery.ts) · [宿主刷新](../../../../apps/graph-agent/src/server/model-service.ts) · [分派设计](./policy-refactor/design.md)
+现有管理目录按族绑定合并刷新任务与快照，按明细端点投影使用资格。`discoverRouteModels` 和 `projectFamilyModels` 仍直接处理私有目录和模板差异；迁移后，刷新与读缓存共用该绑定登记的目录策略。[现有发现实现](../../../../packages/core/src/providers/model-discovery.ts) · [宿主刷新](../../../../apps/graph-agent/src/server/models/service.ts) · [分派设计](./policy-refactor/design.md)
 
 | 目录来源 | 适配规则 |
 | --- | --- |

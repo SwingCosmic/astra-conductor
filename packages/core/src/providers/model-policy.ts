@@ -103,12 +103,6 @@ export interface ModelChatUsage {
   reasoningTokens?: number;
 }
 
-export interface ActualChargeReceipt {
-  amount: string;
-  currency: string;
-  eventId?: string;
-}
-
 export interface RequestPlanConstraints {
   readonly requiredFields: Record<string, JsonValue>;
   readonly forbiddenFields: readonly string[];
@@ -235,18 +229,6 @@ export interface UsageTransformContext {
   readonly rawResponse: unknown;
 }
 
-export interface ReceiptContext {
-  readonly http: HttpPort;
-  readonly account: Account;
-  readonly envelope: CredentialEnvelope;
-  readonly route: ModelRoute;
-  readonly modelId: string;
-  readonly rawResponse?: unknown;
-  readonly generationId?: string;
-  readonly signal: AbortSignal;
-  readonly headers: Record<string, string>;
-}
-
 /**
  * Core internal model policy: flat isomorphic (current, context) => next callbacks
  * supporting single-policy execution and explicit multi-policy chaining.
@@ -281,16 +263,14 @@ export interface ProviderOfferingModelPolicy {
   /** 4. Outbound auth headers (invoked only inside credential callback scope) */
   transformAuthHeaders?: PolicyTransform<Record<string, string>, AuthHeadersContext>;
 
-  /** 5. Response usage enrichment and optional delayed charge receipt */
+  /** 5. Response usage enrichment */
   transformUsage?: PolicyTransform<ModelChatUsage, UsageTransformContext>;
-  transformReceipt?: AsyncPolicyTransform<ActualChargeReceipt | null, ReceiptContext>;
 }
 
 export const PROVIDER_CONTRIBUTION_EXTRAS = Symbol("ProviderContributionExtras");
 
 export interface ProviderContributionExtras {
   readonly templatePolicies?: Readonly<Record<string, ProviderOfferingModelPolicy>>;
-  readonly receiptPolicies?: readonly ProviderOfferingModelPolicy[];
 }
 
 export function validateOfferingRouteConfig(

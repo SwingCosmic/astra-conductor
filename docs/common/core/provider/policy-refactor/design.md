@@ -30,7 +30,7 @@ flowchart LR
   R --> CHAIN["显式策略链<br/>[型号/厂商策略?, 接入点或模板策略, 用户规则回调]"]
   CHAIN --> PIPE["固定 4 步管道 · applyPolicyChain<br/>Plan 链 → 协议编码 → Draft 链 → 预览/发送/原生校验"]
   CHAIN --> CAT["目录链 · applyAsyncPolicyChain<br/>Query 链 → Page 链 → Candidates 链"]
-  CHAIN --> MET["计量与回执链<br/>Usage 链 → Receipt 链"]
+  CHAIN --> MET["单轮响应计量<br/>Usage 链"]
 ```
 
 ### 2.1 同构回调与链式组合工具
@@ -122,8 +122,12 @@ export interface ProviderOfferingModelPolicy {
   readonly offeringId: string;
   /** 静态路由配置（供连接表单投影与服务端校验） */
   readonly routeConfig?: OfferingRouteConfig;
-  /** 目录获取模式（省略时按协议族默认） */
+  readonly discoveryMode?: CatalogDiscoveryMode;
+  readonly publicCatalogProvider?: string;
+  readonly requiresEndpointDeclaration?: boolean;
   readonly catalogMode?: "native" | "vendor" | "none";
+  readonly discoverableProtocols?: readonly EndpointProtocol[];
+  readonly credentialSecretKey?: "apiKey" | "accessToken";
 
   /** 1. 模型基础事实与聊天可用性 */
   transformModelFacts?: PolicyTransform<Partial<ModelFacts>, ModelFactsContext>;
@@ -141,9 +145,8 @@ export interface ProviderOfferingModelPolicy {
   /** 4. 出站认证头（仅在凭据回调作用域内调用） */
   transformAuthHeaders?: PolicyTransform<Record<string, string>, AuthHeadersContext>;
 
-  /** 5. 响应计量补充与可选延迟回执 */
+  /** 5. 单轮响应计量补充 */
   transformUsage?: PolicyTransform<ModelChatUsage, UsageTransformContext>;
-  transformReceipt?: AsyncPolicyTransform<ActualChargeReceipt | null, ReceiptContext>;
 }
 ```
 
@@ -178,7 +181,7 @@ const plan = applyPolicyChain(basePlan, planContext, [
 
 ## 3. 固定 4 步请求准备与执行管道
 
-所有聊天请求出口——**配置页预览（`previewRequest`）**、**宿主生成发送（`POST /chat`）**、**原生试聊代理（`POST /proxy/...`）**——统一经由同一套纯函数管道，消除 3 次重复编译。
+所有聊天请求出口——**配置页预览（`previewRequest`）**、**宿主生成发送（`sendModelChatDetailed`）**、**原生试聊代理（`POST /proxy/...`）**——统一经由同一套纯函数管道，消除 3 次重复编译。
 
 ```mermaid
 flowchart TD
@@ -187,7 +190,7 @@ flowchart TD
   S2 -->|原生试聊 POST| NV["Step 4c · 原生只读校验<br/>validateNativeBody(parsedBody, plan)"]
   S2 -->|预览或宿主生成| S3["Step 3 · 协议编码 + 草稿变换链<br/>encodeProtocolDraft() → applyPolicyChain(draft, ctx, transformProtocolRequest[])"]
   S3 -->|配置预览| PV["Step 4a · 脱敏预览<br/>示例消息 + 占位头（本地/内置路由零凭据读取）"]
-  S3 -->|旧单轮 POST /chat| SG["Step 4b · 单次取凭据 + 认证头链<br/>applyPolicyChain(headers, ctx, transformAuthHeaders[]) → 发送"]
+  S3 -->|Core 单轮发送| SG["Step 4b · 单次取凭据 + 认证头链<br/>applyPolicyChain(headers, ctx, transformAuthHeaders[]) → 发送"]
   NV -->|校验通过| SN["单次取凭据 + 认证头链<br/>转发原始请求体"]
 ```
 
@@ -198,7 +201,7 @@ flowchart TD
 | **Step 1 · 基础计划与门控** `buildBaseRequestPlan` | 输入：`localModelId`、`modelFacts`、`modelParameters`；输出：初始 `RequestPlan` | 若 `modelParameters.thinkingEnabled === false` 或 `modelFacts.reasoningMode === "none"`，强制 `thinkingActive = false`、`parameters.effort = null`。 |
 | **Step 2 · 计划变换链** `transformRequestPlan` 链 | 输入：初始 `RequestPlan` + `RequestPlanContext`；输出：最终 `RequestPlan` | 依次执行：`applyUserRuleDefaults` → 适用厂商/型号策略 `transformRequestPlan` → 模板策略 `transformRequestPlan` → `applyUserAliasesAndTemplate`。最终固定 `upstreamModelId`、`effectiveParameters`、`consumedParameters`、`outputLimitField`、`suppress*` 与 `constraints`（`requiredFields` / `forbiddenFields`）。仅使用 `modelTemplate` 时强制校验 `targets`；纯静态 `aliases` 允许省略 `targets`。 |
 | **Step 3 · 协议编码与草稿变换链** `encodeProtocolDraft` + `transformProtocolRequest` 链 | 输入：最终 `RequestPlan` + `prompt`；输出：最终 `ProtocolRequestDraft` | 1. 协议编码器仅按 `route.protocol`（`openai-chat` / `openai-responses` / `anthropic-messages`）生成标准 `ProtocolRequestDraft`。<br/>2. 经 `applyPolicyChain` 依次执行：适用策略的 `transformProtocolRequest`（写入厂商专属 Body 字段并检查 `forbiddenFields`）→ `applyUserExtensions`（按 `familyPolicy.body` → `endpoint requestRule.body` → `byModel.body` 递归合并普通对象、数组整项替换，并合并 `headers` 与 `query`）。覆写顶层保留键或与已设值冲突时返回字段级 `validation` 错误。 |
-| **Step 4 · 出口分流与单次授权** | 预览 / `POST /chat` / `POST /proxy/...` | - **预览（4a）**：使用示例消息，对本地自定义供应商与内置路由**零凭据读取**（仅历史 v2 加密连接需解密旧路由）；严格投影为 `ModelRequestPreview` DTO，不泄漏内部字段。<br/>- **宿主生成（4b）**：单次进入凭据回调，运行 `transformAuthHeaders` 链（协议标准认证头 → 策略自定义认证头 → 非秘密 `draft.headers`），发送请求。<br/>- **原生试聊代理（4c）**：跳过 Step 3，仅运行 Step 1 + Step 2 一次得到 `plan`，用 `validateNativeBody(parsedBody, plan)` 校验入站 JSON，通过后再进入凭据回调并运行 `transformAuthHeaders` 链转发原始请求体，**不在 `beforeRefresh` 与主回调重复编译**。 |
+| **Step 4 · 出口分流与单次授权** | 预览 / `sendModelChatDetailed` / `POST /proxy/...` | - **预览（4a）**：使用示例消息，对本地自定义供应商与内置路由**零凭据读取**（仅历史 v2 加密连接需解密旧路由）；严格投影为 `ModelRequestPreview` DTO，不泄漏内部字段。<br/>- **宿主生成（4b）**：单次进入凭据回调，运行 `transformAuthHeaders` 链（协议标准认证头 → 策略自定义认证头 → 非秘密 `draft.headers`），发送请求。<br/>- **原生试聊代理（4c）**：跳过 Step 3，仅运行 Step 1 + Step 2 一次得到 `plan`，用 `validateNativeBody(parsedBody, plan)` 校验入站 JSON，通过后再进入凭据回调并运行 `transformAuthHeaders` 链转发原始请求体，**不在 `beforeRefresh` 与主回调重复编译**。 |
 
 ### 3.2 原生代理只读校验与试聊协作
 
@@ -419,13 +422,12 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
 | OpenCode (`opencode`) | `opencode-go` | [providers/opencode/model-policy.ts](../../../../../packages/core/src/providers/opencode/model-policy.ts) | `routeConfig`（fixed）、`transformRequestPlan` | 固定端点与 Chat `max_tokens` 输出上限字段 |
 | Moonshot (`moonshot`) | `kimi-code-cn` / `kimi-code-global` | [providers/moonshot/model-policy.ts](../../../../../packages/core/src/providers/moonshot/model-policy.ts) | 无（仅 `offeringId` 的占位策略） | 订阅接入点本轮只提供账号与用量：没有路由，`resolveModelRoutes` 返回空，不参与目录与推理 |
 | Moonshot (`moonshot`) | `kimi-api-key` | [providers/moonshot/model-policy.ts](../../../../../packages/core/src/providers/moonshot/model-policy.ts) | `routeConfig`（editable：Chat / Responses / Messages）、`transformModelFacts`、`transformChatAvailability`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders` | Moonshot 开放平台可编辑按族路由；K3 系列思考始终开启（拒绝关闭与非 `low / high / max` 强度）、完整推理输出；服务端固定采样参数（编译请求丢弃温度与 top P 并告警，原生代理请求体由 `forbiddenFields` 拒绝，Chat 另禁 `thinking`）；Messages 端点改用 Bearer 鉴权 |
-下表前三类不绑定内置供应商：自定义模板按业务库保存的 `templateKind` 解析，历史兼容模板沿用通用策略，回执策略对所有绑定按目的地叠加。
+下表前两类不绑定内置供应商：自定义模板按业务库保存的 `templateKind` 解析，历史兼容模板沿用通用策略。
 
 | 类别 | 匹配范围 | 落点文件 | 使用的回调方法 | 职责说明 |
 | --- | --- | --- | --- | --- |
 | 通用自定义模板（`generic`） | `templateKind = "generic"` 的 `custom-*`，以及历史 `compatible-api-key`（`offeringId` 改为该模板自身） | [providers/custom-templates/generic.ts](../../../../../packages/core/src/providers/custom-templates/generic.ts) | `transformRequestPlan` | 按路由保存的 `chatOutputLimitField` 设置 Chat 输出上限字段 |
 | New API 模板（`new-api`） | `templateKind = "new-api"` 的 `custom-*` | [providers/new-api/model-policy.ts](../../../../../packages/core/src/providers/new-api/model-policy.ts) | `transformCatalogCandidates`、`transformRequestPlan` | 合并同站 `/api/pricing` 并按 `protocol` 端点过滤；支持按目录匹配映射真实上游模型名 |
-| OpenRouter 回执 | 目的地为 OpenRouter 的任意绑定 | [providers/openrouter-receipt.ts](../../../../../packages/core/src/providers/openrouter-receipt.ts) | `transformReceipt` | 核验精确 `openrouter.ai/api/v1` 目的地与 `gen-*` 标识，异步获取实扣回执 |
 
 重构前分散的 7 个碎片文件（`model-destination.ts`、`native-model-policy.ts`、`codex/chat-profile.ts`、`grok-build/chat-profile.ts`、`grok-build/model-profile.ts`、`deepseek/profile.ts`、`model-chat-receipt.ts`）已全部移除。
 
@@ -457,6 +459,6 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
 | `ModelRequestRule.targets` 约束 | 纯静态 `aliases` 也强制填写 `targets`。 | 仅在使用 `modelTemplate` 动态拼接上游型号时要求 `targets` 白名单；纯静态 `aliases` 允许省略 `targets`（仍检查无环与标识符格式）。 |
 | `ProtocolFamilyPolicy.headers` 校验 | 限定 `x-` 前缀并封杀含 `key`/`token`/`url` 的头名。 | 采用明确**禁止头黑名单**：拒绝认证头（`authorization`、`x-api-key`、`x-goog-api-key`、`proxy-authorization`）、逐跳与宿主控制头（`host`、`cookie`、`set-cookie`、`content-length`、`transfer-encoding`、`connection`、`keep-alive`、`upgrade`、`te`、`trailer`、`proxy-connection`）、内部控制头前缀（`x-graphagent-*`）及含换行/凭据特征的值；允许 `x-idempotency-key`、`x-cache-key`、`http-referer` 等常规业务头。 |
 | 原生代理体上限与 JSON 解析 | 硬限制 64 KB；手写正则词法扫描重复键。 | 上限为 **4 MB**；使用标准 UTF-8 解码与 `JSON.parse` 校验结构与约束。 |
-| 响应凭据防回显（`SecretGuard`） | 逐帧解析 SSE 并全树 DFS，硬编码 3 种协议字段名。 | 采用**单通道前缀感知滑窗文本扫描**：同时匹配明文密钥与 `JSON.stringify(secret).slice(1, -1)` 转义串，仅暂扣当前块尾部与密钥前缀重合的最小后缀，安全字节零延迟实时放行，命中即阻断流；旁路 `SseUsageObserver` 独立只读观察计量。 |
+| 响应凭据防回显（`SecretGuard`） | 逐帧解析 SSE 并全树 DFS，硬编码 3 种协议字段名。 | 采用**单通道前缀感知滑窗文本扫描**：同时匹配明文密钥与 `JSON.stringify(secret).slice(1, -1)` 转义串，仅暂扣当前块尾部与密钥前缀重合的最小后缀，安全字节零延迟实时放行，命中即阻断流；聊天 SSE 跳过逐帧 JSON 解析。 |
 | 随包模型预置资源 | 启动时将 `resources/model-presets.json` 复制一份写入 SQLite `model_packs` 表。 | 默认预置经 `model_state.active_pack = "$bundled"` **直接读取随应用打包的资源目录 `resources/model-presets/`（manifest 携带修订与哈希，数据分片按家族/参数拆分）**并做进程内缓存，不写入 `model_packs`；`model_packs` 仅保存用户手动导入或在线更新的外部预置包并支持回滚至 `$bundled`。v5 迁移自动清理旧库冗余随包副本并移除 `model_state` 对 `model_packs` 的外键约束。 |
 | 契约与修订边界 | `previewRequest` 泄漏 `ruleHeaders`；清空规则依赖 `{ operation: "chat" }` 哨兵；多处手拼绑定修订哈希。 | `previewRequest` 严格返回 `ModelRequestPreview` 声明字段；清空规则使用显式 `undefined`；绑定修订计算统一由 Core `model-routes.ts` 的 `computeRouteBindingRevision` / `computeFamilyBindingRevision` 提供。 |

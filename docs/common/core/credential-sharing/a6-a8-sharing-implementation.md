@@ -117,7 +117,7 @@ pnpm --filter @astra-conductor/polyquota test:credential-sharing-loop --publish 
 
 SDK 单元测试覆盖许可先行、stale 避免重复上游、失败/无更改释放、丢失提交回复与回执查询、未知提交结果、队列取消、10 秒续期/固定截止/迟到结果、分页筛选、事件重连和最终解绑顺序。broker 独立测试补充当前准备名单过滤、权限拒绝、排队取消幂等与授予竞争保护。
 
-GraphAgent 的[导入服务单测](../../../../apps/graph-agent/test/import-service.test.ts)覆盖错误密钥、脱敏预览、加密回读、取消、准备失败后的恢复、只读检测和退出清理；[桌面 smoke](../../../../apps/graph-agent/test/desktop-smoke.mjs)使用真实 sandbox/preload 验证页面与输入清空，IPC 响应使用 fixture。真实导入和跨产品协议仍由双进程共享闭环验证，历史结果见下节。
+GraphAgent 的[导入服务单测](../../../../apps/graph-agent/test/credentials/import-service.test.ts)覆盖错误密钥、脱敏预览、加密回读、取消、准备失败后的恢复、只读检测和退出清理；[桌面 smoke](../../../../apps/graph-agent/test/desktop-smoke.mjs)使用真实 sandbox/preload 验证页面与输入清空，IPC 响应使用 fixture。真实导入和跨产品协议仍由双进程共享闭环验证，历史结果见下节。
 
 ## 7. 验收记录
 

@@ -90,21 +90,21 @@ flowchart LR
      - 重建 `model_catalogs` 为账号级单份聚合表，主键为 `(visibility_ref, provider_id, offering_id, account_id)`，含 `updated_at`、`sources_json` 与 `models_json`（旧缓存重建清空，首次访问自动刷新）。
    - 同步更新 `apps/graph-agent/src/server/startup/graph-agent-upgrader.ts` 对 `model_configs`、`model_catalogs`、`model_state` 的读写适配。
 2. **协议无关共用目录持久化与单来源刷新**：
-   - 重构 `apps/graph-agent/src/server/model-repository.ts` 与 `model-service.ts`：按 3.1 的四种发现模式执行账号级目录刷新（`vendor-full` 直读平台目录；`vendor-filtered` 拉取完整站点目录并用协议 Key 目录过滤；`protocol-native` 并发拉取 `openai`/`anthropic`/`gemini` 等具目录接口的协议；`manual-only` 跳过拉取）；
+   - 重构 `apps/graph-agent/src/server/models/repository.ts` 与 `apps/graph-agent/src/server/models/service.ts`：按 3.1 的四种发现模式执行账号级目录刷新（`vendor-full` 直读平台目录；`vendor-filtered` 拉取完整站点目录并用协议 Key 目录过滤；`protocol-native` 并发拉取 `openai`/`anthropic`/`gemini` 等具目录接口的协议；`manual-only` 跳过拉取）；
    - 将各目录接口独立映射后的规范化结果写入单份协议无关的 `model_catalogs`（共性字段存 `facts` + `fieldSources`，跨来源差异字段按来源写入稀疏字典 `fieldDiffs`，目录接口专属字段写入 `sourceExtras[source]`，各来源原始观测记录在 `observedBy`）；
    - 保持单一 `modelType` 与唯一自动派生 `operation`（允许多个 `outputModalities`）；来源间类型冲突时置位 `catalogAnomaly` 标记；单来源刷新或单来源绑定失效时只更新/过滤该来源贡献，失败时保留上次完整快照并标明 `incomplete`。
 3. **模型级统一配置读写与合并解析**：
-   - 重构 `apps/graph-agent/src/server/model-resolution.ts` 与 `model-aggregation.ts`：
+   - 重构 `apps/graph-agent/src/server/models/resolution.ts` 与 `apps/graph-agent/src/server/models/aggregation.ts`：
      - 解析具体端点 `P` 时按 `远端/预置基线（含该来源 fieldDiffs）→ offering.shared → offering.endpointOverrides[P] → account.shared → account.endpointOverrides[P]` 合并；
      - 模型显示名优先采用有别于 `modelId` 的有效显示名称；
      - `compatibleEndpoints` 取 `模型类型支持 ∩ 供应商已提供端点`（无论远端数据是否包含）；`autoAvailableEndpoints` 取远端数据包含/推导的端点；`effectiveEndpoints` 在自定义模式取 `endpoints.selected ∩ compatibleEndpoints`；`executableEndpoints` 动态结合实时路由与授权计算，换 Key 或修改同族其他端点保留用户勾选；
      - 跨族 `modelType` 确认统一保存在模型行的 `model_type` 列；
      - 手工登记（`manual: { visibilityRef, registeredAt }`，不绑定 `bindingRevision`）含多端点勾选只写 1 行 `model_configs`，移除手工登记只清该行 `manual` 并在其余覆盖均为空时整行删除；所有配置项清空时自动删除对应行。
 4. **列表/详情接口拆分与分页路由**：
-   - 在 `apps/graph-agent/src/server/model-routes.ts` 注册分页模型列表（默认 200 条、支持筛选/搜索）与按需模型详情路由；`GraphModelSnapshot` 仅返回页面级元信息与账号目录摘要 `accountCatalogs`。
+   - 在 `apps/graph-agent/src/server/models/routes.ts` 注册分页模型列表（默认 200 条、支持筛选/搜索）与按需模型详情路由；`GraphModelSnapshot` 仅返回页面级元信息与账号目录摘要 `accountCatalogs`。
 5. **测试**：
-   - `apps/graph-agent/test/business-database.test.ts`：验证 v5→v6 迁移合并单端点与多端点旧配置、`model_state.protocol` 映射与 `model_catalogs` 账号级重建；
-   - `apps/graph-agent/test/server.test.ts` 与 `model-aggregation.test.ts`：覆盖四种目录发现模式、单份目录差异字典 `fieldDiffs`、字段优先级与有效零值、部分失败、跨族多选保存与恢复自动、更换 API Key / 修改同族路由后自定义端点选择保留、offering 级选择独立于账号绑定、多端点手工登记与撤销删除、配置清空自动删行、以及 `shared` 统一生效与 `endpointOverrides[p]` 单端点覆写。
+   - `apps/graph-agent/test/platform/business-database.test.ts`：验证 v5→v6 迁移合并单端点与多端点旧配置、`model_state.protocol` 映射与 `model_catalogs` 账号级重建；
+   - `apps/graph-agent/test/models/configuration.test.ts` 与 `apps/graph-agent/test/models/aggregation.test.ts`：覆盖四种目录发现模式、单份目录差异字典 `fieldDiffs`、字段优先级与有效零值、部分失败、跨族多选保存与恢复自动、更换 API Key / 修改同族路由后自定义端点选择保留、offering 级选择独立于账号绑定、多端点手工登记与撤销删除、配置清空自动删行、以及 `shared` 统一生效与 `endpointOverrides[p]` 单端点覆写。
 
 验收：
 
@@ -168,12 +168,12 @@ flowchart LR
 2. OpenRouter 目录与报价解析：`packages/core/src/providers/openrouter/model-catalog.ts` 与 `pricing.ts` 解析模型能力、模态、参数、端点声明与条件费率；OpenRouter 专属字段（`canonicalSlug`、`topProviderContextLength`、`supportedParameters`）存入 `sourceExtras["openrouter-catalog"]`，条件价卡使用基于 `openrouter` 与模型 ID 的稳定 `rateCardId`。
 3. 图标：`packages/shared-ui/src/presentation.ts` 的 `ICON_ASSET_META` 增加 `openrouter` 及对应素材。
 4. 匹配命令与结构化跳过反馈：
-   - `apps/graph-agent/src/server/model-matching.ts` 与 `model-service.ts` 处理 `matchOpenRouter` 命令，跳过原因以本地化字段标签与结构化数组返回；
+   - `apps/graph-agent/src/server/models/matching.ts` 与 `apps/graph-agent/src/server/models/service.ts` 处理 `matchOpenRouter` 命令，跳过原因以本地化字段标签与结构化数组返回；
    - `apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue` 在参考型号行右侧提供「从OpenRouter匹配」按钮，支持加载态、防重、多候选选择弹框、结构化跳过提示、迟到响应核对，以及写入当前编辑范围（公共或指定端点）草稿。
 5. 测试：
    - `packages/core/test/openrouter-model-discovery.test.ts`：覆盖匿名完整拉取、非文本模型与未适配端点、单价换算与稳定 `rateCardId`、`top_provider.context_length` 归属 `openrouter-catalog` 并保留于 `sourceExtras`、读取失败保留旧快照；
    - `packages/core/test/providers-catalog.test.ts`、`providers-registry.test.ts`：供应商注册校验；
-   - `apps/graph-agent/test/server.test.ts`：`vendor-full` 发现模式端到端验证、匹配命令、保存与重置；
+   - `apps/graph-agent/test/models/matching.test.ts`：`vendor-full` 发现模式端到端验证、匹配命令、保存与重置；
    - `apps/graph-agent/ui/test/models-page.test.ts`：匹配填充、结构化跳过提示与迟到响应。
 
 验收：

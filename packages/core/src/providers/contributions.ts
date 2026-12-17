@@ -42,7 +42,6 @@ import {
 import { deepSeekDescriptor, deepSeekModelPolicy } from "./deepseek/index.js";
 import { genericModelPolicy } from "./custom-templates/generic.js";
 import { newApiModelPolicy } from "./new-api/model-policy.js";
-import { openRouterReceiptPolicy } from "./openrouter-receipt.js";
 
 export function createPublicModelCatalog() {
   return new OpenRouterCatalog();
@@ -60,8 +59,8 @@ interface BuiltInProviderSpec {
 }
 
 /**
- * Single authoritative registry of built-in providers, custom provider templates,
- * and receipt policies. `catalog.ts` derives `providerCatalog`, `providerIds`,
+ * Single authoritative registry of built-in providers and custom provider
+ * templates. `catalog.ts` derives `providerCatalog`, `providerIds`,
  * and `authMethods` directly from this list.
  */
 const builtInProviderSpecs: readonly BuiltInProviderSpec[] = [
@@ -136,17 +135,13 @@ export const customTemplatePolicies: Readonly<
   "new-api": newApiModelPolicy,
 };
 
-export const builtInReceiptPolicies: readonly ProviderOfferingModelPolicy[] = [
-  openRouterReceiptPolicy,
-];
-
 export type ProviderContributionList = ProviderContribution[] & {
   [PROVIDER_CONTRIBUTION_EXTRAS]?: ProviderContributionExtras;
 };
 
 /**
- * Collects all built-in provider contributions together with custom template policies
- * and receipt policies for `ProviderRegistry`.
+ * Collects all built-in provider contributions together with custom template
+ * policies for `ProviderRegistry`.
  */
 export function createProviderContributions(services: ServiceResolver): ProviderContribution[] {
   const list: ProviderContributionList = builtInProviderSpecs.map((spec) => {
@@ -164,7 +159,6 @@ export function createProviderContributions(services: ServiceResolver): Provider
   Object.defineProperty(list, PROVIDER_CONTRIBUTION_EXTRAS, {
     value: {
       templatePolicies: customTemplatePolicies,
-      receiptPolicies: builtInReceiptPolicies,
     } satisfies ProviderContributionExtras,
     enumerable: false,
   });

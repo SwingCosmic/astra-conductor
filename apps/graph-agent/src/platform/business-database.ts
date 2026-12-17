@@ -19,12 +19,12 @@ import {
   modelSchema,
   type ModelConfigDocument,
   type StoredOverrideLayer,
-} from "../server/model-repository.js";
+} from "../server/models/repository.js";
 import {
   bundledModelPack,
   migrateLegacyModelPackJson,
   migrateLegacyRateCardJson,
-} from "../server/model-pack.js";
+} from "../server/models/pack.js";
 import type {
   EndpointProtocol,
   ModelFacts,
@@ -410,6 +410,7 @@ DROP TABLE model_state;
 ALTER TABLE model_state_next RENAME TO model_state;
 `;
 
+/** Only delete provably empty rows. Malformed JSON may contain recoverable user settings. */
 function cleanupOrphanEmptyModelConfigs(db: Database.Database): void {
   const rows = db
     .prepare("SELECT id, config_json FROM model_configs WHERE model_type IS NULL")

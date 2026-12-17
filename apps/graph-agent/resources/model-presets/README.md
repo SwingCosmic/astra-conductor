@@ -60,7 +60,7 @@ model-presets/
 
 ## 清单与摘要
 
-每个分片的摘要按**装配后的内容**计算,与 `apps/graph-agent/src/server/model-pack.ts` 的 `validateModelPack` 同口径:
+每个分片的摘要按**装配后的内容**计算,与 `apps/graph-agent/src/server/models/pack.ts` 的 `validateModelPack` 同口径:
 
 ```text
 sha256( JSON.stringify({ presets, templates?, sources?, rateCards? }) )

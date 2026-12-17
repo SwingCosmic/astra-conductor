@@ -27,7 +27,7 @@ describe("resolveEffectiveThinking", () => {
     });
     expect(resolveEffectiveThinking(endpoint({ defaultEffort: null }), null)).toEqual({
       thinkingEnabled: true,
-      effort: "low",
+      effort: null,
     });
   });
 

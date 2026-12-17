@@ -94,7 +94,7 @@ erDiagram
 
 ## 协议族绑定与目录迁移
 
-2B 的 `model_catalogs` 以明细路由 `route_id` 分区。改版后，供应商按 `protocolFamily` 声明认证机制、公共额外参数和模型列表能力，offering 绑定该族的根地址及启用的明细端点，账号提供经授权的凭据。自定义供应商的这些非秘密设置随本地供应商配置保存，内置注册表使用同一层次。编辑页在协议族处设置共同连接参数，展开后可看到哪些明细端点使用它们。模型登记、参数覆盖、价卡和测试选择均按解析后的具体路由定位；专用单端点族允许输入时采用已登记的默认路由。SQLite v5 迁移同步移除 `model_state` 对 `model_packs` 的外键依赖，将随包预置切为 `$bundled` 直读打包资源并清理冗余随包副本，同时自动归一化 `model_rate_cards`、`custom_providers` 与用户导入包中的旧枚举字段名。[默认路由选择](../../common/contract/common-api.md#专用单端点族的默认选择) · [现有模型仓储](../../../apps/graph-agent/src/server/model-repository.ts)
+2B 的 `model_catalogs` 以明细路由 `route_id` 分区。改版后，供应商按 `protocolFamily` 声明认证机制、公共额外参数和模型列表能力，offering 绑定该族的根地址及启用的明细端点，账号提供经授权的凭据。自定义供应商的这些非秘密设置随本地供应商配置保存，内置注册表使用同一层次。编辑页在协议族处设置共同连接参数，展开后可看到哪些明细端点使用它们。模型登记、参数覆盖、价卡和测试选择均按解析后的具体路由定位；专用单端点族允许输入时采用已登记的默认路由。SQLite v5 迁移同步移除 `model_state` 对 `model_packs` 的外键依赖，将随包预置切为 `$bundled` 直读打包资源并清理冗余随包副本，同时自动归一化 `model_rate_cards`、`custom_providers` 与用户导入包中的旧枚举字段名。[默认路由选择](../../common/contract/common-api.md#专用单端点族的默认选择) · [现有模型仓储](../../../apps/graph-agent/src/server/models/repository.ts)
 
 | 数据 | 改版后的读写规则 |
 | --- | --- |

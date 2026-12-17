@@ -24,7 +24,7 @@ import {
 import type { BackendContext, CredentialManagementStatus } from "@astra-conductor/contract/common";
 import { BROKER_COMPATIBILITY, type BrokerHost } from "@astra-conductor/credentials/host/windows";
 import { migrationHttpService } from "@astra-conductor/core/http";
-import { CustomProviders } from "./custom-providers.js";
+import { CustomProviders } from "./custom-providers/service.js";
 import { GraphBusinessDatabase } from "../platform/business-database.js";
 import { GraphStorage } from "../platform/storage.js";
 import { GraphCredentialRuntime } from "./runtime.js";
@@ -34,10 +34,10 @@ import {
   type BrokerBinding,
 } from "../platform/broker-binding.js";
 
-import { GraphModelService } from "./model-service.js";
-import { GraphChatService } from "./chat-service.js";
-import { NewApiService } from "./new-api-service.js";
-import { reserveNewApiCreation } from "./new-api-creations.js";
+import { GraphModelService } from "./models/service.js";
+import { GraphChatService } from "./chat/service.js";
+import { NewApiService } from "./new-api/service.js";
+import { reserveNewApiCreation } from "./new-api/creations.js";
 export interface GraphServicesOptions {
   directory: string;
   nativeBinding?: string;

@@ -1,17 +1,17 @@
 import { Hono } from "hono";
 import { graphModelOperations } from "@astra-conductor/contract/graph-agent";
-import { maxModelPackBytes } from "./model-pack.js";
+import { maxModelPackBytes } from "./models/pack.js";
 import {
   createAppearanceRoutes,
   createCredentialRoutes,
   createProviderRoutes,
   installCommonMiddleware,
 } from "@astra-conductor/core/http";
-import { customProviderRoutes } from "./custom-provider-routes.js";
-import { createGraphChatRoutes } from "./chat-routes.js";
-import { createNativeProxyRoutes } from "./native-proxy-routes.js";
-import { createModelRoutes } from "./model-routes.js";
-import { createNewApiRoutes } from "./new-api-routes.js";
+import { customProviderRoutes } from "./custom-providers/routes.js";
+import { createGraphChatRoutes } from "./chat/routes.js";
+import { createNativeProxyRoutes } from "./native-proxy/routes.js";
+import { createModelRoutes } from "./models/routes.js";
+import { createNewApiRoutes } from "./new-api/routes.js";
 import type { GraphServices } from "./services.js";
 
 /** Both hosts mount the same common application and its single product event stream. */

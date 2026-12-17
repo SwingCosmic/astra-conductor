@@ -10,10 +10,8 @@ import type { Account, CredentialEnvelope } from "../models.js";
 import type { HttpPort } from "../ports.js";
 import { getBuiltInModelPolicy } from "./catalog.js";
 import {
-  applyAsyncPolicyChain,
   applyPolicyChain,
   validateNativeBody,
-  type ActualChargeReceipt,
   type ModelChatUsage,
   type ProtocolRequestContext,
   type ProtocolRequestDraft,
@@ -40,7 +38,6 @@ export interface ModelChatOptions {
   readonly facts?: Partial<ModelFacts>;
   readonly policy?: ProviderOfferingModelPolicy;
   readonly extraPolicies?: readonly ProviderOfferingModelPolicy[];
-  readonly receiptPolicies?: readonly ProviderOfferingModelPolicy[];
   readonly catalogModels?: RequestPlanContext["catalogModels"];
   readonly outputMode?: ModelFacts["reasoningOutputMode"];
   readonly systemPrompt?: string;
@@ -369,7 +366,7 @@ function json(text: string): unknown {
 export interface ModelChatResult {
   text: string;
   usage?: ModelChatUsage;
-  actualCharge?: ActualChargeReceipt;
+  actualCharge?: { amount: string; currency: string; eventId?: string };
   responseId?: string;
 }
 
@@ -525,7 +522,7 @@ function rejectStatus(status: number): never {
   throw new AppError("upstream", message, status >= 500);
 }
 
-/** Step 4b: Host-generated single-turn chat send with auth, usage, and optional receipt chains. */
+/** For Core callers sending a single turn. Usage and charges come only from this response. */
 export async function sendModelChatDetailed(
   http: HttpPort,
   account: Account,
@@ -608,37 +605,6 @@ export async function sendModelChatDetailed(
     }
     if (result.responseId && containsSecret(result.responseId)) {
       delete result.responseId;
-    }
-
-    const receiptPolicies = [
-      ...(options.receiptPolicies ?? []),
-      ...(policy?.transformReceipt ? [policy] : []),
-    ];
-    if (!result.actualCharge && receiptPolicies.length) {
-      const receipt = await applyAsyncPolicyChain<
-        ActualChargeReceipt | null,
-        Parameters<NonNullable<ProviderOfferingModelPolicy["transformReceipt"]>>[1]
-      >(
-        null,
-        {
-          http,
-          account,
-          envelope,
-          route,
-          modelId: plan.upstreamModelId,
-          rawResponse,
-          generationId: result.responseId,
-          signal,
-          headers: auth,
-        },
-        receiptPolicies.map((p) => p.transformReceipt),
-      );
-      if (receipt) {
-        if (receipt.eventId && containsSecret(receipt.eventId)) {
-          delete receipt.eventId;
-        }
-        result.actualCharge = receipt;
-      }
     }
 
     return { ...result, text };

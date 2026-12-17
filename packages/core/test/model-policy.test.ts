@@ -24,7 +24,6 @@ import {
   grokBuildModelPolicy,
   newApiModelPolicy,
   openAiApiKeyModelPolicy,
-  openRouterReceiptPolicy,
   previewModelChat,
   resolveModelRoutes,
   sendModelChatDetailed,
@@ -131,7 +130,6 @@ describe("ProviderRegistry startup validation and resolveModelPolicy", () => {
       offeringId: "compatible-api-key",
     });
     expect(compat.offeringId).toBe("compatible-api-key");
-    expect(registry.listReceiptPolicies()).toContain(openRouterReceiptPolicy);
 
     expect(() =>
       registry.resolveModelPolicy({ providerId: "unknown", offeringId: "unknown" }),
@@ -667,7 +665,7 @@ describe("Multi-policy chain composition: Grok Build -> New API -> User Rules", 
 });
 
 describe("Fictional provider policy end-to-end with zero core changes", () => {
-  it("runs discovery, preview, chat, validateNativeBody, chain composition, and delayed receipt", async () => {
+  it("runs discovery, preview, chat, validateNativeBody, and chain composition", async () => {
     const fictionalRouteConfig: OfferingRouteConfig = {
       mode: "fixed",
       allowedProtocols: ["openai-chat"],
@@ -704,15 +702,6 @@ describe("Fictional provider policy end-to-end with zero core changes", () => {
         "x-fictional-auth": envelope ? `Key ${secret}` : "<redacted>",
       }),
       transformUsage: (usage) => ({ ...usage, reasoningTokens: usage.reasoningTokens ?? 5 }),
-      transformReceipt: async (current, ctx) => {
-        if (current) return current;
-        const res = await ctx.http.fetch(
-          `https://fictional.example/api/v1/receipts/${ctx.generationId}`,
-          { headers: ctx.headers, signal: ctx.signal },
-        );
-        const body = (await res.json()) as { billed: string };
-        return { amount: body.billed, currency: "USD", eventId: ctx.generationId };
-      },
     };
 
     const registry = new ProviderRegistry([
@@ -797,17 +786,14 @@ describe("Fictional provider policy end-to-end with zero core changes", () => {
       validateNativeBody({ model: "fict-pro", messages: [] }, plan, "openai-chat"),
     ).toThrow(/fictional_mode/);
 
-    // 4. Send + transformUsage + transformReceipt
-    const chatFetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(
-        Response.json({
-          id: "rcpt-42",
-          choices: [{ message: { content: "hello fictional" } }],
-          usage: { prompt_tokens: 10, completion_tokens: 4 },
-        }),
-      )
-      .mockResolvedValueOnce(Response.json({ billed: "0.0012" }));
+    // 4. Send + transformUsage
+    const chatFetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
+      Response.json({
+        id: "rcpt-42",
+        choices: [{ message: { content: "hello fictional" } }],
+        usage: { prompt_tokens: 10, completion_tokens: 4 },
+      }),
+    );
 
     const result = await sendModelChatDetailed(
       { fetch: chatFetch },
@@ -825,8 +811,8 @@ describe("Fictional provider policy end-to-end with zero core changes", () => {
       text: "hello fictional",
       responseId: "rcpt-42",
       usage: { inputTokens: 10, outputTokens: 4, reasoningTokens: 5 },
-      actualCharge: { amount: "0.0012", currency: "USD", eventId: "rcpt-42" },
     });
+    expect(chatFetch).toHaveBeenCalledTimes(1);
 
     // 5. Chain helpers smoke check
     const base = buildBaseRequestPlan(

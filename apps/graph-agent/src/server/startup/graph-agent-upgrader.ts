@@ -42,7 +42,7 @@ import {
   type StartupUpgradePlan,
   type UpgradeProbeResult,
 } from "@astra-conductor/core/internal";
-import { validateModelPack } from "../model-pack.js";
+import { validateModelPack } from "../models/pack.js";
 import type { BrokerBinding } from "../../platform/broker-binding.js";
 
 export interface GraphAgentUpgraderOptions<TActivated> {
@@ -349,6 +349,335 @@ interface SqliteUpgradePlan {
   readonly clearProjectionCache: boolean;
 }
 
+function inspectAccounts(db: Database.Database) {
+  const accounts: Array<{
+    accountId: string;
+    nextProviderId: string;
+    nextOfferingId: string | null;
+  }> = [];
+  const accountMap = new Map<string, Account>();
+
+  if (hasTable(db, "accounts")) {
+    const observedByAccount = new Map<string, Record<string, unknown>>();
+    if (hasTable(db, "account_sources")) {
+      const sourceRows = db
+        .prepare("SELECT account_id, observed_json FROM account_sources")
+        .all() as Array<{ account_id: string; observed_json: string }>;
+      for (const src of sourceRows) {
+        if (!observedByAccount.has(src.account_id)) {
+          try {
+            observedByAccount.set(src.account_id, JSON.parse(src.observed_json));
+          } catch {
+            // Ignore malformed observed_json during probe.
+          }
+        }
+      }
+    }
+    const rows = db
+      .prepare(
+        "SELECT account_id, provider_id, stable_identity, auth_method, offering_id, display_name, enabled FROM accounts ORDER BY account_id",
+      )
+      .all() as GraphAccountRow[];
+    for (const row of rows) {
+      const nextProviderId = canonicalizeProviderId(row.provider_id);
+      const nextOfferingId =
+        row.offering_id !== null ? canonicalizeOfferingId(row.offering_id) : null;
+      const observed = observedByAccount.get(row.account_id) ?? {};
+      const publicMetadata =
+        observed.publicMetadata &&
+        typeof observed.publicMetadata === "object" &&
+        !Array.isArray(observed.publicMetadata)
+          ? (observed.publicMetadata as Account["publicMetadata"])
+          : {};
+      accountMap.set(row.account_id, {
+        id: row.account_id,
+        provider: nextProviderId,
+        offeringId: nextOfferingId ?? "",
+        authMethod: row.auth_method as Account["authMethod"],
+        stableIdentity: row.stable_identity,
+        displayName: row.display_name,
+        maskedIdentifier:
+          typeof observed.maskedIdentifier === "string"
+            ? observed.maskedIdentifier
+            : row.display_name,
+        enabled: Boolean(row.enabled),
+        credentialState:
+          observed.credentialState === "locked" || observed.credentialState === "missing"
+            ? observed.credentialState
+            : "available",
+        publicMetadata,
+        createdAt:
+          typeof observed.createdAt === "string" ? observed.createdAt : "1970-01-01T00:00:00.000Z",
+        updatedAt:
+          typeof observed.updatedAt === "string" ? observed.updatedAt : "1970-01-01T00:00:00.000Z",
+      });
+      if (nextProviderId !== row.provider_id || nextOfferingId !== row.offering_id) {
+        accounts.push({ accountId: row.account_id, nextProviderId, nextOfferingId });
+      }
+    }
+  }
+
+  return { accounts, accountMap };
+}
+function inspectModelConfigs(
+  db: Database.Database,
+  providers: ProviderRegistry,
+  accountMap: ReadonlyMap<string, Account>,
+) {
+  const modelConfigs: Array<{
+    id: number;
+    nextProviderId: string;
+    nextOfferingId: string;
+    routeId: string;
+    nextAccountIdentity: string | null;
+    nextConfigJson: string;
+  }> = [];
+  const allConfigsAfter: Array<{
+    id: number;
+    providerId: string;
+    offeringId: string;
+    routeId: string;
+    upstreamModelId: string;
+    accountId: string | null;
+  }> = [];
+  const migratedConfigById = new Map<
+    number,
+    { accountId: string | null; providerId: string; offeringId: string; routeId: string }
+  >();
+
+  if (hasTable(db, "model_configs")) {
+    const cfgCols = tableColumns(db, "model_configs");
+    const hasRouteId = cfgCols.has("route_id");
+    const rows = db
+      .prepare(
+        hasRouteId
+          ? "SELECT id, provider_id, offering_id, route_id, upstream_model_id, account_id, account_identity, config_json FROM model_configs ORDER BY id"
+          : "SELECT id, provider_id, offering_id, '' AS route_id, upstream_model_id, account_id, account_identity, config_json FROM model_configs ORDER BY id",
+      )
+      .all() as GraphModelConfigRow[];
+    for (const row of rows) {
+      const nextProviderId = canonicalizeProviderId(row.provider_id);
+      const nextOfferingId = canonicalizeOfferingId(row.offering_id);
+      allConfigsAfter.push({
+        id: row.id,
+        providerId: nextProviderId,
+        offeringId: nextOfferingId,
+        routeId: row.route_id,
+        upstreamModelId: row.upstream_model_id,
+        accountId: row.account_id,
+      });
+      if (nextProviderId !== row.provider_id || nextOfferingId !== row.offering_id) {
+        let nextAccountIdentity = row.account_identity;
+        const acc = row.account_id !== null ? accountMap.get(row.account_id) : undefined;
+        if (row.account_id !== null && acc) {
+          nextAccountIdentity = computeAccountIdentity(
+            nextProviderId,
+            acc.stableIdentity,
+            row.account_id,
+          );
+        }
+        const doc = JSON.parse(row.config_json) as Record<string, unknown>;
+        if (
+          hasRouteId &&
+          doc.manualBinding &&
+          typeof doc.manualBinding === "object" &&
+          !Array.isArray(doc.manualBinding) &&
+          typeof (doc.manualBinding as { revision?: unknown }).revision === "string"
+        ) {
+          const nextRev = resolveBuiltinRouteRevision(
+            providers,
+            acc,
+            nextProviderId,
+            nextOfferingId,
+            row.route_id,
+          );
+          if (nextRev) {
+            (doc.manualBinding as { revision: string }).revision = nextRev;
+          }
+        }
+        modelConfigs.push({
+          id: row.id,
+          nextProviderId,
+          nextOfferingId,
+          routeId: row.route_id,
+          nextAccountIdentity,
+          nextConfigJson: JSON.stringify(doc),
+        });
+        migratedConfigById.set(row.id, {
+          accountId: row.account_id,
+          providerId: nextProviderId,
+          offeringId: nextOfferingId,
+          routeId: row.route_id,
+        });
+      }
+    }
+  }
+
+  return { modelConfigs, allConfigsAfter, migratedConfigById };
+}
+function inspectRateCards(db: Database.Database) {
+  const rateCards: Array<{ rateCardId: string; revision: string; nextCardJson: string }> = [];
+  if (hasTable(db, "model_rate_cards")) {
+    const rows = db
+      .prepare(
+        "SELECT rate_card_id, revision, card_json FROM model_rate_cards ORDER BY rate_card_id, revision",
+      )
+      .all() as GraphRateCardRow[];
+    for (const row of rows) {
+      const migrated = migrateRateCardScope(JSON.parse(row.card_json));
+      if (migrated.changed) {
+        rateCards.push({
+          rateCardId: row.rate_card_id,
+          revision: row.revision,
+          nextCardJson: JSON.stringify(migrated.card),
+        });
+      }
+    }
+  }
+
+  return rateCards;
+}
+function inspectCatalogs(
+  db: Database.Database,
+  providers: ProviderRegistry,
+  accountMap: ReadonlyMap<string, Account>,
+) {
+  const catalogs: Array<
+    | {
+        action: "update";
+        oldKey: GraphCatalogRow;
+        nextProviderId: string;
+        nextOfferingId: string;
+        nextFamilyBindingRevision: string;
+      }
+    | { action: "delete"; oldKey: GraphCatalogRow }
+  > = [];
+  let catalogsHaveProviderId = false;
+  let catalogsAreUnified = false;
+  if (hasTable(db, "model_catalogs")) {
+    const cols = tableColumns(db, "model_catalogs");
+    catalogsAreUnified = cols.has("models_json");
+    catalogsHaveProviderId = cols.has("provider_id") && cols.has("protocol_family_id");
+    if (catalogsAreUnified) {
+      const rows = db
+        .prepare("SELECT visibility_ref, provider_id, offering_id, account_id FROM model_catalogs")
+        .all() as GraphCatalogRow[];
+      for (const row of rows) {
+        if (
+          canonicalizeProviderId(row.provider_id ?? "") !== row.provider_id ||
+          canonicalizeOfferingId(row.offering_id) !== row.offering_id
+        ) {
+          catalogs.push({ action: "delete", oldKey: row });
+        }
+      }
+    } else if (catalogsHaveProviderId) {
+      const rows = db
+        .prepare(
+          "SELECT visibility_ref, provider_id, offering_id, account_id, protocol_family_id, family_binding_revision FROM model_catalogs",
+        )
+        .all() as GraphCatalogRow[];
+      for (const row of rows) {
+        const nextProviderId = canonicalizeProviderId(row.provider_id ?? "");
+        const nextOfferingId = canonicalizeOfferingId(row.offering_id);
+        if (nextProviderId !== row.provider_id || nextOfferingId !== row.offering_id) {
+          const nextFamilyRev = row.protocol_family_id
+            ? resolveBuiltinFamilyRevision(
+                providers,
+                accountMap.get(row.account_id),
+                nextProviderId,
+                nextOfferingId,
+                row.protocol_family_id,
+              )
+            : null;
+          if (nextFamilyRev) {
+            catalogs.push({
+              action: "update",
+              oldKey: row,
+              nextProviderId,
+              nextOfferingId,
+              nextFamilyBindingRevision: nextFamilyRev,
+            });
+          } else {
+            catalogs.push({ action: "delete", oldKey: row });
+          }
+        }
+      }
+    } else {
+      const rows = db
+        .prepare(
+          "SELECT visibility_ref, offering_id, account_id, route_id, binding_revision FROM model_catalogs",
+        )
+        .all() as GraphCatalogRow[];
+      for (const row of rows) {
+        if (canonicalizeOfferingId(row.offering_id) !== row.offering_id) {
+          catalogs.push({ action: "delete", oldKey: row });
+        }
+      }
+    }
+  }
+
+  return { catalogs, catalogsHaveProviderId, catalogsAreUnified };
+}
+function inspectModelPacks(db: Database.Database) {
+  const packs: Array<{ revision: string; nextDigest: string; nextContentJson: string }> = [];
+  if (hasTable(db, "model_packs")) {
+    const rows = db
+      .prepare("SELECT revision, digest, content_json FROM model_packs ORDER BY revision")
+      .all() as GraphPackRow[];
+    for (const row of rows) {
+      const migrated = migrateModelPackProviderScope(JSON.parse(row.content_json));
+      if (migrated) {
+        packs.push({
+          revision: row.revision,
+          nextDigest: migrated.digest,
+          nextContentJson: JSON.stringify(migrated.document),
+        });
+      }
+    }
+  }
+
+  return packs;
+}
+function inspectModelState(
+  db: Database.Database,
+  providers: ProviderRegistry,
+  accountMap: ReadonlyMap<string, Account>,
+  migratedConfigById: ReturnType<typeof inspectModelConfigs>["migratedConfigById"],
+) {
+  let modelStateUpdate: { selectedConfigId: number; nextBindingRevision: string | null } | null =
+    null;
+  if (hasTable(db, "model_state")) {
+    const stateCols = tableColumns(db, "model_state");
+    if (stateCols.has("selected_config_id") && stateCols.has("binding_revision")) {
+      const state = db
+        .prepare(
+          stateCols.has("protocol")
+            ? "SELECT selected_config_id, protocol, binding_revision FROM model_state WHERE id = 1"
+            : "SELECT selected_config_id, NULL AS protocol, binding_revision FROM model_state WHERE id = 1",
+        )
+        .get() as (GraphModelStateRow & { protocol: string | null }) | undefined;
+      if (state && state.selected_config_id !== null) {
+        const migrated = migratedConfigById.get(state.selected_config_id);
+        const routeId = migrated?.routeId || state.protocol || "";
+        if (migrated && routeId) {
+          const nextBindingRevision = resolveBuiltinRouteRevision(
+            providers,
+            migrated.accountId !== null ? accountMap.get(migrated.accountId) : undefined,
+            migrated.providerId,
+            migrated.offeringId,
+            routeId,
+          );
+          modelStateUpdate = {
+            selectedConfigId: state.selected_config_id,
+            nextBindingRevision,
+          };
+        }
+      }
+    }
+  }
+
+  return modelStateUpdate;
+}
 function inspectGraphSqlite(
   dbPath: string,
   providers: ProviderRegistry,
@@ -370,310 +699,20 @@ function inspectGraphSqlite(
 
   const db = new Database(dbPath, { readonly: true, nativeBinding });
   try {
-    const accounts: Array<{
-      accountId: string;
-      nextProviderId: string;
-      nextOfferingId: string | null;
-    }> = [];
-    const accountMap = new Map<string, Account>();
-
-    if (hasTable(db, "accounts")) {
-      const observedByAccount = new Map<string, Record<string, unknown>>();
-      if (hasTable(db, "account_sources")) {
-        const sourceRows = db
-          .prepare("SELECT account_id, observed_json FROM account_sources")
-          .all() as Array<{ account_id: string; observed_json: string }>;
-        for (const src of sourceRows) {
-          if (!observedByAccount.has(src.account_id)) {
-            try {
-              observedByAccount.set(src.account_id, JSON.parse(src.observed_json));
-            } catch {
-              // Ignore malformed observed_json during probe.
-            }
-          }
-        }
-      }
-      const rows = db
-        .prepare(
-          "SELECT account_id, provider_id, stable_identity, auth_method, offering_id, display_name, enabled FROM accounts ORDER BY account_id",
-        )
-        .all() as GraphAccountRow[];
-      for (const row of rows) {
-        const nextProviderId = canonicalizeProviderId(row.provider_id);
-        const nextOfferingId =
-          row.offering_id !== null ? canonicalizeOfferingId(row.offering_id) : null;
-        const observed = observedByAccount.get(row.account_id) ?? {};
-        const publicMetadata =
-          observed.publicMetadata &&
-          typeof observed.publicMetadata === "object" &&
-          !Array.isArray(observed.publicMetadata)
-            ? (observed.publicMetadata as Account["publicMetadata"])
-            : {};
-        accountMap.set(row.account_id, {
-          id: row.account_id,
-          provider: nextProviderId,
-          offeringId: nextOfferingId ?? "",
-          authMethod: row.auth_method as Account["authMethod"],
-          stableIdentity: row.stable_identity,
-          displayName: row.display_name,
-          maskedIdentifier:
-            typeof observed.maskedIdentifier === "string"
-              ? observed.maskedIdentifier
-              : row.display_name,
-          enabled: Boolean(row.enabled),
-          credentialState:
-            observed.credentialState === "locked" || observed.credentialState === "missing"
-              ? observed.credentialState
-              : "available",
-          publicMetadata,
-          createdAt:
-            typeof observed.createdAt === "string"
-              ? observed.createdAt
-              : "1970-01-01T00:00:00.000Z",
-          updatedAt:
-            typeof observed.updatedAt === "string"
-              ? observed.updatedAt
-              : "1970-01-01T00:00:00.000Z",
-        });
-        if (nextProviderId !== row.provider_id || nextOfferingId !== row.offering_id) {
-          accounts.push({ accountId: row.account_id, nextProviderId, nextOfferingId });
-        }
-      }
-    }
-
-    const modelConfigs: Array<{
-      id: number;
-      nextProviderId: string;
-      nextOfferingId: string;
-      routeId: string;
-      nextAccountIdentity: string | null;
-      nextConfigJson: string;
-    }> = [];
-    const allConfigsAfter: Array<{
-      id: number;
-      providerId: string;
-      offeringId: string;
-      routeId: string;
-      upstreamModelId: string;
-      accountId: string | null;
-    }> = [];
-    const migratedConfigById = new Map<
-      number,
-      { accountId: string | null; providerId: string; offeringId: string; routeId: string }
-    >();
-
-    if (hasTable(db, "model_configs")) {
-      const cfgCols = tableColumns(db, "model_configs");
-      const hasRouteId = cfgCols.has("route_id");
-      const rows = db
-        .prepare(
-          hasRouteId
-            ? "SELECT id, provider_id, offering_id, route_id, upstream_model_id, account_id, account_identity, config_json FROM model_configs ORDER BY id"
-            : "SELECT id, provider_id, offering_id, '' AS route_id, upstream_model_id, account_id, account_identity, config_json FROM model_configs ORDER BY id",
-        )
-        .all() as GraphModelConfigRow[];
-      for (const row of rows) {
-        const nextProviderId = canonicalizeProviderId(row.provider_id);
-        const nextOfferingId = canonicalizeOfferingId(row.offering_id);
-        allConfigsAfter.push({
-          id: row.id,
-          providerId: nextProviderId,
-          offeringId: nextOfferingId,
-          routeId: row.route_id,
-          upstreamModelId: row.upstream_model_id,
-          accountId: row.account_id,
-        });
-        if (nextProviderId !== row.provider_id || nextOfferingId !== row.offering_id) {
-          let nextAccountIdentity = row.account_identity;
-          const acc = row.account_id !== null ? accountMap.get(row.account_id) : undefined;
-          if (row.account_id !== null && acc) {
-            nextAccountIdentity = computeAccountIdentity(
-              nextProviderId,
-              acc.stableIdentity,
-              row.account_id,
-            );
-          }
-          const doc = JSON.parse(row.config_json) as Record<string, unknown>;
-          if (
-            hasRouteId &&
-            doc.manualBinding &&
-            typeof doc.manualBinding === "object" &&
-            !Array.isArray(doc.manualBinding) &&
-            typeof (doc.manualBinding as { revision?: unknown }).revision === "string"
-          ) {
-            const nextRev = resolveBuiltinRouteRevision(
-              providers,
-              acc,
-              nextProviderId,
-              nextOfferingId,
-              row.route_id,
-            );
-            if (nextRev) {
-              (doc.manualBinding as { revision: string }).revision = nextRev;
-            }
-          }
-          modelConfigs.push({
-            id: row.id,
-            nextProviderId,
-            nextOfferingId,
-            routeId: row.route_id,
-            nextAccountIdentity,
-            nextConfigJson: JSON.stringify(doc),
-          });
-          migratedConfigById.set(row.id, {
-            accountId: row.account_id,
-            providerId: nextProviderId,
-            offeringId: nextOfferingId,
-            routeId: row.route_id,
-          });
-        }
-      }
-    }
-
-    const rateCards: Array<{ rateCardId: string; revision: string; nextCardJson: string }> = [];
-    if (hasTable(db, "model_rate_cards")) {
-      const rows = db
-        .prepare(
-          "SELECT rate_card_id, revision, card_json FROM model_rate_cards ORDER BY rate_card_id, revision",
-        )
-        .all() as GraphRateCardRow[];
-      for (const row of rows) {
-        const migrated = migrateRateCardScope(JSON.parse(row.card_json));
-        if (migrated.changed) {
-          rateCards.push({
-            rateCardId: row.rate_card_id,
-            revision: row.revision,
-            nextCardJson: JSON.stringify(migrated.card),
-          });
-        }
-      }
-    }
-
-    const catalogs: Array<
-      | {
-          action: "update";
-          oldKey: GraphCatalogRow;
-          nextProviderId: string;
-          nextOfferingId: string;
-          nextFamilyBindingRevision: string;
-        }
-      | { action: "delete"; oldKey: GraphCatalogRow }
-    > = [];
-    let catalogsHaveProviderId = false;
-    let catalogsAreUnified = false;
-    if (hasTable(db, "model_catalogs")) {
-      const cols = tableColumns(db, "model_catalogs");
-      catalogsAreUnified = cols.has("models_json");
-      catalogsHaveProviderId = cols.has("provider_id") && cols.has("protocol_family_id");
-      if (catalogsAreUnified) {
-        const rows = db
-          .prepare(
-            "SELECT visibility_ref, provider_id, offering_id, account_id FROM model_catalogs",
-          )
-          .all() as GraphCatalogRow[];
-        for (const row of rows) {
-          if (
-            canonicalizeProviderId(row.provider_id ?? "") !== row.provider_id ||
-            canonicalizeOfferingId(row.offering_id) !== row.offering_id
-          ) {
-            catalogs.push({ action: "delete", oldKey: row });
-          }
-        }
-      } else if (catalogsHaveProviderId) {
-        const rows = db
-          .prepare(
-            "SELECT visibility_ref, provider_id, offering_id, account_id, protocol_family_id, family_binding_revision FROM model_catalogs",
-          )
-          .all() as GraphCatalogRow[];
-        for (const row of rows) {
-          const nextProviderId = canonicalizeProviderId(row.provider_id ?? "");
-          const nextOfferingId = canonicalizeOfferingId(row.offering_id);
-          if (nextProviderId !== row.provider_id || nextOfferingId !== row.offering_id) {
-            const nextFamilyRev = row.protocol_family_id
-              ? resolveBuiltinFamilyRevision(
-                  providers,
-                  accountMap.get(row.account_id),
-                  nextProviderId,
-                  nextOfferingId,
-                  row.protocol_family_id,
-                )
-              : null;
-            if (nextFamilyRev) {
-              catalogs.push({
-                action: "update",
-                oldKey: row,
-                nextProviderId,
-                nextOfferingId,
-                nextFamilyBindingRevision: nextFamilyRev,
-              });
-            } else {
-              catalogs.push({ action: "delete", oldKey: row });
-            }
-          }
-        }
-      } else {
-        const rows = db
-          .prepare(
-            "SELECT visibility_ref, offering_id, account_id, route_id, binding_revision FROM model_catalogs",
-          )
-          .all() as GraphCatalogRow[];
-        for (const row of rows) {
-          if (canonicalizeOfferingId(row.offering_id) !== row.offering_id) {
-            catalogs.push({ action: "delete", oldKey: row });
-          }
-        }
-      }
-    }
-
-    const packs: Array<{ revision: string; nextDigest: string; nextContentJson: string }> = [];
-    if (hasTable(db, "model_packs")) {
-      const rows = db
-        .prepare("SELECT revision, digest, content_json FROM model_packs ORDER BY revision")
-        .all() as GraphPackRow[];
-      for (const row of rows) {
-        const migrated = migrateModelPackProviderScope(JSON.parse(row.content_json));
-        if (migrated) {
-          packs.push({
-            revision: row.revision,
-            nextDigest: migrated.digest,
-            nextContentJson: JSON.stringify(migrated.document),
-          });
-        }
-      }
-    }
-
-    let modelStateUpdate: { selectedConfigId: number; nextBindingRevision: string | null } | null =
-      null;
-    if (hasTable(db, "model_state")) {
-      const stateCols = tableColumns(db, "model_state");
-      if (stateCols.has("selected_config_id") && stateCols.has("binding_revision")) {
-        const state = db
-          .prepare(
-            stateCols.has("protocol")
-              ? "SELECT selected_config_id, protocol, binding_revision FROM model_state WHERE id = 1"
-              : "SELECT selected_config_id, NULL AS protocol, binding_revision FROM model_state WHERE id = 1",
-          )
-          .get() as (GraphModelStateRow & { protocol: string | null }) | undefined;
-        if (state && state.selected_config_id !== null) {
-          const migrated = migratedConfigById.get(state.selected_config_id);
-          const routeId = migrated?.routeId || state.protocol || "";
-          if (migrated && routeId) {
-            const nextBindingRevision = resolveBuiltinRouteRevision(
-              providers,
-              migrated.accountId !== null ? accountMap.get(migrated.accountId) : undefined,
-              migrated.providerId,
-              migrated.offeringId,
-              routeId,
-            );
-            modelStateUpdate = {
-              selectedConfigId: state.selected_config_id,
-              nextBindingRevision,
-            };
-          }
-        }
-      }
-    }
-
+    const { accounts, accountMap } = inspectAccounts(db);
+    const { modelConfigs, allConfigsAfter, migratedConfigById } = inspectModelConfigs(
+      db,
+      providers,
+      accountMap,
+    );
+    const rateCards = inspectRateCards(db);
+    const { catalogs, catalogsHaveProviderId, catalogsAreUnified } = inspectCatalogs(
+      db,
+      providers,
+      accountMap,
+    );
+    const packs = inspectModelPacks(db);
+    const modelStateUpdate = inspectModelState(db, providers, accountMap, migratedConfigById);
     let clearProjectionCache = false;
     if (hasTable(db, "business_cache")) {
       const countRow = db

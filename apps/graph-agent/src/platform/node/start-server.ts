@@ -1,3 +1,4 @@
+import { isNativeChatPath } from "@astra-conductor/contract/graph-agent";
 import { serve } from "@hono/node-server";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -65,10 +66,7 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
                 fetch: (input, init) => {
                   const request = new Request(input, init);
                   const modelCall =
-                    request.method === "POST" &&
-                    /\/(?:chat\/completions|messages|responses)$/.test(
-                      new URL(request.url).pathname,
-                    );
+                    request.method === "POST" && isNativeChatPath(new URL(request.url).pathname);
                   return fetch(request, {
                     signal: AbortSignal.any(
                       modelCall
@@ -125,6 +123,7 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
         },
         () => resolve(listening),
       );
+      // Long SSE chats use the proxy idle timer. Keep the separate header timeout in place.
       if ("requestTimeout" in listening) listening.requestTimeout = 0;
       listening.once("error", reject);
     });

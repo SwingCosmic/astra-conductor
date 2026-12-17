@@ -27,9 +27,9 @@ flowchart LR
 步骤：
 
 1. 界面评审（设计验证任务）：围绕正式 Chat 模式页面（隐藏安全策略选择器、输入区模型/端点选择器、思考开关与强度控制、环境与请求预览抽屉、空/加载/错误/锁定状态）完成交互评审，确认设计第 6.2 节的待决项后进入阶段 2 界面实现。
-2. 候选读取：`apps/graph-agent/src/server/model-service.ts` 新增对话候选读取命令。对每个可见账号读取已保存聚合目录和有效手工登记，按设计第 4.2 节四项条件生成候选；同账号同 `modelId` 聚合为一项并展开可执行文本端点。目录未读取、不完整、`manual-only` 与授权不可用状态按状态表返回，不调用分页列表，也不发起远端刷新。`apps/graph-agent/src/server/model-routes.ts` 注册该命令。
+2. 候选读取：`apps/graph-agent/src/server/models/service.ts` 新增对话候选读取命令。对每个可见账号读取已保存聚合目录和有效手工登记，按设计第 4.2 节四项条件生成候选；同账号同 `modelId` 聚合为一项并展开可执行文本端点。目录未读取、不完整、`manual-only` 与授权不可用状态按状态表返回，不调用分页列表，也不发起远端刷新。`apps/graph-agent/src/server/models/routes.ts` 注册该命令。
 3. Chat 上下文与准备入口：在服务端实现 Chat 模式提示词与宿主环境快照组合器（`host-policy`、`identity`、无工具边界声明与 `environment` 脱敏快照），扩展 Core 协议编码器接受系统指令并写入各协议原生槽位（`messages[0]` / `instructions` / `system`），注册 `POST /api/v1/graph-agent/chat/prepare`（支持 `previewOnly` 预览模式与正式准备模式；正式准备在服务端登记短生命周期、单次消费的初始化上下文并返回 `prepareId`）。
-4. 测试：`apps/graph-agent/test/server.test.ts` 与 Core 测试增加用例——跨账号同 ID 分别列出、单模型多文本端点展开、非文本/未确认类型/`catalogAnomaly`/未登记协议排除、未读取与不完整状态、Chat 提示词与环境快照原生编码（含 Codex `instructions` 合流与零凭据脱敏）、`prepareId` 签发与过期/预览不占位。
+4. 测试：`apps/graph-agent/test/chat/mode.test.ts` 与 Core 测试增加用例——跨账号同 ID 分别列出、单模型多文本端点展开、非文本/未确认类型/`catalogAnomaly`/未登记协议排除、未读取与不完整状态、Chat 提示词与环境快照原生编码（含 Codex `instructions` 合流与零凭据脱敏）、`prepareId` 签发与过期/预览不占位。
 
 验收：
 
@@ -49,16 +49,16 @@ flowchart LR
 步骤：
 
 1. 调用契约：`packages/contract/src/graph-agent/chat.ts` 更新 `TestChatRequest`（补充 `selection` 与可选思考覆写参数）并定义 `PrepareChatRequest` / `PrepareChatResult`；`NativeChatRequest` 与 `nativeChatOperation` 收敛为**仅携带单一本地控制头 `X-GraphAgent-Prepare-Id` + 纯原生协议请求体**，移除聊天代理上的其余内部状态请求头。
-2. 按请求解析与在途边界：`apps/graph-agent/src/server/model-service.ts` 将 `readSavedCall` 改为按请求 `selection` 与临时思考参数解析（供 `chat/prepare` 与 `POST /chat` 共用），沿用模型级合并顺序（含该端点 `fieldDiffs`）并校验账号可见、启用、授权、绑定、端点处于 `executableEndpoints ∩ nativeChatPaths`、临时思考参数合法及修订一致。调用固定身份、参数与修订；在途 `watchCall` 仅监控该账号与该端点的当前绑定，不再比较 `model_state`，也不因其他模型配置修改误杀在途流。
-3. 代理与单轮 JSON 入口切换：`apps/graph-agent/src/server/native-proxy-routes.ts`、`native-proxy.ts`、`chat-service.ts` 改为通过 `X-GraphAgent-Prepare-Id` 取出并单次消费初始化上下文，核对协议与实时授权/绑定，对原生请求体中的 `model`、`effort` 等协议原生字段执行基于上下文的轻量目标值还原与 `validateNativeBody` 校验，出站前剥离 `X-GraphAgent-Prepare-Id`。本轮原生聊天代理仅做防回显透传与取消，不做旁路 `usage` 解析、价卡锁定或延迟费用回执轮询。`POST /api/v1/graph-agent/chat` 同步按 `selection` + Chat 上下文执行。
+2. 按请求解析与在途边界：`apps/graph-agent/src/server/models/service.ts` 将 `readSavedCall` 改为按请求 `selection` 与临时思考参数解析（供 `chat/prepare` 与 `POST /chat` 共用），沿用模型级合并顺序（含该端点 `fieldDiffs`）并校验账号可见、启用、授权、绑定、端点处于 `executableEndpoints ∩ nativeChatPaths`、临时思考参数合法及修订一致。调用固定身份、参数与修订；在途 `watchCall` 仅监控该账号与该端点的当前绑定，不再比较 `model_state`，也不因其他模型配置修改误杀在途流。
+3. 代理与单轮 JSON 入口切换：`apps/graph-agent/src/server/native-proxy/routes.ts`、`native-proxy/transfer.ts`、`chat/service.ts` 改为通过 `X-GraphAgent-Prepare-Id` 取出并单次消费初始化上下文，核对协议与实时授权/绑定，对原生请求体中的 `model`、`effort` 等协议原生字段执行基于上下文的轻量目标值还原与 `validateNativeBody` 校验，出站前剥离 `X-GraphAgent-Prepare-Id`。本轮原生聊天代理仅做防回显透传与取消，不做旁路 `usage` 解析、价卡锁定或延迟费用回执轮询。`POST /api/v1/graph-agent/chat` 同步按 `selection` + Chat 上下文执行。
 4. 退役全局测试绑定与数据库 v7 迁移：
    - 移除 `saveModelSelection`、`SaveModelSelectionRequest`、`GraphModelSnapshot.savedSelection`，以及 `ModelListItem`、`ModelDetailView`、`FamilyModelItem` 上的 `isSavedTestModel`（`packages/contract/src/graph-agent/models.ts`、`model-operations.ts`）。端点勾选计算中的 `savedSelection`（表示 `endpoints.selected`）保持不变。
-   - 移除 `model-routes.ts` 的 `selection/save`、`model-service.ts` 的 `saveModelSelection`、`model-repository.ts` 的 `select`，精简 `ModelState` 为 `{ revision, active, previous }`。
+   - 移除 `models/routes.ts` 的 `selection/save`、`models/service.ts` 的 `saveModelSelection`、`models/repository.ts` 的 `select`，精简 `ModelState` 为 `{ revision, active, previous }`。
    - `apps/graph-agent/src/platform/business-database.ts` 在 `migrations` 末尾追加第 7 号迁移：采用重建表模式删除 `model_state` 的五个测试绑定列，并在同一事务内清理 `model_configs` 中 `model_type IS NULL` 且 `isConfigEmpty` 为真的孤儿空行；不修改第 1–6 号迁移。
-   - `apps/graph-agent/src/server/startup/graph-agent-upgrader.ts` 的 `inspectGraphSqlite` 在读取 `model_state` 前检查 `selected_config_id` 与 `binding_revision` 列存在性，同步 `apps/graph-agent/test/startup-upgrade.test.ts` 与 `apps/graph-agent/test/business-database.test.ts`（更新 v5→v6 回放断言并补充 v6→v7 用例）。
+   - `apps/graph-agent/src/server/startup/graph-agent-upgrader.ts` 的 `inspectGraphSqlite` 在读取 `model_state` 前检查 `selected_config_id` 与 `binding_revision` 列存在性，同步 `apps/graph-agent/test/platform/startup-upgrade.test.ts` 与 `apps/graph-agent/test/platform/business-database.test.ts`（更新 v5→v6 回放断言并补充 v6→v7 用例）。
    - 移除模型配置页界面入口：`ModelFactsPanel.vue` 的「用于测试对话」「前往测试对话」与「当前测试模型」标记，`ModelsPage.vue` 的「打开当前测试模型」，`CatalogPanel.vue` 的「测试中」标记，`CustomProvidersPanel.vue` 删除影响提示中的「当前测试模型」一行。
 5. 正式 Chat 对话界面：升级 `apps/graph-agent/ui/src/pages/TestChatPage.vue` 与 `App.vue` 导航为「对话（Chat 模式）」。界面隐藏安全策略选择器，输入工具栏接入模型选择器（顶部供应商切换 + 搜索 + 账号分组单行列表与行内目录刷新）、折叠为协议族图标（OpenAI / Anthropic / Gemini）的协议端点下拉、两行纯色离散滑块思考控件（左侧标准开关、右侧恢复模型默认；`none` / `native-state` / 能力未知时不展示任何思考控件或状态信息），保留草稿与上一轮已完成回答及固定发送元信息（`<OmniChat>` 仅按 `instanceId + contextId` 建 key），新增「环境与请求预览」抽屉，接入 SSE 候选同步与空/未加载/错误状态。
-6. 配套更新与测试：更新 `apps/graph-agent/ui/src/services/model-management.ts`、演示数据与测试夹具；`apps/graph-agent/test/server.test.ts` 增加按请求准备、`prepareId` 过期/重放/跨协议拒绝、原生字段（`model` / `effort`）基于上下文的轻量目标值还原与约束校验、临时思考越界拒绝、撤权与改绑取消、其他模型修改不中断在途流等用例；新增 `apps/graph-agent/ui/test/test-chat-page.test.ts` 覆盖选型、思考控制、锁定、草稿保留、预览抽屉与空状态。
+6. 配套更新与测试：更新 `apps/graph-agent/ui/src/services/model-management.ts`、演示数据与测试夹具；`apps/graph-agent/test/chat/mode.test.ts` 增加按请求准备、`prepareId` 过期/重放/跨协议拒绝、原生字段（`model` / `effort`）基于上下文的轻量目标值还原与约束校验、临时思考越界拒绝、撤权与改绑取消、其他模型修改不中断在途流等用例；新增 `apps/graph-agent/ui/test/test-chat-page.test.ts` 覆盖选型、思考控制、锁定、草稿保留、预览抽屉与空状态。
 
 验收：
 
@@ -102,9 +102,9 @@ flowchart LR
 步骤：
 
 1. 协议编码与 Chat 上下文：在 Core `encodeProtocolDraft` 与 `POST /chat/prepare` 中为 `gemini-generate-content` 补齐 `systemInstruction` 原生槽位编码（承载同一套 Chat 模式提示词与宿主环境快照）。
-2. 原生透明代理入口：在 `packages/contract/src/graph-agent/chat.ts` 与 `apps/graph-agent/src/server/native-proxy-routes.ts` / `native-proxy.ts` 为 Gemini 原生路径（`models/{model}:generateContent` 与 `:streamGenerateContent?alt=sse`）接入独立原生透明代理与入站校验（仍不引入跨协议翻译），并登记进入 `nativeChatPaths`。
+2. 原生透明代理入口：在 `packages/contract/src/graph-agent/chat.ts` 与 `apps/graph-agent/src/server/native-proxy/routes.ts` / `native-proxy/transfer.ts` 为 Gemini 原生路径（`models/{model}:generateContent` 与 `:streamGenerateContent?alt=sse`）接入独立原生透明代理与入站校验（仍不引入跨协议翻译），并登记进入 `nativeChatPaths`。
 3. 前端响应流解析：在 `apps/graph-agent/ui/src/services/native-chat-reply.ts` 补齐 Gemini JSON 与 SSE 响应解析（仅提取正文 `parts[].text`、公开思考 `parts[].thought === true` 与 `finishReason` 提示，不做 Token 统计或费用结算），并在对话页发送逻辑接入 Gemini 原生路径与请求体填充。
-4. 测试与文档更新：补充 `server.test.ts` 与前端解析单测，验证 `gemini-generate-content` 登记后自动进入 Chat 候选并支持流式/JSON 问答；同步更新 `native-proxy.md` 与 `02_conversation-and-messaging.md` 中的已登记原生协议表。
+4. 测试与文档更新：补充 `chat/mode.test.ts` 与前端解析单测，验证 `gemini-generate-content` 登记后自动进入 Chat 候选并支持流式/JSON 问答；同步更新 `native-proxy.md` 与 `02_conversation-and-messaging.md` 中的已登记原生协议表。
 
 验收：
 

@@ -11,7 +11,7 @@ import { AppError } from "../../errors.js";
 import type { HttpPort } from "../../ports.js";
 import { readModelJson } from "../model-response.js";
 import type { DiscoveredModel } from "../model-policy.js";
-import { openRouterBase } from "../openrouter-receipt.js";
+import { openRouterBase } from "./base.js";
 import { routerPrices, type OpenRouterSkippedItem } from "./pricing.js";
 
 const openRouterFieldLabels: Record<string, string> = {
