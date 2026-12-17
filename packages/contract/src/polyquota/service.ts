@@ -6,6 +6,7 @@ import type {
 import type { Settings } from "./dto/settings.js";
 import type {
   PublicSystemStatus,
+  PublicUsagePlanDetail,
   RedeemResetCreditOutcomeDto,
   RefreshBatchOutcomeDto,
   RefreshOutcomeDto,
@@ -17,6 +18,8 @@ export interface IPolyQuotaProductService {
   subscribe(listener: (event: PolyQuotaChangedEvent) => void): () => void;
   refreshAccount(accountId: string): Promise<ServiceResult<RefreshOutcomeDto>>;
   refreshAll(): Promise<ServiceResult<RefreshBatchOutcomeDto>>;
+  /** 档位标签点击时按需拉取的解析明细；账号不存在或无快照返回 `null`。 */
+  getUsagePlanDetail(accountId: string): Promise<ServiceResult<PublicUsagePlanDetail | null>>;
   redeemResetCredit(
     accountId: string,
     redemption: ResetCreditRedemption,

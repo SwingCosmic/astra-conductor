@@ -52,6 +52,7 @@ describe("service mode backend", () => {
         "GET /api/v1/host/capabilities",
         "POST /api/v1/host/window/show",
         "GET /api/v1/polyquota/snapshot",
+        "GET /api/v1/polyquota/accounts/:accountId/plan-detail",
         "GET /api/v1/events",
         "GET /api/v1/providers",
         "GET /api/v1/accounts/:accountId/connection",

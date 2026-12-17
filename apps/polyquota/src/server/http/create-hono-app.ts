@@ -129,6 +129,10 @@ export function createHonoApp(runtime: PolyQuotaRuntime): Hono {
     await empty(c);
     return service.refreshAll();
   });
+  route("GET", "/api/v1/polyquota/accounts/:accountId/plan-detail", (c) => {
+    const accountId = parseAccountId(c.req.param("accountId"));
+    return service.getUsagePlanDetail(accountId);
+  });
   route("POST", "/api/v1/polyquota/reset-credits/redeem", async (c) => {
     const request = parseRedeemResetCreditRequest(await body(c));
     return service.redeemResetCredit(request.accountId, request.redemption);

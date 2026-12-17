@@ -4,7 +4,7 @@ import {
 } from "@astra-conductor/contract/polyquota";
 import { defineServiceSlice, ServiceClientBase } from "@astra-conductor/shared-ui/services";
 export const withUsage = defineServiceSlice(
-  ["refreshAccount", "refreshAll", "redeemResetCredit"],
+  ["refreshAccount", "refreshAll", "redeemResetCredit", "getUsagePlanDetail"],
   (Base: typeof ServiceClientBase) =>
     class extends Base {
       refreshAccount(accountId: string) {
@@ -18,6 +18,9 @@ export const withUsage = defineServiceSlice(
           accountId,
           redemption,
         });
+      }
+      getUsagePlanDetail(accountId: string) {
+        return this.transport.request(polyQuotaOperations.getUsagePlanDetail, { accountId });
       }
     },
 );

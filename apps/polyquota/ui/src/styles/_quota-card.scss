@@ -108,7 +108,7 @@
   }
 }
 
-/* 档位标签：圆头标签（半径为高度的 50%），位于供应商名称右侧。 */
+/* 档位标签：圆头标签（半径为高度的 50%），位于供应商名称右侧；可点开解析明细。 */
 .plan-tag {
   flex: 0 0 auto;
   height: 20px;
@@ -117,6 +117,8 @@
   border-radius: 10px;
   background: var(--brand-soft);
   color: var(--brand-text);
+  cursor: pointer;
+  font-family: inherit;
   font-size: 11.5px;
   font-weight: 600;
   line-height: 18px;
@@ -141,6 +143,78 @@
   margin-left: 3px;
   cursor: help;
   font-weight: 700;
+}
+
+/* 档位解析明细 popover：Teleport 到 body 的浮层（卡片 overflow: hidden 会剪裁）。 */
+.plan-popover-backdrop {
+  position: fixed;
+  z-index: 89;
+  inset: 0;
+}
+
+.plan-popover {
+  position: fixed;
+  z-index: 90;
+  min-width: 264px;
+  max-width: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  font-size: 12px;
+}
+
+/* 明细就绪前的加载遮罩：填满面板；失败态可点击重试。 */
+.plan-popover-mask {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  color: var(--text-secondary);
+  font-size: 12px;
+
+  &.is-failed {
+    cursor: pointer;
+  }
+}
+
+.plan-popover-rows {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+
+.plan-popover-row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+
+  dt {
+    flex: 0 0 auto;
+    color: var(--text-secondary);
+  }
+
+  dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    text-align: right;
+    font-weight: 600;
+
+    code {
+      font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+  }
+}
+
+.plan-popover-hint {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 11px;
 }
 
 .switch-field {

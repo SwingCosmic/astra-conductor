@@ -23,8 +23,9 @@ export function resetCreditTypeLabel(type: string): string {
 
 /**
  * 套餐标签：直接消费主进程固化进快照的 `planLabel`（回退顺序已在主进程
- * 决定：目录 displayName → 原始标识串）。空 plan 的展示方式归 UI——当前
- * 选择不渲染标签，而不是虚构"未提供"占位。
+ * 决定：目录 displayName → 原始标识串）。空 plan 的展示方式归 UI——无窗口
+ * 的空 plan（Free / Go 形态）维持不渲染标签，有窗口的空 plan 走"无档位"
+ * 可见提示（isMissingPlan），不虚构"未提供"占位。
  */
 export function planTagLabel(usage: PublicUsage | null): string | null {
   const label = usage?.planLabel?.trim();
@@ -38,6 +39,19 @@ export function planTagLabel(usage: PublicUsage | null): string | null {
  */
 export function isUnrecognizedPlan(usage: PublicUsage | null): boolean {
   return Boolean(usage && usage.planKey === null && usage.plan.trim());
+}
+
+/**
+ * 档位缺失：快照无 plan 标识但存在用量窗口。上游停报会员等级而订阅仍有
+ * 额度（2026-12-17 观测的 Kimi 旧档账号：官方文档确认旧档不受新会员体系
+ * 影响、仍在服务端存在，但 /usages 不再携带等级）。倍率同样按默认档估算，
+ * 标签必须可见——无声消失会让漂移样本无从收集。无窗口的空 plan（Free /
+ * Go 形态）是"无档位也无额度"的正常状态，不属于此类。
+ */
+export function isMissingPlan(usage: PublicUsage | null): boolean {
+  return Boolean(
+    usage && !usage.plan.trim() && usage.groups.some((group) => group.quotas.length > 0),
+  );
 }
 
 /**

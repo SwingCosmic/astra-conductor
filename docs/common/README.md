@@ -66,6 +66,7 @@
 - [OmniRoute 手工抽取基线](./core/omniroute-manual-extraction-baseline.md)
 - [OmniRoute 同步工具形态设计](./core/omniroute-sync-tool-design.md)
 - [2026-10 供应商档位漂移与包结构排查](./core/2026-10-drift-review/README.md)
+- [供应商档位变动日志](./core/tier-drift-log/README.md)（持续维护）：基线评审之后的上游档位变动，按时间顺序记录
 
 供应商接入与标识类专项见上文「供应商平台 · 需求专项」。
 

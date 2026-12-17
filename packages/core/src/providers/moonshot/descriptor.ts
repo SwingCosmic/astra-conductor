@@ -27,7 +27,14 @@ export const KIMI_CLI_IDENTITY_OPTION: ProviderAuthOptionDescriptor = {
 // 即 go 0.5 / plus 1 / pro 2 / max 7 / ultra 14（Kimi Code 与会员共享同一额度，见
 // https://www.kimi.com/code/docs/kimi-code/membership.html）。Free 与 Go 不含
 // Kimi Code 额度：没有窗口就不参与加权；Go 仍按官方倍数取值，Free 取目录内
-// 最小档。旧档仍可继续使用，按 legacy 保留，倍率取默认中档。
+// 最小档。旧档仍可继续使用，按 legacy 保留。旧档倍率 2026-12-17 按价格阶梯
+// 预估（inferred，随样本回填）：旧档 ¥49 / ¥99 / ¥199 / ¥699 与新档
+// Go / Plus / Pro / Max 同价位对应，取同位新档已发布倍数（andante 0.5 /
+// moderato 1 / allegretto 2 / allegro 7）；Vivace 未公开定价，按位置取 Ultra
+// 档 14。2026-12-17 观测：旧档（tempo）账号的 /usages 停报会员等级而额度
+// 窗口仍在——官方文档确认旧档不受新会员体系影响，停报原因待样本
+// （见 docs/common/core/tier-drift-log/2026-12-17-kimi-legacy-level-missing.md）。
+// 空 plan 在 UI 以"无档位?"可见提示（isMissingPlan），数据层不合成档位标识。
 const KIMI_MEMBERSHIP_PRICING_URL = "https://www.kimi.com/help/membership/membership-pricing";
 const kimiPlanVerifiedAt = "2026-12-03";
 const kimiCodePlans: ProviderDescriptor["offerings"][number]["plans"] = [
@@ -87,7 +94,7 @@ const kimiCodePlans: ProviderDescriptor["offerings"][number]["plans"] = [
     key: "andante",
     displayName: "Andante",
     match: ["andante"],
-    multiplier: 5,
+    multiplier: 0.5,
     source: "inferred",
     legacy: true,
   },
@@ -95,7 +102,7 @@ const kimiCodePlans: ProviderDescriptor["offerings"][number]["plans"] = [
     key: "moderato",
     displayName: "Moderato",
     match: ["moderato"],
-    multiplier: 5,
+    multiplier: 1,
     source: "inferred",
     legacy: true,
   },
@@ -103,7 +110,7 @@ const kimiCodePlans: ProviderDescriptor["offerings"][number]["plans"] = [
     key: "allegretto",
     displayName: "Allegretto",
     match: ["allegretto"],
-    multiplier: 5,
+    multiplier: 2,
     source: "inferred",
     legacy: true,
   },
@@ -111,7 +118,7 @@ const kimiCodePlans: ProviderDescriptor["offerings"][number]["plans"] = [
     key: "allegro",
     displayName: "Allegro",
     match: ["allegro"],
-    multiplier: 5,
+    multiplier: 7,
     source: "inferred",
     legacy: true,
   },
@@ -119,7 +126,7 @@ const kimiCodePlans: ProviderDescriptor["offerings"][number]["plans"] = [
     key: "vivace",
     displayName: "Vivace",
     match: ["vivace"],
-    multiplier: 5,
+    multiplier: 14,
     source: "inferred",
     legacy: true,
   },

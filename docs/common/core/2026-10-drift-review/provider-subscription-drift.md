@@ -7,6 +7,7 @@
 | 排查范围 | `packages/core` 计划目录（descriptor / catalog / 倍率消费点）、`references/omniroute` 上游增量与叶子名称归一化、core → 契约包 → UI 的套餐展示名称链路、各供应商官方定价与档位公告、社区项目的档位字符串观测 |
 | 上游基线 | `references/omniroute` @ `3ee283bb944d6d62cc219f74317d5186942e1780`（上游 `origin/main` 领先 15 个提交，§2） |
 | 关联 | 结构侧问题与前置（解析点上移、契约瘦身、校验归属）见同目录 [core 与 contract 包的代码组织结构问题](./core-contract-structure.md) |
+| 后续变动 | 2026-10 评审后的上游档位变动按时间顺序记录于 [供应商档位变动日志](../tier-drift-log/README.md)，本文不再续写，只保留评审时的问题现状 |
 
 ## 1. 结论摘要
 

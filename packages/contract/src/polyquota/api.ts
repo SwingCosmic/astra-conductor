@@ -5,6 +5,7 @@ import type { PolyQuotaChangedEvent, PolyQuotaSnapshot } from "./dto/snapshot.js
 import type { Settings } from "./dto/settings.js";
 import type {
   PublicSystemStatus,
+  PublicUsagePlanDetail,
   RedeemResetCreditOutcomeDto,
   RedeemResetCreditRequest,
   RefreshBatchOutcomeDto,
@@ -30,6 +31,10 @@ export const polyQuotaOperations = {
     (input) => `${prefix}/accounts/${encodeURIComponent(input.accountId)}/refresh`,
   ),
   refreshAll: apiOperation<void, RefreshBatchOutcomeDto>("POST", `${prefix}/accounts/refresh-all`),
+  getUsagePlanDetail: apiOperation<{ accountId: string }, PublicUsagePlanDetail | null>(
+    "GET",
+    (input) => `${prefix}/accounts/${encodeURIComponent(input.accountId)}/plan-detail`,
+  ),
   redeemResetCredit: apiOperation<RedeemResetCreditRequest, RedeemResetCreditOutcomeDto>(
     "POST",
     `${prefix}/reset-credits/redeem`,

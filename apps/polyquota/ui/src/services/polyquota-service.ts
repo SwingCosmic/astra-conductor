@@ -221,6 +221,28 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
     return Promise.resolve({ ok: true, value: { source: "manual", outcomes: [] } });
   }
 
+  /** 演示数据没有目录：倍率无法计算落 `null`，其余字段从演示快照直接投影。 */
+  getUsagePlanDetail(accountId: string): ReturnType<IPolyQuotaService["getUsagePlanDetail"]> {
+    const account = this.snapshot.accounts.find((item) => item.id === accountId);
+    const usage = this.snapshot.usageByAccountId[accountId];
+    if (!account || !usage) return Promise.resolve({ ok: true, value: null });
+    return Promise.resolve({
+      ok: true,
+      value: {
+        accountId,
+        provider: account.provider,
+        offeringId: account.offeringId,
+        plan: usage.plan,
+        rawPlanLabel: null,
+        planKey: usage.planKey,
+        planDisplayName: usage.planKey ? usage.planLabel : null,
+        planLegacy: usage.planLegacy === true,
+        multiplier: null,
+        fetchedAt: usage.fetchedAt,
+      },
+    });
+  }
+
   redeemResetCredit(
     accountId: string,
     redemption: Parameters<IPolyQuotaService["redeemResetCredit"]>[1],

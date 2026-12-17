@@ -20,6 +20,7 @@ import {
   catalogPresentations,
   extraLabel,
   isLegacyPlan,
+  isMissingPlan,
   isUnrecognizedPlan,
   planTagLabel,
   quotaLabel,
@@ -383,6 +384,35 @@ describe("desktop account UI", () => {
     expect(isUnrecognizedPlan(resolvedUsage("mystery-tier", null, "mystery-tier"))).toBe(true);
     expect(isUnrecognizedPlan(resolvedUsage("prolite", "pro-100", "Pro 100"))).toBe(false);
     expect(isUnrecognizedPlan(resolvedUsage("", null, null))).toBe(false);
+    // 档位缺失（有窗口但上游停报等级，如 2026-12-17 的 Kimi 旧档观测）必须
+    // 可见；无窗口的空 plan 是 Free / Go 的正常形态，不算缺失。
+    const withWindows = (plan: string) =>
+      ({
+        ...resolvedUsage(plan, plan ? "plus" : null, plan || null),
+        groups: [
+          {
+            key: "default",
+            displayName: null,
+            quotas: [
+              {
+                key: "weekly",
+                displayName: null,
+                windowSeconds: 604_800,
+                used: 0,
+                total: 100,
+                remaining: 100,
+                remainingPercentage: 100,
+                resetAt: null,
+                unlimited: false,
+              },
+            ],
+          },
+        ],
+      }) satisfies PublicUsage;
+    expect(isMissingPlan(withWindows(""))).toBe(true);
+    expect(isMissingPlan(withWindows("plus"))).toBe(false);
+    expect(isMissingPlan(resolvedUsage("", null, null))).toBe(false);
+    expect(isMissingPlan(null)).toBe(false);
     // 占位符跟随名称首字符；未知 offering 不回退到第一行。
     expect(catalogRow("grok-build").mark).toBe("G");
     const unknown = accountPresentation(
@@ -588,6 +618,163 @@ describe("desktop account UI", () => {
     expect(tag.attributes("title")).toContain("未识别的订阅档位");
     // 未识别档位无从判断新旧，不展示旧版标记。
     expect(wrapper.find(".plan-tag-legacy").exists()).toBe(false);
+  });
+
+  it("renders a visible placeholder tag when a windowed account carries no plan at all", () => {
+    // 2026-12-17 Kimi 旧档观测：/usages 停报会员等级而额度窗口仍在——标签若
+    // 无声消失，漂移样本就无从收集。占位"无档位?"与未识别共用虚线问号提示。
+    const wrapper = mount(QuotaCard, {
+      props: {
+        account: { ...account, provider: "moonshot", offeringId: "kimi-code-cn" },
+        busy: false,
+        providers: providerCatalogFixture,
+        usage: {
+          accountId: account.id,
+          plan: "",
+          planKey: null,
+          planLabel: null,
+          overallRemainingPercentage: 42,
+          groups: [
+            {
+              key: "default",
+              displayName: null,
+              quotas: [
+                {
+                  key: "session",
+                  displayName: null,
+                  windowSeconds: 18_000,
+                  used: 58,
+                  total: 100,
+                  remaining: 42,
+                  remainingPercentage: 42,
+                  resetAt: null,
+                  unlimited: false,
+                },
+              ],
+            },
+          ],
+          extras: [],
+          resetCredits: null,
+          fetchedAt: "2026-12-17T00:00:00.000Z",
+        },
+      },
+    });
+    const tag = wrapper.get(".plan-tag");
+    expect(tag.text()).toBe("无档位?");
+    expect(tag.classes()).toContain("is-unrecognized");
+    expect(tag.attributes("title")).toContain("上游未返回会员等级");
+    // 无窗口的空 plan（Free / Go 形态）维持不渲染标签。
+    const windowless = mount(QuotaCard, {
+      props: {
+        account,
+        busy: false,
+        providers: providerCatalogFixture,
+        usage: {
+          accountId: account.id,
+          plan: "",
+          planKey: null,
+          planLabel: null,
+          overallRemainingPercentage: null,
+          groups: [{ key: "default", displayName: null, quotas: [] }],
+          extras: [],
+          resetCredits: null,
+          fetchedAt: "2026-12-17T00:00:00.000Z",
+        },
+      },
+    });
+    expect(windowless.find(".plan-tag").exists()).toBe(false);
+  });
+
+  it("opens the plan detail popover from the plan tag with raw identifiers and resolved keys", async () => {
+    // 2026-12-16 真实样本形态：上游原文 SuperGrokLite，目录解析 plus（1x）。
+    const service = serviceWithSnapshot(snapshot([]), {
+      getUsagePlanDetail: vi.fn().mockResolvedValue({
+        ok: true as const,
+        value: {
+          accountId: account.id,
+          provider: "xai",
+          offeringId: "grok-build",
+          plan: "SuperGrokLite",
+          rawPlanLabel: null,
+          planKey: "plus",
+          planDisplayName: "Plus",
+          planLegacy: false,
+          multiplier: 1,
+          fetchedAt: "2026-12-16T00:00:00.000Z",
+        },
+      }),
+    });
+    const wrapper = mount(QuotaCard, {
+      props: {
+        account: { ...account, provider: "xai", offeringId: "grok-build" },
+        busy: false,
+        providers: providerCatalogFixture,
+        usage: {
+          accountId: account.id,
+          plan: "SuperGrokLite",
+          planKey: "plus",
+          planLabel: "Plus",
+          overallRemainingPercentage: 99,
+          groups: [],
+          extras: [],
+          resetCredits: null,
+          fetchedAt: "2026-12-16T00:00:00.000Z",
+        },
+      },
+      global: { provide: { [polyQuotaServiceKey as symbol]: service } },
+    });
+    // 浮层经 Teleport 渲染到 body（卡片 overflow: hidden 会剪裁）。
+    expect(document.querySelector(".plan-popover")).toBeNull();
+    await wrapper.get(".plan-tag").trigger("click");
+    await flushPromises();
+    const popover = document.querySelector(".plan-popover");
+    expect(popover?.textContent).toContain("SuperGrokLite");
+    expect(popover?.textContent).toContain("Plus");
+    expect(popover?.textContent).toContain("1x");
+    await document
+      .querySelector(".plan-popover-backdrop")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector(".plan-popover")).toBeNull();
+  });
+
+  it("shows a retryable failure mask in the popover when the detail request fails", async () => {
+    // 孤立挂载没有宿主服务：遮罩态给出可见失败提示（原始标识始终在标签上可见）。
+    const wrapper = mount(QuotaCard, {
+      props: {
+        account,
+        busy: false,
+        providers: providerCatalogFixture,
+        usage: {
+          accountId: account.id,
+          plan: "ChatGPT Super Ultra",
+          planKey: null,
+          planLabel: "ChatGPT Super Ultra",
+          overallRemainingPercentage: 80,
+          groups: [],
+          extras: [],
+          resetCredits: null,
+          fetchedAt: "2026-09-24T00:00:00.000Z",
+        },
+      },
+    });
+    await wrapper.get(".plan-tag").trigger("click");
+    await flushPromises();
+    const popover = document.querySelector(".plan-popover");
+    expect(popover?.querySelector(".plan-popover-mask")?.textContent).toContain("获取失败");
+    // 失败态点击遮罩重试：仍无服务，保持失败提示。
+    await document
+      .querySelector(".plan-popover-mask")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector(".plan-popover-mask")?.classList.contains("is-failed")).toBe(
+      true,
+    );
+    await document
+      .querySelector(".plan-popover-backdrop")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector(".plan-popover")).toBeNull();
   });
 
   it("shows a legacy badge next to the plan tag for catalog legacy plans", () => {

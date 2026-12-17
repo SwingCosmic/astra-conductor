@@ -13,6 +13,7 @@ import {
   type PublicOperationState,
   type PublicSystemStatus,
   type PublicUsage,
+  type PublicUsagePlanDetail,
   type RedeemResetCreditOutcomeDto,
   type RefreshBatchOutcomeDto,
   type RefreshOutcomeDto,
@@ -25,6 +26,8 @@ import {
   type CredentialService,
   type CredentialMutationGate,
   computeCompositeRemaining,
+  matchOfferingPlan,
+  planMultiplier,
   supportsSubscriptionUsage,
   toPublicAccount,
   toPublicProviderDescriptor,
@@ -249,9 +252,22 @@ export class PolyQuotaApplicationService {
         this.polling
           .refresh(accountId)
           .then((outcome) => this.reconcilePendingResetCreditUses(outcome))
-          .then((outcome) => toRefreshOutcome(outcome, this.offeringIdOf(accountId))),
+          .then((outcome) => {
+            this.logPlanResolution(outcome);
+            return toRefreshOutcome(outcome, this.offeringIdOf(accountId));
+          }),
       ["accounts", "usage"],
     );
+  }
+
+  /** 档位标签点击时按需拉取的解析明细；不随快照下发以保持常驻 DTO 精简。 */
+  async getUsagePlanDetail(accountId: string): Promise<PublicUsagePlanDetail | null> {
+    if (this.options.visibleAccountIds?.()?.has(accountId) === false) return null;
+    const account = this.storage.accounts.get(accountId);
+    if (!account || !supportsSubscriptionUsage(account, this.options.registry)) return null;
+    const snapshot = this.storage.snapshots.get(accountId);
+    if (!snapshot) return null;
+    return resolvePlanDetail(account, snapshot);
   }
 
   refreshAll(source: RefreshSource = "manual"): Promise<RefreshBatchOutcomeDto> {
@@ -273,7 +289,10 @@ export class PolyQuotaApplicationService {
             : this.polling.refreshAll())
         )
           .map((outcome) => this.reconcilePendingResetCreditUses(outcome))
-          .map((outcome) => toRefreshOutcome(outcome, this.offeringIdOf(outcome.accountId))),
+          .map((outcome) => {
+            this.logPlanResolution(outcome);
+            return toRefreshOutcome(outcome, this.offeringIdOf(outcome.accountId));
+          }),
       }),
       ["accounts", "usage"],
     );
@@ -321,6 +340,7 @@ export class PolyQuotaApplicationService {
         const refreshed = this.reconcilePendingResetCreditUses(
           await this.polling.refresh(accountId),
         );
+        this.logPlanResolution(refreshed);
         let remainingResetCredits: number | null = null;
         if (redemption.kind === "item") {
           const currentSnapshot =
@@ -517,6 +537,30 @@ export class PolyQuotaApplicationService {
     return this.storage.accounts.get(accountId)?.offeringId ?? null;
   }
 
+  /**
+   * 刷新样本日志：每次成功刷新把上游原始档位标识与目录解析结果落一行，
+   * 供档位漂移（供应商改版换串）的样本收集；不含凭据与个人标识。
+   */
+  private logPlanResolution(outcome: RefreshOutcome): void {
+    if (outcome.status !== "updated") return;
+    const account = this.storage.accounts.get(outcome.accountId);
+    if (!account) return;
+    const { plan, rawPlanLabel, fetchedAt } = outcome.snapshot;
+    const matched = matchOfferingPlan(account.offeringId, plan);
+    console.info("PolyQuota plan sample", {
+      accountId: outcome.accountId,
+      provider: account.provider,
+      offeringId: account.offeringId,
+      plan,
+      rawPlanLabel: rawPlanLabel?.trim() || null,
+      planKey: matched?.key ?? null,
+      planDisplayName: matched?.displayName ?? null,
+      planLegacy: matched?.legacy === true,
+      multiplier: planMultiplier(account.offeringId, plan),
+      fetchedAt,
+    });
+  }
+
   private commit(reasons: PolyQuotaChangeReason[]): void {
     if (this.disposed) return;
     this.revision += 1;
@@ -582,6 +626,23 @@ export class PolyQuotaApplicationService {
     this.storage.snapshots.save(reconciled.snapshot);
     return { ...outcome, snapshot: reconciled.snapshot };
   }
+}
+
+/** 档位解析明细投影：目录匹配是 core 唯一实现，原始字段原样透出。 */
+function resolvePlanDetail(account: Account, snapshot: UsageSnapshot): PublicUsagePlanDetail {
+  const matched = matchOfferingPlan(account.offeringId, snapshot.plan);
+  return {
+    accountId: account.id,
+    provider: account.provider,
+    offeringId: account.offeringId,
+    plan: snapshot.plan,
+    rawPlanLabel: snapshot.rawPlanLabel?.trim() || null,
+    planKey: matched?.key ?? null,
+    planDisplayName: matched?.displayName ?? null,
+    planLegacy: matched?.legacy === true,
+    multiplier: planMultiplier(account.offeringId, snapshot.plan),
+    fetchedAt: snapshot.fetchedAt,
+  };
 }
 
 function toRefreshOutcome(outcome: RefreshOutcome, offeringId: string | null): RefreshOutcomeDto {

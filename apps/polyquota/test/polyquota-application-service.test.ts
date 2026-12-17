@@ -2,6 +2,7 @@ import { describe, expect, it, vi, type Mock } from "vitest";
 import {
   CredentialVault,
   CredentialMutationGate,
+  DEFAULT_PLAN_MULTIPLIER,
   MemoryStorage,
   ProviderRegistry,
   computeCompositeRemaining,
@@ -349,6 +350,70 @@ describe("PolyQuotaApplicationService", () => {
       plan: "ChatGPT Super Ultra",
       planKey: null,
       planLabel: "ChatGPT Super Ultra",
+    });
+  });
+
+  it("returns plan resolution detail on demand for the plan tag popover", async () => {
+    // 2026-12-16 真实样本：改版后 Plus 档上报内部串 SuperGrokLite，目录解析 plus（1x）。
+    const grokAccount = {
+      ...account,
+      provider: "xai",
+      offeringId: "grok-build",
+      stableIdentity: "xai:test",
+    };
+    const { service, storage } = createService(grokAccount);
+    storage.snapshots.save({
+      ...refreshOutcome.snapshot,
+      plan: "SuperGrokLite",
+      rawPlanLabel: "SuperGrok Lite",
+    });
+    expect(await service.getUsagePlanDetail(grokAccount.id)).toEqual({
+      accountId: grokAccount.id,
+      provider: "xai",
+      offeringId: "grok-build",
+      plan: "SuperGrokLite",
+      rawPlanLabel: "SuperGrok Lite",
+      planKey: "plus",
+      planDisplayName: "Plus",
+      planLegacy: false,
+      multiplier: 1,
+      fetchedAt: refreshOutcome.snapshot.fetchedAt,
+    });
+  });
+
+  it("falls back to the default multiplier for unrecognized plans and hides out-of-scope detail", async () => {
+    const { service, storage } = createService(account);
+    storage.snapshots.save({
+      ...refreshOutcome.snapshot,
+      plan: "ChatGPT Super Ultra",
+    });
+    expect(await service.getUsagePlanDetail(account.id)).toMatchObject({
+      plan: "ChatGPT Super Ultra",
+      planKey: null,
+      planDisplayName: null,
+      planLegacy: false,
+      multiplier: DEFAULT_PLAN_MULTIPLIER,
+    });
+    expect(await service.getUsagePlanDetail("missing-account")).toBeNull();
+    const hidden = createService(account, undefined, false, new Set(["other-account"]));
+    expect(await hidden.service.getUsagePlanDetail(account.id)).toBeNull();
+  });
+
+  it("logs the plan sample with resolved keys on every successful refresh", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { service } = createService(account);
+    await service.refreshAccount(account.id);
+    const sample = info.mock.calls.find(([message]) => message === "PolyQuota plan sample");
+    expect(sample?.[1]).toMatchObject({
+      accountId: account.id,
+      provider: "openai",
+      offeringId: "codex",
+      plan: "plus",
+      planKey: "plus",
+      planDisplayName: "Plus",
+      planLegacy: false,
+      multiplier: 1,
+      fetchedAt: refreshOutcome.snapshot.fetchedAt,
     });
   });
 

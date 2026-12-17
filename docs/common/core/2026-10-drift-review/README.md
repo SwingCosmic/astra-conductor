@@ -5,6 +5,7 @@
 | 状态 | 第一批（结构侧）已于 2026-10-15 实施并通过 typecheck/build（当时未运行测试，后续批次已补跑全量）；第二批（数据侧·订阅目录与 vendor 叶子）已于 2026-10-15 实施并通过全量测试 / typecheck / build / format；真实账号抽查与样本回填留待统一验收 |
 | 更新日期 | 2026-10-15 |
 | 排查范围 | `packages/core` 计划目录与倍率消费点、`packages/core/src/vendor/omniroute` 上游与叶子归一化、core → 契约包 → UI 的套餐展示名称链路、`packages/polyquota-contract` 能力边界与工程健康度 |
+| 后续变动 | 评审之后的上游档位变动按时间顺序记录于 [供应商档位变动日志](../tier-drift-log/README.md)，本目录不再续写，只保留评审时的问题现状 |
 
 ## 问题
 

@@ -22,12 +22,14 @@ import {
   extraLabel,
   groupLabel,
   isLegacyPlan,
+  isMissingPlan,
   isUnrecognizedPlan,
   planTagLabel,
   remainingTone,
   resetCreditTypeLabel,
   shortTimeLabel,
 } from "../presentation";
+import PlanDetailPopover from "./PlanDetailPopover.vue";
 import QuotaMeter from "./QuotaMeter.vue";
 import "@astra-conductor/shared-ui/styles/patterns/dialog";
 
@@ -64,8 +66,12 @@ const accountSubtitle = computed(() => {
   return display.secondary ? `${display.primary} · ${display.secondary}` : display.primary;
 });
 const cardTone = computed(() => remainingTone(props.usage?.overallRemainingPercentage ?? null));
-const planName = computed(() => planTagLabel(props.usage));
+// 档位缺失（有窗口但上游停报等级）时以"无档位"占位展示，避免标签无声消失。
+const planMissing = computed(() => isMissingPlan(props.usage));
+const planName = computed(() => planTagLabel(props.usage) ?? (planMissing.value ? "无档位" : null));
 const planUnrecognized = computed(() => isUnrecognizedPlan(props.usage));
+// 未识别与缺失同属"目录未命中、倍率按默认档估算"，共用虚线问号提示。
+const planUnmatched = computed(() => planUnrecognized.value || planMissing.value);
 const planLegacy = computed(() => isLegacyPlan(props.usage));
 const resetCredits = computed(() => props.usage?.resetCredits ?? null);
 const resetCreditsCount = computed(() => {
@@ -100,6 +106,18 @@ function toggleGroup(key: string): void {
   else collapsed.add(key);
 }
 
+/*
+ * 档位标签 popover：明细内容与请求在 PlanDetailPopover 内闭环（加载遮罩 +
+ * 单 v-if 切换），卡片只持开合状态。卡片 overflow: hidden 会剪裁浮层，
+ * 故经 Teleport 渲染到 body。
+ */
+const planPopoverOpen = ref(false);
+const planTagButton = ref<HTMLButtonElement | null>(null);
+
+function togglePlanPopover(): void {
+  planPopoverOpen.value = !planPopoverOpen.value;
+}
+
 /** 分体消耗：带对应重置卡 id；兑换协议会重新校验列表。 */
 function useResetCreditItem(item: { id: string; type: string }): void {
   const label = resetCreditTypeLabel(item.type);
@@ -127,18 +145,25 @@ function useAggregateResetCredit(type: string | null): void {
       <div class="provider-identity">
         <div class="provider-title">
           <h2 :title="presentation.name">{{ presentation.name }}</h2>
-          <span
+          <button
             v-if="planName"
+            type="button"
+            ref="planTagButton"
             class="plan-tag"
-            :class="{ 'is-unrecognized': planUnrecognized }"
+            :class="{ 'is-unrecognized': planUnmatched }"
+            :aria-expanded="planPopoverOpen"
+            aria-haspopup="dialog"
             :title="
               planUnrecognized
                 ? '未识别的订阅档位：展示为上游原文，聚合评分按默认倍率估算'
-                : undefined
+                : planMissing
+                  ? '上游未返回会员等级：聚合评分按默认倍率估算'
+                  : '查看订阅档位解析明细'
             "
+            @click="togglePlanPopover"
           >
-            {{ planName }}<span v-if="planUnrecognized" class="plan-tag-mark">?</span>
-          </span>
+            {{ planName }}<span v-if="planUnmatched" class="plan-tag-mark">?</span>
+          </button>
           <span
             v-if="planLegacy"
             class="plan-tag plan-tag-legacy"
@@ -160,6 +185,16 @@ function useAggregateResetCredit(type: string | null): void {
         <span class="switch-label">{{ account.enabled ? "已启用" : "已停用" }}</span>
       </label>
     </header>
+
+    <Teleport to="body">
+      <PlanDetailPopover
+        v-if="planPopoverOpen"
+        :account="account"
+        :usage="usage"
+        :anchor-el="planTagButton"
+        @close="planPopoverOpen = false"
+      />
+    </Teleport>
 
     <div v-if="usage" class="quota-card-body">
       <p v-if="!hasQuotas" class="empty-quota">当前订阅暂无额度信息</p>

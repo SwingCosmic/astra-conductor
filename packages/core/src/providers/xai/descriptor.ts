@@ -29,18 +29,21 @@ export const xAiDescriptor: ProviderDescriptor = {
       // 2026-10-12 起官方名称 The X Subscription，捆绑 Grok / Grok Bot / Cursor / X）。
       // 真实样本校准（2026-10-15 观测、2026-11-17 账号确认）：改版后 Premium 档
       // 上报 `GrokPro`——xAI 沿用了内部档位串，故 `grokpro` 精确键归 Premium；
-      // 其余档位按同形态补 `Grok<X>` 防御正则，`\b<X>\b` 兜底未知的单词形态
-      // （单词边界避免 `super` 误吞 `supergrok`）。旧 SuperGrok 档按 legacy 保留
-      // 以兼容存量账号（xAI 未公布存量截止时间，legacyUntil 省略）。
+      // 2026-12-16 观测：改版后 Plus 档上报 `SuperGrokLite`（新四档复用内部档位
+      // 串的第二例，Plus 映射 SuperGrok 家族最便宜档），故 `superGrokLite` 精确键
+      // 归 Plus，`/^super\s*grok\s*lite$/` 同形态覆盖空白变体。其余档位暂按
+      // `Grok<X>` 防御正则兜底（内部串形态待样本收敛），`\b<X>\b` 兜未知的单词
+      // 形态（单词边界避免 `super` 误吞 `supergrok`）。旧 SuperGrok 档按 legacy
+      // 保留以兼容存量账号（xAI 未公布存量截止时间，legacyUntil 省略）。
       plans: [
         {
           key: "plus",
           displayName: "Plus",
-          match: ["plus", /^grok\s*plus$/, /\bplus\b/],
+          match: ["plus", "superGrokLite", /^grok\s*plus$/, /^super\s*grok\s*lite$/, /\bplus\b/],
           multiplier: 1,
           source: "published",
           sourceUrl: "https://x.ai/pricing",
-          verifiedAt: "2026-10-14",
+          verifiedAt: "2026-12-16",
         },
         {
           key: "premium",

@@ -4,6 +4,7 @@
 | --- | --- |
 | 状态 | 已于 2026-10-15 随数据侧批次落地（各 descriptor 逐条核对实施）；同日按真实账号回填修正 §5（copilot_plan 短词键，见其注）。2026-11-17 复核并落地：codex 官方美元档名统一与 2026-10-29 allowance 变动（§2）、grok `GrokPro` 样本归属 Premium（§4）、antigravity 统一订阅口径复核无变化（§7） |
 | 更新日期 | 2026-11-17 |
+| 后续变动 | 2026-11-17 之后的档位变动按时间顺序记录于 [供应商档位变动日志](../tier-drift-log/README.md)，本文只保留当时的目录现状 |
 | 依据 | 已确认的两条数据规则与三层语义（[数据侧文档](./provider-subscription-drift.md)§7）；倍率与档位事实见其 §3 与参考来源 |
 | 前置 | 正则键依赖[结构侧](./core-contract-structure.md)§5.1（解析点上移、match 退出 IPC）先行落地——已于 2026-10-15 完成 |
 
@@ -50,7 +51,7 @@
 
 | id | 数据标识符（match） | 展示文字（displayName） | 倍率 | 备注 |
 | --- | --- | --- | --- | --- |
-| `plus` | `plus`、`/^grok plus$/`、`/\bplus\b/` | Plus | **1** | published，新增 |
+| `plus` | `plus`、`superGrokLite`、`/^grok plus$/`、`/^super grok lite$/`、`/\bplus\b/` | Plus | **1** | published，新增；`superGrokLite` 键 2026-12-16 增补（沿革见 [tier-drift-log](../tier-drift-log/2026-12-16-grok-plus-supergroklite.md)） |
 | `premium` | `premium`、`grokpro`、`/^grok premium$/`、`/\bpremium\b/` | Premium | **4** | published，新增；`grokpro` 键 2026-11-17 移入本条（见注） |
 | `super` | `super`、`/^grok super$/`、`/\bsuper\b/` | Super | **15** | published，新增 |
 | `ultra` | `ultra`、`/^grok ultra$/`、`/\bultra\b/` | Ultra | **50** | published，新增 |
@@ -58,7 +59,7 @@
 | `supergrok-heavy` | `supergrok heavy`、`supergrokheavy` | SuperGrok Heavy | 20 | 原值（inferred）；**legacy**，`legacyUntil` 省略 |
 | `grok-build` | `grok build` | Grok Build | 5 | 原值（inferred）；tier 缺失的兜底合成标识，非订阅档，不标 legacy |
 
-注：新档位键先按推测形态 + 防御性正则落地（`super` 用单词边界避免误吞 `supergrok`）。`GrokPro` 归属已定（2026-10-15 观测、2026-11-17 账号确认实际套餐为统一订阅 Premium）：改版后 Premium 档沿用内部档位串 `GrokPro`——xAI 将存量 SuperGrok 并入 Premium 后字符串不变，故 `grokpro` 精确键移入 `premium`（4x），legacy `supergrok-pro` 保留全名键兼容仍上报全名的存量账号；本机账号卡片自此解析为 Premium（4x），不再误挂"旧版"。其余档位按同一形态补 `/^grok\s*<X>$/` 防御正则（`GrokPlus` / `GrokSuper` / `GrokUltra` 待样本收敛为精确键），`\b<X>\b` 只兜未知单词形态。
+注：新档位键先按推测形态 + 防御性正则落地（`super` 用单词边界避免误吞 `supergrok`）。`GrokPro` 归属已定（2026-10-15 观测、2026-11-17 账号确认实际套餐为统一订阅 Premium）：改版后 Premium 档沿用内部档位串 `GrokPro`——xAI 将存量 SuperGrok 并入 Premium 后字符串不变，故 `grokpro` 精确键移入 `premium`（4x），legacy `supergrok-pro` 保留全名键兼容仍上报全名的存量账号；本机账号卡片自此解析为 Premium（4x），不再误挂"旧版"。其余档位按同一形态补 `/^grok\s*<X>$/` 防御正则（`GrokPlus` / `GrokSuper` / `GrokUltra` 待样本收敛为精确键），`\b<X>\b` 只兜未知单词形态。`superGrokLite` 键的样本依据与后续档位样本见 [供应商档位变动日志](../tier-drift-log/README.md)。
 
 ## 5. GitHub Copilot（`github-copilot`，offering `github-copilot`）
 

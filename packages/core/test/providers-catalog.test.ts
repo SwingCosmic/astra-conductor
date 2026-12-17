@@ -411,6 +411,14 @@ describe("provider plan catalog", () => {
     expect(planMultiplier("antigravity", "Ultra")).toBe(20);
     expect(planMultiplier("grok-build", "SuperGrok Pro")).toBe(5);
     expect(planMultiplier("grok-build", "SuperGrok Heavy")).toBe(20);
+    // 2026-12-16 真实样本：改版后 Plus 档上报内部档位串 SuperGrokLite（同
+    // Premium→GrokPro 先例），精确键与空白变体都归 plus（1x），不再落默认 5x。
+    expect(planMultiplier("grok-build", "SuperGrokLite")).toBe(1);
+    expect(matchOfferingPlan("grok-build", "SuperGrokLite")).toMatchObject({
+      key: "plus",
+      displayName: "Plus",
+    });
+    expect(planMultiplier("grok-build", "super_grok_lite")).toBe(1);
     expect(planMultiplier("opencode-go", "OpenCode Go")).toBe(5);
     // AI Credits 合计口径（7000/1500 ≈ 4.6）与新增 Max 档（20000/1500 ≈ 13.3）。
     // copilot_plan 实测为短词（free / pro / PRO_PLUS / business …），与
@@ -434,12 +442,17 @@ describe("provider plan catalog", () => {
     // Kimi Code：数据层标识是叶子层映射后的档位名。旧档按 legacy 保留。新档倍率来自
     // 官方会员定价页的 Agent 额度倍数（相对 Go：Plus 2 / Pro 4 / Max 14 / Ultra 28，
     // 2026-12-03 核实），按 Plus = 1 折算并标记 published，带出处与核实时间。
-    expect(planMultiplier("kimi-code-cn", "Allegro")).toBe(5);
+    // 旧档倍率 2026-12-17 按价格阶梯预估（inferred）：旧档 ¥49/99/199/699 与新档
+    // Go/Plus/Pro/Max 同价位对应，取同位新档已发布倍数；Vivace 未公开定价，
+    // 按位置取 Ultra 档 14。
+    expect(planMultiplier("kimi-code-cn", "Allegro")).toBe(7);
     expect(matchOfferingPlan("kimi-code-cn", "Allegro")).toMatchObject({
       key: "allegro",
       legacy: true,
     });
-    expect(planMultiplier("kimi-code-global", "moderato")).toBe(5);
+    expect(planMultiplier("kimi-code-cn", "Andante")).toBe(0.5);
+    expect(planMultiplier("kimi-code-cn", "Allegretto")).toBe(2);
+    expect(planMultiplier("kimi-code-global", "moderato")).toBe(1);
     for (const [plan, multiplier] of [
       ["go", 0.5],
       ["plus", 1],

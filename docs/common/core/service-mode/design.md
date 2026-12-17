@@ -293,6 +293,7 @@ API 按业务对象和实际操作命名，不照搬狭义 RESTful 的资源增�
 | 唯一混合事件流 | `GET /api/v1/events`，承载公共与产品 scope |
 | 用量快照 | `GET /api/v1/polyquota/snapshot` |
 | 单账号 / 批量用量刷新 | `POST /api/v1/polyquota/accounts/:accountId/refresh`、`POST /api/v1/polyquota/accounts/refresh-all` |
+| 订阅档位解析明细（点击档位标签时按需拉取） | `GET /api/v1/polyquota/accounts/:accountId/plan-detail` |
 | 重置额度兑换 | `POST /api/v1/polyquota/reset-credits/redeem` |
 | 产品设置 / 系统状态 | `POST /api/v1/polyquota/settings/save`、`GET /api/v1/polyquota/system-status` |
 | 桌面窗口 / 通知回执 | `POST /api/v1/host/window/show`、`POST /api/v1/notifications/:notificationId/acknowledge` |
