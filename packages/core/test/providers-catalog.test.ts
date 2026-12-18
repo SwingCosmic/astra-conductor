@@ -400,8 +400,15 @@ describe("provider plan catalog", () => {
     expect(planMultiplier("bigmodel-coding-plan", "Glm Coding Pro")).toBe(6);
     expect(planMultiplier("zai-coding-plan", "max")).toBe(14);
     expect(planMultiplier("claude-code", "pro")).toBe(1);
-    expect(planMultiplier("claude-code", "max")).toBe(20);
+    // 2026-12-18 官方改名：$100 档为 Max、$200 档为 Ultra（内部串不变），
+    // 裸 `max` 随官方 Max 归 5x，`ultra` 落 20x 档。
+    expect(planMultiplier("claude-code", "max")).toBe(5);
     expect(planMultiplier("claude-code", "default_claude_max_20x")).toBe(20);
+    expect(matchOfferingPlan("claude-code", "ultra")?.key).toBe("max-20x");
+    expect(planMultiplier("claude-code", "ultra")).toBe(20);
+    // 2026-12-18 样本：新 Pro 账号 rateLimitTier 报 `default_claude_ai`，归 pro（1x）。
+    expect(matchOfferingPlan("claude-code", "default_claude_ai")?.key).toBe("pro");
+    expect(planMultiplier("claude-code", "default_claude_ai")).toBe(1);
     expect(planMultiplier("claude-code", "Max 5x")).toBe(5);
     expect(planMultiplier("antigravity", "Free")).toBe(0.25);
     // 2026-12-18 官方口径：Free 与 Google AI Plus 同属 Starter 额度带，Plus 随 Free 取 0.25。
