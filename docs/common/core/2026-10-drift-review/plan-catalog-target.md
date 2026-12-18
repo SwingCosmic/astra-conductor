@@ -2,8 +2,8 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 状态 | 已于 2026-10-15 随数据侧批次落地（各 descriptor 逐条核对实施）；同日按真实账号回填修正 §5（copilot_plan 短词键，见其注）。2026-11-17 复核并落地：codex 官方美元档名统一与 2026-10-29 allowance 变动（§2）、grok `GrokPro` 样本归属 Premium（§4）、antigravity 统一订阅口径复核无变化（§7） |
-| 更新日期 | 2026-11-17 |
+| 状态 | 已于 2026-10-15 随数据侧批次落地（各 descriptor 逐条核对实施）；同日按真实账号回填修正 §5（copilot_plan 短词键，见其注）。2026-11-17 复核并落地：codex 官方美元档名统一与 2026-10-29 allowance 变动（§2）、grok `GrokPro` 样本归属 Premium（§4）、antigravity 统一订阅口径复核无变化（§7）。2026-12-18 复核 §7 并同步至当前实现（11-23 的 Google One 完整名键与分组倍率一并回写；plus 0.5→0.25、来源标记修正，见 [tier-drift-log](../tier-drift-log/2026-12-18-antigravity.md)） |
+| 更新日期 | 2026-12-18 |
 | 后续变动 | 2026-11-17 之后的档位变动按时间顺序记录于 [供应商档位变动日志](../tier-drift-log/README.md)，本文只保留当时的目录现状 |
 | 依据 | 已确认的两条数据规则与三层语义（[数据侧文档](./provider-subscription-drift.md)§7）；倍率与档位事实见其 §3 与参考来源 |
 | 前置 | 正则键依赖[结构侧](./core-contract-structure.md)§5.1（解析点上移、match 退出 IPC）先行落地——已于 2026-10-15 完成 |
@@ -51,7 +51,7 @@
 
 | id | 数据标识符（match） | 展示文字（displayName） | 倍率 | 备注 |
 | --- | --- | --- | --- | --- |
-| `plus` | `plus`、`superGrokLite`、`/^grok plus$/`、`/^super grok lite$/`、`/\bplus\b/` | Plus | **1** | published，新增；`superGrokLite` 键 2026-12-16 增补（沿革见 [tier-drift-log](../tier-drift-log/2026-12-16-grok-plus-supergroklite.md)） |
+| `plus` | `plus`、`superGrokLite`、`/^grok plus$/`、`/^super grok lite$/`、`/\bplus\b/` | Plus | **1** | published，新增；`superGrokLite` 键 2026-12-16 增补（沿革见 [tier-drift-log](../tier-drift-log/2026-12-16-grok.md)） |
 | `premium` | `premium`、`grokpro`、`/^grok premium$/`、`/\bpremium\b/` | Premium | **4** | published，新增；`grokpro` 键 2026-11-17 移入本条（见注） |
 | `super` | `super`、`/^grok super$/`、`/\bsuper\b/` | Super | **15** | published，新增 |
 | `ultra` | `ultra`、`/^grok ultra$/`、`/\bultra\b/` | Ultra | **50** | published，新增 |
@@ -90,21 +90,22 @@
 
 ## 7. Antigravity（`antigravity`，offering `antigravity`）
 
-基线：Pro（$20）= 1x（2026-05-19 改版后的官方倍率制）。Antigravity 无独立订阅，付费入口即 Google AI 统一订阅：Google AI Pro（$19.99）与 Google AI Ultra（$99.99 = 5x / $199.99 = 20x，倍率同适用于 Gemini 与 Antigravity）；2026-11-17 复核无结构变化，本表按 Antigravity 额度口径建条。
+基线：Pro（$20）= 1x（2026-05-19 改版后的官方倍率制，[改版公告](https://antigravity.google/blog/changes-to-antigravity-plans)）。Antigravity 无独立订阅，付费入口即 Google AI 统一订阅：Google AI Pro（$19.99）与 Google AI Ultra（$99.99 = 5x / $199.99 = 20x，倍率同适用于 Gemini 与 Antigravity），本表按 Antigravity 额度口径建条。2026-12-18 复核（官方 plans 文档与内置 skill，沿革见 [tier-drift-log](../tier-drift-log/2026-12-18-antigravity.md)）：个人侧 Free 与 Google AI Plus 同属 Starter 额度带（weekly 刷新，无 5 小时窗口），Pro / Ultra 为 5 小时 + weekly，Google AI Pro trial 为独立更低带（防御条目已落，串形态与倍率待样本校准）；Workspace 侧 Team Standard 约 1x Pro、Team Premium = 5x Team Standard（per-seat 不池化），`Antigravity Starter Quota` 为入门带标签（Free / AI Plus / 无席位 Workspace 共用）。倍率按分组取值：主分组（Gemini）与第三方组分别声明（Ultra 5x / 20x 第三方组 1x，Pro 及以下第三方组 0.1——第三方模型走独立固定限额）。loadCodeAssist 返回 `Google AI Pro` 等完整 paidTier.name（2026-11-23 实测），完整名与裸档位名同表覆盖。
 
 | id | 数据标识符（match） | 展示文字（displayName） | 倍率 | 备注 |
 | --- | --- | --- | --- | --- |
-| `pro` | `pro` | Pro | **1** | published；同名改值 5→1（官方 Pro 为 1x 基线） |
-| `ultra-5x` | `ultra 5x`、`ultra5x`、`/ultra\s*5x/` | Ultra 5x | **5** | published，新增；条目声明在 `ultra` 之前，正则先于宽泛模式求值 |
-| `ultra` | `ultra`、`ultra 20x`、`ultra20x`、`/ultra\s*20x/`、`/\bultra\b/` | Ultra 20x | 20 | published；数值不变，展示文字由 `Ultra` 细化为 `Ultra 20x`，`/\bultra\b/` 为最后兜底 |
-| `starter` | `starter`、`/starter/` | Starter | 0.1 | inferred；补子串正则接住 `Antigravity Starter Quota` 这类长 tier 名 |
-| `free` | `free` | Free | 0.1 | inferred，不变 |
-| `lite` | `lite` | Lite | 0.1 | inferred，不变 |
-| `plus` | `plus` | Plus | 1 | inferred，不变 |
-| `business` | `business` | Business | 5 | inferred，不变 |
-| `enterprise` | `enterprise` | Enterprise | 5 | inferred，不变 |
+| `pro-trial` | `google ai pro trial`、`google ai pro (trial)`、`pro trial`、`/google\s*(one\s*)?ai\s*pro[\s(]*trial/`、`/\bpro\b[\s(]*trial\b/` | Pro Trial | 0.5 | inferred，防御条目（2026-12-18 新增）；声明在 `pro` 之前避免 trial 词形落入付费 Pro；倍率取 Free 与 Pro 中位，真实串与倍率待样本校准 |
+| `pro` | `pro`、`google ai pro`、`g1-pro-tier`、`antigravity pro quota`、`/google\s*(one\s*)?ai\s*pro/` | Pro | **1** | published（改版公告）；分组倍率 Gemini 1 / 第三方 0.1 |
+| `ultra-5x` | `ultra 5x`、`ultra5x`、`google ai ultra 5x`、`/google\s*(one\s*)?ai\s*ultra\s*5x/`、`/ultra\s*5x/` | Ultra 5x | **5** | published；分组倍率 Gemini 5 / 第三方 1；条目声明在 `ultra` 之前，正则先于宽泛模式求值 |
+| `ultra` | `ultra`、`ultra 20x`、`ultra20x`、`google ai ultra`、`google ai ultra 20x`、`/google\s*(one\s*)?ai\s*ultra(\s*20x)?/`、`/ultra\s*20x/`、`/\bultra\b/` | Ultra 20x | 20 | published；分组倍率 Gemini 20 / 第三方 1；`/\bultra\b/` 为最后兜底 |
+| `starter` | `starter`、`/starter/` | Starter | 0.25 | inferred；`Antigravity Starter Quota` 长名由子串正则接住，归属 2026-12-18 官方确认（入门带标签） |
+| `free` | `free` | Free | 0.25 | inferred；Antigravity 未公布数值比例，沿用官方 Gemini 应用比例（1 Pro = 2 Plus = 4 Free）的代理口径（2026-11-23 落地） |
+| `lite` | `lite` | Lite | 0.25 | inferred；防御 rung |
+| `plus` | `plus`、`google ai plus`、`/google\s*(one\s*)?ai\s*plus/` | Plus | **0.25** | 2026-12-18 由 0.5 修正（AI Plus 与 Free 同带）；分组倍率 Gemini 0.25 / 第三方 0.1 |
+| `business` | `business` | Business | 5 | inferred；官方 Team Standard 约 1x Pro / Team Premium 5x（2026-12-18），上游串待样本后拆分 |
+| `enterprise` | `enterprise` | Enterprise | 5 | inferred；Gemini Enterprise 池化席位，无公开数值 |
 
-注：叶子停止折叠、tier 名原文透传（[数据侧文档](./provider-subscription-drift.md)§8.3）后，若出现 `Antigravity <Rung> Quota` 形态的其他长名，为相应条目补充同型子串正则——先只落已观测的 `starter`。
+注：`Antigravity <Rung> Quota` 形态长名（如 `Antigravity Pro Quota`）为 Cloud Code 的带标签体系，由精确键或子串正则接住；若出现新的同型长名，为相应条目补充同型子串正则。
 
 ## 8. OpenCode Go（`opencode-go`，offering `opencode-go`）
 
@@ -122,7 +123,7 @@
 | Codex Pro 100 / Pro 500 翻倍倍率 | 10 / 50 为 2026-10-29 allowance 翻倍的同比推算，官方不公布 Plus 相对倍率 | 官方分产品数值或实测样本；plan_type 键（`prolite` / `promax`）不受影响 |
 | Copilot AI Credits 响应形态 | 付费档仍解析 `premium_interactions`；credits / extra usage 桶未映射 | 抓 `copilot_internal/user` 真实响应（Max 档优先）。已回填（2026-10-15）：免费档 `copilot_plan` 短词取值确认（`free`），付费档词汇见 §5 注 |
 | Copilot business / enterprise 倍率 | org 池化后无公开 per-seat 数值，维持旧值 | 官方文档或 org 账号样本 |
-| Antigravity tier 名形态 | 仅观测到 `Antigravity Starter Quota` 一例 | 样本回填；Ultra 5x / 20x 的原始 tier 名待确认 |
+| Antigravity Workspace / trial 串形态 | `Antigravity Starter Quota` 已确认（2026-12-18，入门带标签，§7）；Team Standard / Team Premium、Workspace PAYG、Gemini Enterprise 的上游串未观测；Pro trial 防御条目已落（2026-12-18，`pro-trial` 0.5 inferred） | Workspace 样本到位后按官方比例（Team Standard 1x / Team Premium 5x）拆分 `business`；trial 账号样本验证实际上报串与额度后校准 `pro-trial` |
 | Codex B 端变体倍率 | `self_serve_business_*` / `enterprise_cbp_*` / `edu_*` 无公开口径，随相邻 rung 取 5 | 官方定价页或 B 端账号样本 |
 
-已收敛：Codex `pro-20x` legacy 条目于 2026-11-17 删除——官方取消削减后存量/新订同为 20x，键并入 `pro` 条目（§2），原"到期评估删除"事项关闭。
+已收敛：Codex `pro-20x` legacy 条目于 2026-11-17 删除——官方取消削减后存量/新订同为 20x，键并入 `pro` 条目（§2），原"到期评估删除"事项关闭。Antigravity `Antigravity Starter Quota` 的归属于 2026-12-18 由官方文档确认为入门带标签（Free / AI Plus / 无席位 Workspace 共用，§7），原"tier 名形态"事项关闭。

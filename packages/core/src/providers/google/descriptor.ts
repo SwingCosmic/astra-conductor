@@ -15,14 +15,30 @@ export const googleDescriptor: ProviderDescriptor = {
       iconKey: "antigravity",
       excludedUsageGroups: ["other_models"],
       authMethods: [{ method: "browser-oauth", interaction: "browser-callback" }],
-      // 2026-05-19 改版后官方口径以 Pro 为 1x 基线；Ultra 拆为 5x / 20x 两档
-      // （叶子透传原始 tier 名，由精确键与正则区分，ultra-5x 声明在 ultra
-      // 之前保证正则先于宽泛模式求值）。防御性 rung 保留；tier 长名
-      // （`Antigravity Starter Quota` 形态）由子串正则接住。
-      // Google One 统一订阅（Google AI Pro / Plus / Ultra）经 loadCodeAssist
-      // 返回的 paidTier.name 为 `Google AI Pro` 等完整形态，而非 `pro` 裸档位
-      // 名，须按完整名精确匹配后才能落到对应 rung（2026-11-23 实测）。
+      // 官方口径以 Pro 为 1x 基线，Ultra 拆 5x / 20x 两档（具体条目声明在前，
+      // 正则先于宽泛模式求值）；loadCodeAssist 报 `Google AI Pro` 等完整
+      // paidTier.name（2026-11-23 实测）。带结构、免费带归属与倍率沿革见
+      // docs/common/core/tier-drift-log/2026-12-18-antigravity.md。
       plans: [
+        {
+          key: "pro-trial",
+          displayName: "Pro Trial",
+          // 官方 trial 独立更低带的防御条目：声明在 pro 之前避免 trial 词形被
+          // /google ai pro/ 吞入，倍率取 Free 与 Pro 中位 0.5 待样本校准。
+          match: [
+            "google ai pro trial",
+            "google ai pro (trial)",
+            "pro trial",
+            /google\s*(one\s*)?ai\s*pro[\s(]*trial/,
+            /\bpro\b[\s(]*trial\b/,
+          ],
+          multiplier: 0.5,
+          groupMultipliers: {
+            gemini_models: 0.5,
+            claude_and_gpt_models: 0.1,
+          },
+          source: "inferred",
+        },
         {
           key: "pro",
           displayName: "Pro",
@@ -34,7 +50,7 @@ export const googleDescriptor: ProviderDescriptor = {
             /google\s*(one\s*)?ai\s*pro/,
           ],
           multiplier: 1,
-          // 官方 1 Pro = 2 Plus = 4 Free 仅对应主 Gemini 用量；Pro 及以下第三方组统一取 0.1。
+          // 第三方模型走独立固定限额，Pro 及以下第三方组统一取 0.1。
           groupMultipliers: {
             gemini_models: 1,
             claude_and_gpt_models: 0.1,
@@ -88,6 +104,8 @@ export const googleDescriptor: ProviderDescriptor = {
         {
           key: "starter",
           displayName: "Starter",
+          // `Antigravity Starter Quota` 是入门带标签（Free / AI Plus / 无席位
+          // Workspace 共用），倍率随 Free 取 0.25。
           match: ["starter", /starter/],
           multiplier: 0.25,
           groupMultipliers: {
@@ -99,16 +117,15 @@ export const googleDescriptor: ProviderDescriptor = {
         {
           key: "free",
           displayName: "Free",
-          // 官方口径 1 Pro = 2 Plus = 4 Free（Pro 1x 基线下主 Gemini Free 为 0.25x）。
+          // 数值比例无官方出处，0.25 沿用官方 Gemini 应用比例（1 Pro = 2 Plus = 4 Free）的代理口径。
           match: ["free"],
           multiplier: 0.25,
           groupMultipliers: {
             gemini_models: 0.25,
             claude_and_gpt_models: 0.1,
           },
-          source: "published",
-          sourceUrl: "https://antigravity.google/blog/changes-to-antigravity-plans",
-          verifiedAt: "2026-11-23",
+          source: "inferred",
+          verifiedAt: "2026-12-18",
         },
         {
           key: "lite",
@@ -124,21 +141,21 @@ export const googleDescriptor: ProviderDescriptor = {
         {
           key: "plus",
           displayName: "Plus",
-          // 官方口径 1 Pro = 2 Plus = 4 Free（Pro 1x 基线下主 Gemini Plus 为 0.5x）；
-          // Google One 统一订阅的 Plus 经 `Google AI Plus` 完整名识别。
+          // AI Plus 与 Free 同带（2026-12-18 官方确认），随 Free 取 0.25。
           match: ["plus", "google ai plus", /google\s*(one\s*)?ai\s*plus/],
-          multiplier: 0.5,
+          multiplier: 0.25,
           groupMultipliers: {
-            gemini_models: 0.5,
+            gemini_models: 0.25,
             claude_and_gpt_models: 0.1,
           },
-          source: "published",
-          sourceUrl: "https://antigravity.google/blog/changes-to-antigravity-plans",
-          verifiedAt: "2026-11-23",
+          source: "inferred",
+          sourceUrl: "https://antigravity.google/docs/plans.md",
+          verifiedAt: "2026-12-18",
         },
         {
           key: "business",
           displayName: "Business",
+          // 官方 Team Standard ≈1x Pro / Team Premium 5x，上游串待样本后拆分。
           match: ["business"],
           multiplier: 5,
           source: "inferred",
@@ -146,6 +163,7 @@ export const googleDescriptor: ProviderDescriptor = {
         {
           key: "enterprise",
           displayName: "Enterprise",
+          // Gemini Enterprise 池化席位，无公开相对倍率，维持占位值。
           match: ["enterprise"],
           multiplier: 5,
           source: "inferred",

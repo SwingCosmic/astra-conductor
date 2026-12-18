@@ -404,15 +404,15 @@ describe("provider plan catalog", () => {
     expect(planMultiplier("claude-code", "default_claude_max_20x")).toBe(20);
     expect(planMultiplier("claude-code", "Max 5x")).toBe(5);
     expect(planMultiplier("antigravity", "Free")).toBe(0.25);
-    expect(planMultiplier("antigravity", "Plus")).toBe(0.5);
+    // 2026-12-18 官方口径：Free 与 Google AI Plus 同属 Starter 额度带，Plus 随 Free 取 0.25。
+    expect(planMultiplier("antigravity", "Plus")).toBe(0.25);
     // 官方已发布 Pro 为 1x 基线（2026-05-19 改版）。
     expect(planMultiplier("antigravity", "Pro")).toBe(1);
     expect(planMultiplier("antigravity", "Ultra 5x")).toBe(5);
     expect(planMultiplier("antigravity", "Ultra")).toBe(20);
     expect(planMultiplier("grok-build", "SuperGrok Pro")).toBe(5);
     expect(planMultiplier("grok-build", "SuperGrok Heavy")).toBe(20);
-    // 2026-12-16 真实样本：改版后 Plus 档上报内部档位串 SuperGrokLite（同
-    // Premium→GrokPro 先例），精确键与空白变体都归 plus（1x），不再落默认 5x。
+    // 2026-12-16 样本：改版后 Plus 上报内部串 SuperGrokLite，精确键与空白变体归 plus。
     expect(planMultiplier("grok-build", "SuperGrokLite")).toBe(1);
     expect(matchOfferingPlan("grok-build", "SuperGrokLite")).toMatchObject({
       key: "plus",
@@ -439,12 +439,8 @@ describe("provider plan catalog", () => {
     expect(planMultiplier("github-copilot", "free")).toBe(0.1);
     expect(planMultiplier("github-copilot", "free_limited")).toBe(0.1);
     expect(planMultiplier("github-copilot", "individual")).toBe(0.1);
-    // Kimi Code：数据层标识是叶子层映射后的档位名。旧档按 legacy 保留。新档倍率来自
-    // 官方会员定价页的 Agent 额度倍数（相对 Go：Plus 2 / Pro 4 / Max 14 / Ultra 28，
-    // 2026-12-03 核实），按 Plus = 1 折算并标记 published，带出处与核实时间。
-    // 旧档倍率 2026-12-17 按价格阶梯预估（inferred）：旧档 ¥49/99/199/699 与新档
-    // Go/Plus/Pro/Max 同价位对应，取同位新档已发布倍数；Vivace 未公开定价，
-    // 按位置取 Ultra 档 14。
+    // Kimi Code：数据层标识是叶子层映射后的档位名；新档倍率按官方会员定价页
+    // 折算（Plus = 1），旧档按 legacy 保留、倍率按价格阶梯预估（inferred）。
     expect(planMultiplier("kimi-code-cn", "Allegro")).toBe(7);
     expect(matchOfferingPlan("kimi-code-cn", "Allegro")).toMatchObject({
       key: "allegro",
@@ -470,8 +466,7 @@ describe("provider plan catalog", () => {
     }
     expect(planMultiplier("kimi-code-global", "LEVEL_PLUS")).toBe(1);
     expect(matchOfferingPlan("kimi-code-cn", "Kimi Code Ultra")?.key).toBe("ultra");
-    // Free 与 Go 不含 Kimi Code 额度。Free 账号的 /usages 不带等级，适配器在无窗口时
-    // 归为 free（2026-12-02 真实账号验证）。Free 取目录内最小档（inferred），Go 取官方倍数。
+    // Free 与 Go 不含 Kimi Code 额度；Free 账号无等级无窗口时由适配器归为 free。
     const kimiFree = matchOfferingPlan("kimi-code-cn", "free");
     expect(kimiFree).toMatchObject({ key: "free", displayName: "Free", source: "inferred" });
     expect(kimiFree?.legacy).toBeUndefined();
@@ -486,8 +481,7 @@ describe("provider plan catalog", () => {
   });
 
   it("matches Grok's new tiers and keeps the legacy SuperGrok entries", () => {
-    // 2026-06 改版四档（官方倍率相对 Plus 基线；2026-10-12 官方命名
-    // The X Subscription）。改版后 Premium 上报 `GrokPro`，精确键归 premium。
+    // 改版后 Premium 上报内部串 `GrokPro`，精确键归 premium。
     expect(planMultiplier("grok-build", "plus")).toBe(1);
     expect(planMultiplier("grok-build", "GrokPro")).toBe(4);
     expect(matchOfferingPlan("grok-build", "GrokPro")?.key).toBe("premium");
@@ -496,8 +490,12 @@ describe("provider plan catalog", () => {
     expect(matchOfferingPlan("grok-build", "GrokUltra")?.key).toBe("ultra");
     expect(planMultiplier("grok-build", "super")).toBe(15);
     expect(planMultiplier("grok-build", "ultra")).toBe(50);
-    // tier 缺失时的兜底合成标识照常命中。
-    expect(planMultiplier("grok-build", "Grok Build")).toBe(5);
+    // 免费态并入 free 档（产品名/叶子缺省合成两形态），倍率取免费档 0.1。
+    const grokFree = matchOfferingPlan("grok-build", "Grok Build");
+    expect(grokFree).toMatchObject({ key: "free", displayName: "Free" });
+    expect(grokFree?.legacy).toBeFalsy();
+    expect(planMultiplier("grok-build", "Grok Build")).toBe(0.1);
+    expect(planMultiplier("grok-build", "free")).toBe(0.1);
     const legacyPro = matchOfferingPlan("grok-build", "SuperGrok Pro");
     expect(legacyPro).toMatchObject({ key: "supergrok-pro", legacy: true });
     const legacyHeavy = matchOfferingPlan("grok-build", "SuperGrok Heavy");
@@ -514,10 +512,17 @@ describe("provider plan catalog", () => {
     expect(matchOfferingPlan("antigravity", "free-tier")).toBeNull();
     expect(matchOfferingPlan("antigravity", "google_ai_pro")?.key).toBe("pro");
     expect(matchOfferingPlan("antigravity", "Google One AI Pro")?.key).toBe("pro");
-    // Plus 无独立倍率页，官方口径 1 Pro = 2 Plus = 4 Free → Plus 0.5x。
+    // Pro trial 防御条目：声明在 pro 之前避免被 /google ai pro/ 吞入，倍率待样本校准。
+    expect(matchOfferingPlan("antigravity", "Google AI Pro Trial")?.key).toBe("pro-trial");
+    expect(planMultiplier("antigravity", "Google AI Pro Trial")).toBe(0.5);
+    expect(matchOfferingPlan("antigravity", "google ai pro (trial)")?.key).toBe("pro-trial");
+    expect(matchOfferingPlan("antigravity", "Antigravity Pro Trial Quota")?.key).toBe("pro-trial");
+    // 2026-12-18 官方口径：AI Plus 与 Free 同带，随 Free 取 0.25。
     expect(matchOfferingPlan("antigravity", "Google AI Plus")?.key).toBe("plus");
     expect(matchOfferingPlan("antigravity", "GOOGLE ONE AI PLUS")?.key).toBe("plus");
-    expect(planMultiplier("antigravity", "Google AI Plus")).toBe(0.5);
+    expect(planMultiplier("antigravity", "Google AI Plus")).toBe(0.25);
+    // Starter 带标签（Free / AI Plus / 无席位 Workspace 共用）与 Free 同值。
+    expect(planMultiplier("antigravity", "Antigravity Starter Quota")).toBe(0.25);
     // Ultra 完整名默认落 20x rung；带 5x 标记的形态由 ultra-5x 精确键/正则抢先。
     expect(matchOfferingPlan("antigravity", "Google AI Ultra")?.key).toBe("ultra");
     expect(matchOfferingPlan("antigravity", "google-ai-ultra-20x")?.key).toBe("ultra");
