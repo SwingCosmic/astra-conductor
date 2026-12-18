@@ -11,12 +11,19 @@ model-presets/
 │   ├── operations.json    # 模型类型限定的参数模板:每种 operation 一份默认模板(id 等于操作名),
 │   │                      #   限定该类型可选参数及取值范围(聊天模板没有图像尺寸字段,以此类推)
 │   └── families.json      # 厂商/家族限定的模板变体(如 image.gpt-image-1 的尺寸/画质枚举)
-└── families/<vendor>.json # 按家族陈列的模型数据:presets + sources(+ 该家族价卡)
+└── families/<vendor>.json # 按家族陈列的模型数据:families + presets + sources(+ 该家族价卡)
 ```
 
 分片为 `families/*.json` 与 `parameters/*.json` 两层,清单条目按字母序排列;条目顺序本身不参与摘要校验,但为减少 diff 噪音请保持脚本生成的顺序。
 
 ## 数据结构
+
+### family(families/\*.json 的 `families[]`)
+
+每个 `families/*.json` 分片顶层可选声明 `families[]`，按家族集中声明模型族图标键：`{name, iconKey}`。
+
+- `name`：非空字符串（1–256 字符，无控制字符），全包大小写不敏感唯一，与本分片 `presets[].family` 对应；
+- `iconKey`：符合统一图标 slug 规范 `/^[a-z0-9][a-z0-9-]{0,63}$/`，由 UI 图标资产表按 `familyIconKey → 供应商图标 → 首字符占位` 逐级解析。
 
 ### preset(families/\*.json 的 `presets[]`)
 
@@ -63,7 +70,7 @@ model-presets/
 每个分片的摘要按**装配后的内容**计算,与 `apps/graph-agent/src/server/models/pack.ts` 的 `validateModelPack` 同口径:
 
 ```text
-sha256( JSON.stringify({ presets, templates?, sources?, rateCards? }) )
+sha256( JSON.stringify({ presets, families?, templates?, sources?, rateCards? }) )
 ```
 
 - 键序固定如上,紧凑序列化(无换行缩进),UTF-8 字节;
@@ -86,5 +93,6 @@ sha256( JSON.stringify({ presets, templates?, sources?, rateCards? }) )
 - 图像模型(`gpt-image-2.5/2.6-*`):OpenAI 官方模型页与定价页,OpenRouter 未收录;
 - 人工甄选点:Claude 采用 Anthropic API 连字符 ID;DeepSeek v4.1 flash 错峰档取自官方定价页时段表;Qwen 3.8 max 取 0902 快照。
 - 人工甄选点(2026-12-02):Kimi K3 系列(`kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed` / `kimi-k3`)的事实以 Moonshot 官方[模型参数参考](https://platform.kimi.ai/docs/api/models-overview)为准,替换 OpenRouter 口径:思考始终开启,档位只有 `low / high / max`(OpenRouter 另列 `none`);`temperature` / `topP` / `count`(`n`)由服务端固定,列入 `unsupportedParameters`;`maxOutputTokens` 取官方上限 1048576(OpenRouter 为 943718)。价格仍沿用 OpenRouter 目录(`source.55` / `source.56`,2026-11-23),官方定价页为脚本渲染无法直接取数;`kimi-k3.1-pro-highspeed` 官方标注与 K3.1 Pro 能力相同(约 2–3 倍速度),OpenRouter 未收录,暂无价格。
+- 新增家族分片(2026-12-18):补充 `families/minimax.json`(`MiniMax` / `minimax`,含 `minimax-m4`、`minimax-m3.1-flash`、`minimax-m3`、`minimax-m2.7`,其中 `minimax-m3.1-flash` 含错峰 `off-peak` 价)、`families/xiaomi.json`(`MiMo` / `mimo`,含 `mimo-v2.6-pro`、`mimo-v2.6-flash`、`mimo-v2.6-pro-ultraspeed`、`mimo-v2.6-flash-mopd`)与 `families/meta.json`(`Muse` / `meta`,含 `muse-wonder`、`muse-spark-1.3`、`muse-spark-open`、`muse-ember-1.1`、`muse-ember`、`muse-glimmer-30b`),上下文、模态、推理模式与计价均采自 OpenRouter 公开目录 API(`source.60`–`source.73`,核对日期 `2026-12-18`)。
 
 没有提交全自动重生成脚本:数据混合了多个来源与人工甄选,自动覆盖会丢失这些修正。批量刷新新出现的模型时,按上文结构把新模型的 preset(及 sources)手工加入对应家族文件(取数可直接用 OpenRouter 目录 API),再跑第 2、3 步即可;校验器会拦截所有结构性错误。

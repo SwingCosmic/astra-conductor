@@ -1,19 +1,79 @@
 /** Use the spelling supplied by the active catalog, including imported families. */
-export function familyNames(presets: readonly { family: string }[]) {
-  return new Map(presets.map(({ family }) => [family.toLowerCase(), family]));
+export function familyNames(presets: readonly { family?: string | null }[]) {
+  const names = new Map<string, string>();
+  for (const { family } of presets) {
+    if (family) names.set(family.toLowerCase(), family);
+  }
+  return names;
+}
+
+function stripVersionSuffix(word: string) {
+  return word.replace(/\d+(?:\.\d+)*$/, "");
+}
+
+function isVersionToken(word: string) {
+  return /^v?\d+(?:\.\d+)*$/.test(word);
 }
 
 function familyWord(word: string, names: ReadonlyMap<string, string>) {
   const key = word.toLowerCase();
   // Some families attach the version directly, e.g. qwen3.7.
-  return names.get(key) ?? names.get(key.replace(/\d+(?:\.\d+)*$/, ""));
+  return names.get(key) ?? names.get(stripVersionSuffix(key));
 }
 
-export function modelFamily(id: string, presets: readonly { modelId: string; family: string }[]) {
+function matchesMultiWordFamily(tokens: readonly string[], familyTokens: readonly string[]) {
+  const first = familyTokens[0]!;
+  for (let start = 0; start < tokens.length; start++) {
+    const token = tokens[start]!;
+    if (token !== first && stripVersionSuffix(token) !== first) continue;
+    let cursor = start + 1;
+    let matched = true;
+    for (let i = 1; i < familyTokens.length; i++) {
+      // Allow version tokens between family words, e.g. gpt-5.4-image-2 -> GPT Image.
+      while (cursor < tokens.length && isVersionToken(tokens[cursor]!)) cursor++;
+      if (cursor >= tokens.length) {
+        matched = false;
+        break;
+      }
+      const next = tokens[cursor]!;
+      const target = familyTokens[i]!;
+      if (next !== target && stripVersionSuffix(next) !== target) {
+        matched = false;
+        break;
+      }
+      cursor++;
+    }
+    if (matched) return true;
+  }
+  return false;
+}
+
+export function modelFamily(
+  id: string,
+  presets: readonly { modelId: string; family?: string | null }[],
+) {
   const exact = presets.find((item) => item.modelId === id);
-  if (exact) return exact.family;
+  if (exact) return exact.family ?? undefined;
   const names = familyNames(presets);
-  for (const word of id.slice(id.lastIndexOf("/") + 1).split("-")) {
+  const tokens = id
+    .slice(id.lastIndexOf("/") + 1)
+    .toLowerCase()
+    .split("-")
+    .filter(Boolean);
+  const multiWord = [...names.values()]
+    .map((name) => ({
+      name,
+      parts: name
+        .toLowerCase()
+        .split(/[\s-]+/)
+        .filter(Boolean),
+    }))
+    .filter((entry) => entry.parts.length > 1)
+    .sort((a, b) => b.parts.length - a.parts.length || b.name.length - a.name.length);
+  for (const candidate of multiWord) {
+    if (matchesMultiWordFamily(tokens, candidate.parts)) return candidate.name;
+  }
+  for (const word of tokens) {
     const family = familyWord(word, names);
     if (family) return family;
   }

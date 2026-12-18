@@ -13,6 +13,7 @@ import {
   ProviderMark,
   disposeThemeRuntime,
   initTheme,
+  resolveModelIconMeta,
   resolveOfferingIcon,
   resolveProviderIcon,
   setThemeMode,
@@ -142,5 +143,50 @@ describe("icon dark/light adaptation, provider icon fallback and SVG XML hygiene
     expect(mark.text()).toBe("M");
     expect(mark.find("img").exists()).toBe(false);
     mark.unmount();
+  });
+
+  it("registers all supplemented brand/family icons and resolves model icon fallback chain", () => {
+    const requiredKeys = [
+      "openai",
+      "claude",
+      "gemini",
+      "google",
+      "deepseek",
+      "kimi",
+      "grok",
+      "zai",
+      "qwen",
+      "cohere",
+      "alibaba",
+      "minimax",
+      "meta",
+      "mimo",
+    ];
+    for (const key of requiredKeys) {
+      expect(ICON_ASSET_META[key], `ICON_ASSET_META should register '${key}'`).toBeDefined();
+    }
+    expect(ICON_ASSET_META.qwen?.kind).toBe("monochrome");
+    expect(ICON_ASSET_META.qwen?.plate).toBe("theme");
+    expect(ICON_ASSET_META.mimo?.kind).toBe("self-backed");
+    expect(ICON_ASSET_META.mimo?.plate).toBe("none");
+    expect(ICON_ASSET_META.cohere?.kind).toBe("color");
+    expect(ICON_ASSET_META.alibaba?.kind).toBe("color");
+    expect(ICON_ASSET_META.minimax?.kind).toBe("color");
+    expect(ICON_ASSET_META.meta?.kind).toBe("color");
+
+    // 1. Model family icon takes priority over provider icon
+    expect(resolveModelIconMeta({ familyIconKey: "claude" }, ICON_ASSET_META.openrouter)).toBe(
+      ICON_ASSET_META.claude,
+    );
+    // 2. Missing/unsupplemented family icon falls back to provider icon
+    expect(resolveModelIconMeta({ familyIconKey: "hunyuan" }, ICON_ASSET_META.openrouter)).toBe(
+      ICON_ASSET_META.openrouter,
+    );
+    expect(resolveModelIconMeta({ familyIconKey: null }, ICON_ASSET_META.openai)).toBe(
+      ICON_ASSET_META.openai,
+    );
+    // 3. No family icon and no provider icon returns undefined (ProviderMark initial fallback)
+    expect(resolveModelIconMeta({ familyIconKey: "microsoft" }, undefined)).toBeUndefined();
+    expect(resolveModelIconMeta(null, null)).toBeUndefined();
   });
 });

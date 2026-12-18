@@ -202,6 +202,7 @@ describe("model type governance phase 1", () => {
       .update(
         JSON.stringify({
           presets: file.presets,
+          ...(file.families !== undefined && { families: file.families }),
           templates: file.templates,
           sources: file.sources,
           rateCards: file.rateCards,
@@ -795,11 +796,15 @@ describe("model type governance phase 1", () => {
       ],
       prices: [],
     });
-    // 与校验器同口径：摘要在 {presets, templates?, sources?, rateCards?} 全量上计算。
+    if (Array.isArray(file.families)) {
+      file.families.push({ name: "Fixture OCR", iconKey: "openai" });
+    }
+    // 与校验器同口径：摘要在 {presets, families?, templates?, sources?, rateCards?} 全量上计算。
     file.sha256 = createHash("sha256")
       .update(
         JSON.stringify({
           presets: file.presets,
+          ...(file.families !== undefined && { families: file.families }),
           ...(file.templates !== undefined && { templates: file.templates }),
           ...(file.sources !== undefined && { sources: file.sources }),
           ...(file.rateCards !== undefined && { rateCards: file.rateCards }),

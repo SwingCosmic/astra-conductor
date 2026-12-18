@@ -382,6 +382,12 @@ export class ModelCatalog {
         previous: state.previous,
         updateConfigured: Boolean(process.env.GRAPH_AGENT_MODEL_PACK_URL),
       },
+      families: [...pack.familyNames.entries()]
+        .map(([key, name]) => ({
+          name,
+          iconKey: pack.familyIcons.get(key) ?? null,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
       presets: pack.presets.map((p) => ({
         key: p.key,
         vendor: p.vendor,
@@ -390,7 +396,7 @@ export class ModelCatalog {
         revision: p.revision,
         referenceUrl: p.referenceUrl,
         checkedAt: p.checkedAt,
-        family: p.family,
+        family: p.family ?? null,
         series: p.series,
         operations: p.capabilities.map((c) => c.operation),
       })),

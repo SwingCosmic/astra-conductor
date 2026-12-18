@@ -210,6 +210,19 @@ export class ModelDrafts {
       for (const c of input.parameterChanges) mark("parameter:" + c.field, c.operation);
 
       const pack = this.repo.activePack();
+      if (targetProtocol !== "shared") {
+        if (input.family !== undefined) {
+          throw new ContractValidationError("模型家族仅可在公共配置中修改", "family");
+        }
+      } else if (input.family === undefined || input.family === null || !input.family.trim()) {
+        delete doc.family;
+      } else {
+        const trimmed = input.family.trim();
+        if (trimmed.length > 64 || /[\x00-\x1f\x7f]/.test(trimmed)) {
+          throw new ContractValidationError("模型家族名称无效", "family");
+        }
+        doc.family = pack.familyNames.get(trimmed.toLowerCase()) ?? trimmed;
+      }
       const offeringDoc =
         input.scope === "account"
           ? this.repo.get(this.bindings.configKey(input.selection, account.offeringId, true))

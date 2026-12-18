@@ -107,6 +107,8 @@ export type StoredOverrideLayer = Omit<ModelOverrides, "rateCard"> & {
 
 export interface ModelConfigDocument {
   displayName?: string;
+  /** 用户手动指定的模型家族覆盖；默认缺省，同步目录与切换参考模型均不修改。 */
+  family?: string;
   /** Manual registration is decoupled from route bindingRevision. */
   manual?: { visibilityRef: string; registeredAt: string };
   /** Model-level custom endpoint selection storing pure EndpointProtocol[]. */
@@ -156,6 +158,7 @@ export function isLayerEmpty(layer?: StoredOverrideLayer): boolean {
 export function compactConfigDocument(doc: ModelConfigDocument): ModelConfigDocument {
   const next: ModelConfigDocument = {};
   if (doc.displayName) next.displayName = doc.displayName;
+  if (doc.family) next.family = doc.family;
   if (doc.manual) next.manual = doc.manual;
   if (doc.endpoints?.selected.length) next.endpoints = doc.endpoints;
   if (!isLayerEmpty(doc.shared)) next.shared = doc.shared;
@@ -176,6 +179,7 @@ export function isConfigEmpty(doc: ModelConfigDocument, modelType: ModelType | n
   const compact = compactConfigDocument(doc);
   return (
     !compact.displayName &&
+    !compact.family &&
     !compact.manual &&
     !modelType &&
     !compact.endpoints &&

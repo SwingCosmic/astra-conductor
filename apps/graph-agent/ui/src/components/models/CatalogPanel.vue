@@ -7,8 +7,11 @@ import {
   ConfigField,
   ModalityIcons,
   ModelTypeIcon,
+  ProviderMark,
   RichSelect,
   getModelTypeMeta,
+  resolveModelIconMeta,
+  type IconAssetMeta,
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
 import {
@@ -45,6 +48,8 @@ const props = defineProps<{
   family: ProtocolFamily | "all";
   scope: "account" | "offering";
   breadcrumb?: string;
+  providerIcon?: IconAssetMeta;
+  providerName?: string;
 }>();
 
 const emit = defineEmits<{ reload: [] }>();
@@ -312,7 +317,6 @@ async function chooseType(type: ModelType) {
     return;
   }
   const targetEp = listedEndpoints.value.find((ep) => ep.modelType === type);
-  if (!targetEp) return;
   switching.value = true;
   error.value = "";
   const snap = props.snapshot;
@@ -325,7 +329,7 @@ async function chooseType(type: ModelType) {
       selection: {
         accountId: props.accountCatalog.accountId,
         providerId: props.accountCatalog.providerId,
-        protocol: targetEp.protocol,
+        ...(targetEp ? { protocol: targetEp.protocol } : {}),
         modelId: current.modelId,
       },
       modelType: type,
@@ -728,6 +732,11 @@ async function handleSaved() {
         <li v-for="item in items" :key="item.modelId">
           <button :aria-pressed="item.modelId === selectedModelId" @click="choose(item.modelId)">
             <span class="catalog-item-head">
+              <ProviderMark
+                :name="item.family || providerName || accountCatalog.providerId"
+                :icon="resolveModelIconMeta(item, providerIcon)"
+                size="sm"
+              />
               <strong>{{ item.displayName }}</strong>
               <ModelTypeIcon :model-types="item.modelType ? [item.modelType] : []" />
               <span class="catalog-item-badges">
@@ -865,7 +874,9 @@ async function handleSaved() {
       :detail="detail"
       :scope="scope"
       :breadcrumb="breadcrumb"
-      :type-options="typeOptions"
+      :provider-icon="providerIcon"
+      :provider-name="providerName"
+      :type-options="mediaTypeOptions"
       :type-draft="Boolean(candidateEntry)"
       :candidate-entry="candidateEntry"
       :switching="switching"
@@ -884,6 +895,11 @@ async function handleSaved() {
         <div class="editor-header-copy">
           <p v-if="breadcrumb" class="editor-breadcrumb">{{ breadcrumb }}</p>
           <div class="editor-title-row">
+            <ProviderMark
+              :name="detail.family || providerName || accountCatalog.providerId"
+              :icon="resolveModelIconMeta(detail, providerIcon)"
+              size="sm"
+            />
             <h2>{{ detail.displayName }}</h2>
           </div>
           <div class="editor-subtitle-row">
@@ -927,7 +943,7 @@ async function handleSaved() {
         <RichSelect
           required
           :model-value="detail.modelType ?? ''"
-          :options="typeOptions"
+          :options="mediaTypeOptions"
           placeholder="选择模型类型"
           :disabled="frozen || switching"
           @select="chooseType($event as ModelType)"

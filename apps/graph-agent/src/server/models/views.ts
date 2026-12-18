@@ -15,6 +15,7 @@ import {
 import { type Account } from "@astra-conductor/core/internal";
 import { modelDisplayName } from "../../model-family.js";
 import { buildCatalogEvidenceView } from "./aggregation.js";
+import { resolveModelFamilyInfo } from "./pack.js";
 import {
   isLayerEmpty,
   type StoredAccountCatalog,
@@ -121,9 +122,19 @@ export class ModelViews {
         catModel?.facts.outputModalities ??
         (primary ? [primary.output] : []);
 
+      const familyInfo = resolveModelFamilyInfo({
+        modelId,
+        providerId: account.provider,
+        localRow,
+        commonRow,
+        pack,
+      });
+
       items.push({
         modelId,
         displayName,
+        family: familyInfo.family,
+        familyIconKey: familyInfo.familyIconKey,
         presence,
         configured,
         executable: support.executableEndpoints.length > 0 && !evidence.catalogAnomaly,
@@ -395,6 +406,14 @@ export class ModelViews {
       ) ??
       modelDisplayName(input.modelId, pack.familyNames);
 
+    const familyInfo = resolveModelFamilyInfo({
+      modelId: input.modelId,
+      providerId: account.provider,
+      localRow,
+      commonRow,
+      pack,
+    });
+
     return {
       providerId: account.provider,
       offeringId: account.offeringId,
@@ -402,6 +421,11 @@ export class ModelViews {
       scope: input.scope,
       modelId: input.modelId,
       displayName,
+      family: familyInfo.family,
+      familyIconKey: familyInfo.familyIconKey,
+      familyOverride: familyInfo.familyOverride,
+      familySource: familyInfo.familySource,
+      autoFamily: familyInfo.autoFamily,
       presence,
       modelType: evidence.modelType,
       typeSource: evidence.typeSource,

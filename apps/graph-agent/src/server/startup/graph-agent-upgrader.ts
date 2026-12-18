@@ -245,6 +245,7 @@ function migrateModelPackProviderScope(
     if (fileChanged) {
       const contents = {
         presets: f.presets,
+        ...(f.families !== undefined && { families: f.families }),
         ...(f.templates !== undefined && { templates: f.templates }),
         ...(f.sources !== undefined && { sources: f.sources }),
         ...(f.rateCards !== undefined && { rateCards: f.rateCards }),

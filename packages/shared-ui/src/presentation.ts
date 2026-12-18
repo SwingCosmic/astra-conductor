@@ -1,8 +1,10 @@
+import alibabaIcon from "./assets/icon/alibaba.svg";
 import anthropicIcon from "./assets/icon/anthropic.svg";
 import antigravityIcon from "./assets/icon/antigravity.png";
 import apiKeyIcon from "./assets/icon/api-key.svg";
 import bigmodelIcon from "./assets/icon/bigmodel.svg";
 import claudeIcon from "./assets/icon/claude.svg";
+import cohereIcon from "./assets/icon/cohere.svg";
 import copilotIcon from "./assets/icon/copilot.svg";
 import openrouterIcon from "./assets/icon/openrouter.svg";
 import deepseekIcon from "./assets/icon/deepseek.svg";
@@ -12,11 +14,15 @@ import googleIcon from "./assets/icon/google.svg";
 import grokIcon from "./assets/icon/grok.svg";
 import kimiDarkIcon from "./assets/icon/kimi-dark.svg";
 import kimiIcon from "./assets/icon/kimi.svg";
+import metaIcon from "./assets/icon/meta.svg";
+import mimoIcon from "./assets/icon/mimo.png";
+import minimaxIcon from "./assets/icon/minimax.svg";
 import moonshotIcon from "./assets/icon/moonshot.svg";
 import newapiIcon from "./assets/icon/newapi.png";
 import openaiIcon from "./assets/icon/openai.svg";
 import opencodeDarkIcon from "./assets/icon/opencode-dark.svg";
 import opencodeIcon from "./assets/icon/opencode.svg";
+import qwenIcon from "./assets/icon/qwen.svg";
 import xaiIcon from "./assets/icon/xai.svg";
 import zaiIcon from "./assets/icon/zai.svg";
 import type {
@@ -179,6 +185,42 @@ export const ICON_ASSET_META: Readonly<Record<string, IconAssetMeta>> = {
     plate: "theme",
     source: "New API web/public/logo.png; unmodified",
   },
+  qwen: {
+    light: qwenIcon,
+    kind: "monochrome",
+    plate: "theme",
+    source: "OmniRoute qwen.svg (MIT); monochrome fill set to currentColor",
+  },
+  alibaba: {
+    light: alibabaIcon,
+    kind: "color",
+    plate: "theme",
+    source: "OmniRoute alibaba.svg (MIT); unmodified",
+  },
+  cohere: {
+    light: cohereIcon,
+    kind: "color",
+    plate: "theme",
+    source: "OmniRoute cohere.svg (MIT); unmodified",
+  },
+  minimax: {
+    light: minimaxIcon,
+    kind: "color",
+    plate: "theme",
+    source: "OmniRoute minimax.svg (MIT); unmodified",
+  },
+  meta: {
+    light: metaIcon,
+    kind: "color",
+    plate: "theme",
+    source: "OmniRoute meta.svg (MIT); unmodified",
+  },
+  mimo: {
+    light: mimoIcon,
+    kind: "self-backed",
+    plate: "none",
+    source: "ZCode model-provider-xiaomi-mimo.png (renamed to mimo.png); unmodified",
+  },
   "api-key": {
     light: apiKeyIcon,
     kind: "monochrome",
@@ -312,6 +354,17 @@ export function resolveCustomProviderIcon(
 ): string | undefined {
   const meta = resolveCustomProviderIconMeta(provider);
   return meta ? resolveMetaSrc(meta, scheme) : undefined;
+}
+
+/**
+ * 模型层级图标元数据解析：优先使用模型家族图标键（`familyIconKey`），
+ * 未命中内置图标资产时回退到所属供应商图标，均无则返回 `undefined` 由 `ProviderMark` 渲染首字符占位。
+ */
+export function resolveModelIconMeta(
+  model: { familyIconKey?: string | null } | null | undefined,
+  fallbackProviderIcon?: IconAssetMeta | null,
+): IconAssetMeta | undefined {
+  return getIconAssetMeta(model?.familyIconKey) ?? fallbackProviderIcon ?? undefined;
 }
 
 /** 无图标时的占位字符：取展示名的第一个字符大写，不维护逐供应商清单。 */

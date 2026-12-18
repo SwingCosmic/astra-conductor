@@ -24,6 +24,7 @@ import type {
   SaveModelDraftRequest,
 } from "@astra-conductor/contract/graph-agent";
 import { modelEndpointDescriptor } from "@astra-conductor/contract/common";
+import { ICON_ASSET_META } from "@astra-conductor/shared-ui";
 import ModelsPage from "../src/pages/ModelsPage.vue";
 import CatalogPanel from "../src/components/models/CatalogPanel.vue";
 import ModelFactsPanel from "../src/components/models/ModelFactsPanel.vue";
@@ -374,6 +375,7 @@ function createModelSnapshot(
     generatedAt: "2026-11-30T00:00:00Z",
     settingsRevision: "settings-" + revision,
     pack: { active: "pack-1", previous: null, updateConfigured: false },
+    families: [],
     presets: [],
     accountCatalogs,
     ...overrides,
@@ -1435,6 +1437,226 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     await wrapper.get(".editor-type .rich-select-trigger").trigger("click");
     await wrapper.get('[data-value="text-llm"]').trigger("click");
     expect(wrapper.emitted("selectType")).toEqual([["text-llm"]]);
+    wrapper.unmount();
+  });
+
+  it("renders family icons with provider fallback in ModelFactsPanel and supports manual family override without being overwritten by presetKey switches", async () => {
+    const entry = chatEntry("horizon-alpha");
+    const families = [
+      { name: "Claude", iconKey: "claude" },
+      { name: "GPT", iconKey: "openai" },
+      { name: "Hunyuan", iconKey: "hunyuan" },
+    ];
+    const presets: GraphModelSnapshot["presets"] = [
+      {
+        key: "openai/gpt-6-sol",
+        vendor: "openai",
+        modelId: "gpt-6-sol",
+        displayName: "GPT-6 Sol",
+        revision: "pack-1",
+        referenceUrl: "https://example.test/gpt-6-sol",
+        checkedAt: "2026-11-23",
+        family: "GPT",
+        series: "gpt-6",
+        operations: ["chat"],
+      },
+    ];
+    const accountCatalog = createAccountCatalog({
+      providerId: entry.selection.providerId,
+      offeringId: "openai-api-key",
+      accountId: entry.selection.accountId,
+      accountDisplayName: "OpenRouter Main",
+      protocols: ["openai-chat"],
+      state: {
+        state: "ready",
+        catalogRevision: "cat-1",
+        fetchedAt: "2026-12-11T00:00:00Z",
+        stale: false,
+      },
+    });
+    const snap = createModelSnapshot([accountCatalog], 1, { families, presets });
+    const detail = createModelDetail(entry, {
+      offeringId: "openai-api-key",
+      family: "Hunyuan",
+      familyIconKey: "hunyuan",
+      familyOverride: null,
+      familySource: "preset",
+      autoFamily: "Hunyuan",
+    });
+    const saveModelDraft = vi.fn(async (_req: SaveModelDraftRequest) => ({
+      ok: true as const,
+      value: createModelSnapshot([accountCatalog], 2, { families, presets }),
+    }));
+    const previewModelDraft = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        ...entry,
+        presetKey: "openai/gpt-6-sol",
+        presetDisplayName: "GPT-6 Sol",
+      },
+    }));
+
+    const wrapper = mount(ModelFactsPanel, {
+      props: {
+        snapshot: snap,
+        accountCatalog,
+        detail,
+        scope: "account",
+        readonly: false,
+        providerIcon: ICON_ASSET_META.openrouter,
+        providerName: "OpenRouter",
+      },
+      global: {
+        provide: {
+          [graphServiceKey as symbol]: {
+            saveModelDraft,
+            previewModelDraft,
+            matchOpenRouter: vi.fn(fail),
+            estimateModelCost: vi.fn(fail),
+            previewRequest: vi.fn(fail),
+          },
+        },
+      },
+    });
+
+    // Unsupplemented 'hunyuan' iconKey falls back to provider icon (openrouter monochrome mask)
+    expect(wrapper.find(".editor-title-row .brand-glyph--mask").exists()).toBe(true);
+
+    // Manually select Claude -> updates header icon to claude color img & marks dirty
+    await wrapper.get('[data-field="family"] .rich-select-trigger').trigger("click");
+    await wrapper.get('[data-value="Claude"]').trigger("click");
+    expect(wrapper.get(".editor-title-row img").attributes("src")).toBe(
+      ICON_ASSET_META.claude?.light,
+    );
+
+    // Switch reference presetKey -> does NOT alter selected manual family override
+    await wrapper.get('[data-field="presetKey"] .rich-select-trigger').trigger("click");
+    await wrapper.get('[data-field="presetKey"] [data-value="openai/gpt-6-sol"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get(".editor-title-row img").attributes("src")).toBe(
+      ICON_ASSET_META.claude?.light,
+    );
+
+    // Save shared draft -> includes both manual family="Claude" and presetKey="openai/gpt-6-sol"
+    await clickButton(wrapper, "保存配置");
+    await flushPromises();
+    expect(saveModelDraft).toHaveBeenCalledTimes(1);
+    expect(saveModelDraft.mock.calls[0]![0]).toMatchObject({
+      target: "shared",
+      family: "Claude",
+      presetKey: "openai/gpt-6-sol",
+    });
+    wrapper.unmount();
+  });
+
+  it("allows selecting any model type in CatalogPanel detail even when the offering only has text-llm endpoints", async () => {
+    const entry = chatEntry("google/lyria-3-clip-preview");
+    const accountCatalog = createAccountCatalog({
+      providerId: "openrouter",
+      offeringId: "openrouter-api-key",
+      accountId: "acc-or",
+      accountDisplayName: "OpenRouter",
+      protocols: ["openai-chat"],
+      state: {
+        state: "ready",
+        catalogRevision: "cat-or",
+        fetchedAt: "2026-12-18T00:00:00Z",
+        stale: false,
+      },
+    });
+    const listItem: ModelListItem = {
+      modelId: "google/lyria-3-clip-preview",
+      displayName: "Google: Lyria 3 Clip Preview",
+      presence: "remote",
+      configured: false,
+      executable: false,
+      modelType: null,
+      typeSource: "unverified",
+      typeSourceLabel: "异常 · 类型冲突",
+      catalogAnomaly: {
+        kind: "model-type-conflict",
+        conflicts: [
+          { source: "openrouter-catalog", modelType: "text-llm" },
+          { source: "openrouter-catalog", modelType: "tts" },
+        ],
+      },
+      inputModalities: ["text"],
+      outputModalities: ["text", "audio"],
+      effectiveEndpointCount: 0,
+      effectiveProtocols: [],
+      configuredProtocols: [],
+      unadaptedProtocolCount: 2,
+    };
+    const detail = createModelDetail(entry, {
+      providerId: "openrouter",
+      offeringId: "openrouter-api-key",
+      accountId: "acc-or",
+      modelId: "google/lyria-3-clip-preview",
+      displayName: "Google: Lyria 3 Clip Preview",
+      modelType: null,
+      typeSource: "unverified",
+      typeSourceLabel: "异常 · 类型冲突",
+      catalogAnomaly: listItem.catalogAnomaly,
+    });
+    const previewModelDraft = vi.fn(async (req: SaveModelDraftRequest) => ({
+      ok: true as const,
+      value: {
+        ...entry,
+        modelType: req.modelType ?? "image",
+        operation: "image-generation" as const,
+        selection: {
+          providerId: "openrouter",
+          accountId: "acc-or",
+          protocol: "openai-images-generations" as const,
+          modelId: "google/lyria-3-clip-preview",
+        },
+      },
+    }));
+    const wrapper = mount(CatalogPanel, {
+      props: {
+        snapshot: createModelSnapshot([accountCatalog]),
+        accountCatalog,
+        family: "all",
+        scope: "offering",
+      },
+      global: {
+        provide: {
+          [graphServiceKey as symbol]: {
+            listModels: vi.fn(async (req: ListModelsRequest) => ({
+              ok: true as const,
+              value: createListPage(accountCatalog, [listItem], req),
+            })),
+            readModelDetail: vi.fn(async () => ({ ok: true as const, value: detail })),
+            previewModelDraft,
+            saveModelDraft: vi.fn(fail),
+            refreshCatalog: vi.fn(fail),
+            editManualModel: vi.fn(fail),
+          },
+        },
+      },
+    });
+    await flushPromises();
+    await wrapper.get(".catalog-list li button").trigger("click");
+    await flushPromises();
+
+    // Open model type dropdown -> non-text types such as "image" and "tts" are NOT disabled
+    await wrapper.get(".editor-type .rich-select-trigger").trigger("click");
+    const imageOption = wrapper.get('[data-value="image"]');
+    expect(imageOption.attributes("aria-disabled")).toBeUndefined();
+    await imageOption.trigger("click");
+    await flushPromises();
+
+    // previewModelDraft called without protocol when offering has no image endpoint
+    expect(previewModelDraft).toHaveBeenCalledTimes(1);
+    expect(previewModelDraft.mock.calls[0]![0]).toMatchObject({
+      modelType: "image",
+      selection: {
+        providerId: "openrouter",
+        accountId: "acc-or",
+        modelId: "google/lyria-3-clip-preview",
+      },
+    });
+    expect(previewModelDraft.mock.calls[0]![0].selection.protocol).toBeUndefined();
     wrapper.unmount();
   });
 });

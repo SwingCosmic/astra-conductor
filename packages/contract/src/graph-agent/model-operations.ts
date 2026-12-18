@@ -353,6 +353,14 @@ function price(input: unknown): ModelPriceChange {
 function parseModelType(value: unknown, path: string): ModelType {
   return enumValue(value, modelTypes, path);
 }
+function optionalFamily(value: unknown): string | null {
+  if (value === null) return null;
+  if (typeof value !== "string" || /[\x00-\x1f\x7f]/.test(value)) return fail("family");
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > 64) return fail("family");
+  return trimmed;
+}
 function optionalDraftBindingFields(row: Record<string, unknown>) {
   const modelType =
     row.modelType === undefined ? undefined : parseModelType(row.modelType, "modelType");
@@ -493,6 +501,7 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
     "operation",
     "modelType",
     "ioProfile",
+    "family",
     "presetKey",
     "rateCard",
     "ratePlanKey",
@@ -527,6 +536,9 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
     ),
     ...(row.expectedPackRevision !== undefined && {
       expectedPackRevision: label(row.expectedPackRevision, "expectedPackRevision"),
+    }),
+    ...(row.family !== undefined && {
+      family: optionalFamily(row.family),
     }),
     ...(row.presetKey !== undefined && {
       presetKey: row.presetKey === null ? null : label(row.presetKey, "presetKey"),

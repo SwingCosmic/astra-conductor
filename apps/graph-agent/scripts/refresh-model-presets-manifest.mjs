@@ -2,7 +2,7 @@
 //
 // 数据分片(families/*.json、parameters/*.json)是唯一的人工编辑面;本脚本扫描两处目录,
 // 按与服务端校验器相同的规范化规则重算每个分片的 SHA-256 并重写清单:
-//   摘要 = sha256(JSON.stringify({ presets, templates?, sources?, rateCards? }))
+//   摘要 = sha256(JSON.stringify({ presets, families?, templates?, sources?, rateCards? }))
 // 其中 presets 恒存在(parameters/ 分片物理上无该键,装配补空数组),键序固定,紧凑序列化。
 //
 // 用法:node scripts/refresh-model-presets-manifest.mjs [--check]
@@ -43,6 +43,7 @@ if (previous.schemaVersion !== 2)
 // ── 逐片计算规范化摘要(键序与 validateModelPack 一致)──────────────────────
 const contentsOf = (raw) => ({
   presets: Array.isArray(raw.presets) ? raw.presets : [],
+  ...(raw.families !== undefined && { families: raw.families }),
   ...(raw.templates !== undefined && { templates: raw.templates }),
   ...(raw.sources !== undefined && { sources: raw.sources }),
   ...(raw.rateCards !== undefined && { rateCards: raw.rateCards }),
@@ -52,11 +53,13 @@ const entries = [];
 for (const path of discovered) {
   const raw = JSON.parse(readFileSync(join(rootPath, path), "utf8"));
   const unknown = Object.keys(raw).filter(
-    (k) => !["presets", "templates", "sources", "rateCards"].includes(k),
+    (k) => !["presets", "families", "templates", "sources", "rateCards"].includes(k),
   );
   if (unknown.length) throw new Error(`${path} 含未知键:${unknown.join(", ")}`);
   if (!Array.isArray(raw.presets ?? []) && raw.presets !== undefined)
     throw new Error(`${path} 的 presets 不是数组`);
+  if (raw.families !== undefined && !Array.isArray(raw.families))
+    throw new Error(`${path} 的 families 不是数组`);
   entries.push({ path, sha256: digest(contentsOf(raw)) });
 }
 

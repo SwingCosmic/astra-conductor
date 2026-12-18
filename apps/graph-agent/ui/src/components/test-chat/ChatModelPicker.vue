@@ -10,6 +10,7 @@ import {
   ProviderMark,
   getIconAssetMeta,
   resolveCustomProviderIconMeta,
+  resolveModelIconMeta,
   type IconAssetMeta,
 } from "@astra-conductor/shared-ui";
 
@@ -144,8 +145,8 @@ function selectProvider(providerId: string) {
     >
       <ProviderMark
         v-if="activeAccount"
-        :name="activeAccount.providerDisplayName"
-        :icon="resolveAccountProviderIcon(activeAccount)"
+        :name="activeModel?.family || activeAccount.providerDisplayName"
+        :icon="resolveModelIconMeta(activeModel, resolveAccountProviderIcon(activeAccount))"
         size="sm"
       />
       <span class="pill-label">
@@ -280,8 +281,8 @@ function selectProvider(providerId: string) {
                 @click="emit('select', group.account, m)"
               >
                 <ProviderMark
-                  :name="group.account.providerDisplayName"
-                  :icon="group.icon"
+                  :name="m.family || group.account.providerDisplayName"
+                  :icon="resolveModelIconMeta(m, group.icon)"
                   size="sm"
                 />
                 <span class="model-row-name">{{ m.displayName }}</span>

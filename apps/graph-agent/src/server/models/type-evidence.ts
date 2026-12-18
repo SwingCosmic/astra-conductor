@@ -94,10 +94,11 @@ export function declaredOperations(
   declarations: UpstreamEndpointDeclaration[] | undefined,
   operations: ProviderOperation[] | null | undefined,
 ): ProviderOperation[] | null | undefined {
+  if (operations?.length) return operations;
   const mapped = declarations?.flatMap((d) =>
     d.protocols.map((protocol) => modelEndpointDescriptor(protocol).operation),
   );
-  return mapped?.length ? [...new Set([...mapped, ...(operations ?? [])])] : operations;
+  return mapped?.length ? [...new Set(mapped)] : operations;
 }
 
 /**

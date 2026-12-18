@@ -130,7 +130,13 @@ export function identity(account: Account) {
 export function hasAnyUserConfig(row?: ConfigRow): boolean {
   if (!row) return false;
   if (row.modelType) return true;
-  if (row.document.displayName || row.document.manual || row.document.endpoints) return true;
+  if (
+    row.document.displayName ||
+    row.document.family ||
+    row.document.manual ||
+    row.document.endpoints
+  )
+    return true;
   if (!isLayerEmpty(row.document.shared)) return true;
   if (
     row.document.endpointOverrides &&

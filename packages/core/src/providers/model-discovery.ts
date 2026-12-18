@@ -82,6 +82,8 @@ function parseGeminiModel(value: unknown): DiscoveredModel {
     const ops: ProviderOperation[] = [];
     if (methods.includes("generateContent")) {
       if (/(?:^|[-_.])tts(?:$|[-_.])/i.test(modelId)) ops.push("audio-speech");
+      else if (/(?:^|[-_.])image(?:$|[-_.])|nano[-_.]?banana/i.test(modelId))
+        ops.push("image-generation");
       else ops.push("chat");
     }
     if (methods.includes("embedContent") || methods.includes("batchEmbedContents")) {

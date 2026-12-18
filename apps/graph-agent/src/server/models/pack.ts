@@ -1,9 +1,10 @@
-import { familyNames, modelDisplayName } from "../../model-family.js";
+import { familyNames, modelDisplayName, modelFamily } from "../../model-family.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   modelFactValue,
   type RateCard,
+  type ModelFamilySource,
   type ModelParameterTemplate,
   type ModelPack,
   type ModelPresetOption,
@@ -25,7 +26,7 @@ export interface PresetCapability {
   parameters: Partial<ModelParameters>;
 }
 export interface PackPreset extends ModelPresetOption {
-  family: string;
+  family?: string;
   series: string;
   sourceRef: string;
   capabilities: PresetCapability[];
@@ -38,6 +39,7 @@ export interface ValidatedPack {
   byKey: Map<string, PackPreset>;
   byExactId: Map<string, PackPreset[]>;
   familyNames: ReadonlyMap<string, string>;
+  familyIcons: ReadonlyMap<string, string>;
   templates: Map<string, ModelParameterTemplate>;
   rates: Map<string, RateCard>;
   digest: string;
@@ -51,6 +53,125 @@ export function matchPreset(index: ValidatedPack["byExactId"], id: string) {
     if (candidates?.length) return candidates.length === 1 ? candidates[0] : undefined;
   }
   return undefined;
+}
+
+export interface ResolvedModelFamily {
+  /** 最终生效的模型家族（手动覆盖优先于自动推导）。 */
+  family: string | null;
+  /** 最终生效家族对应的预置图标键（未命中活动预置包时为 null）。 */
+  familyIconKey: string | null;
+  /** 当前作用域生效的手动覆盖值；未手动指定时为 null。 */
+  familyOverride: string | null;
+  /** 最终生效值的来源：account / offering 手动覆盖、preset 自动推导、或 null 未匹配。 */
+  familySource: ModelFamilySource;
+  /** 仅按自动规则（参考模型 → 预置匹配 → 分词）计算得到的家族，不受手动覆盖影响。 */
+  autoFamily: string | null;
+}
+
+function matchPresetForFamily(
+  pack: ValidatedPack,
+  id: string,
+  providerId?: string,
+): PackPreset | undefined {
+  const matchCandidate = (candidateId: string): PackPreset | undefined => {
+    for (let end = Math.min(candidateId.length, 256); end > 0; end--) {
+      if (/\d/.test(candidateId[end - 1]!) && /^(?:\d|\.\d)/.test(candidateId.slice(end, end + 2)))
+        continue;
+      if (candidateId[end - 1] === "." && /\d/.test(candidateId[end] ?? "")) continue;
+      const candidates = pack.byExactId.get(candidateId.slice(0, end));
+      if (!candidates?.length) continue;
+      if (candidates.length === 1) return candidates[0];
+      if (providerId) {
+        const lower = providerId.toLowerCase();
+        const byVendor = candidates.find((c) => c.vendor.toLowerCase() === lower);
+        if (byVendor) return byVendor;
+      }
+      const firstFamily = candidates[0]!.family?.toLowerCase();
+      if (candidates.every((c) => c.family?.toLowerCase() === firstFamily)) {
+        return candidates[0];
+      }
+      return undefined;
+    }
+    return undefined;
+  };
+  const direct = matchCandidate(id);
+  if (direct) return direct;
+  const slash = id.lastIndexOf("/");
+  if (slash >= 0 && slash + 1 < id.length) {
+    return matchCandidate(id.slice(slash + 1));
+  }
+  return undefined;
+}
+
+export function resolveModelFamilyInfo(input: {
+  modelId: string;
+  providerId?: string;
+  localRow?: {
+    document: {
+      family?: string;
+      shared?: { presetKey?: string; presetSnapshot?: PresetSnapshot };
+    };
+  };
+  commonRow?: {
+    document: {
+      family?: string;
+      shared?: { presetKey?: string; presetSnapshot?: PresetSnapshot };
+    };
+  };
+  pack: ValidatedPack;
+}): ResolvedModelFamily {
+  const { modelId, providerId, localRow, commonRow, pack } = input;
+  let autoFamily: string | null = null;
+  const localShared = localRow?.document.shared;
+  const commonShared = commonRow?.document.shared;
+  const chosenPresetKey = localShared?.presetKey ?? commonShared?.presetKey;
+  let autoFamilyResolved = false;
+  if (chosenPresetKey) {
+    const fromPack = pack.byKey.get(chosenPresetKey);
+    const fromSnapshot =
+      localShared?.presetKey === chosenPresetKey
+        ? localShared.presetSnapshot?.preset
+        : commonShared?.presetKey === chosenPresetKey
+          ? commonShared.presetSnapshot?.preset
+          : undefined;
+    const chosenPreset = fromPack ?? fromSnapshot;
+    if (chosenPreset) {
+      autoFamily = chosenPreset.family ?? null;
+      autoFamilyResolved = true;
+    }
+  }
+  if (!autoFamilyResolved) {
+    const matched = matchPresetForFamily(pack, modelId, providerId);
+    autoFamily = matched ? (matched.family ?? null) : (modelFamily(modelId, pack.presets) ?? null);
+  }
+
+  const localFamily = localRow?.document.family?.trim() || null;
+  const commonFamily = commonRow?.document.family?.trim() || null;
+  let family: string | null;
+  let familyOverride: string | null;
+  let familySource: ModelFamilySource;
+  if (localFamily) {
+    family = localFamily;
+    familyOverride = localFamily;
+    familySource = "account";
+  } else if (commonFamily) {
+    family = commonFamily;
+    familyOverride = commonFamily;
+    familySource = "offering";
+  } else {
+    family = autoFamily;
+    familyOverride = null;
+    familySource = autoFamily ? "preset" : null;
+  }
+
+  const familyIconKey = family ? (pack.familyIcons.get(family.toLowerCase()) ?? null) : null;
+  return {
+    family,
+    familyIconKey,
+    familyOverride,
+    familySource,
+    autoFamily,
+  };
 }
 
 export interface PresetSnapshot {
@@ -274,12 +395,13 @@ function preset(raw: unknown, revision: string): PackPreset {
     inherit = { presetKey: text(rule.presetKey, "inherit.presetKey"), fields, referenceUrl };
   }
   const modelId = text(p.modelId, "modelId");
+  const family = p.family === undefined || p.family === null ? undefined : text(p.family, "family");
   return {
     sourceRef: text(p.sourceRef, "sourceRef"),
     inherit,
     key: text(p.key, "key"),
     vendor: text(p.vendor, "vendor"),
-    family: text(p.family, "family"),
+    ...(family !== undefined && { family }),
     series: text(p.series, "series"),
     modelId,
     displayName:
@@ -363,6 +485,7 @@ export function migrateLegacyModelPackJson(
     if (fileChanged) {
       const contents = {
         presets: f.presets,
+        ...(f.families !== undefined && { families: f.families }),
         ...(f.templates !== undefined && { templates: f.templates }),
         ...(f.sources !== undefined && { sources: f.sources }),
         ...(f.rateCards !== undefined && { rateCards: f.rateCards }),
@@ -382,6 +505,7 @@ export function migrateLegacyModelPackJson(
 export const maxModelPackBytes = 2 * 1024 * 1024;
 /** 分片相对路径:仅限 `[a-zA-Z0-9_-]` 段,天然排除 "."/".." 与绝对路径。 */
 export const packShardPathPattern = /^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.json$/;
+const iconKeyPattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export function validateModelPack(raw: unknown): ValidatedPack {
   const row = record(raw, ["schemaVersion", "revision", "files", "manifest"], "manifest");
   if (Buffer.byteLength(JSON.stringify(row), "utf8") > maxModelPackBytes) invalid("预置包大小");
@@ -391,28 +515,47 @@ export function validateModelPack(raw: unknown): ValidatedPack {
     templates: ModelParameterTemplate[] = [],
     rates: RateCard[] = [];
   const sources = new Map<string, { url: string; checkedAt: string }>();
+  const familyIcons = new Map<string, string>();
+  const declaredFamilyNames = new Map<string, string>();
+  const filesWithDeclaredFamilies: { path: string; presets: PackPreset[] }[] = [];
   const files = unique(
     list(row.files, "files", 128).map((raw) => {
       const f = record(
         raw,
-        ["path", "sha256", "presets", "templates", "sources", "rateCards"],
+        ["path", "sha256", "presets", "families", "templates", "sources", "rateCards"],
         "file",
       );
       const path = text(f.path, "path");
       if (!packShardPathPattern.test(path)) invalid("path");
       const data = list(f.presets, "presets", 2048);
+      const familyData = f.families === undefined ? undefined : list(f.families, "families", 128);
       const templateData =
           f.templates === undefined ? undefined : list(f.templates, "templates", 256),
         sourceData = f.sources === undefined ? undefined : list(f.sources, "sources", 4096),
         cardData = f.rateCards === undefined ? undefined : list(f.rateCards, "rateCards", 2048);
       const contents = {
         presets: data,
+        ...(familyData && { families: familyData }),
         ...(templateData && { templates: templateData }),
         ...(sourceData && { sources: sourceData }),
         ...(cardData && { rateCards: cardData }),
       };
       if (f.sha256 !== digest(contents)) invalid(path + ".sha256");
-      presets.push(...data.map((p) => preset(p, revision)));
+      const shardPresets = data.map((p) => preset(p, revision));
+      presets.push(...shardPresets);
+      if (familyData) {
+        for (const item of familyData) {
+          const entry = record(item, ["name", "iconKey"], "family");
+          const name = text(entry.name, "family.name", 256);
+          const iconKey = text(entry.iconKey, "family.iconKey", 64);
+          if (!iconKeyPattern.test(iconKey)) invalid("family.iconKey");
+          const key = name.toLowerCase();
+          if (familyIcons.has(key)) invalid("family.name");
+          familyIcons.set(key, iconKey);
+          declaredFamilyNames.set(key, name);
+        }
+        filesWithDeclaredFamilies.push({ path, presets: shardPresets });
+      }
       templates.push(...(templateData ?? []).map((t) => readTemplate(t, operations)));
       rates.push(...(cardData ?? []).map(parseRateCard));
       for (const raw of sourceData ?? []) {
@@ -492,9 +635,18 @@ export function validateModelPack(raw: unknown): ValidatedPack {
         invalid("inherit.ioProfiles");
     }
   }
+  for (const shard of filesWithDeclaredFamilies) {
+    for (const item of shard.presets) {
+      if (item.family && !familyIcons.has(item.family.toLowerCase()))
+        invalid("family." + item.family);
+    }
+  }
   const document: ModelPack = { schemaVersion: 2, revision, manifest, files };
   const byExactId = new Map<string, PackPreset[]>();
-  const names = familyNames(presets);
+  const names = new Map(familyNames(presets));
+  for (const [key, canonical] of declaredFamilyNames) {
+    if (!names.has(key)) names.set(key, canonical);
+  }
   for (const p of presets) {
     if (p.displayName === p.modelId) p.displayName = modelDisplayName(p.modelId, names);
     const list = byExactId.get(p.modelId) ?? [];
@@ -507,6 +659,7 @@ export function validateModelPack(raw: unknown): ValidatedPack {
     byKey: new Map(presets.map((p) => [p.key, p])),
     byExactId,
     familyNames: names,
+    familyIcons,
     templates: new Map(templates.map((t) => [t.id, t])),
     rates: new Map(rates.map((r) => [JSON.stringify([r.rateCardId, r.revision]), r])),
     digest: digest(document),
@@ -540,16 +693,20 @@ export function readModelPackDirectory(directory: URL): ModelPack {
       !raw ||
       typeof raw !== "object" ||
       Array.isArray(raw) ||
-      Object.keys(raw).some((k) => !["presets", "templates", "sources", "rateCards"].includes(k))
+      Object.keys(raw).some(
+        (k) => !["presets", "families", "templates", "sources", "rateCards"].includes(k),
+      )
     )
       return invalid(path);
     // parameters/ 分片只含模板;装配时补齐校验器要求的空 presets 槽。
     const contents: {
       presets: unknown[];
+      families?: unknown[];
       templates?: unknown[];
       sources?: unknown[];
       rateCards?: unknown[];
     } = { presets: Array.isArray(raw.presets) ? raw.presets : [] };
+    if (raw.families !== undefined) contents.families = raw.families as unknown[];
     if (raw.templates !== undefined) contents.templates = raw.templates as unknown[];
     if (raw.sources !== undefined) contents.sources = raw.sources as unknown[];
     if (raw.rateCards !== undefined) contents.rateCards = raw.rateCards as unknown[];

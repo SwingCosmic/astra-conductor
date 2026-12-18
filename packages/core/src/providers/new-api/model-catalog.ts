@@ -136,7 +136,13 @@ function modelBilling(row: Record<string, unknown>): NewApiCatalogModel["billing
     modelPrice: kind === "per-request" ? ratio(row.model_price) : null,
   };
 }
-function modelFacts(row: Record<string, unknown>): Partial<ModelFacts> {
+function isGeminiImageModelId(modelId: string): boolean {
+  return (
+    /nano[-_.]?banana/i.test(modelId) ||
+    (/(?:^|[-_./])gemini(?:$|[-_.])/i.test(modelId) && /(?:^|[-_.])image(?:$|[-_.])/i.test(modelId))
+  );
+}
+function modelFacts(row: Record<string, unknown>, modelId?: string): Partial<ModelFacts> {
   const facts: Partial<ModelFacts> = {};
   for (const [field, value] of [
     ["contextWindow", row.context_length],
@@ -150,6 +156,9 @@ function modelFacts(row: Record<string, unknown>): Partial<ModelFacts> {
   const caps = labels(row.capabilities) ?? [];
   if (caps.includes("function_calling") || caps.includes("tools")) facts.toolCalling = "supported";
   if (caps.includes("json_mode")) facts.structuredOutput = "json";
+  if (outputs?.includes("image") || (modelId && isGeminiImageModelId(modelId))) {
+    facts.operations = ["image-generation"];
+  }
   return facts;
 }
 function groupPrices(
@@ -398,7 +407,7 @@ export async function readNewApiCatalog(
     const prices = groupPrices(row, billing, groups);
     priceCount += prices.length;
     if (priceCount > 100_000) return invalid();
-    const facts = modelFacts(row);
+    const facts = modelFacts(row, row.model_name);
     models.set(row.model_name, {
       modelId: row.model_name,
       displayName: label(row.display_name) ? row.display_name : row.model_name,

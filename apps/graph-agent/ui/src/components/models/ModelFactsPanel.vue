@@ -18,8 +18,12 @@ import {
   ConfigField,
   FormDialog,
   ModalityIcons,
+  ProviderMark,
   RichSelect,
   TagToggleGroup,
+  getIconAssetMeta,
+  resolveModelIconMeta,
+  type IconAssetMeta,
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
 import type {
@@ -71,6 +75,8 @@ const props = defineProps<{
   detail: ModelDetailView;
   scope: "account" | "offering";
   breadcrumb?: string;
+  providerIcon?: IconAssetMeta;
+  providerName?: string;
   typeOptions?: RichSelectOption[];
   typeDraft?: boolean;
   candidateEntry?: ModelEntryView;
@@ -231,6 +237,7 @@ const edits = ref<Partial<Record<keyof ModelFacts, ModelFieldChange>>>({}),
   params = ref<Partial<Record<keyof ModelParameters, ModelParameterChange>>>({}),
   prices = ref<Record<string, ModelPriceChange>>({});
 const card = ref<RateCard | null | undefined>(),
+  familyDraft = ref<string | null | undefined>(),
   preset = ref<string | null | undefined>(),
   overRemote = ref<string[]>(),
   overRemoteOpen = ref(false);
@@ -256,6 +263,7 @@ const factsDirtyCount = computed(
   () =>
     Number(!!props.typeDraft) +
     Object.keys(edits.value).length +
+    (familyDraft.value !== undefined ? 1 : 0) +
     (preset.value !== undefined ? 1 : 0) +
     (overRemote.value !== undefined
       ? defaults.value.presetOverRemote.filter((k) => !overRemote.value?.includes(k)).length
@@ -283,6 +291,99 @@ function tabDirtyCount(id: "facts" | "parameters" | "prices") {
   return pricesDirtyCount.value;
 }
 
+const ownFamilyOverride = computed<string | null>(() =>
+  props.detail.familySource === props.scope ? (props.detail.familyOverride ?? null) : null,
+);
+
+const effectiveSharedFamilyPayload = computed<string | null>(() =>
+  familyDraft.value !== undefined ? familyDraft.value : ownFamilyOverride.value,
+);
+
+const previewAutoFamily = computed<string | null>(() => {
+  if (preset.value === undefined) return props.detail.autoFamily ?? null;
+  if (preset.value) {
+    const matched = props.snapshot.presets.find((item) => item.key === preset.value);
+    if (matched) return matched.family ?? null;
+    return props.detail.autoFamily ?? null;
+  }
+  return modelFamily(props.detail.modelId, props.snapshot.presets) ?? null;
+});
+
+const effectiveFamilyName = computed<string | null>(() => {
+  if (familyDraft.value !== undefined) {
+    return familyDraft.value || previewAutoFamily.value;
+  }
+  return props.detail.family ?? previewAutoFamily.value;
+});
+
+const effectiveFamilyIconKey = computed<string | null>(() => {
+  const name = effectiveFamilyName.value;
+  if (!name) return null;
+  const found = (props.snapshot.families ?? []).find(
+    (item) => item.name.toLowerCase() === name.toLowerCase(),
+  );
+  if (found) return found.iconKey;
+  return name === props.detail.family ? (props.detail.familyIconKey ?? null) : null;
+});
+
+const familySelectValue = computed(() => {
+  if (familyDraft.value !== undefined) return familyDraft.value ?? "";
+  return props.detail.familyOverride ?? "";
+});
+
+const familySelectOptions = computed<RichSelectOption[]>(() => {
+  const autoLabel = previewAutoFamily.value
+    ? `自动匹配（当前：${previewAutoFamily.value}）`
+    : "自动匹配（未匹配）";
+  const families = props.snapshot.families ?? [];
+  const options: RichSelectOption[] = [{ value: "", label: autoLabel }];
+  for (const item of families) {
+    options.push({
+      value: item.name,
+      label: item.name,
+      icon: getIconAssetMeta(item.iconKey),
+      showMark: true,
+    });
+  }
+  const current = familySelectValue.value;
+  if (current && !families.some((item) => item.name.toLowerCase() === current.toLowerCase())) {
+    options.push({ value: current, label: current, showMark: true });
+  }
+  return options;
+});
+
+const familyFieldSource = computed(() => {
+  if (familyDraft.value !== undefined) {
+    return familyDraft.value ? "用户覆盖" : previewAutoFamily.value ? "自动匹配" : "未匹配";
+  }
+  if (props.detail.familySource === "account") {
+    return props.scope === "account" ? "用户覆盖" : "账号覆盖";
+  }
+  if (props.detail.familySource === "offering") {
+    return props.scope === "offering" ? "用户覆盖" : "供应商默认";
+  }
+  if (props.detail.familySource === "preset") return "自动匹配";
+  return "未匹配";
+});
+
+const familyResettable = computed(
+  () =>
+    editTarget.value === "shared" &&
+    !locked.value &&
+    !busy.value &&
+    (familyDraft.value !== undefined || ownFamilyOverride.value !== null),
+);
+
+function selectFamily(value: string) {
+  const next = value.trim() || null;
+  familyDraft.value = next === ownFamilyOverride.value ? undefined : next;
+}
+
+function resetFamily() {
+  if (familyDraft.value !== undefined) familyDraft.value = undefined;
+  else if (ownFamilyOverride.value !== null) familyDraft.value = null;
+}
+
 const presetOptions = computed<RichSelectOption[]>(() => {
   const {
     snapshot: { presets },
@@ -308,7 +409,7 @@ const presetOptions = computed<RichSelectOption[]>(() => {
       value: item.key,
       label: item.displayName,
       searchText: item.modelId,
-      subtitle: `${item.family} / ${item.series}`,
+      subtitle: item.family ? `${item.family} / ${item.series}` : item.series,
     })),
   );
 });
@@ -1003,6 +1104,7 @@ watch(
     params,
     prices,
     card,
+    familyDraft,
     preset,
     planKey,
     overRemote,
@@ -1143,6 +1245,7 @@ function discard() {
   params.value = {};
   prices.value = {};
   card.value = undefined;
+  familyDraft.value = undefined;
   planKey.value = undefined;
   preset.value = undefined;
   overRemote.value = undefined;
@@ -1163,7 +1266,7 @@ watch(locked, (v) => {
   if (v) discard();
 });
 watch(
-  [edits, params, prices, card, preset, planKey, overRemote],
+  [edits, params, prices, card, familyDraft, preset, planKey, overRemote],
   () => {
     preview.value = null;
     message.value = "";
@@ -1213,6 +1316,7 @@ function draft(): SaveModelDraftRequest {
     priceChanges: Object.values(prices.value),
     ...(planKey.value !== undefined ? { ratePlanKey: planKey.value } : {}),
     ...(card.value !== undefined ? { rateCard: boundRateCard() } : {}),
+    ...(activeTarget.value === "shared" ? { family: effectiveSharedFamilyPayload.value } : {}),
     ...(preset.value !== undefined ? { presetKey: preset.value } : {}),
     ...(overRemote.value !== undefined ? { presetOverRemote: overRemote.value } : {}),
   };
@@ -1224,7 +1328,12 @@ function report(e: PublicError) {
   if (path.includes("price") || path.includes("rateCard")) tab.value = "prices";
   else if (path.includes("parameter") || Object.hasOwn(params.value, path))
     tab.value = "parameters";
-  else if (Object.hasOwn(edits.value, path) || path.includes("changes") || path.includes("preset"))
+  else if (
+    Object.hasOwn(edits.value, path) ||
+    path.includes("changes") ||
+    path.includes("preset") ||
+    path.includes("family")
+  )
     tab.value = "facts";
   void nextTick(() => {
     const index = Number(path.match(/(?:changes|Changes)\[?\.?([0-9]+)/)?.[1]);
@@ -1312,6 +1421,7 @@ async function applyOverRemote() {
       changes: [],
       priceChanges: [],
       parameterChanges: [],
+      ...(activeTarget.value === "shared" ? { family: effectiveSharedFamilyPayload.value } : {}),
       applyPresetOverRemote: true,
     });
     if (!alive) return;
@@ -1401,6 +1511,11 @@ async function previewDraft() {
       <div class="editor-header-copy">
         <p v-if="editorBreadcrumb" class="editor-breadcrumb">{{ editorBreadcrumb }}</p>
         <div class="editor-title-row">
+          <ProviderMark
+            :name="effectiveFamilyName || providerName || detail.providerId"
+            :icon="resolveModelIconMeta({ familyIconKey: effectiveFamilyIconKey }, providerIcon)"
+            size="sm"
+          />
           <h2>{{ detail.displayName }}</h2>
         </div>
         <div class="editor-subtitle-row">
@@ -1600,6 +1715,7 @@ async function previewDraft() {
           <section class="editor-section preset-bar">
             <ConfigField
               label="参考型号"
+              data-field="presetKey"
               :dirty="preset !== undefined"
               :hint="
                 pendingAction === 'inherit'
@@ -1638,6 +1754,32 @@ async function previewDraft() {
               >
                 覆盖远端目录
               </ActionButton>
+            </ConfigField>
+
+            <ConfigField
+              label="模型家族"
+              data-field="family"
+              :dirty="familyDraft !== undefined"
+              :source="familyFieldSource"
+              :tone="tone(familyFieldSource)"
+              :disabled="editTarget !== 'shared' || locked || busy"
+              :resettable="familyResettable"
+              :hint="
+                editTarget !== 'shared'
+                  ? '模型家族为模型级属性，请切换至公共配置修改。'
+                  : '仅用于手动覆盖模型家族与图标展示；切换参考型号不会修改已指定的家族。'
+              "
+              @reset="resetFamily"
+            >
+              <RichSelect
+                :model-value="familySelectValue"
+                :options="familySelectOptions"
+                placeholder="自动匹配"
+                search-placeholder="搜索模型家族"
+                searchable
+                :disabled="editTarget !== 'shared' || locked || busy"
+                @select="selectFamily"
+              />
             </ConfigField>
 
             <div v-if="matchFeedback" class="match-feedback-card" role="status">

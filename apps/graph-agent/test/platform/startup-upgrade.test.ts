@@ -77,6 +77,7 @@ function makeLegacyExternalPack() {
     if (mutated) {
       const contents = {
         presets: file.presets,
+        ...(file.families !== undefined && { families: file.families }),
         ...(file.templates !== undefined && { templates: file.templates }),
         ...(file.sources !== undefined && { sources: file.sources }),
         ...(file.rateCards !== undefined && { rateCards: file.rateCards }),

@@ -132,6 +132,16 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
               displayName: "Gemini 2.5 Flash TTS",
               supportedGenerationMethods: ["generateContent"],
             },
+            {
+              name: "models/gemini-3.1-flash-image-preview",
+              displayName: "Nano Banana 2 (Gemini 3.1 Flash Image Preview)",
+              supportedGenerationMethods: ["generateContent"],
+            },
+            {
+              name: "models/nano-banana-pro-preview",
+              displayName: "Nano Banana Pro Preview",
+              supportedGenerationMethods: ["generateContent"],
+            },
           ],
           nextPageToken: "page-2-token",
         }),
@@ -168,8 +178,12 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
     expect(familyModels.map((m) => m.modelId)).toEqual([
       "gemini-2.5-pro",
       "gemini-2.5-flash-preview-tts",
+      "gemini-3.1-flash-image-preview",
+      "nano-banana-pro-preview",
       "text-embedding-004",
     ]);
+    expect(familyModels[2]?.facts?.operations).toEqual(["image-generation"]);
+    expect(familyModels[3]?.facts?.operations).toEqual(["image-generation"]);
     expect(familyModels[0]).toMatchObject({
       modelId: "gemini-2.5-pro",
       displayName: "Gemini 2.5 Pro",

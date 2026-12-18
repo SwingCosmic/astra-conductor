@@ -104,7 +104,12 @@ function parseModel(value: unknown, revision: string, observedAt: string) {
   const endpointDeclarations = (endpoints ?? []).map((path) => declaration(path.split(/[?#]/)[0]));
   const input = labels(architecture.input_modalities),
     output = labels(architecture.output_modalities);
-  const operations = [...new Set(output?.flatMap((k) => outputs.get(k) ?? []) ?? [])];
+  const rawOperations = [...new Set(output?.flatMap((k) => outputs.get(k) ?? []) ?? [])];
+  // OpenRouter 多输出模态且同时含 text 与非文本模态时，默认选用非文本操作
+  // （如图像生成、语音合成），完整输出模态仍保留在 outputModalities 中。
+  const nonTextOperations = rawOperations.filter((op) => op !== "chat");
+  const operations: ProviderOperation[] =
+    rawOperations.length > 1 && nonTextOperations.length > 0 ? nonTextOperations : rawOperations;
   if (!operations.length && endpointDeclarations.some((d) => d.protocols.length))
     operations.push("chat");
   const facts: Partial<ModelFacts> = {};

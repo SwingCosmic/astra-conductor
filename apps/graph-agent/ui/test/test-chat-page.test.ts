@@ -5,6 +5,7 @@ import type {
   IGraphAgentService,
   PrepareChatResult,
 } from "@astra-conductor/contract/graph-agent";
+import { ICON_ASSET_META } from "@astra-conductor/shared-ui";
 import { graphServiceKey } from "../src/services/graph-agent-service";
 import TestChatPage from "../src/pages/TestChatPage.vue";
 
@@ -423,5 +424,75 @@ describe("TestChatPage (formal Chat mode)", () => {
     expect(wrapper.text()).toContain("尚未读取远端模型目录");
     expect(wrapper.find("textarea").exists()).toBe(true);
     expect(wrapper.find(".ai-send-button").attributes("disabled")).toBeDefined();
+  });
+
+  it("prefers model family icon over provider icon in chat picker rows and trigger, falling back to provider icon when missing", async () => {
+    const candidates = makeCandidates({
+      accounts: [
+        {
+          providerId: "openrouter",
+          providerDisplayName: "OpenRouter",
+          providerIconKey: "openrouter",
+          offeringId: "openrouter-api-key",
+          offeringDisplayName: "OpenRouter API",
+          accountId: "acc-or-1",
+          accountDisplayName: "OpenRouter Main",
+          discoveryMode: "vendor-full",
+          catalog: {
+            state: "ready",
+            catalogRevision: "cat-or",
+            fetchedAt: "2026-12-15T00:00:00Z",
+            stale: false,
+          },
+          refreshing: false,
+          incomplete: false,
+          access: { state: "enabled" },
+          refresh: { state: "enabled" },
+          models: [
+            {
+              modelId: "anthropic/claude-opus-5-5",
+              displayName: "Claude Opus 5.5",
+              family: "Claude",
+              familyIconKey: "claude",
+              presence: "remote",
+              endpoints: makeCandidates().accounts[0]!.models[0]!.endpoints,
+            },
+            {
+              modelId: "tencent/hunyuan-turbo",
+              displayName: "Hunyuan Turbo",
+              family: "Hunyuan",
+              familyIconKey: "hunyuan",
+              presence: "remote",
+              endpoints: makeCandidates().accounts[0]!.models[0]!.endpoints,
+            },
+          ],
+        },
+      ],
+    });
+    const { service } = createMockService(candidates);
+    const wrapper = mount(TestChatPage, {
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+    await flushPromises();
+
+    // Auto-selected first model (Claude) shows claude color icon in trigger pill
+    expect(wrapper.get(".model-picker-trigger img").attributes("src")).toBe(
+      ICON_ASSET_META.claude?.light,
+    );
+
+    // Open model picker popover
+    await wrapper.get(".model-picker-trigger").trigger("click");
+    const rows = wrapper.findAll(".model-row-btn");
+    expect(rows).toHaveLength(2);
+    // Row 1: Claude family icon
+    expect(rows[0]!.get("img").attributes("src")).toBe(ICON_ASSET_META.claude?.light);
+    // Row 2: Unsupplemented hunyuan falls back to OpenRouter monochrome mask
+    expect(rows[1]!.find(".brand-glyph--mask").exists()).toBe(true);
+    expect(rows[1]!.find("img").exists()).toBe(false);
+
+    // Select Row 2 -> trigger falls back to OpenRouter provider icon
+    await rows[1]!.trigger("click");
+    expect(wrapper.find(".model-picker-trigger .brand-glyph--mask").exists()).toBe(true);
+    wrapper.unmount();
   });
 });

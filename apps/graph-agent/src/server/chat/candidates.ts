@@ -1,5 +1,5 @@
 import type { AvailableEndpointInfo } from "../models/aggregation.js";
-import type { ValidatedPack } from "../models/pack.js";
+import { resolveModelFamilyInfo, type ValidatedPack } from "../models/pack.js";
 import { resolveEffortLevels, resolveEffectiveThinking } from "../models/parameters.js";
 import {
   isNativeChatProtocol,
@@ -175,9 +175,19 @@ export class ChatCandidates {
         ) ??
         modelDisplayName(modelId, pack.familyNames);
 
+      const familyInfo = resolveModelFamilyInfo({
+        modelId,
+        providerId: account.provider,
+        localRow,
+        commonRow,
+        pack,
+      });
+
       candidateModels.push({
         modelId,
         displayName,
+        family: familyInfo.family,
+        familyIconKey: familyInfo.familyIconKey,
         presence,
         endpoints,
       });

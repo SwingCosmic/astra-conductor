@@ -165,4 +165,60 @@ describe("OpenRouter complete public catalog", () => {
     expect(entries[0].sourceExtras?.["openrouter-catalog"]).toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it("prefers the non-text operation for OpenRouter multimodal output models containing text while preserving outputModalities", async () => {
+    const multimodal = [
+      {
+        id: "openai/gpt-5.4-image-2",
+        name: "OpenAI: GPT-5.4 Image 2",
+        architecture: {
+          input_modalities: ["image", "text", "file"],
+          output_modalities: ["image", "text"],
+        },
+        endpoints: ["/api/v1/chat/completions", "/api/v1/responses", "/api/v1/images"],
+      },
+      {
+        id: "google/lyria-3-clip-preview",
+        name: "Google: Lyria 3 Clip Preview",
+        architecture: {
+          input_modalities: ["text", "image"],
+          output_modalities: ["text", "audio"],
+        },
+        endpoints: ["/api/v1/chat/completions", "/api/v1/responses"],
+      },
+      {
+        id: "black-forest-labs/flux-2",
+        name: "FLUX 2",
+        architecture: {
+          input_modalities: ["text"],
+          output_modalities: ["image"],
+        },
+        endpoints: ["/api/v1/images"],
+      },
+      {
+        id: "example/omni-image-audio",
+        name: "Omni Image Audio",
+        architecture: {
+          input_modalities: ["text"],
+          output_modalities: ["text", "image", "audio"],
+        },
+      },
+    ];
+    const fetch = vi.fn(async () => Response.json({ data: multimodal }));
+    const { models } = await readOpenRouterCatalog({ fetch });
+
+    expect(models[0]!.model.facts.operations).toEqual(["image-generation"]);
+    expect(models[0]!.model.facts.outputModalities).toEqual(["image", "text"]);
+    expect(models[0]!.types).toEqual(["image"]);
+
+    expect(models[1]!.model.facts.operations).toEqual(["audio-speech"]);
+    expect(models[1]!.model.facts.outputModalities).toEqual(["text", "audio"]);
+    expect(models[1]!.types).toEqual(["tts"]);
+
+    expect(models[2]!.model.facts.operations).toEqual(["image-generation"]);
+    expect(models[2]!.types).toEqual(["image"]);
+
+    expect(models[3]!.model.facts.operations).toEqual(["image-generation", "audio-speech"]);
+    expect(models[3]!.types).toEqual(["image", "tts"]);
+  });
 });

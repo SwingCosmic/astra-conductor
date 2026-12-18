@@ -113,9 +113,16 @@ export interface CatalogSourceSummary {
   modelCount: number;
   error: PublicError | null;
 }
+export type ModelFamilySource = "account" | "offering" | "preset" | null;
+export interface ModelFamilyOption {
+  name: string;
+  iconKey: string | null;
+}
 export interface ModelListItem {
   modelId: string;
   displayName: string;
+  family?: string | null;
+  familyIconKey?: string | null;
   presence: "remote" | "manual" | "remote-and-manual" | "missing";
   configured: boolean;
   executable: boolean;
@@ -166,6 +173,11 @@ export interface ModelDetailView {
   scope: "account" | "offering";
   modelId: string;
   displayName: string;
+  family?: string | null;
+  familyIconKey?: string | null;
+  familyOverride?: string | null;
+  familySource?: ModelFamilySource;
+  autoFamily?: string | null;
   presence: "remote" | "manual" | "remote-and-manual" | "missing";
   modelType: ModelType | null;
   typeSource: ModelTypeSource;
@@ -221,6 +233,8 @@ export interface ChatCandidateEndpoint {
 export interface ChatCandidateModel {
   modelId: string;
   displayName: string;
+  family?: string | null;
+  familyIconKey?: string | null;
   presence: "remote" | "manual" | "remote-and-manual";
   endpoints: ChatCandidateEndpoint[];
 }
@@ -565,8 +579,9 @@ export interface GraphModelSnapshot {
   generatedAt: string;
   settingsRevision: string;
   pack: { active: string; previous: string | null; updateConfigured: boolean };
+  families: ModelFamilyOption[];
   presets: (ModelPresetOption & {
-    family: string;
+    family: string | null;
     series: string;
     operations: ProviderOperation[];
   })[];
@@ -659,6 +674,8 @@ export interface SaveModelDraftRequest extends CommandContext {
   changes: ModelFieldChange[];
   priceChanges: ModelPriceChange[];
   parameterChanges: ModelParameterChange[];
+  /** 模型级手动家族覆盖（仅 target="shared" 可写；null / undefined / 空白串视为清空恢复自动匹配）。 */
+  family?: string | null;
   presetKey?: string | null;
   operation?: ProviderOperation;
   ioProfile?: string;
@@ -681,6 +698,7 @@ export interface ModelPack {
     path: string;
     sha256: string;
     presets: unknown[];
+    families?: unknown[];
     templates?: unknown[];
     sources?: unknown[];
     rateCards?: unknown[];

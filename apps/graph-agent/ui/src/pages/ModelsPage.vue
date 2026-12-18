@@ -8,9 +8,12 @@ import {
   FormDialog,
   resolveAccountDisplay,
   resolveCustomProviderIcon,
+  resolveCustomProviderIconMeta,
   resolveOfferingIcon,
   resolveProviderIcon,
+  resolveProviderIconMeta,
   RichSelect,
+  type IconAssetMeta,
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
 import type { ProtocolFamily, PublicProviderDescriptor } from "@astra-conductor/contract/common";
@@ -138,6 +141,12 @@ const builtinOwner = computed(() =>
 );
 const customOwner = computed(() => custom.value.find((p) => p.providerId === owner.value));
 const isCustomProvider = computed(() => Boolean(picked.value?.isCustom || customOwner.value));
+const activeProviderIcon = computed<IconAssetMeta | undefined>(() => {
+  if (customOwner.value) return resolveCustomProviderIconMeta(customOwner.value);
+  if (builtinOwner.value) return resolveProviderIconMeta(builtinOwner.value);
+  return undefined;
+});
+const activeProviderName = computed(() => picked.value?.name ?? owner.value);
 
 const offerings = computed(() => {
   if (customOwner.value) {
@@ -557,6 +566,8 @@ async function pack(action: ChangeModelPackRequest["action"], file?: File) {
       :family="family || 'all'"
       :scope="publicScope ? 'offering' : 'account'"
       :breadcrumb="breadcrumb"
+      :provider-icon="activeProviderIcon"
+      :provider-name="activeProviderName"
       @reload="reload"
     />
 
