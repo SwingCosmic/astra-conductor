@@ -14,7 +14,7 @@ GraphAgent 是以自由执行图（Execution Graph）为核心的多智能体协
 
 - [GraphAgent SQLite 业务表结构](./design/business-database.md)：每个 profile 内账号、自定义供应商与模型配置的表结构及凭据隔离边界。
 - [前端服务契约](./design/frontend-contract.md)：`IGraphAgentService`、模型配置 DTO、专属命令与事件约定。
-- [原生协议透明代理设计](./design/native-proxy.md)：各协议独立的原生聊天/目录代理与转发安全边界（原 `test-chat-streaming.md` 服务端部分；流式呈现规则已并入 `02_conversation-and-messaging.md`）。
+- [原生协议透明代理设计](./design/native-proxy.md)持续维护产品入口与运行规则。原生代理重构专项（待实施）的[专项设计](./native-proxy-refactor/design.md)记录拆分前的调用链、参考取舍和目标结构，[实施方案](./native-proxy-refactor/implementation-plan.md)维护迁移顺序与验收。
 - [Web 共享目录记忆](./design/web-shared-vault.md)：独立 Web 入口复用已授权共享凭据库的绑定与解析规则。
 - [模型配置 UI 专题](./ui/model-configuration/README.md) · [UI 交互优化设计](./ui/interaction-refinement/design.md) · [预置模型族图标与展示回退设计](./model-family-icons/design.md)
 - [模型目录适配设计](../common/core/provider/model-catalog-adaptation/design.md)：目录发现解耦、单份聚合目录、模型级统一配置、OpenRouter 接入及匹配填充与预置数据弹框（已交付）· [实施方案](../common/core/provider/model-catalog-adaptation/implementation-plan.md)。

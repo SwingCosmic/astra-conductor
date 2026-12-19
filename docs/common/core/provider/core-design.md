@@ -1,13 +1,13 @@
 # 供应商平台 Core 功能详细设计
 
-2026-11-15 · 阶段二已实现账号连接、目录发现、字段合并和标准单轮请求。本文同时保留完整注册表与协议的目标形状，第 8 节的自定义映射已随阶段三交付。数据文件、操作级能力与系列继承的后续契约见[模型结构](./model-structure.md)；供应商标识、图标分层与启动数据升级见[供应商标识重构设计](../provider-identity/design.md)，落地模块见第 12 节。[协议边界](./protocol-design.md) · [总体设计](./design.md) · [接入场景](./connections-and-models.md) · [实施方案](./ui-three-phase/implementation-plan.md)
+本文负责供应商声明、能力注册、账号与路由绑定、目录来源和运行时约束。模型操作与预置见[模型结构](./model-structure.md)，身份归一见[供应商标识设计](../provider-identity/design.md)。当前注册接口与未来候选端口在第 3 节分列。
 
 ## 1. 从现有代码扩展
 
 | 代码落点 | 当前实现与后续边界 |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `providers/types.ts`、`catalog.ts`、`registry.ts` | 已校验可选账号、用量、模型目录与推理 facet；接入点可显式声明订阅用量资格，账号的协议与地址由路由解析器确定。 |
-| `providers/<providerId>/descriptor.ts`、`bundle.ts`、`contributions.ts` | 登记十家内置供应商与十五个接入点，源码目录与 `providerId` 一一对应。固定路由和账号自定义路由均按可执行能力装配。 |
+| `providers/types.ts`、`catalog.ts`、`registry.ts` | 校验账号、用量 facet 及接入点模型策略；接入点可显式声明订阅用量资格，账号的协议与地址由路由解析器确定。 |
+| `providers/<providerId>/descriptor.ts`、`bundle.ts`、`contributions.ts` | 登记各内置供应商与十五个接入点，源码目录与 `providerId` 一一对应。固定路由和账号自定义路由均按可执行能力装配。 |
 | `providers/identity-migration.ts`、`startup/` | 规范供应商标识、业务库整库版本与凭据数据级版本、启动门控、备份回滚及 broker 不可写时的拒绝升级（第 12 节）。 |
 | `credential-service.ts`、`credential-vault.ts`、`shared-credential-service.ts` | 在同一个活动凭据后端提供新连接记录的读取与编辑，保留已有 adapter 使用的 `load/saveAccount/refresh`。私有密文和共享 payload 的格式分派收在这里                                                                                 |
 | `services/contracts.ts`、`ports.ts` | 复用 HTTP 与存储端口。GraphAgent 模型服务使用活动业务存储保存账号目录、字段覆盖和测试选择。[模型服务](../../../../apps/graph-agent/src/server/models/service.ts) |
@@ -27,7 +27,7 @@ Core 消费 `contract/common` 的公开事实与格式校验，保留自身 face
 
 ## 2. 供应商声明与认证边界
 
-本节由原总体设计第 6.1–6.3、6.8–6.9 节迁入。协议、模型和推理 facet 的目标类型另见[协议详细设计](./protocol-design.md)。新增 API 形状仍需实现为共享 schema，不能把下列草案视为当前完整实现。
+新增 API 形状仍需实现为共享 schema，不能把下列草案视为当前完整实现。
 
 ### 2.1 JSON 与版本化扩展
 
@@ -169,14 +169,14 @@ interface ProviderAuthFlow {
 
 ### 3.1 构造规则
 
-应用组合根一次性提交全部 `ProviderContribution`。账号和用量 facet 已通过该注册表分派。当前目录和推理 facet 的实现签名仍引用公共模型函数，组合工厂也会按目录能力统一补齐两项；下列构造规则包含尚待落实的模型策略校验。注册项、调用时选择条件和现有公共分支的对应关系见[供应商请求策略的注册与分派](./policy-refactor/design.md)。
+应用组合根一次性提交全部 `ProviderContribution`。账号和用量按供应商注册，目录和推理使用接入点的 `modelPolicies`。`ProviderRegistry` 解析供应商贡献。标准协议索引按端点和族查找协议行为，两者独立。
 
 注册表构造必须完整校验：
 
 1. 每个 facet 的 `providerId` 都等于 `descriptor.provider`；
 2. `providerId` 全局唯一；
 3. `offeringId` 全局唯一，并且 `offering.provider` 指向当前贡献；
-4. 一个 offering 内 `authMethodId` 唯一；
+4. 一个 offering 内 `authMethod` 唯一；
 5. 每个 `protocol` 在端点注册表中唯一且只属于一个 `protocolFamily`。不同供应商可以实现同一族，offering 只能启用该绑定已声明的明细端点。
 6. capability、认证方式与实际 facet 完整相符；
 7. route 的 operation、协议与 inference capability 声明相容；
@@ -201,6 +201,147 @@ interface ProviderAuthFlow {
 - 缺少实现：账号进入 `provider-unavailable` 状态，保留本地数据，禁止刷新和认证；
 - 未知 offering：拒绝新增认证，不按 provider 的第一个 offering 猜测；
 - 未知账号 provider：拒绝执行并保留可诊断错误，不迁移到相似标识。旧标识只在启动升级阶段按显式映射表归一（第 12 节），运行期查找一律使用规范标识。
+
+### 3.4 供应商能力接口
+
+现行[注册表](../../../../packages/core/src/providers/registry.ts)使用以下贡献形状。每个提供的能力都要与声明及所属供应商一致。只有支持主动刷新的账号能力才实现刷新函数。
+
+```ts
+interface ProviderAccountCapability {
+  readonly providerId: ProviderId;
+  readonly supportedMethods: readonly AuthMethod[];
+  startAuth(
+    offeringId: string,
+    method: AuthMethod,
+    options: AuthStartOptions,
+  ): Promise<AuthFlowStart>;
+  canUseCurrentCredentials?(account: Account, envelope: CredentialEnvelope): boolean;
+  refreshCredentials?(
+    account: Account,
+    credential: CredentialEnvelope,
+    options: { force: boolean },
+  ): Promise<CredentialRefreshResult>;
+}
+
+interface ProviderUsageCapability {
+  readonly providerId: ProviderId;
+
+  fetchUsage(account: Account, credential: CredentialEnvelope): Promise<UsageSnapshot>;
+
+  redeemResetCard?(
+    account: Account,
+    credential: CredentialEnvelope,
+    request: ResetCreditRedemption,
+  ): Promise<void>;
+}
+
+interface ProviderContribution {
+  descriptor: ProviderDescriptor;
+  account?: ProviderAccountCapability;
+  usage?: ProviderUsageCapability;
+  modelPolicies?: readonly ProviderOfferingModelPolicy[];
+  dispose?(): void;
+}
+```
+
+`redeemResetCard` 是用量侧用户动作（已落地为 usage facet 的可选方法）：获得侧统一随 `fetchUsage` 的 `resetCredits` 一等字段返回（[公共用量 DTO](../../contract/common-api.md#6-用量事实与重置额度)），消耗侧以判别联合表达两种形态——聚合不传卡 id、按类型消耗（多桶时指定类型，由服务端挑选），分体传对应重置卡 id；`zai`（智谱）分体，`openai` 的 Codex 订阅常规分体（明细端点暂不可用时如实退回聚合计数），兑换协议在 core `providers/<providerId>/reset-card-redemption.ts`。应用服务经 `ProviderRegistry.requireUsage(provider).redeemResetCard` 通用分派，组合根不再维护按供应商的映射（[Core 组合根](#41-唯一组合根与供应商组合工厂)已达成）。
+
+### 3.5 接入点与模板策略解析
+
+1. **单一清单。** `packages/core/src/providers/contributions.ts` 是唯一收集内置供应商与自定义模板（`generic`、`new-api`）的入口，`catalog.ts` 从同一清单派生 `providerCatalog`、`providerIds` 与 `authMethods`。
+2. **绑定解析。** `ProviderRegistry.resolveModelPolicy(binding)` 按 `{ providerId, offeringId, templateKind? }` 精确索引：
+   - 内置绑定：按 `(providerId, offeringId)` 查找，`openai` 的 `codex` 订阅与 `openai-api-key` 官方 Key 命中独立策略；
+   - 自定义实例（`custom-*`）：按业务库保存的 `templateKind` 查找 `generic` 或 `new-api`，缺省采用 `generic`；
+   - 历史兼容连接（`compatible-api-key`）：命中 `generic` 策略；
+   - 无匹配的内置绑定或未知的 `templateKind` 在出站前抛 `capability-unavailable`，不回退默认实现。
+3. **启动校验。** `ProviderRegistry` 构造期校验 `offeringId` 全局唯一、策略归属与 `descriptor.offerings` 一致、`routeConfig.defaults` 均属于 `allowedProtocols` 且同族根地址一致。
+
+接入点路由对外只投影可序列化配置，供共用表单和服务端校验。声明与策略同时提供配置时，两者必须一致。
+
+```ts
+export interface DefaultProtocolRoute {
+  readonly protocol: EndpointProtocol;
+  readonly baseUrl: string;
+  readonly protocolVersion?: string | null;
+}
+
+/** 公开可投影的连接路由声明，归属 ProviderOfferingDescriptor，取代各处硬编码 */
+export interface OfferingRouteConfig {
+  readonly mode: "fixed" | "editable";
+  readonly allowedProtocols: readonly EndpointProtocol[];
+  readonly defaults: readonly DefaultProtocolRoute[];
+  /** 为 true 时，同协议族端点在表单中共用一个根地址输入并勾选启用的协议 */
+  readonly groupByFamily?: boolean;
+}
+```
+
+### 3.6 后续推理端口候选设计
+
+以下接口与时序供未来 Agent Loop 评审。当前注册表没有独立的 `models` 和 `inference` 方法槽，现行原生代理直接消费 HTTP 响应。未来的 `ProviderContext` 只注入受控的 HTTP、时钟、日志和凭据绑定解析端口，实现不得自行打开产品数据库或持有调用结束后的解密材料。
+
+```ts
+interface ProviderModelCatalogCapability {
+  readonly providerId: ProviderId;
+
+  getModelCatalog(
+    context: ProviderContext,
+    scope: ModelCatalogScope,
+    familyBindingRevision: BindingRevision,
+  ): Promise<ModelCatalogSnapshot>;
+}
+
+/** 后续 Agent Loop 的服务端端口。当前单轮 Chat 原生透明代理直接消费 HTTP Response。 */
+interface ProviderInferenceCapability {
+  readonly providerId: ProviderId;
+
+  prepareCall(
+    context: ProviderContext,
+    request: ProviderInferenceRequest,
+  ): Promise<PreparedProviderCall>;
+}
+
+interface PreparedProviderCall {
+  readonly selection: ProviderRouteSelection;
+  readonly bindingRevision: BindingRevision;
+  readonly implementationGeneration: string;
+  readonly modelCatalogRevision: string;
+  execute(signal: AbortSignal): AsyncIterable<ModelStreamEvent>;
+}
+
+// 未来 Loop 的进程内候选接口，随工具循环和多轮上下文设计细化。
+interface ProviderInferenceRequest {
+  selection: ProviderRouteSelection;
+  operation: ProviderOperation;
+  request: CanonicalModelRequestEnvelope;
+}
+
+type ModelStreamEvent =
+  | ModelOutputEvent
+  | ModelToolCallEvent
+  | ModelReasoningEvent
+  | ModelUsageEvent
+  | ModelErrorEvent
+  | ModelCompletedEvent;
+```
+
+`prepareCall` 在一次调用开始前固定账号、模型、协议路由、实现代次、`bindingRevision` 与目录 revision。准备对象只持有非秘密调用计划，执行前重新核验活动后端和权威绑定修订；匹配后在本次请求内解析地址与秘密。改绑、撤权或后端切换使旧准备结果过期，在途请求取消并丢弃迟到结果。目录普通刷新不自动更换已选账号或路由。GraphAgent 的 `ModelLease` 可以在此基础上增加预算、过期时间和任务归因。
+
+```mermaid
+sequenceDiagram
+  participant G as GraphAgent 服务
+  participant I as inference facet
+  participant E as PreparedProviderCall 与 Executor
+  participant H as 宿主 HTTP 端口
+  G->>I: prepareCall(selection, request)
+  I->>I: 固定账号、路由、实现代次、bindingRevision、目录 revision
+  I-->>G: PreparedProviderCall（非秘密调用计划）
+  G->>E: execute(signal)
+  E->>E: 核验活动后端与绑定，解析本次地址与秘密
+  E->>H: 发送已编码的请求
+  H-->>E: 返回原生响应字节流
+  E-->>G: 通过选定 codec 解码为 ModelStreamEvent 序列
+  Note over G,H: 改绑、撤权或切后端使准备结果过期：取消在途请求并丢弃迟到结果
+```
 
 ## 4. 应用组合与绑定
 
@@ -246,7 +387,7 @@ const refreshCoordinator = new RefreshCoordinator(storage, credentialService, pr
 | `codex` | 账号、订阅用量、模型目录、推理 | 浏览器 OAuth、设备码和 Codex CLI 导入；OAuth 凭据刷新；固定 `https://chatgpt.com/backend-api/codex`，只开放 `openai-responses` |
 | `openai-api-key` | 模型目录、推理 | 项目 API Key；固定 `https://api.openai.com/v1`，开放 `openai-chat` 与 `openai-responses`；声明 `supportsSubscriptionUsage: false` |
 
-Codex 的用量查询与 `groups + extras` 归一化、订阅共享记录租约与 PolyQuota 刷新资格沿用原实现；订阅经独立的模型目录与推理 facet 接入 Responses。现有 `CodexAdapter` 与 `CodexAccountProvisioner` 已由 account / usage facet 组合；认证完成时仍由 provisioner 保存，统一保存归属的后续工作见 §2.4。两个接入点分别由 `codexModelPolicy` 与 `openAiApiKeyModelPolicy` 提供模型策略，见[策略清单](./policy-refactor/design.md#5-供应商与模板的策略实现清单)。本供应商标识原为 `codex`，[供应商标识重构](../provider-identity/design.md#12-内置供应商重构对照表)后归入 `openai`。
+Codex 的用量查询与 `groups + extras` 归一化、订阅共享记录租约与 PolyQuota 刷新资格沿用原实现；订阅通过接入点的模型策略接入 Responses。现有 `CodexAdapter` 与 `CodexAccountProvisioner` 已由 account / usage facet 组合；认证完成时仍由 provisioner 保存，统一保存归属的后续工作见 §2.4。两个接入点分别由 `codexModelPolicy` 与 `openAiApiKeyModelPolicy` 提供模型策略，见[策略清单](#49-供应商与模板策略清单)。本供应商标识原为 `codex`，[供应商标识重构](../provider-identity/design.md#12-内置供应商重构对照表)后归入 `openai`。
 
 ### 4.3 智谱 / Z.ai 绑定
 
@@ -276,17 +417,47 @@ Grok Build 与 Antigravity 曾按此原则停留在“预告”状态，如今�
 
 ### 4.6 DeepSeek 内置 API Key 绑定
 
-DeepSeek 的完整详细设计——包括数据驱动的 `routeConfig`、统一账号路由存储 `account.routes.<accountId>`、三条路由的参数与思考映射真值表、非推理/未知型号边界、原生只读校验及预期出站 JSON——见[DeepSeek 详细设计](./policy-refactor/design.md#4-deepseek-详细设计)。
+[DeepSeek 策略实现](../../../../packages/core/src/providers/deepseek/index.ts)同时覆盖官方地址与用户自建网关。三个端点均显式选择。自定义地址只存本机，已有同址通用账号保留原身份和 v4 迁移固化的 `chatOutputLimitField`。官方端点没有目录时允许手工登记。
 
-DeepSeek 按内置普通 API Key 接入，注册 ID 为 `deepseek`，offering 为 `deepseek-api-key`。官方默认地址与用户自建网关地址均复用同一份 `deepSeekModelPolicy`。自定义地址保存在本机 profile，不进入共享凭据（共享凭据仅携带最小 `provider-key+json` v3 的 Key 与修订）；普通 Key 不参与 PolyQuota 订阅用量刷新。
+#### 4.6.1 身份、连接存储与 UI 边界
 
-| 明细协议 (`protocol`) | 预置地址及用途 | DeepSeek 协议行为（归属 `deepSeekModelPolicy`） |
-| --- | --- | --- |
-| `openai-chat` | OpenAI 族根 `https://api.deepseek.com`，追加 `chat/completions`；同族目录 `GET models`。 | 输出上限固定为 `max_tokens`；仅当型号未明确 `reasoningMode="none"` 时按开关写入 `thinking.type`（`enabled`/`disabled`），开启且未消费时写入 `reasoning_effort`。响应公开全文在 `message.reasoning_content` / `delta.reasoning_content`。 |
-| `openai-responses` | 同一 OpenAI 族根，追加 `responses`，共用账号认证与目录。 | 输出上限用 `max_output_tokens`，开启时写 `reasoning.effort`，关闭时写 `reasoning.effort="none"`；抑制 `reasoning.summary`。响应公开全文在 `response.reasoning_text.delta` / `.done`。 |
-| `anthropic-messages` | Anthropic 族根 `https://api.deepseek.com/anthropic/v1`，追加 `messages`（`x-api-key` + `anthropic-version: 2023-06-01`）。 | 输出上限用 `max_tokens`，按开关写入 `thinking.type`（`enabled`/`disabled`），抑制 `thinking.display: "summarized"`，开启且未消费时写入 `output_config.effort`。官方端点无目录时允许手工登记。 |
+| 维度 | 设计决定 |
+| --- | --- |
+| 标识与能力 | `providerId: "deepseek"`、`offeringId: "deepseek-api-key"`、`authMethod: "api-key"`、`supportsSubscriptionUsage: false`；PolyQuota 将其作为普通推理 Key 管理，订阅用量请求数为 0。 |
+| 数据驱动 `routeConfig` | 在 `deepSeekDescriptor.offerings[0].routeConfig` 声明：`mode: "editable"`、`groupByFamily: true`、`allowedProtocols: ["openai-chat", "openai-responses", "anthropic-messages"]`；`defaults` 为：`openai-chat` 与 `openai-responses` 共用 OpenAI 族根 `https://api.deepseek.com`，`anthropic-messages` 使用 `https://api.deepseek.com/anthropic/v1`（版本 `2023-06-01`）。 |
+| 共用表单与契约清理 | 删除 `contract/common/dto/connection.ts` 的 `deepSeekDefaultRoutes` 与 `if (deepSeek)`；删除 `ConnectionDialog.vue` 全部 `deepSeek` 变量和条件分支。`ConnectionDialog.vue` 统一读取 `offering.routeConfig` 渲染，PolyQuota 与 `shared-ui` 零厂商特判。 |
+| 统一账号路由存储 | 删除按修订号堆积的孤儿键 `deepseek.routes.<keyRevision>`。所有 `routeConfig.mode === "editable"` 的内置账号统一以 **`account.routes.<accountId>`** 单条存储覆写路由，随账号删除清理。凭据信封继续使用最小 `provider-key+json` v3（仅含 `apiKey` 与 `credentialBindingRevision`）。 |
+| 修复默认路由折叠缺口 | 比较输入路由是否等价于 `routeConfig.defaults` 时，必须逐条核对 `protocol`、`baseUrl`、`protocolVersion`、`chatOutputLimitField`、`requestRule` 五项；任一项偏离默认即落盘到 `account.routes.<accountId>` 并生成新绑定修订。 |
+| 配置入口边界 | 两产品共用的 `ConnectionDialog` 只编辑 API Key、账号名称与协议族根地址/启用协议，不显示产品专用的 JSON 请求规则编辑器。需要针对中转站配置自定义别名、模板和扩展 Body 时，由 GraphAgent 自定义供应商或后续专属端点规则入口提供。 |
 
-三个端点均属通用 LLM，选择中显式保存明细。共用的 `ConnectionDialog` 按 `offering.routeConfig` 数据驱动渲染，不保留任何针对 `deepseek` 的代码特判。已有指向相同域名的 `custom-*` 通用账号保留原身份与 v4 迁移固化的 `chatOutputLimitField`，不自动启用 DeepSeek 思考字段规则。
+#### 4.6.2 三条协议的参数映射真值表
+
+设经 Step 1 与 `applyUserRuleDefaults` 后：
+- `supportsToggle = (facts.reasoningMode !== "none")`；
+- `thinkingActive = (parameters.thinkingEnabled !== false) && supportsToggle`；
+- `effectiveEffort = (thinkingActive && !consumedParameters.includes("effort")) ? parameters.effort : null`。
+
+| 协议 (`protocol`) | `outputLimitField` | `thinkingActive = true`（思考开启） | `thinkingActive = false`（思考关闭） | `facts.reasoningMode === "none"`（明确非推理型号） | 响应思考展示（不写入请求体；界面按 `thinkingEnabled` 与 `reasoningOutputMode` 决定） |
+| --- | --- | --- | --- | --- | --- |
+| `openai-chat` | 固定 `"max_tokens"` | `body.thinking = { type: "enabled" }`；`effectiveEffort != null` 时写 `reasoning_effort` | `body.thinking = { type: "disabled" }`；不写 `reasoning_effort`；约束 `required: { "thinking.type": "disabled" }`、`forbidden: ["reasoning_effort"]` | 不写 `thinking` 与 `reasoning_effort`；约束 `forbidden: ["thinking", "reasoning_effort"]` | JSON 读 `choices[0].message.reasoning_content`，SSE 读 `choices[0].delta.reasoning_content`。启用思考且模式为全文或未知时展示全文；为摘要时只展示摘要。 |
+| `openai-responses` | 标准 `"max_output_tokens"` | `suppressSummaryRequest = true`（DeepSeek Responses 不生成 `reasoning.summary`）；`effectiveEffort != null` 时写 `reasoning: { effort }` | `suppressSummaryRequest = true`；`body.reasoning = { effort: "none" }`；约束 `required: { "reasoning.effort": "none" }` | `suppressSummaryRequest = true`；不写 `reasoning`；约束 `forbidden: ["reasoning"]` | SSE 读 `response.reasoning_text.delta` / `.done`，JSON 读 `reasoning` 项的 `reasoning_text` 块。启用思考且模式为全文或未知时展示全文；为摘要时只展示摘要。 |
+| `anthropic-messages` | 标准 `"max_tokens"`（缺省 1024） | `suppressSummaryRequest = true`（不写 `thinking.display: "summarized"`）；`body.thinking = { type: "enabled" }`；`effectiveEffort != null` 时写 `output_config: { effort }` | `suppressSummaryRequest = true`；`body.thinking = { type: "disabled" }`；不写 `output_config.effort`；约束 `required: { "thinking.type": "disabled" }`、`forbidden: ["output_config.effort"]` | `suppressSummaryRequest = true`；不写 `thinking` 与 `output_config.effort`；约束 `forbidden: ["thinking"]` | 读 `thinking` 块 / `thinking_delta.thinking`。启用思考且模式为全文或未知时展示全文；为摘要时按摘要展示。 |
+
+**边界规则**
+
+1. `transformModelFacts`：仅在 `operation === "chat"` 时，按 `facts.reasoningMode === "none" ? "none" : "full"` 返回默认 `reasoningOutputMode`（可被目录事实、预置或用户覆盖）。
+2. `reasoningMode === "unknown"` 时，默认按 `supportsToggle = true` 编码并在 `plan.warnings` 附带“思考开关能力尚未核实”提示；DeepSeek 三条协议均有原生关闭字段，思考关闭时不产生“上游仍可能自行推理”的通用告警。
+3. 模板消费 `effort` 时，`effectiveEffort` 为 `null`，编码器跳过强度字段，`thinking.type` 仍按 `thinkingActive` 决定。
+4. 同址隔离：内置 `deepseek` 账号无论指向官方地址还是自建网关均命中 `deepSeekModelPolicy`；使用 `generic` 模板的 `custom-*` 供应商即使填 `https://api.deepseek.com` 也命中 `generic` 策略，不启用 DeepSeek 思考字段规则。
+
+#### 4.6.3 预期出站示例
+
+**同一模型设置（`deepseek-flash`、`maxOutputTokens = 512`、`effort = "high"`、启用思考）下的预期原生出站 Body：**
+
+- **`openai-chat`（思考开启）**：`{"model":"deepseek-flash","messages":[{"role":"user","content":"你好"}],"max_tokens":512,"reasoning_effort":"high","thinking":{"type":"enabled"}}`
+- **`openai-chat`（思考关闭）**：`{"model":"deepseek-flash","messages":[{"role":"user","content":"你好"}],"max_tokens":512,"thinking":{"type":"disabled"}}`
+- **`openai-responses`（思考关闭）**：`{"model":"deepseek-flash","input":[{"role":"user","content":[{"type":"input_text","text":"你好"}]}],"store":false,"max_output_tokens":512,"reasoning":{"effort":"none"}}`
+- **`anthropic-messages`（思考开启）**：`{"model":"deepseek-flash","messages":[{"role":"user","content":"你好"}],"max_tokens":512,"output_config":{"effort":"high"},"thinking":{"type":"enabled"}}`
 
 ### 4.7 Kimi 绑定
 
@@ -306,9 +477,35 @@ Kimi 贡献（2026-12-02 接入）归属 `providerId: "moonshot"`（供应商标
 1. **能力与注册不变量**：`googleDescriptor` 声明账号、用量、模型目录与推理。`AuthCoordinator` 的构造对账跳过声明了 `connectionKind` 的 `gemini-api-key`，只核对 `antigravity` 的浏览器 OAuth。`google` 为 `antigravity` 注册只含 `offeringId` 的占位策略 `antigravityModelPolicy`，满足注册表“声明模型能力的供应商须覆盖每个接入点”的校验；`gemini-api-key` 声明 `supportsSubscriptionUsage: false`，自动排除出 PolyQuota 订阅监控。
 2. **凭据刷新提前量按 `offeringId` 索引**（[credential-reuse-policy.ts](../../../../packages/core/src/providers/credential-reuse-policy.ts)）：策略表以 `offeringId` 为键并显式指定传给 vendored `getRefreshLeadMs` 的上游键名（`antigravity`、`codex`、`claude-code` → `claude`、`grok-build`、`kimi-code-cn` / `kimi-code-global` → `kimi-coding`），供应商标识调整不影响刷新窗口。
 3. **共享凭据订阅声明按 `offeringId` 索引**（[shared-credential-service.ts](../../../../packages/core/src/shared-credential-service.ts)）：`subscriptionClaims` 以 `offeringId` 为键，同一供应商下不同接入点的字段白名单互相隔离。
-4. **模型策略**：`geminiModelPolicy` 提供可编辑的按族路由，并为聊天型号补默认 `reasoningOutputMode`；Gemini 族目录按 `supportedGenerationMethods` 推导型号的操作（[目录发现](./protocol-design.md#2-模型目录)）。
+4. **模型策略**：`geminiModelPolicy` 提供可编辑的按族路由，并为聊天型号补默认 `reasoningOutputMode`；Gemini 族目录按 `supportedGenerationMethods` 推导型号的操作（[目录发现](#模型目录与发现模式)）。
 
 [Google 组合工厂](../../../../packages/core/src/providers/google/bundle.ts) · [Google 声明](../../../../packages/core/src/providers/google/descriptor.ts) · [Google 模型策略](../../../../packages/core/src/providers/google/model-policy.ts)
+
+### 4.9 供应商与模板策略清单
+
+内置供应商的策略文件位于 `packages/core/src/providers/<providerId>/`，目录名即规范 `providerId`（见[总体设计 §2](./design.md#内置供应商与接入点)）。
+
+| 供应商 (`providerId`) | 接入点 (`offeringId`) | 落点文件 | 使用的回调方法 | 职责说明 |
+| --- | --- | --- | --- | --- |
+| DeepSeek (`deepseek`) | `deepseek-api-key` | [providers/deepseek/index.ts](../../../../packages/core/src/providers/deepseek/index.ts) | `routeConfig`、`transformModelFacts`、`transformRequestPlan`、`transformProtocolRequest` | 内置可编辑按族路由、三条协议思考开关与输出上限映射、聊天默认 `reasoningOutputMode` |
+| OpenAI (`openai`) | `codex` | [providers/openai/model-policy.ts](../../../../packages/core/src/providers/openai/model-policy.ts) | `routeConfig`（fixed）、`catalogMode: "vendor"`、`transformAuthHeaders`、`transformCatalogQuery`、`transformCatalogPage`、`transformModelFacts`、`transformRequestPlan`、`transformProtocolRequest` | 订阅专用头、`client_version` 与 slug/可见性解析、禁采样/输出上限参数、强制 `stream`/`store`/`instructions` |
+| OpenAI (`openai`) | `openai-api-key` | [providers/openai/model-policy.ts](../../../../packages/core/src/providers/openai/model-policy.ts) | `routeConfig`（fixed：`openai-chat` + `openai-responses`）、`transformModelFacts`、`transformChatAvailability` | 官方标准 Chat / Responses 端点与非聊天型号拦截提示 |
+| 智谱 / Z.ai (`zai`) | `bigmodel-coding-plan` / `zai-coding-plan` | [providers/zai/model-policy.ts](../../../../packages/core/src/providers/zai/model-policy.ts) | `routeConfig`（fixed 两接入点）、`credentialSecretKey`、`transformRequestPlan` | 两接入点固定端点与 Chat `max_tokens` 输出上限字段 |
+| xAI (`xai`) | `grok-build` | [providers/xai/model-policy.ts](../../../../packages/core/src/providers/xai/model-policy.ts) | `routeConfig`（fixed）、`catalogMode: "vendor"`、`transformAuthHeaders`、`transformCatalogPage`、`transformRequestPlan`、`transformProtocolRequest` | models/session 头、`_meta` 列表解析、型号级 `effort` 校验与默认值、`stream`/`include` 注入 |
+| Google (`google`) | `gemini-api-key` | [providers/google/model-policy.ts](../../../../packages/core/src/providers/google/model-policy.ts) | `routeConfig`（editable、按族分组）、`transformModelFacts` | Gemini API 可编辑的按族路由；聊天推理型号默认 `reasoningOutputMode: "summary"` |
+| Google (`google`) | `antigravity` | [providers/google/model-policy.ts](../../../../packages/core/src/providers/google/model-policy.ts) | 无（仅 `offeringId` 的占位策略） | 订阅接入点只提供账号与用量，没有路由 |
+| Anthropic (`anthropic`) | `claude-code` | [providers/anthropic/model-policy.ts](../../../../packages/core/src/providers/anthropic/model-policy.ts) | `transformModelFacts` | Messages 推理型号默认 `reasoningOutputMode: "summary"` |
+| OpenCode (`opencode`) | `opencode-go` | [providers/opencode/model-policy.ts](../../../../packages/core/src/providers/opencode/model-policy.ts) | `routeConfig`（fixed）、`transformRequestPlan` | 固定端点与 Chat `max_tokens` 输出上限字段 |
+| Moonshot (`moonshot`) | `kimi-code-cn` / `kimi-code-global` | [providers/moonshot/model-policy.ts](../../../../packages/core/src/providers/moonshot/model-policy.ts) | 无（仅 `offeringId` 的占位策略） | 订阅接入点本轮只提供账号与用量：没有路由，`resolveModelRoutes` 返回空，不参与目录与推理 |
+| Moonshot (`moonshot`) | `kimi-api-key` | [providers/moonshot/model-policy.ts](../../../../packages/core/src/providers/moonshot/model-policy.ts) | `routeConfig`（editable：Chat / Responses / Messages）、`transformModelFacts`、`transformChatAvailability`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders` | Moonshot 开放平台可编辑按族路由；K3 系列思考始终开启（拒绝关闭与非 `low / high / max` 强度）、完整推理输出；服务端固定采样参数（编译请求丢弃温度与 top P 并告警，原生代理请求体由 `forbiddenFields` 拒绝，Chat 另禁 `thinking`）；Messages 端点改用 Bearer 鉴权 |
+| OpenRouter (`openrouter`) | `openrouter-api-key` | [providers/openrouter/index.ts](../../../../packages/core/src/providers/openrouter/index.ts) | `routeConfig`、`discoveryMode`、`publicCatalogProvider`、`requiresEndpointDeclaration` | 固定 Chat 与 Responses，使用平台完整目录，要求端点声明 |
+
+下表两类不绑定内置供应商：自定义模板按业务库保存的 `templateKind` 解析，历史兼容模板沿用通用策略。
+
+| 类别 | 匹配范围 | 落点文件 | 使用的回调方法 | 职责说明 |
+| --- | --- | --- | --- | --- |
+| 通用自定义模板（`generic`） | `templateKind = "generic"` 的 `custom-*`，以及历史 `compatible-api-key`（`offeringId` 改为该模板自身） | [providers/custom-templates/generic.ts](../../../../packages/core/src/providers/custom-templates/generic.ts) | `transformRequestPlan` | 按路由保存的 `chatOutputLimitField` 设置 Chat 输出上限字段 |
+| New API 模板（`new-api`） | `templateKind = "new-api"` 的 `custom-*` | [providers/new-api/model-policy.ts](../../../../packages/core/src/providers/new-api/model-policy.ts) | `transformCatalogCandidates`、`transformRequestPlan` | 合并同站 `/api/pricing` 并按 `protocol` 端点过滤；支持按目录匹配映射真实上游模型名 |
 
 ## 5. 连接、记录与并发写入
 
@@ -389,11 +586,41 @@ GraphAgent 业务库使用产品 SQLite 短事务承载账号、供应商与模�
 
 ## 7. 模型发现、缓存和参数
 
+### 模型目录与发现模式
+
+模型目录发现与推理协议族解耦。`openai`、`anthropic`、`gemini` 三个协议族恰好拥有原生模型列表接口；其他协议族（如 `grok-video`、`cohere`、`jev`）无原生列表接口；部分供应商拥有独立于推理协议的平台目录接口。Core 通过四种显式发现模式调度拉取：
+
+| 发现模式 (`CatalogDiscoveryMode`) | 拉取行为 | 适用对象 |
+| --- | --- | --- |
+| `vendor-full` | 仅调用平台完整目录接口，不调用推理协议的 `/models` | OpenRouter（`GET https://openrouter.ai/api/v1/models?output_modalities=all`） |
+| `vendor-filtered` | 调用各已配置协议族的 Key 列表接口确定当前 Key 可见范围，并以平台完整目录 `/api/pricing` 补齐能力、端点声明与分组报价 | New API 中转站模板 |
+| `protocol-native` | 按已配置且具备列表能力的协议族并发拉取原生目录 | 内置供应商与通用兼容接口 |
+| `manual-only` | 不发远端列表请求，仅通过手工登记维护模型 | 仅配置无目录能力协议族的连接 |
+
+不同目录接口统一映射为协议无关的共用模型清单，各目录源专属的原始字段隔离保存在 `sourceExtras[source]` 中。`ModelCatalogScope`、`ModelRef`、`ModelDescriptor`、`ModelCatalogSnapshot` 和解析后的模型选择使用[公共来源目录与选择](../../contract/common-api.md#22-来源目录与选择)中的同一类型。以下 `ModelCapabilityRequirement` 是 Core 内部的业务过滤条件：
+
+```ts
+type ModelCapabilityRequirement =
+  | { kind: "operation"; operation: ProviderOperation }
+  | { kind: "input-modality"; modality: string }
+  | { kind: "output-modality"; modality: string }
+  | { kind: "tool-calling"; parallel?: boolean }
+  | { kind: "structured-output"; minimum: "json" | "schema" }
+  | { kind: "reasoning"; mode?: "effort" | "native-state" }
+  | { kind: "extension"; namespace: string; requirement: JsonValue };
+```
+
+模型目录把 OmniRoute `RegistryModel` 中已经证明必要的能力提升为共享契约，包括模型级目标协议、上下文限制、工具调用、结构化输出、推理状态、模态和不支持参数，但不在当前阶段复制其全部字段。候选过滤设计使用结构化 `ModelCapabilityRequirement` 过滤候选，不能把能力重新退化成约定俗成的字符串标签。静态声明与远端发现可以合并，必须保留来源和 revision；远端刷新暂时失败时，现有租约不能因为目录瞬时缺失而被悄悄改绑。
+
+`ModelDescriptor` 是一个来源提供的候选事实；`facts` 中省略的字段表示该来源未报告，不能填入推测的默认值。`ModelFacts` 与 `ModelPrice` 是同一套 `contract/common` 基础事实，其完整字段见 [公共有效模型参数与报价](../../contract/common-api.md#23-有效模型参数与报价)。它们包括操作、输入/输出模态、容量、并行工具、结构化输出级别、独立的思考参数、缓存能力、不支持参数及按计价条件区分的金额。Core 合并远端、预置和用户输入后产生有效事实；产品读取投影额外附上每字段来源和修订，不另建一套供应商模型体系。
+
+模型管理按具体账号、供应商、offering 与 `protocolFamily` 发现目录。可见范围和 `familyBindingRevision` 相同的 Chat 与 Responses 共用一次完整刷新。修订变化时丢弃旧结果。模型出现在族目录中只表明该绑定可见，执行前仍需具体明细端点、操作与能力匹配。族目录不说明型号的用途：一个型号只投影到与其操作证据相符的明细端点，判定规则见[型号的类型如何确定](./model-type-governance/design.md#型号的类型如何确定)。模型参数包括缓存能力和输入、输出、缓存的价格，预置按同名模型逐字段补充。字段来源、覆盖顺序、刷新与失效规则见[供应商接入与模型目录](./connections-and-models.md)。
+
 ### 发现与刷新
 
 管理刷新按后端可见范围、供应商、offering、账号与 `protocolFamily` 解析族绑定并固定 `familyBindingRevision`；目录查询参数、单页解析与候选过滤统一委托给 `ProviderOfferingModelPolicy` 的 `transformCatalogQuery`、`transformCatalogPage` 与 `transformCatalogCandidates` 回调链，写入完整族目录后按明细投影。[发现与分页](../../../../packages/core/src/providers/model-discovery.ts) · [快照仓储](../../../../apps/graph-agent/src/server/models/repository.ts)
 
-原生代理的 `GET /openai/v1/models`、`GET /anthropic/v1/models` 和 `GET /gemini/v1beta/models`（均相对产品代理前缀）分别请求对应族的一页。采用该族认证、允许的原生查询项和响应格式，调用方负责续页。GraphAgent 管理目录的刷新独立读取完整列表；Anthropic 用 `has_more`、`last_id` 和 `after_id` 续页，Gemini 用 `nextPageToken` 续页，OpenAI 族遵循实际 offering 的列表契约。只在管理投影内提取白名单字段，限制页数与条数，拒绝重复游标或内容冲突的重复 ID。未注册目录能力的协议族允许手工登记。[目录适配依据](./connections-and-models.md#2-从协议目录得到可用模型)
+管理刷新读取完整列表，按族和接入点的游标规则续页。只在管理投影内提取白名单字段，限制页数与条数，拒绝重复游标或内容冲突的重复 ID。未注册目录能力的协议族允许手工登记。原生单页读取不更新管理快照。
 
 建议先用产品 SQLite 的两类数据实现仓储端口，内存适配器执行同一组 contract tests。
 
@@ -432,36 +659,22 @@ GraphAgent 业务库使用产品 SQLite 短事务承载账号、供应商与模�
 
 | 对象 | 持久化与校验 |
 | --- | --- |
-| 型号和操作 | JSON 数据包分发，GraphAgent 校验后按修订导入 SQLite；以 `modelKey` 标识型号，保存原厂、家族、系列、变种。每个 `operationId` 定义自己的输入输出组合、事实、参数模板和来源。只有同代白名单内的字段可回落到系列值。[型号结构](./model-structure.md#身份能力部署与报价) |
+| 型号和操作 | JSON 数据包分发，GraphAgent 校验后按修订导入 SQLite；以 `modelKey` 标识型号，保存原厂、家族、系列、变种。每个 `operation` 定义自己的输入输出组合、事实、参数模板和来源。只有同代白名单内的字段可回落到系列值。[型号结构](./model-structure.md#身份能力部署与报价) |
 | 部署与目录 | 部署保留具体账号、offering、明细协议与上游型号，参数、价格和操作能力仍按端点区分。目录读取固定 `familyBindingRevision`，执行固定有效 `bindingRevision`，完整目录替换更新 `catalogRevision`。公共默认以 offering 为范围，权限和远端证据归实际账号。 |
 | 基础价格 | 首轮可编辑项为 `input`、`output` 两行，含币种和每百万 tokens 的非负十进制金额。只改当前作用域中对应的普通 token 行，显式零、未知和删除覆盖分别编码。其他计量及条件行保留旧键、来源和原值。 |
 | 条件价卡 | 第三步为部署、操作和接入产品绑定 `rateCardId + revision`。将现有普通价投影为无条件行，再引入缓存、阶梯、日历和订阅权益。Core 计算收费明细，2B 单轮界面临时持有费用投影，关闭即释放。[报价数据结构](./model-pricing.md#一张价目表的结构) |
 
 ## 8. 从模型选择到协议请求
 
-阶段二在已登记的账号路由上按三种标准协议预览和发送。正式单轮 Chat 经准备接口与[原生透明代理](../../../graph-agent/design/native-proxy.md)提交本协议 Body，服务端复用下述绑定与认证步骤。下图的请求编译流程适用于配置预览、Chat 准备与兼容单轮接口。下列步骤中的规则解析、模板消费和自定义头／Body 属于阶段三验收。[标准协议实现](../../../../packages/core/src/providers/model-chat.ts)
+Core 从 `ModelSelection` 解析固定账号、路由、目录或手工条目，检查操作、型号、能力、参数范围和绑定修订。凭据用途、上游是否列出模型及用户启停分别检查。一个路由失败时不自动改选账号。
 
-协议族与明细端点拥有原生字段结构。型号映射、厂商字段、强制参数、公开输出与回执由对应贡献的 `ProviderOfferingModelPolicy` 回调提供。预览、旧执行、原生校验和异步回查共用同一绑定策略。见[策略分派设计](./policy-refactor/design.md)及[请求准备顺序](./protocol-design.md#5-请求参数的转换映射与自定义调整)。
+| 交给请求管道的输入 | 来源 |
+| --- | --- |
+| 账号、offering、绑定标识、真实路由解析与复核能力 | 第 5 节的连接与版本规则 |
+| 有效模型事实、调用参数、目录提示 | 第 7 节的候选投影和参数合并 |
+| 接入点或模板策略、族配置和声明式规则 | 第 3 节的绑定查找与第 4 节的供应商贡献 |
 
-```mermaid
-flowchart TD
-  S["ModelSelection<br/>providerId + accountId +<br/>protocol + modelId"] --> B["1. 绑定与计划门控<br/>解析账号、策略链、目录或手工条目"]
-  B --> R["2. 解析规则<br/>别名、模型名模板、参数消费<br/>（阶段三）"]
-  R --> E["3. 协议编码<br/>Chat Completions / Responses / Messages codec<br/>合并扩展头与非秘密 Body"]
-  E --> P["4a. 预览<br/>同一纯函数输出目标、路径、<br/>脱敏参数与 secret 占位"]
-  E --> X["4b. 执行<br/>重验活动后端与绑定修订<br/>取本次秘密，经宿主 HTTP 端口发送"]
-  X -->|改绑 / 撤权 / 切后端| A["取消在途请求<br/>丢弃迟到响应"]
-  X --> N["错误只投影状态类别<br/>与可重试性"]
-```
-
-1. **绑定。** 从 `ModelSelection` 解析固定账号、路由和当前目录或手工条目。检查本地 `inference` facet、操作、登记变体、能力与参数范围。凭据用途、上游是否列出模型及用户启停分开检查。一个路由失败不替用户改选另一把 Key。
-2. **解析规则。** 自定义规则保存在供应商的 offering、端点及适用的操作／模型集合下，解析时核实具体账号的绑定。对同一字段，模型专属值优先于路由值，相同优先级相冲突则拒绝保存。输入别名精确匹配到登记的目标，拒绝循环、歧义或缺失目标。别名只改变上游名，预置关联只选择参数来源。模板允许固定变量 `model/effort/windowLabel`，替换来自已校验枚举及档位表，配置不可执行脚本。
-3. **协议编码。** 先将模板消费的强度、上下文参数标记为已处理，再由 Chat Completions、Responses 或 Messages codec 编码剩余原生参数。集成直接协议调用时只发送该协议支持的结构。扩展头按大小写无关的名字合并，额外 Body 仅支持经过验证的 JSON 对象字段，数组整项替换。拒绝改写模型名、消息、工具、流模式、认证头、传输层头、冲突节点、危险对象键和头部换行。发现 GET 请求不应用推理 Body。
-4. **预览与执行。** 同一个纯函数生成目标路由、相对路径、上游模型名、非秘密参数与 secret 引用。给 UI 的预览使用示例消息、脱敏的 header/Body 和秘密占位符。准备对象持有版本和不含秘密的调用计划。执行端在发出调用前检查活动后端与绑定，从本地供应商配置或固定注册表解析目的地，并从当前授权的凭据后端取该账号的秘密，复核两侧对应的绑定修订，再由宿主 HTTP 端口发送。校验前绑定已变化则取消准备结果并返回过期。订阅到另一进程的改绑或撤权事件时停止旧任务，已发送的调用用 `AbortSignal` 取消并丢弃迟到响应，上游可能已经收到请求。调用结束即释放本次解密材料。错误仅投影状态类别、可重试性和安全上下文，日志不记录原始请求、上游错误 Body、密钥或完整 URL。
-
-**端到端例子。** 同一账号在所绑定的 offering 启用 OpenAI 和 Anthropic 两个族，根地址分别为 `https://gw.example/team/openai/v1/` 和 `https://gw.example/team/claude/v1/`。OpenAI 族目录返回 `vendor/atlas-pro-high-128k`，Anthropic 族目录返回 `atlas-pro`。在阶段三预览或宿主主动编译的 Chat 请求中，用户显式登记别名 `work-pro → atlas-pro` 和模板 `vendor/{model}-{effort}-{windowLabel}`，选择 `high` 与 `128k` 后得到 OpenAI 族根地址下的 `chat/completions` 及完整上游 ID。Chat 的操作规则保留在该端点；同一族的公共头和适用的查询项也用于该族目录。修改一族的通用参数仅影响该族；轮换此账号的 Key 会使所有引用该 Key 的族绑定失效。
-
-对于 Azure 风格路由，部署名可作为手工目标，特定 API 的非秘密查询参数与预览头可以在对应操作上配置，认证通过 `api-key` 或该路由支持的其他绑定注入。需要不同部署路径形状时由受支持的协议实现提供分段编码的路径模板，用户输入不直接成为 URL 路径模板。
+绑定层只交付这些输入和受控的凭据访问能力。策略执行顺序、草稿构造和重试时机由请求管道统一定义。
 
 ## 9. 安全边界
 

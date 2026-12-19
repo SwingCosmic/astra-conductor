@@ -11,21 +11,33 @@
 | --- | --- |
 | [接入与模型目录](./connections-and-models.md) | 普通 API Key、多协议地址、订阅用量资格、模型来源与请求映射场景 |
 | [New API 中转站模板](./new-api-template.md) | New API 站点目录浏览、Key 模型发现、用量查询与 PAT 选 Key |
-| [Core 详细设计](./core-design.md) | 声明、注册、认证、连接记录、目录缓存、字段合并与请求编译 |
-| [协议与推理端口](./protocol-design.md) | API 协议族、操作类型、模型基础事实、能力 facet 与 codec/IR 边界 |
-| [供应商请求策略分派](./policy-refactor/design.md) | 供应商请求策略接口与链式分派管道 |
+| [Core 详细设计](./core-design.md) | 声明、注册、认证、连接记录、模型能力、目录缓存与字段合并 |
+| [API 协议族与端点实现](./protocol-design.md) | 标准协议登记、编码、动作、目录页、版本、认证与错误格式 |
+| [请求策略与执行管道](./request-pipeline.md) | 策略组合、四步编译、规则冲突、原生校验与授权重试 |
 | [模型结构与报价](./model-structure.md) · [模型报价](./model-pricing.md) | 预置目录结构、字段继承、订阅权益与条件费率；模型类型与各类型的选项适用见[类型治理设计](./model-type-governance/design.md) |
 | [GraphAgent 前端契约](../../../graph-agent/design/frontend-contract.md) · [PolyQuota 前端契约](../../../polyquota/frontend-contract.md) | 两产品各自的 Service、DTO 与事件契约 |
 | [共用 UI 设计](../../ui/design.md) · [Service 组合设计](../../contract/service-composition.md) | 共用供应商/凭据页面与传输组合 |
 | [供应商标识重构与启动升级设计](../provider-identity/design.md) · [实施方案](../provider-identity/implementation-plan.md) | 供应商/接入点标识归一、双层图标体系、GraphAgent 模型页对齐与启动期旧数据进度升级 |
 | [迁移沿革](./migration-history.md) | 参考取舍与 A–H 演进记录 |
 
-各独立需求在专项目录维护自己的设计与实施方案；已完成专项的实施计划为交付归档，后续调整不回改：
+阅读请求链路时，先看 Core 如何解析绑定与标准协议如何定义字段，再看请求管道如何组合两者。产品入口负责接入这条管道。下图箭头表示使用方依赖的设计。
+
+```mermaid
+flowchart TD
+  G["产品入口与上下文"] --> R["请求策略与执行管道"]
+  G --> P["API 协议族与端点实现"]
+  R --> C["Core 供应商能力与绑定"]
+  R --> P
+  C --> D["平台领域模型与命名"]
+  P --> D
+```
+
+专项负责各自的迁移与验收。完成后保留交付范围，长期规则由上表的主题设计维护。
 
 | 需求专项 | 状态 | 设计 · 实施方案 |
 | --- | --- | --- |
 | [供应商平台与双产品 UI 三阶段](./ui-three-phase/design.md) | 已交付 | [设计沉淀索引](./ui-three-phase/design.md) · [实施方案](./ui-three-phase/implementation-plan.md) · [阶段一交付](./ui-three-phase/stage-one-implementation.md) |
-| [2026-11 供应商请求策略拆分与命名重构](./policy-refactor/design.md) | 已落地 | [策略分派设计](./policy-refactor/design.md) · [扩展点取舍](./policy-refactor/request-hooks.md) · [实施方案](./policy-refactor/implementation-plan.md) |
+| 2026-11 供应商请求策略拆分与命名重构 | 已归档 | [专项设计与出站契约](./policy-refactor/design.md) · [实施方案](./policy-refactor/implementation-plan.md) |
 | [Kimi Code 与 Moonshot 开放平台接入](./moonshot-kimi/design.md) | 验收进行中 | [绑定设计](./moonshot-kimi/design.md) · [实施方案](./moonshot-kimi/implementation-plan.md) |
 | [模型类型前置与选项治理](./model-type-governance/design.md) | 进行中 | [类型与选项适用设计](./model-type-governance/design.md) · [实施方案](./model-type-governance/implementation-plan.md) |
 
@@ -61,6 +73,25 @@
 2. Core 源码目录与 `providerId` 一一对应：`packages/core/src/providers/<providerId>/`。多接入点供应商在目录内拆分适配器、认证流与策略文件，由单一 `bundle.ts` 导出该供应商的贡献。
 3. 用户创建的自定义供应商使用 `custom-<uuid>`；2A 遗留的通用兼容模板保留 `compatible-api-key`，仅存在旧账号时可见。
 4. 旧标识只出现在 `LEGACY_PROVIDER_ID_MAP` / `LEGACY_OFFERING_ID_MAP` 中，由启动升级改写存量数据（见[供应商标识重构设计](../provider-identity/design.md#44-映射规则与全量升级明细)）。运行期按标识精确查找，不做相似匹配。
+
+#### 固定枚举与业务标识
+
+- **`xxxId` 仅用于数据库主键、运行时动态生成的业务标识或上游动态条目编号**：`accountId`、`providerId`、`offeringId`、`modelId` / `upstreamModelId`、`sessionId`、`callId`、`instanceId`、`contextId`、`previewId`、`confirmationId`、`notificationId`、`eventId`、`generationId`、`itemId`、`rateCardId`、`workspaceId`、`userId` 以及幂等操作号 `operationId`。
+- **固定代码枚举、协议分类、能力/操作类型禁止以 `Id` 结尾**：使用语义清晰的无后缀名或 `xxxType` / `kind` / `category`。
+
+| 重构前名称 | 最终名称 | 说明 |
+| --- | --- | --- |
+| `ProtocolRouteId` / `protocolRouteId` / `protocolRouteIds` / `defaultProtocolRouteId` / `ModelEndpointDescriptor.id` | **`EndpointProtocol`** / **`protocol`**（`endpointProtocols`、`defaultProtocol`） | 与 `protocolFamily`、`protocolVersion` 形成一致三元组 |
+| `ProtocolFamilyId` / `protocolFamilyId` / `protocolFamilyIds` / `ProtocolFamilyDescriptor.id` | **`ProtocolFamily`** / **`protocolFamily`**（`protocolFamilies`、`protocolFamilyDescriptors`、`family`） | 6 项固定协议族枚举 |
+| 表示 `ProviderOperation` 的 `operationId` | **`operation`**（编辑手工模型变更对象中为 `modelOperation`） | 与创建接口的幂等 `operationId` 彻底区分 |
+| `profileId` / `ModelIOProfile.id` | **`ioProfile`** / **`ModelIOProfile.kind`** | 表达固定 IO 组合形态而非主键 |
+| `authMethodId` | **`authMethod`** / **`method`** | 与 `Account.authMethod`、`ProviderAuthMethodDescriptor.method` 统一 |
+| `capabilityIds` | **`providerCapabilities`** | 5 项固定能力枚举常量 |
+| `vendorId` | **`vendor`** | 与同级 `family` / `series` 统一 |
+| `planId` / `ProviderPlanDescriptor.id` / `PublicPlanDescriptor.id` | **`planKey`** / **`key`** | 与 `RateCardRef.planKey`、`ModelEntryView.ratePlanKey` 统一 |
+| `NativeChatRoute` / `allowedRouteIds` | **`NativeChatProtocol`** / **`allowedProtocols`** | 固定聊天协议子集 |
+
+存量字段迁移见[请求策略与旧库兼容](./migration-history.md#6-请求策略与旧库兼容)。
 
 ### 内置供应商与接入点
 

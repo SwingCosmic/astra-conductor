@@ -180,7 +180,7 @@ Electron 页面烟测覆盖供应商创建、绑定和按引用阻止删除，�
 
 ## 测试对话与协议重构
 
-本阶段先将阶段 2B 的逐端点配置和逐端点目录升级为族配置与族目录，再交付两个族的原生目录 GET、三个聊天 POST 和单轮测试页。页面可并行使用原生样本接入 OmniChat，最后在两个宿主的产品入口联验。[协议设计](../protocol-design.md#4-规范消息与协议编解码边界) · [原生透明代理](../../../../graph-agent/design/native-proxy.md) · [架构决定](../../../../architecture.md#21-产品-service-与共享传输) · [参考源码取舍](../../../../graph-agent/reference-code-map.md#单轮试聊的原生代理与展示)
+本阶段先将阶段 2B 的逐端点配置和逐端点目录升级为族配置与族目录，再交付两个族的原生目录 GET、三个聊天 POST 和单轮测试页。页面可并行使用原生样本接入 OmniChat，最后在两个宿主的产品入口联验。[协议设计](../protocol-design.md#3-协议实现与静态注册) · [原生透明代理](../../../../graph-agent/design/native-proxy.md) · [架构决定](../../../../architecture.md#21-产品-service-与共享传输) · [参考源码取舍](../../../../graph-agent/reference-code-map.md#单轮试聊的原生代理与展示)
 
 ### 步骤一 · 族绑定、目录与原生代理
 
@@ -200,7 +200,7 @@ Electron 页面烟测覆盖供应商创建、绑定和按引用阻止删除，�
 - [x] 将产品依赖更新到 AI 示例所用版本，使用发布包内置的 `stream` 渲染器，在外层 `OmniChat` 接 `#message-ai-activity`，沿用示例的 `ActivityPanel`、`appendDelta` 与 `finishContent`。跨帧的列表、强调与代码围栏正常显示，节点默认折叠且可独立展开。停止或断流保留本轮已显示文字，活动状态与实际结束原因一致。[页面接线与示例源码](../../../../graph-agent/design/02_conversation-and-messaging.md#原生响应流解析与-omnichat-呈现)
 
 - [x] 模型配置先显示默认开启的「支持思考」。关闭后保存并预览，确认没有生效的 effort 或全文选项；开启后分别试验公开全文、仅摘要和只报告活动的型号。以 DeepSeek Chat 的 `reasoning_content`、DeepSeek Responses 的全文事件以及 Anthropic 的思考块做 JSON 与 SSE 夹具。关闭全文后即使上游送出全文，试聊也只显示可用摘要／阶段。[思考参数与可见输出](../model-structure.md#思考参数与可见输出)
-- [x] 对同一输入比对原生预览与实际出站。分别覆盖厂商硬性参数冲突、用户默认、别名模板消费 effort、族公共 header 生效于目录，以及原生代理 Body 保真。用户规则或供应商默认不能绕过已关闭的思考门控。[请求参数分层](../protocol-design.md#5-请求参数的转换映射与自定义调整)
+- [x] 对同一输入比对原生预览与实际出站。分别覆盖厂商硬性参数冲突、用户默认、别名模板消费 effort、族公共 header 生效于目录，以及原生代理 Body 保真。用户规则或供应商默认不能绕过已关闭的思考门控。[请求参数分层](../request-pipeline.md#5-声明式请求规则)
 
 ### 步骤三 · 双宿主联验
 

@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 范围 | `packages/core/src/providers/` 供应商与接入点标识整理、双层图标体系、GraphAgent 模型管理选择器对齐，以及 PolyQuota / GraphAgent 窗口优先启动（Window-First Splash）、业务库整库升级与凭据数据级版本化升级 |
-| 架构依据 | [项目架构](../../../architecture.md) · [供应商平台总体设计](../provider/design.md) · [Core 详细设计](../provider/core-design.md) · [请求策略分派](../provider/policy-refactor/design.md) |
+| 架构依据 | [项目架构](../../../architecture.md) · [供应商平台总体设计](../provider/design.md) · [Core 详细设计](../provider/core-design.md) · [请求策略分派](../provider/request-pipeline.md) |
 | 配套文档 | [分批实施方案与验收清单](./implementation-plan.md)|
 
 ## 1. 供应商与接入点标识规范

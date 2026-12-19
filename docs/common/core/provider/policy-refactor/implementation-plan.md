@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 状态 | 已完成（全仓结构重构、命名收敛、全供应商迁移、随包预置直读与 SQLite v5 自动迁移均已落地，并通过全仓自动化检查与实机功能验证） |
+| 状态 | 已完成并归档。保留 2026-11 的范围和交付状态，现行规则见文末的长期设计。 |
 | 更新日期 | 2026-11-20 |
 | 重构范围 | `packages/contract`、`packages/core`、`packages/shared-ui`、`apps/polyquota`、`apps/graph-agent`（服务端、UI 与业务数据库） |
 
@@ -16,10 +16,12 @@
 4. **固定枚举误用 `xxxId` 与过度防御校验**：固定协议与操作枚举命名为 `protocolRouteId` / `protocolFamilyId` / `operationId` / `profileId` / `vendorId` / `planId`；`ModelRequestRule.body` 的 `reserved` 正则递归误杀嵌套扩展键；`ProtocolFamilyPolicy.headers` 封杀 `x-idempotency-key` 等合法业务头；纯静态 `aliases` 强制填写 `targets`；原生代理限 64 KB 且手写正则扫描 JSON 重复键；`SecretGuard` 逐帧全树 DFS 并复制三协议字段名；`previewRequest` 泄漏未声明的 `ruleHeaders`。
 5. **随包预置重复落库**：初始化时将随应用打包的 `resources/model-presets.json` 复制写入 SQLite `model_packs` 表，导致应用更新预置结构或数据时已有数据库继续读取旧副本。
 
+当时公共发现与解析还混入 Codex、Grok、New API、DeepSeek 和 Claude 分支，对话和代理直接引用 OpenRouter 回执。上述七个碎片文件已在该轮迁移中移除。
+
 ## 核心设计决定
 
-- **同构链式回调策略与固定 4 步请求管道**：用 `PolicyTransform<TValue, TContext>` / `AsyncPolicyTransform<TValue, TContext>` 统一表达 `ProviderOfferingModelPolicy` 的全部能力槽，通过 `applyPolicyChain` / `applyAsyncPolicyChain` 显式顺序组合；生成路径与原生只读校验共享同一份 `RequestPlan.constraints`。详见[供应商模型与请求策略分派设计](./design.md)与[扩展点取舍与出站契约](./request-hooks.md)。
-- **枚举命名规范**：`xxxId` 仅用于数据库主键、运行时动态业务标识或上游动态条目编号；固定代码枚举统一采用 `EndpointProtocol` / `protocol`、`ProtocolFamily` / `protocolFamily`、`operation`、`ioProfile`、`vendor`、`planKey`、`NativeChatProtocol`。详见[类型与字段命名规范](./design.md#6-类型与字段命名规范)。
+- **同构链式回调策略与固定 4 步请求管道**：用 `PolicyTransform<TValue, TContext>` / `AsyncPolicyTransform<TValue, TContext>` 统一表达 `ProviderOfferingModelPolicy` 的全部能力槽，通过 `applyPolicyChain` / `applyAsyncPolicyChain` 显式顺序组合；生成路径与原生只读校验共享同一份 `RequestPlan.constraints`。见[当时的执行契约](./design.md#82-调用级与尝试级执行契约)。
+- **枚举命名规范**：`xxxId` 仅用于数据库主键、运行时动态业务标识或上游动态条目编号；固定代码枚举统一采用 `EndpointProtocol` / `protocol`、`ProtocolFamily` / `protocolFamily`、`operation`、`ioProfile`、`vendor`、`planKey`、`NativeChatProtocol`。详见[当时的命名规范](./design.md#6-类型与字段命名规范)。
 - **随包预置直读与旧库兼容**：默认预置通过 `model_state.active_pack = "$bundled"` 直接读取打包资源目录 `resources/model-presets/`，`model_packs` 仅保存用户手动导入或在线更新的外部预置包；SQLite v5 迁移自动清理旧库冗余随包副本并升级旧 JSON 文档字段名。详见[GraphAgent 业务数据库表结构](../../../../graph-agent/design/business-database.md)。
 
 ## 实施阶段与完成状态
@@ -43,7 +45,7 @@
 
 依赖：阶段二。
 
-- [x] **步骤 1 · 迁移其余供应商、New API 模板与回执能力**：按[供应商与模板策略清单](./design.md#5-供应商与模板的策略实现清单)迁移 `codex` 与 `openai-api-key`、`grok-build`、`glm`、`opencode-go`、`claude`、`generic`、`new-api`、`openrouter`；统一 `model-routes.ts` 中的 `computeRouteBindingRevision` / `computeFamilyBindingRevision` 计算函数。
+- [x] **步骤 1 · 迁移其余供应商、New API 模板与回执能力**：按[归档的供应商与模板策略清单](./design.md#5-供应商与模板的策略实现清单)迁移 `codex` 与 `openai-api-key`、`grok-build`、`glm`、`opencode-go`、`claude`、`generic`、`new-api`、`openrouter`；统一 `model-routes.ts` 中的 `computeRouteBindingRevision` / `computeFamilyBindingRevision` 计算函数。
 - [x] **步骤 2 · 移除碎片文件与公共硬编码分支**：删除 `model-destination.ts`、`native-model-policy.ts`、`codex/chat-profile.ts`、`grok-build/chat-profile.ts`、`grok-build/model-profile.ts`、`deepseek/profile.ts` 与 `model-chat-receipt.ts`；清除 `model-routes.ts`、`model-discovery.ts`、`model-chat.ts`、`model-resolution.ts`、`model-service.ts`、`chat-service.ts` 中的厂商 ID、offering 与主机名特判。
 - [x] **步骤 3 · 旧库 v5 自动迁移与旧凭据路由兼容**：GraphAgent 新增 SQLite v5 迁移，重建 `model_state` 移除对 `model_packs` 的外键依赖，将随包预置切为 `$bundled` 并清理冗余副本，同时自动归一化 `model_rate_cards`、`custom_providers` 与用户导入包中的旧枚举字段名；Core 兼容解码旧加密 v2 连接路由及旧 `<provider>.routes.<revision>` 设置键。
 
@@ -54,8 +56,8 @@
 - [x] **步骤 1 · 结构边界与虚构供应商端到端验证**：在 Core 与 GraphAgent 测试中固化结构边界检查（公共契约、共用 UI 与公共请求/模型模块零具体供应商实现引用与厂商特判），并以虚构供应商策略贯通目录、预览、旧单轮对话、原生流式代理、多策略链式组合（如 Grok → New API）与延迟回执。
 - [x] **步骤 2 · 双产品回归与实机打通验证**：通过全仓格式检查、类型检查、单元与集成测试及构建验收；实机验证 New API 兼容供应商、原生流式聊天输出与 DeepSeek 原生 API 均已打通，已有业务库可平滑自动迁移。
 
-## 相关设计文档
+## 长期设计入口
 
-- [供应商模型与请求策略分派设计](./design.md)：同构链式回调策略接口、固定 4 步管道、DeepSeek 详细设计、全量策略清单、命名规范与校验规则。
-- [请求管道的扩展点取舍与出站契约](./request-hooks.md)：收敛为普通回调链的设计取舍、调用级/尝试级执行契约与安全不变量。
-- [供应商平台总体设计](../design.md) · [协议与推理端口详细设计](../protocol-design.md) · [GraphAgent 业务数据库表结构](../../../../graph-agent/design/business-database.md)。
+- [供应商声明与绑定](../core-design.md#3-providerregistry) · [DeepSeek 绑定与参数真值表](../core-design.md#46-deepseek-内置-api-key-绑定)
+- [请求管道与策略选择](../request-pipeline.md) · [扩展点取舍与参考实现](../request-pipeline.md#9-设计取舍与参考实现)
+- [API 协议族与端点实现](../protocol-design.md) · [旧库兼容](../migration-history.md#6-请求策略与旧库兼容)

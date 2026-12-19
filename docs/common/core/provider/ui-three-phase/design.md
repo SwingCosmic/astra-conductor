@@ -11,7 +11,7 @@
 | 预置数据包结构、字段继承与家族证据 | [模型目录、预置数据与迁移](../model-structure.md) |
 | 价卡结构、条件费率与试算 | [模型报价、订阅权益与条件费率](../model-pricing.md) |
 | New API 中转站模板 | [New API 中转站模板](../new-api-template.md) |
-| 请求策略分派与 4 步管道（阶段三之后的策略拆分专项） | [策略重构专项设计](../policy-refactor/design.md) |
+| 请求策略分派与 4 步管道（阶段三之后的策略拆分专项） | [请求策略与执行管道](../request-pipeline.md) |
 | 供应商标识归一、图标分层与启动数据升级 | [供应商标识重构设计](../../provider-identity/design.md) |
 
 ## 后续调整的边界

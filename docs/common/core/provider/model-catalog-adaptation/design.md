@@ -364,7 +364,7 @@ flowchart LR
   EFF --> COUNT["列表「n 个端点」<br/>跨族去重"]
 ```
 
-`executableEndpoints` 中的文本端点是试聊候选的来源，筛选条件与选择交互见[试聊选型设计](../../../../graph-agent/test-chat-selection/design.md#4-候选范围与交互)。
+`executableEndpoints` 中的文本端点是试聊候选的来源，筛选条件与选择交互见[试聊选型设计](../../../../graph-agent/test-chat-selection/design.md#4-正式-chat-模式交互与候选范围)。
 
 **编辑页的核心控件与页签信息布局**：
 

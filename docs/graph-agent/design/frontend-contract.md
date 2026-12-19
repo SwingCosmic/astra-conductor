@@ -365,7 +365,7 @@ interface ModelRequestPreview {
 
 对话页选型由 `GET /api/v1/graph-agent/models/chat-candidates` 聚合返回，每次发送按当次 `selection` 与可选思考覆写向 `POST /api/v1/graph-agent/chat/prepare` 准备上下文，不再持久化全局测试选择；模板和任务的模型策略由 01/03 另行校验、绑定，前端不创建 `ModelLease` 或执行句柄。
 
-预览以已登记的选择、操作和参数运行 Core 固定 4 步管道的 Step 1–3，使用固定虚构消息返回允许展示的结构和 `<redacted>` 秘密占位。页面不能提交任意 URL、消息、Header 或待代发 Body；预览零供应商请求，本地自定义供应商与内置路由免读凭据，严格输出 `ModelRequestPreview` 声明字段。规则经自定义供应商配置维护，实际执行仅由受信任运行时调用。预览展示实际上游模型 ID、`consumedParameters` 与 `ruleSources`。[请求策略与 4 步管道](../../common/core/provider/policy-refactor/design.md#3-固定-4-步请求准备与执行管道)
+预览以已登记的选择、操作和参数运行 Core 固定 4 步管道的 Step 1–3，使用固定虚构消息返回允许展示的结构和 `<redacted>` 秘密占位。页面不能提交任意 URL、消息、Header 或待代发 Body；预览零供应商请求，本地自定义供应商与内置路由免读凭据，严格输出 `ModelRequestPreview` 声明字段。规则经自定义供应商配置维护，实际执行仅由受信任运行时调用。预览展示实际上游模型 ID、`consumedParameters` 与 `ruleSources`。[请求策略与 4 步管道](../../common/core/provider/request-pipeline.md#4-固定四步管道)
 
 ### 正式 Chat 单轮准备与原生透明代理
 

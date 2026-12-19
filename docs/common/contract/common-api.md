@@ -160,7 +160,7 @@ interface EditConnectionRequest {
 
 普通管理快照只含 `PublicConnectionSummary` 描述投影，不含 `baseUrl`、请求规则、Body、认证槽或秘密配置状态。摘要来自获准的记录描述和本端已批准的描述性事实，路由描述未知时 `routes` 为 `null`，不为了补齐摘要解密记录或猜成空列表。完整 `PublicConnection` 仅由有配置权限的 `GET .../connection` 在本次请求期读取、解密并脱敏；服务端不为普通列表长期镜像解密配置。
 
-创建表单每次新建连接生成独立的 `operationId`，同一提交重试复用该 ID。编辑只在更换 Key 时发送 `apiKey`，服务端按 `expectedRecordRevision` 校验并替换本次提交的配置。普通 Key 的各协议路由共用该账号的 Key。基础地址包含协议所需路径前缀，服务端追加协议端点。地址、版本或 Key 变更会使对应路由原有目录和已保存选择失效；改显示名保留绑定。端点描述带 `pathOverridable` 时（当前为 `jev-decision`），路由用 `relativePath` 覆盖端点的默认相对路径；其余端点携带该字段时校验失败。`relativePath` 变更使该明细的 `bindingRevision` 失效，`familyBindingRevision` 保留。[Jev 兼容站点的配置](../core/provider/model-catalog-adaptation/design.md#41-协议端点显式声明模型类型) 自定义参数转换、Header/Body 规则、模型名模板与别名由阶段三交付。[当前请求 DTO](../../../packages/contract/src/common/dto/connection.ts) · [第三阶段映射设计](../core/provider/core-design.md#8-从模型选择到协议请求)
+创建表单每次新建连接生成独立的 `operationId`，同一提交重试复用该 ID。编辑只在更换 Key 时发送 `apiKey`，服务端按 `expectedRecordRevision` 校验并替换本次提交的配置。普通 Key 的各协议路由共用该账号的 Key。基础地址包含协议所需路径前缀，服务端追加协议端点。地址、版本或 Key 变更会使对应路由原有目录和已保存选择失效；改显示名保留绑定。端点描述带 `pathOverridable` 时（当前为 `jev-decision`），路由用 `relativePath` 覆盖端点的默认相对路径；其余端点携带该字段时校验失败。`relativePath` 变更使该明细的 `bindingRevision` 失效，`familyBindingRevision` 保留。[Jev 兼容站点的配置](../core/provider/model-catalog-adaptation/design.md#41-协议端点显式声明模型类型) 自定义参数转换、Header/Body 规则、模型名模板与别名由阶段三交付。[当前请求 DTO](../../../packages/contract/src/common/dto/connection.ts) · [声明式请求规则](../core/provider/request-pipeline.md#5-声明式请求规则)
 
 ### 1.1 账号共同投影
 
@@ -174,7 +174,7 @@ interface EditConnectionRequest {
 
 ## 2. 模型基础事实
 
-协议、来源目录、选择和有效参数的公共类型归 `contract/common`。当前实现按账号和协议族发现，使用明细路由验证实际调用。产品可以附加字段来源、目录状态和本地设置修订。Core capability、仓储行与执行句柄留在后端。[现行端点描述](../../../packages/contract/src/common/dto/model-endpoint.ts) · [Core 协议与推理端口](../core/provider/protocol-design.md)
+协议、来源目录、选择和有效参数的公共类型归 `contract/common`。当前实现按账号和协议族发现，使用明细路由验证实际调用。产品可以附加字段来源、目录状态和本地设置修订。Core capability、仓储行与执行句柄留在后端。[现行端点描述](../../../packages/contract/src/common/dto/model-endpoint.ts) · [标准协议与端点](../core/provider/protocol-design.md)
 
 ### 2.1 协议族与明细协议枚举
 
@@ -273,7 +273,7 @@ type ProviderRouteSelectionInput = Omit<ProviderRouteSelection, "protocol"> &
 type ModelSelection = ProviderRouteSelection;
 ```
 
-`ModelCatalogSnapshot` 用族级 `familyBindingRevision` 锚定来源。目录中的型号是候选事实，`protocols` 只列出来源或配置已确认为兼容的明细协议。列表返回一个 ID 不会同时授予聊天、图片和音频能力。`ModelSelection` 保留原四元组。服务端从已登记的明细协议解析族，交叉核对 provider、offering、账号及端点可用性。执行时的 `bindingRevision` 涵盖族绑定和明细端点修订。旧选择继续按原协议定位，新客户端显式携带的族须与之匹配。[Core 模型目录规则](../core/provider/protocol-design.md#2-模型目录)
+`ModelCatalogSnapshot` 用族级 `familyBindingRevision` 锚定来源。目录中的型号是候选事实，`protocols` 只列出来源或配置已确认为兼容的明细协议。列表返回一个 ID 不会同时授予聊天、图片和音频能力。`ModelSelection` 保留原四元组。服务端从已登记的明细协议解析族，交叉核对 provider、offering、账号及端点可用性。执行时的 `bindingRevision` 涵盖族绑定和明细端点修订。旧选择继续按原协议定位，新客户端显式携带的族须与之匹配。[Core 模型目录规则](../core/provider/core-design.md#模型目录与发现模式)
 
 #### 专用单端点族的默认选择
 
@@ -462,5 +462,5 @@ type ResetCreditRedemption =
 
 - 获得侧随 `fetchUsage` 的同一份用量返回，不设第二条查询状态；消耗请求的 `kind` 必须与当前事实匹配。
 - 聚合形态按类型分桶，多桶时消耗必须指定有效 `type`，单桶可省略；逐项形态仅将所属供应商的不透明 `itemId` 交回兑换协议，执行前重新校验是否仍可使用。
-- 消耗后的事实由刷新对账，不将客户端猜测当成真实计数。协议实现与调用入口见 [Core 用量能力](../core/provider/protocol-design.md#3-能力化运行实现)。
+- 消耗后的事实由刷新对账，不将客户端猜测当成真实计数。协议实现与调用入口见 [Core 用量能力](../core/provider/core-design.md#34-供应商能力接口)。
 - `extras` 出现无法由稳定共同字段表达的结构时，使用明确判别联合或版本化扩展，不叠加无关可选字段。供应商个别协议与历史问题由 Core 维护。

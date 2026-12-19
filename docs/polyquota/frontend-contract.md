@@ -58,7 +58,7 @@ interface PolyQuotaSnapshot {
 
 `PolyQuotaChangedEvent` 保留 `schemaVersion`、`instanceId`、`revision`、`reasons`、`occurredAt` 和重连 `resync` 语义。产品订阅只触发快照重读，握手与重连按[公共 SSE 协定](../common/contract/common-api.md#4-sse-事件与同步规则)执行；现有事件形状见[快照契约](../../packages/contract/src/polyquota/dto/snapshot.ts)。
 
-同账号用量刷新合并重复请求，不同账号可并行。账号删除、凭据刷新、额度兑换和用量刷新通过同一账号队列协调；提交后发布产品失效事件。供应商 OAuth 轮换、认证会话互斥和 broker 许可继续由 [Core 能力](../common/core/provider/protocol-design.md#3-能力化运行实现)与[凭据共享设计](../common/core/credential-sharing/design.md)约束，不在产品契约另设规则。
+同账号用量刷新合并重复请求，不同账号可并行。账号删除、凭据刷新、额度兑换和用量刷新通过同一账号队列协调；提交后发布产品失效事件。供应商 OAuth 轮换、认证会话互斥和 broker 许可继续由 [Core 能力](../common/core/provider/core-design.md#34-供应商能力接口)与[凭据共享设计](../common/core/credential-sharing/design.md)约束，不在产品契约另设规则。
 
 ## 4. 产品验收
 

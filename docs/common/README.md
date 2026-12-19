@@ -1,6 +1,6 @@
 # 共享资料
 
-本目录维护 PolyQuota 与 GraphAgent 共同使用的功能、协议和 UI 设计。项目级包边界与运行形态以[项目架构](../architecture.md)为准。第三方项目研究放在 `exploration/`；跨前后端契约、Service 与传输协定放在 `contract/`；Core 业务按专项放在 `core/`，其中供应商平台位于 `core/provider/`；前端重构和通用组件拆分放在 `ui/`。专项目录内的主设计统一命名为 `design.md`，主实施方案统一命名为 `implementation-plan.md`，阶段记录与专项补充保留说明性名称。
+本目录维护 PolyQuota 与 GraphAgent 共同使用的功能、协议和 UI 设计。项目级包边界与运行形态以[项目架构](../architecture.md)为准。第三方项目研究放在 `exploration/`；跨前后端契约、Service 与传输协定放在 `contract/`；Core 业务按专项放在 `core/`，其中供应商平台位于 `core/provider/`；前端重构和通用组件拆分放在 `ui/`。文档选址、专项归档和事件追加规则见[文档入口与维护指引](../documentation-guide.md)。
 
 ## 第三方项目探索
 
@@ -23,13 +23,14 @@
 
 ## 供应商平台
 
-平台现状设计按主题维护在 `core/provider/` 根目录；独立需求各自建专项目录，目录内主设计为 `design.md`、主实施方案为 `implementation-plan.md`。
+平台长期设计按主题维护在 `core/provider/` 根目录。专项沿用相应主题设计，独立需求可单设设计。
 
 - [主设计：供应商平台总体边界](./core/provider/design.md)
 - [供应商接入、模型目录与请求映射](./core/provider/connections-and-models.md)
 - [New API 中转站模板、站点目录与 Key 权限](./core/provider/new-api-template.md)
 - [Core 功能详细设计](./core/provider/core-design.md)
-- [协议、模型与推理端口详细设计](./core/provider/protocol-design.md)
+- [API 协议族与端点实现](./core/provider/protocol-design.md)
+- [请求策略与执行管道](./core/provider/request-pipeline.md)
 - [模型目录、预置数据与迁移](./core/provider/model-structure.md)
 - [模型报价、订阅权益与条件费率](./core/provider/model-pricing.md)
 - [参考取舍与 A–G 迁移沿革](./core/provider/migration-history.md)
@@ -37,7 +38,7 @@
 需求专项：
 
 - [供应商平台与双产品 UI 三阶段](./core/provider/ui-three-phase/design.md)（已交付）：[设计沉淀索引](./core/provider/ui-three-phase/design.md) · [实施方案](./core/provider/ui-three-phase/implementation-plan.md) · [阶段一交付结果](./core/provider/ui-three-phase/stage-one-implementation.md)
-- [2026-11 供应商请求策略拆分与命名重构](./core/provider/policy-refactor/design.md)（已落地）：[策略分派设计](./core/provider/policy-refactor/design.md) · [扩展点取舍与出站契约](./core/provider/policy-refactor/request-hooks.md) · [实施方案](./core/provider/policy-refactor/implementation-plan.md)
+- 2026-11 供应商请求策略拆分与命名重构（已归档） · [专项设计与出站契约](./core/provider/policy-refactor/design.md) · [实施方案](./core/provider/policy-refactor/implementation-plan.md)
 - [Kimi Code 与 Moonshot 开放平台接入](./core/provider/moonshot-kimi/design.md)：[绑定设计](./core/provider/moonshot-kimi/design.md) · [实施方案](./core/provider/moonshot-kimi/implementation-plan.md)
 - [模型类型前置与选项治理](./core/provider/model-type-governance/design.md)（进行中）：[类型与选项适用设计](./core/provider/model-type-governance/design.md) · [实施方案](./core/provider/model-type-governance/implementation-plan.md)
 - [模型目录适配：目录发现解耦、单份聚合目录、模型级统一配置与 OpenRouter 接入](./core/provider/model-catalog-adaptation/design.md)（已交付）：[目录与端点设计](./core/provider/model-catalog-adaptation/design.md) · [实施方案](./core/provider/model-catalog-adaptation/implementation-plan.md)
@@ -65,7 +66,7 @@
 
 - [OmniRoute 手工抽取基线](./core/omniroute-manual-extraction-baseline.md)
 - [OmniRoute 同步工具形态设计](./core/omniroute-sync-tool-design.md)
-- [2026-10 供应商档位漂移与包结构排查](./core/2026-10-drift-review/README.md)
+- [2026-10 供应商档位漂移与包结构排查](./core/2026-10-drift-review/README.md)（已结束的评审）
 - [供应商档位变动日志](./core/tier-drift-log/README.md)（持续维护）：基线评审之后的上游档位变动，按时间顺序记录
 
 供应商接入与标识类专项见上文「供应商平台 · 需求专项」。

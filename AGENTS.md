@@ -4,7 +4,11 @@
 
 [Project architecture](./docs/architecture.md) owns the target workspace layout, permitted dependency directions, Web/Electron business request path, and supported product launch modes. Use its migration table to locate current implementations. When changing a package boundary, business transport, or launch mode, update the architecture document with the reason and the impact on both products, and link the decision from implementation plans.
 
-Tests live in each runnable module's `test/` directory as `*.test.ts`; keep test helpers and fixtures there as well. Shared TypeScript settings are in `tsconfig.base.json`. Product and shared documentation is indexed by `docs/README.md`. All repositories under `references/` are reference inputs, not runtime dependencies. Only `references/omniroute` is required for development; initialize it with `git submodule update --init references/omniroute` and fetch the other reference repositories individually only when needed.
+Tests live in each runnable module's `test/` directory as `*.test.ts`; keep test helpers and fixtures there as well. Shared TypeScript settings are in `tsconfig.base.json`. All repositories under `references/` are reference inputs, not runtime dependencies. Only `references/omniroute` is required for development; initialize it with `git submodule update --init references/omniroute` and fetch the other reference repositories individually only when needed.
+
+## Documentation
+
+Before adding or changing documentation, read the [documentation guide](./docs/documentation-guide.md) and use the [documentation index](./docs/README.md) to locate the owning design. Follow the guide when choosing between an evolving design, a scoped implementation plan, an archived review, and a chronological change log.
 
 ## Build, Test, and Development Commands
 

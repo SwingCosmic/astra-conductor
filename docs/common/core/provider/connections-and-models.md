@@ -67,7 +67,7 @@ Core 按接入点声明和账号适用性计算“可查询订阅用量”，供
 
 ## 2. 从协议目录得到可用模型
 
-现有管理目录按族绑定合并刷新任务与快照，按明细端点投影使用资格。`discoverRouteModels` 和 `projectFamilyModels` 仍直接处理私有目录和模板差异；迁移后，刷新与读缓存共用该绑定登记的目录策略。[现有发现实现](../../../../packages/core/src/providers/model-discovery.ts) · [宿主刷新](../../../../apps/graph-agent/src/server/models/service.ts) · [分派设计](./policy-refactor/design.md)
+现有管理目录按族绑定合并刷新任务与快照，按明细端点投影使用资格。刷新按绑定解析目录策略，读缓存按已持久化的来源与端点证据投影。[现有发现实现](../../../../packages/core/src/providers/model-discovery.ts) · [宿主刷新](../../../../apps/graph-agent/src/server/models/service.ts) · [分派设计](./request-pipeline.md)
 
 | 目录来源 | 适配规则 |
 | --- | --- |
@@ -84,7 +84,7 @@ OpenAI 与 Anthropic 的标准列表只返回型号 ID 和少量属性，不说�
 
 ## 3. 中转站请求映射
 
-GraphAgent 在自定义接入点的聊天端点下提供「模型别名与请求规则」编辑能力，在 Core 的固定 4 步链式请求管道（Step 2 与 Step 3）中执行声明式规则，保存时按供应商、offering、协议、操作和模型集合校验，调用时再核实账号绑定。配置预览与实际发送共用同一套 `applyPolicyChain` 解析。仅使用 `modelTemplate` 动态拼接上游型号时要求填写 `targets` 白名单；纯静态 `aliases` 允许省略 `targets`。协议字段编码、供应商策略回调链和用户规则的执行顺序及冲突处理见[请求参数的转换、映射与自定义调整](./protocol-design.md#5-请求参数的转换映射与自定义调整)；校验规则见[数据结构、预置资源与校验规则](./policy-refactor/design.md#7-数据结构预置资源与校验规则)。
+GraphAgent 在自定义接入点的聊天端点下提供「模型别名与请求规则」编辑能力。预览和实际发送共用同一份规则。默认值、别名、模板、参数消费和冲突检查见[声明式请求规则](./request-pipeline.md#5-声明式请求规则)。
 
 下面是一个虚构的网关规则。规则只作用于所选端点。族级公共 Body、端点扩展和 `byModel` 中精确型号的扩展按此顺序合并。`defaults` 可为尚未配置的参数提供默认值。用户为网关的 `atlas-pro` 和 `atlas-mini` 系列登记了可用变体，包括 `vendor/atlas-pro-high-128k`。上下文选项 `131072` 对应该网关的 `128k` 标签。
 

@@ -1,6 +1,16 @@
 # 供应商模型与请求策略分派设计
 
-**状态：已落地。** 协议族代理、OmniChat 流式试聊、New API 中转站模板、声明式 `ModelRequestRule` 与内置供应商差异已统一收敛至**同构链式回调策略（`ProviderOfferingModelPolicy`）+ 固定 4 步请求管道**，并完成固定枚举命名规范重构、DeepSeek 完整接入、数据与校验精简，以及随包模型预置直读与 SQLite v5 迁移。[扩展点取舍与出站契约](./request-hooks.md) · [2026-11 专项重构实施与完成状态](./implementation-plan.md)
+**已归档专项，2026-11-20 交付。** 本文由原 `request-dispatch.md` 与 `request-hooks.md` 合并而成，保留完整设计（第 1–7 节）与出站契约（第 8 节）。文中的“当前”、接口、源码路径与执行行为指交付时的状态，后续变化只在长期设计中维护。
+
+| 查找现行规则 | 持续维护的设计 |
+| --- | --- |
+| 策略组合、四步管道、调用与尝试、扩展点取舍 | [请求策略与执行管道](../request-pipeline.md) |
+| 供应商注册、接入点及 DeepSeek 映射 | [Core 详细设计](../core-design.md#3-providerregistry) · [DeepSeek 绑定](../core-design.md#46-deepseek-内置-api-key-绑定) |
+| 标准端点与原生字段 | [API 协议族与端点实现](../protocol-design.md) |
+| 命名、数据兼容与随包预置 | [平台命名规则](../design.md#标识命名规则) · [迁移沿革](../migration-history.md#6-请求策略与旧库兼容) · [模型数据](../model-structure.md#数据文件与更新) |
+| 产品代理与传输 | [GraphAgent 原生协议透明代理](../../../../graph-agent/design/native-proxy.md) |
+
+**结项范围。** 协议族代理、OmniChat 流式试聊、New API 中转站模板、声明式 `ModelRequestRule` 与内置供应商差异已统一收敛至**同构链式回调策略（`ProviderOfferingModelPolicy`）+ 固定 4 步请求管道**，并完成固定枚举命名规范重构、DeepSeek 完整接入、数据与校验精简，以及随包模型预置直读与 SQLite v5 迁移。[扩展点取舍与出站契约](#8-请求管道的扩展点取舍与出站契约) · [2026-11 专项重构实施与完成状态](./implementation-plan.md)
 
 ## 1. 重构前的现状问题
 
@@ -30,7 +40,7 @@ flowchart LR
   R --> CHAIN["显式策略链<br/>[型号/厂商策略?, 接入点或模板策略, 用户规则回调]"]
   CHAIN --> PIPE["固定 4 步管道 · applyPolicyChain<br/>Plan 链 → 协议编码 → Draft 链 → 预览/发送/原生校验"]
   CHAIN --> CAT["目录链 · applyAsyncPolicyChain<br/>Query 链 → Page 链 → Candidates 链"]
-  CHAIN --> MET["单轮响应计量<br/>Usage 链"]
+  CHAIN --> MET["计量与回执链<br/>Usage 链 → Receipt 链"]
 ```
 
 ### 2.1 同构回调与链式组合工具
@@ -122,12 +132,8 @@ export interface ProviderOfferingModelPolicy {
   readonly offeringId: string;
   /** 静态路由配置（供连接表单投影与服务端校验） */
   readonly routeConfig?: OfferingRouteConfig;
-  readonly discoveryMode?: CatalogDiscoveryMode;
-  readonly publicCatalogProvider?: string;
-  readonly requiresEndpointDeclaration?: boolean;
+  /** 目录获取模式（省略时按协议族默认） */
   readonly catalogMode?: "native" | "vendor" | "none";
-  readonly discoverableProtocols?: readonly EndpointProtocol[];
-  readonly credentialSecretKey?: "apiKey" | "accessToken";
 
   /** 1. 模型基础事实与聊天可用性 */
   transformModelFacts?: PolicyTransform<Partial<ModelFacts>, ModelFactsContext>;
@@ -145,8 +151,9 @@ export interface ProviderOfferingModelPolicy {
   /** 4. 出站认证头（仅在凭据回调作用域内调用） */
   transformAuthHeaders?: PolicyTransform<Record<string, string>, AuthHeadersContext>;
 
-  /** 5. 单轮响应计量补充 */
+  /** 5. 响应计量补充与可选延迟回执 */
   transformUsage?: PolicyTransform<ModelChatUsage, UsageTransformContext>;
+  transformReceipt?: AsyncPolicyTransform<ActualChargeReceipt | null, ReceiptContext>;
 }
 ```
 
@@ -181,7 +188,7 @@ const plan = applyPolicyChain(basePlan, planContext, [
 
 ## 3. 固定 4 步请求准备与执行管道
 
-所有聊天请求出口——**配置页预览（`previewRequest`）**、**宿主生成发送（`sendModelChatDetailed`）**、**原生试聊代理（`POST /proxy/...`）**——统一经由同一套纯函数管道，消除 3 次重复编译。
+所有聊天请求出口——**配置页预览（`previewRequest`）**、**宿主生成发送（`POST /chat`）**、**原生试聊代理（`POST /proxy/...`）**——统一经由同一套纯函数管道，消除 3 次重复编译。
 
 ```mermaid
 flowchart TD
@@ -190,7 +197,7 @@ flowchart TD
   S2 -->|原生试聊 POST| NV["Step 4c · 原生只读校验<br/>validateNativeBody(parsedBody, plan)"]
   S2 -->|预览或宿主生成| S3["Step 3 · 协议编码 + 草稿变换链<br/>encodeProtocolDraft() → applyPolicyChain(draft, ctx, transformProtocolRequest[])"]
   S3 -->|配置预览| PV["Step 4a · 脱敏预览<br/>示例消息 + 占位头（本地/内置路由零凭据读取）"]
-  S3 -->|Core 单轮发送| SG["Step 4b · 单次取凭据 + 认证头链<br/>applyPolicyChain(headers, ctx, transformAuthHeaders[]) → 发送"]
+  S3 -->|旧单轮 POST /chat| SG["Step 4b · 单次取凭据 + 认证头链<br/>applyPolicyChain(headers, ctx, transformAuthHeaders[]) → 发送"]
   NV -->|校验通过| SN["单次取凭据 + 认证头链<br/>转发原始请求体"]
 ```
 
@@ -201,7 +208,7 @@ flowchart TD
 | **Step 1 · 基础计划与门控** `buildBaseRequestPlan` | 输入：`localModelId`、`modelFacts`、`modelParameters`；输出：初始 `RequestPlan` | 若 `modelParameters.thinkingEnabled === false` 或 `modelFacts.reasoningMode === "none"`，强制 `thinkingActive = false`、`parameters.effort = null`。 |
 | **Step 2 · 计划变换链** `transformRequestPlan` 链 | 输入：初始 `RequestPlan` + `RequestPlanContext`；输出：最终 `RequestPlan` | 依次执行：`applyUserRuleDefaults` → 适用厂商/型号策略 `transformRequestPlan` → 模板策略 `transformRequestPlan` → `applyUserAliasesAndTemplate`。最终固定 `upstreamModelId`、`effectiveParameters`、`consumedParameters`、`outputLimitField`、`suppress*` 与 `constraints`（`requiredFields` / `forbiddenFields`）。仅使用 `modelTemplate` 时强制校验 `targets`；纯静态 `aliases` 允许省略 `targets`。 |
 | **Step 3 · 协议编码与草稿变换链** `encodeProtocolDraft` + `transformProtocolRequest` 链 | 输入：最终 `RequestPlan` + `prompt`；输出：最终 `ProtocolRequestDraft` | 1. 协议编码器仅按 `route.protocol`（`openai-chat` / `openai-responses` / `anthropic-messages`）生成标准 `ProtocolRequestDraft`。<br/>2. 经 `applyPolicyChain` 依次执行：适用策略的 `transformProtocolRequest`（写入厂商专属 Body 字段并检查 `forbiddenFields`）→ `applyUserExtensions`（按 `familyPolicy.body` → `endpoint requestRule.body` → `byModel.body` 递归合并普通对象、数组整项替换，并合并 `headers` 与 `query`）。覆写顶层保留键或与已设值冲突时返回字段级 `validation` 错误。 |
-| **Step 4 · 出口分流与单次授权** | 预览 / `sendModelChatDetailed` / `POST /proxy/...` | - **预览（4a）**：使用示例消息，对本地自定义供应商与内置路由**零凭据读取**（仅历史 v2 加密连接需解密旧路由）；严格投影为 `ModelRequestPreview` DTO，不泄漏内部字段。<br/>- **宿主生成（4b）**：单次进入凭据回调，运行 `transformAuthHeaders` 链（协议标准认证头 → 策略自定义认证头 → 非秘密 `draft.headers`），发送请求。<br/>- **原生试聊代理（4c）**：跳过 Step 3，仅运行 Step 1 + Step 2 一次得到 `plan`，用 `validateNativeBody(parsedBody, plan)` 校验入站 JSON，通过后再进入凭据回调并运行 `transformAuthHeaders` 链转发原始请求体，**不在 `beforeRefresh` 与主回调重复编译**。 |
+| **Step 4 · 出口分流与单次授权** | 预览 / `POST /chat` / `POST /proxy/...` | - **预览（4a）**：使用示例消息，对本地自定义供应商与内置路由**零凭据读取**（仅历史 v2 加密连接需解密旧路由）；严格投影为 `ModelRequestPreview` DTO，不泄漏内部字段。<br/>- **宿主生成（4b）**：单次进入凭据回调，运行 `transformAuthHeaders` 链（协议标准认证头 → 策略自定义认证头 → 非秘密 `draft.headers`），发送请求。<br/>- **原生试聊代理（4c）**：跳过 Step 3，仅运行 Step 1 + Step 2 一次得到 `plan`，用 `validateNativeBody(parsedBody, plan)` 校验入站 JSON，通过后再进入凭据回调并运行 `transformAuthHeaders` 链转发原始请求体，**不在 `beforeRefresh` 与主回调重复编译**。 |
 
 ### 3.2 原生代理只读校验与试聊协作
 
@@ -422,12 +429,13 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
 | OpenCode (`opencode`) | `opencode-go` | [providers/opencode/model-policy.ts](../../../../../packages/core/src/providers/opencode/model-policy.ts) | `routeConfig`（fixed）、`transformRequestPlan` | 固定端点与 Chat `max_tokens` 输出上限字段 |
 | Moonshot (`moonshot`) | `kimi-code-cn` / `kimi-code-global` | [providers/moonshot/model-policy.ts](../../../../../packages/core/src/providers/moonshot/model-policy.ts) | 无（仅 `offeringId` 的占位策略） | 订阅接入点本轮只提供账号与用量：没有路由，`resolveModelRoutes` 返回空，不参与目录与推理 |
 | Moonshot (`moonshot`) | `kimi-api-key` | [providers/moonshot/model-policy.ts](../../../../../packages/core/src/providers/moonshot/model-policy.ts) | `routeConfig`（editable：Chat / Responses / Messages）、`transformModelFacts`、`transformChatAvailability`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders` | Moonshot 开放平台可编辑按族路由；K3 系列思考始终开启（拒绝关闭与非 `low / high / max` 强度）、完整推理输出；服务端固定采样参数（编译请求丢弃温度与 top P 并告警，原生代理请求体由 `forbiddenFields` 拒绝，Chat 另禁 `thinking`）；Messages 端点改用 Bearer 鉴权 |
-下表前两类不绑定内置供应商：自定义模板按业务库保存的 `templateKind` 解析，历史兼容模板沿用通用策略。
+下表前三类不绑定内置供应商：自定义模板按业务库保存的 `templateKind` 解析，历史兼容模板沿用通用策略，回执策略对所有绑定按目的地叠加。
 
 | 类别 | 匹配范围 | 落点文件 | 使用的回调方法 | 职责说明 |
 | --- | --- | --- | --- | --- |
 | 通用自定义模板（`generic`） | `templateKind = "generic"` 的 `custom-*`，以及历史 `compatible-api-key`（`offeringId` 改为该模板自身） | [providers/custom-templates/generic.ts](../../../../../packages/core/src/providers/custom-templates/generic.ts) | `transformRequestPlan` | 按路由保存的 `chatOutputLimitField` 设置 Chat 输出上限字段 |
 | New API 模板（`new-api`） | `templateKind = "new-api"` 的 `custom-*` | [providers/new-api/model-policy.ts](../../../../../packages/core/src/providers/new-api/model-policy.ts) | `transformCatalogCandidates`、`transformRequestPlan` | 合并同站 `/api/pricing` 并按 `protocol` 端点过滤；支持按目录匹配映射真实上游模型名 |
+| OpenRouter 回执 | 目的地为 OpenRouter 的任意绑定 | `providers/openrouter-receipt.ts` | `transformReceipt` | 核验精确 `openrouter.ai/api/v1` 目的地与 `gen-*` 标识，异步获取实扣回执 |
 
 重构前分散的 7 个碎片文件（`model-destination.ts`、`native-model-policy.ts`、`codex/chat-profile.ts`、`grok-build/chat-profile.ts`、`grok-build/model-profile.ts`、`deepseek/profile.ts`、`model-chat-receipt.ts`）已全部移除。
 
@@ -459,6 +467,74 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
 | `ModelRequestRule.targets` 约束 | 纯静态 `aliases` 也强制填写 `targets`。 | 仅在使用 `modelTemplate` 动态拼接上游型号时要求 `targets` 白名单；纯静态 `aliases` 允许省略 `targets`（仍检查无环与标识符格式）。 |
 | `ProtocolFamilyPolicy.headers` 校验 | 限定 `x-` 前缀并封杀含 `key`/`token`/`url` 的头名。 | 采用明确**禁止头黑名单**：拒绝认证头（`authorization`、`x-api-key`、`x-goog-api-key`、`proxy-authorization`）、逐跳与宿主控制头（`host`、`cookie`、`set-cookie`、`content-length`、`transfer-encoding`、`connection`、`keep-alive`、`upgrade`、`te`、`trailer`、`proxy-connection`）、内部控制头前缀（`x-graphagent-*`）及含换行/凭据特征的值；允许 `x-idempotency-key`、`x-cache-key`、`http-referer` 等常规业务头。 |
 | 原生代理体上限与 JSON 解析 | 硬限制 64 KB；手写正则词法扫描重复键。 | 上限为 **4 MB**；使用标准 UTF-8 解码与 `JSON.parse` 校验结构与约束。 |
-| 响应凭据防回显（`SecretGuard`） | 逐帧解析 SSE 并全树 DFS，硬编码 3 种协议字段名。 | 采用**单通道前缀感知滑窗文本扫描**：同时匹配明文密钥与 `JSON.stringify(secret).slice(1, -1)` 转义串，仅暂扣当前块尾部与密钥前缀重合的最小后缀，安全字节零延迟实时放行，命中即阻断流；聊天 SSE 跳过逐帧 JSON 解析。 |
+| 响应凭据防回显（`SecretGuard`） | 逐帧解析 SSE 并全树 DFS，硬编码 3 种协议字段名。 | 采用**单通道前缀感知滑窗文本扫描**：同时匹配明文密钥与 `JSON.stringify(secret).slice(1, -1)` 转义串，仅暂扣当前块尾部与密钥前缀重合的最小后缀，安全字节零延迟实时放行，命中即阻断流；旁路 `SseUsageObserver` 独立只读观察计量。 |
 | 随包模型预置资源 | 启动时将 `resources/model-presets.json` 复制一份写入 SQLite `model_packs` 表。 | 默认预置经 `model_state.active_pack = "$bundled"` **直接读取随应用打包的资源目录 `resources/model-presets/`（manifest 携带修订与哈希，数据分片按家族/参数拆分）**并做进程内缓存，不写入 `model_packs`；`model_packs` 仅保存用户手动导入或在线更新的外部预置包并支持回滚至 `$bundled`。v5 迁移自动清理旧库冗余随包副本并移除 `model_state` 对 `model_packs` 的外键约束。 |
 | 契约与修订边界 | `previewRequest` 泄漏 `ruleHeaders`；清空规则依赖 `{ operation: "chat" }` 哨兵；多处手拼绑定修订哈希。 | `previewRequest` 严格返回 `ModelRequestPreview` 声明字段；清空规则使用显式 `undefined`；绑定修订计算统一由 Core `model-routes.ts` 的 `computeRouteBindingRevision` / `computeFamilyBindingRevision` 提供。 |
+
+## 8. 请求管道的扩展点取舍与出站契约
+
+本节记录为何不在 Core 中构建多阶段 Hook 总线，而是将供应商能力抽离为同构的 `(current, context) => next` 普通回调并通过 `applyPolicyChain` / `applyAsyncPolicyChain` 显式链式调用，同时定义一次模型/目录调用从准备到出站尝试、认证重试、计量、取消与收尾的执行契约。
+
+### 8.1 为何收敛为同构链式回调（设计取舍）
+
+此前曾参考六个上游项目构想过一套包含 19 个生命周期阶段、同阶段 `before/after` 拓扑排序、JSON Pointer 写入所有权表、洋葱圈 `aroundSend` 与动态私有阶段的通用 Hook 总线。结合当前仓库的实际形态（3 条聊天协议 + 9 家内置供应商 + 2 种自定义模板），该方案存在三个直接问题：
+
+1. **抽象层次远超真实需求**：当前不存在第三方动态插件，也没有跨多贡献竞争修改同一 Body 路径的场景；引入拓扑排序与运行时路径所有权仲裁只会制造难以追踪的隐式控制流。
+2. **生成与原生校验容易分裂**：把一次供应商差异拆成多个松散钩子和 `privateState` 袋子，反而让同一个字段的“写入”和“校验”失去单一事实源。
+3. **响应透传与钩子语义冲突**：原生试聊代理按原字节转发 SSE/JSON，前端原生读取器直接消费原协议字段；在后端定义模糊的 `observeFrame` 注入公开思考字段既不改写转发字节，又无法直接驱动前端。
+
+因此，Core 明确选择**同构链式回调（`(current, context) => next`）+ 固定 4 步管道**：每个能力槽都是接收待修改对象并返回新对象的普通纯函数（或异步函数），由调用方按显式顺序传入 `applyPolicyChain` / `applyAsyncPolicyChain` 依次执行。例如通过 New API 接入 Grok 型号时，可先执行 Grok 的思考强度映射回调，再执行 New API 目录匹配回调得到真实上游模型名，无需任何插件总线或优先级魔法。
+
+| 参考项目 | 源码机制 | 本项目的明确取舍 |
+| --- | --- | --- |
+| OmniRoute | 执行器注册表按绑定取实现，错误准入直接终止。[执行器注册表](../../../../../references/omniroute/open-sse/executors/registry.ts#L40-L63) | **采用**“启动校验 + 按绑定解析策略”；**不采用**优先级阻塞插件链。 |
+| New API | 生成路径在参数覆盖后应用供应商最终调整，透传路径只做只读检查。[Responses 调用顺序](../../../../../references/new-api/relay/responses_request.go#L48-L97) | **采用**“生成路径编码 + 原生路径只读校验”共享同一 `RequestPlan.constraints`；**不采用**通用请求插件计划器。 |
+| OpenClaw | 供应商分别提供推理输出模式、额外参数与传输参数。[供应商契约](../../../../../references/openclaw/src/plugins/provider-plugin.types.ts#L289-L332) | **采用**扁平、同构的可选变换回调（`transformModelFacts`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders`）；**不采用**动态流包装器嵌套。 |
+| Hermes Agent | 区分对话轮、模型调用与网络出站尝试。[供应商接口](../../../../../references/hermes-agent/providers/base.py#L95-L132) | **采用**“调用级准备一次、尝试级授权每次”的边界划分；对话轮上下文留归 GraphAgent 未来 Loop，不提前塞入 Core 钩子。 |
+| DeepSeek Harness | 请求准备阶段固定版本快照；上游响应成功后确认效果并消费 SSE。[适配器接收](../../../../../references/deepseek-harness/packages/llm/llm-deepseek/src/adapter.ts#L133-L149) | **采用**“调用开始固定策略与绑定修订、仅在开流前允许认证重试”；**不采用**运行时动态扩展注册表。 |
+| ZCode | 合并模型参数补丁时检测路径冲突。[路径冲突](../../../../../references/zcode/packages/model-option-map/src/merge-patch.ts#L13-L57) | **采用**显式顺序链式变换加顶层保留键检查；**不采用**通用 JSON Pointer 所有权引擎。 |
+
+参考仓库的核对版本见[参考源码映射](../../../../graph-agent/reference-code-map.md#1-核对版本)。
+
+未来若新增视频异步任务提交/轮询或地区签名中转站，按需在对应协议族执行器中显式新增步骤或扩展 `transformAuthHeaders` 的只读上下文（如传入请求摘要与时间戳），不为此预埋空壳通用阶段。
+
+### 8.2 调用级与尝试级执行契约
+
+“**调用（Call）**”指一次目录读取、配置预览、旧单轮对话或原生试聊请求；“**尝试（Attempt）**”指调用内的一次实际 HTTP 出站。
+
+| 环节 | 归属层级 | 执行次数 | 输入与回调链产出 | 失败与副作用语义 |
+| --- | --- | --- | --- | --- |
+| 1. 绑定与上下文核验 | 宿主（`GraphModelService` / `GraphChatService`） | 每调用 1 次 | 核验 `instanceId`、`contextId`、账号可见性、启用状态、设置修订与绑定修订，从 `ProviderRegistry` 装配本次显式策略链。 | 任一核验失败立即返回 `conflict` / `stale-binding` / `not-found`，零凭据读取、零出站。 |
+| 2. 准备计划与草稿（Step 1–3） | Core 纯函数 + 策略回调链 | 每调用 **最多 1 次** | 运行 `buildBaseRequestPlan` → `transformRequestPlan` 链得到 `RequestPlan`。原生代理路径直接执行 `validateNativeBody(parsedBody, plan)`；生成与预览路径继续运行 `encodeProtocolDraft` → `transformProtocolRequest` 链得到 `ProtocolRequestDraft`。 | 纯计算，无 I/O、不接触凭据；每个回调返回新对象，不原地污染入参。校验失败返回字段级 `validation` 错误，零凭据读取、零出站。 |
+| 3. 取凭据与认证头链 | 宿主凭据回调 + `transformAuthHeaders` 链 | 每次尝试 1 次 | 在 `withModelCredential` 内取当前凭据，经 `applyPolicyChain` 依次生成协议标准认证头、策略专用头并合并非秘密 `draft.headers` 与 `query`。 | 认证失败（401）且该 offering 支持主动刷新（如 OAuth 订阅）时，**仅在尚未开流且未发布响应前**刷新凭据并重试第 2 次尝试；普通 API Key 401 直接失败，零刷新。重试复用环节 2 的计划与草稿，不重复编译。 |
+| 4. 发送与响应检查 | 宿主出站端口 | 每次尝试 1 次 | 禁用自动重定向（`redirect: "manual"`），携带合并取消信号（请求取消 + 绑定失效 + 超时）。检查 HTTP 状态码、媒体类型、大小上限与轻量凭据防回显滑窗。 | 非 2xx 映射为脱敏协议错误，原始上游错误体不离开宿主。开流后遇到网络中断、取消或撤权，保留客户端已收到的可见内容并终止流，不重放请求。 |
+| 5. 旁路计量与回执链 | Core 计量器 + `transformUsage` / `transformReceipt` 链 | 响应完成时 1 次（延迟回执按需异步） | 从已检查的原生 JSON 或 SSE 终止帧提取标准化用量后经 `transformUsage` 链补充；若尚无实扣且策略链含 `transformReceipt`，宿主在原调用仍开放时另起受限回查，按 `(callId, eventId)` 去重。 | 计量或回执失败不影响已成功的正文回答，费用状态回退为估算或未知。调用关闭、撤权或改绑立即取消回查。 |
+| 6. 统一收尾 | 宿主 | 每调用恰好 1 次 | 释放流读取器、解除绑定监听、清理超时器；未发布响应的失败调用立即释放费用占位记录。 | 正常完成、报错、撤权与用户取消竞争时保证幂等，清理只执行一次。 |
+
+```mermaid
+flowchart TD
+  A["1. 宿主核验上下文、账号与修订<br/>装配本次策略链"] --> B{"操作类型"}
+  B -->|配置预览| P["Step 1–3 链式纯计算<br/>返回脱敏预览（零上游请求）"]
+  B -->|原生目录 GET| D["transformCatalogQuery 链构造目录 URL"]
+  B -->|原生试聊 POST| N["Step 1–2（transformRequestPlan 链）→ validateNativeBody<br/>（每调用 1 次，零凭据读取）"]
+  B -->|旧单轮 POST /chat| G["Step 1–3（Plan 链 + Draft 链）编码原生 Body<br/>（每调用 1 次）"]
+  D --> ATT["3. 进入出站尝试<br/>取凭据 + transformAuthHeaders 链"]
+  N --> ATT
+  G --> ATT
+  ATT --> SEND["4. 受控 HTTP 发送<br/>禁重定向 · 绑取消信号"]
+  SEND -->|401 且支持刷新且未开流| REFRESH["刷新凭据后重试一次<br/>复用已准备计划"]
+  REFRESH --> ATT
+  SEND -->|非 2xx 或网络失败| ERR["映射为脱敏错误"]
+  SEND -->|2xx 接受| STREAM["轻量防回显检查 + 透传/解码<br/>旁路运行 transformUsage 链"]
+  STREAM -->|完成| DONE["5. 更新费用估算/实扣<br/>必要时异步运行 transformReceipt 链"]
+  STREAM -->|断流 / 取消 / 撤权| STOP["保留已交付内容，不重放"]
+  ERR --> FIN["6. 统一收尾（幂等执行一次）"]
+  DONE --> FIN
+  STOP --> FIN
+```
+
+### 8.3 安全与隔离不变量
+
+1. **凭据不进入纯策略回调**：`transformModelFacts`、`transformChatAvailability`、`transformCatalogQuery`、`transformCatalogPage`、`transformRequestPlan`、`transformProtocolRequest` 与 `validateNativeBody` 均不接收 `CredentialEnvelope` 或密钥字符串；只有 `transformAuthHeaders`（及凭据刷新、`transformReceipt`）在宿主的凭据回调作用域内接触解密材料。
+2. **预览默认零凭据读取**：内置供应商与 GraphAgent 本地自定义供应商的路由均不存储在加密凭据内，`previewRequest` 无需读取凭据即可完成完整预览；只有历史 v2 兼容连接在迁移前仍需读取旧加密路由。
+3. **不可变返回与确定性取消**：所有策略回调不得原地修改共享配置或模型事实对象；账号撤权、换 Key、改绑或切换凭据后端立即通过 `AbortSignal` 中止在途尝试并丢弃迟到结果。

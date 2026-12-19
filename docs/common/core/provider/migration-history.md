@@ -165,3 +165,9 @@ GraphAgent 最小宿主已经运行。普通 API Key、多协议地址、模型�
 - 两种形态是供应商事实：glm 为分体（每张卡携带类型、过期时间与 id，消耗传对应 id）；codex 现行为聚合展示，但其官方明细端点（`rate-limit-reset-credits` GET）逐卡携带 id、类型与过期时间——目标同为分体，用量刷新合并拉取该明细端点。聚合形态服务"只开放计数"的上游：计数不区分窗口时声明单桶，区分 5 小时 / 周时按类型分桶，此时消耗必须指定类型（`type` 多桶必填、单桶可省略，由实现校验与 `totals` 一致）。
 
 - 历史迁移动机（阶段 D 前，现已修正）：旧实现把重置额度装在 extras 里（`key: "reset-credits"`），codex 以常量 `actionToken` 伪装逐项、adapter 忽略该 token，对账只按分体语义实现——聚合形态套用后，兑换后每次刷新都会把仍存在的合成项过滤掉，剩余计数被持续显示为 0，直到上游真正归零。codex 现行的"聚合成一个 + 未提供有效期"来自用量端点只暴露 `rate_limit_reset_credits.available_count` 标量，与导入 / 订阅方式无关（三种接入读同一端点，档位只决定字段是否出现）；逐卡明细在独立端点，当前仅在兑换时拉取。grok 现行同样只展示计数（grpc 帧解码已产出逐项 token 与过期时间，但无类型字段且未接入消耗协议，升级分体时另行评估）。本结构已随阶段 D 落地，历史上下文见[迁移沿革](./migration-history.md#阶段-dpolyquota-应用服务目录与展示收敛)。
+
+## 6. 请求策略与旧库兼容
+
+**持久化兼容**：SQLite 物理列名（如 `model_configs.route_id`、`model_catalogs.protocol_family_id`、`model_state.operation_id` / `profile_id`）通过仓储层别名映射保持兼容；GraphAgent v5 迁移在启动事务内自动升级旧库 `model_rate_cards`、`custom_providers` 及用户导入的 `model_packs` 中的旧键名，Core 同时兼容解码旧加密 v2 路由与旧 `<provider>.routes.<revision>` 设置键。
+
+v5 升级同步清理旧版写入 `model_packs` 的随包副本，默认包改为 `$bundled`，外部包仍允许回滚。分片目录、缓存与激活规则见[模型数据文件与更新](./model-structure.md#数据文件与更新)。新旧枚举对照见[标识命名规则](./design.md#标识命名规则)。

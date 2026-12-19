@@ -66,8 +66,8 @@ flowchart LR
 
 - `IPolyQuotaService` 组合公共管理接口（`.providers`、`.credentials`）与 PolyQuota 用量接口；`IGraphAgentService` 组合相同公共管理接口与 GraphAgent 模型及后续业务接口。
 - 公共与产品专属客户端复用单一 `IServiceTransport`（负责 fetch、SSE 握手、重连、错误转换与取消），客户端内部按业务切片组合并由产品契约接口校验。详见[产品 Service 与传输组合设计](./common/contract/service-composition.md)。
-- **GraphAgent 原生协议代理**：Web 与 Electron 共用同一 Hono 应用，按协议族提供原生代理入口（OpenAI `/models`、Chat Completions、Responses，Anthropic `/models`、Messages 与 Gemini `/models`），Core 负责解析所选账号的认证与公共附加参数。详见[GraphAgent 原生协议透明代理设计](./graph-agent/design/native-proxy.md)与[协议与推理端口设计](./common/core/provider/protocol-design.md#4-规范消息与协议编解码边界)。
-- **供应商策略依赖方向**：公共请求入口依赖 Core 能力接口，各供应商策略由组合根统一注册；公共模型、认证、传输、计量和界面代码不直接按厂商分支。详见[供应商请求策略设计](./common/core/provider/policy-refactor/design.md)。
+- **GraphAgent 原生协议代理**。Web 与 Electron 共用 Hono，提供 OpenAI Chat、Responses、Anthropic Messages、Gemini GenerateContent 和三族目录入口。为消除生成与透明转发对同一字段的重复判断，[原生代理重构](./graph-agent/native-proxy-refactor/implementation-plan.md)将端点、族规则和受控转发集中到 Core。GraphAgent 负责入口组合、产品上下文、绑定与调用生命周期。Core 只依赖公共契约和宿主端口，PolyQuota 继续使用共用账号和供应商能力，不挂载 GraphAgent 的代理路由。详见[原生代理模块边界](./graph-agent/design/native-proxy.md#5-模块边界与组合方式)与[协议编解码边界](./common/core/provider/protocol-design.md#3-协议实现与静态注册)。
+- **供应商策略依赖方向**：公共请求入口依赖 Core 能力接口，各供应商策略由组合根统一注册；公共模型、认证、传输、计量和界面代码不直接按厂商分支。详见[供应商请求策略设计](./common/core/provider/request-pipeline.md)。
 
 ### 2.2 公共与专属 Hono 子应用
 
