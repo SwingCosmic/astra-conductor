@@ -2,51 +2,24 @@
 
 AstraConductor 是面向本地与多设备 AI 工作流的开源产品族，包含两款独立交付的产品及两者共用的多供应商、模型与安全凭据底座：
 
-- **GraphAgent**：以自由执行图（Execution Graph）为核心的多智能体协作平台，提供独立 Web 服务与 Electron 桌面端。
 - **PolyQuota**：常驻系统托盘的本地 LLM 订阅用量聚合与低额度预警工具，以 Windows 桌面端为首要形态。
-
-```mermaid
-flowchart TB
-  subgraph Products["独立产品（独立运行身份与业务数据库）"]
-    GA["GraphAgent<br/>Web / Electron · 多智能体协作与模型工作台"]
-    PQ["PolyQuota<br/>Electron 托盘 · 订阅用量聚合与预警"]
-  end
-
-  subgraph Shared["共享底座（@astra-conductor/*）"]
-    CORE["多供应商接入 · 模型目录与原生协议 · 共用 UI"]
-  end
-
-  subgraph Vault["凭据存储（按产品按需选择）"]
-    LOCAL["本端私有加密存储"]
-    BROKER["Astra Credential Broker<br/>跨产品共享加密凭据库"]
-  end
-
-  GA --> CORE
-  PQ --> CORE
-  CORE --> LOCAL
-  CORE --> BROKER
-```
-
-## 当前进度总览
-
-| 模块                     | 状态   | 概览                                                                                                                                                     |
-| ------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 共享供应商与加密凭据底座 | 已实现 | 8 家订阅供应商（Kimi Code 验收进行中）+ 官方 API（含 Kimi API）/ 自定义中转站接入、双向凭据导入导出、独立 Broker 共享与切换                              |
-| PolyQuota 桌面端         | 已实现 | 多账号订阅配额实时聚合、分组与窗口进度、GLM 重置卡确认使用、托盘/任务栏状态指示与分级预警                                                                |
-| GraphAgent 基础工作台    | 已实现 | 独立 Web / Electron 同源交付、自定义供应商与 New API 模板、模型目录与价卡配置、版本化预置包、原生多协议流式试聊                                          |
-| GraphAgent 多智能体引擎  | 设计中 | 自由执行图与无限层级 Subagent、职位模板与持久实例、类 IM 群聊/私聊、Goal 预算树、跨设备派发、外部 Harness 集成、A2A、拦截器、分层记忆与 Recap / 做梦机制 |
+- **GraphAgent**：以自由执行图（Execution Graph）为核心的多智能体协作平台与模型工作台，提供独立 Web 服务与 Electron 桌面端。
 
 ---
 
 ## PolyQuota（已实现）
 
-PolyQuota 聚焦「添加账号 → 定时轮询 → 统一展示 → 低额度提醒」的轻量桌面闭环，不代理模型请求、不回写官方 CLI 凭据。
+![PolyQuota 用量概览（VS Code Dark 2026 主题）](./docs/polyquota/screenshots/usage-vscode-dark-2026.png)
 
-- ** 众多主流订阅供应商**：支持 Codex / ChatGPT、智谱 GLM（BigModel 国内与 Z.ai 国际）、Grok Build、Antigravity、Claude Code、OpenCode Go等，支持同供应商多账号管理与独立启停。
-- **多方式官方协议接入**：按各供应商原生能力支持浏览器 OAuth PKCE、设备码授权、API Key，以及 Codex CLI、Grok CLI、Claude Code、ZCode v2 凭据的只读导入。
-- **直观配额卡片与状态指示**：按短周期（5 小时）/周/月窗口或模型分组呈现剩余额度与重置倒计时，页头汇总综合剩余进度环；支持 GLM 重置卡逐项查询与确认使用；系统托盘图标与 Windows 任务栏进度随综合剩余（>50% 绿、20%–50% 橙、≤20% 红）实时切换。
+> **VS Code Dark 2026** 主题下的多订阅用量聚合界面示例
+
+PolyQuota 聚焦「添加账号 → 定时轮询 → 统一展示 → 低额度提醒」的轻量桌面闭环，不代理模型请求、不回写官方 CLI 凭据：
+
+- **众多主流订阅供应商**：支持 Claude Code、OpenAI Codex / ChatGPT、Antigravity、智谱 GLM（BigModel 国内与 Z.ai 国际）、Grok Build、OpenCode Go、GitHub Copilot 等，支持同供应商多账号管理与独立启停。
+- **多方式官方协议接入**：按各供应商原生能力支持浏览器 OAuth PKCE、设备码授权、API Key，以及 Claude Code、Codex CLI、Grok CLI、ZCode v2 凭据的只读导入。
+- **直观配额卡片与状态指示**：按短周期（5 小时）/ 周 / 月窗口或模型分组呈现剩余额度与重置倒计时，页头双环汇总综合剩余度；支持多家订阅的重置卡逐项查询与确认使用；系统托盘图标与 Windows 任务栏进度随综合剩余实时切换。
 - **两级低额度系统通知**：剩余量 ≤ 20% 与 ≤ 5% 分级预警，同一重置周期自动去重。
-- **动态代理与静态加密**：按环境变量 → Windows 系统代理 → 直连的顺序逐次解析，切换系统代理无需重启；凭据经 Electron `safeStorage` 逐账号加密落盘，界面与日志全程脱敏。
+- **动态代理、多主题与静态加密**：按环境变量 → Windows 系统代理 → 直连的顺序逐次解析，切换系统代理无需重启；内置 12 套浅 / 深色主题；凭据使用和Graph Agent一致的逐账号加密落盘，界面与日志全程脱敏。
 
 ---
 
@@ -54,27 +27,31 @@ PolyQuota 聚焦「添加账号 → 定时轮询 → 统一展示 → 低额度�
 
 GraphAgent 致力于突破传统「单主控 + 固定流水线」的智能体编排限制，**完全放开 Subagent 与协作拓扑**——从一个目标出发，任意获准智能体均可按需自由派生、委托、讨论与评审，最终形成一张实时可观察、可干预、可恢复的执行图。
 
-### 核心基础能力（已实现）
+![GraphAgent 概念效果图（仅供参考）](./docs/graph-agent/prototypes/任务效果图.png)
 
-- **Web 与 Electron 同源交付**：同一套 Vue 前端与 Hono 业务服务，既可作为桌面端本地运行（支持系统加密私有凭据），也可在无 Electron 环境下以独立 Node/Web 服务运行（通过 Broker 使用已授权凭据）。
-- **多供应商与 New API 中转站模板**：内置 OpenAI、DeepSeek、Google Gemini 官方 API 及 主流订阅供应商接入；支持创建通用兼容供应商与 **New API 中转站**（匿名浏览站点公开模型与挂牌报价、按 Key 发现可用模型与端点、查询 Key 用量及通过 PAT 选取站点 Key）。
-- **精细化模型目录与版本化预置包**：按能力特征、请求参数模板、自定义规则与多维度价卡管理模型，支持版本化 JSON 预置包的导入、在线更新地址配置与一键回滚。
-- **原生多协议代理与流式试聊**：提供 OpenAI（Chat Completions / Responses）、Anthropic Messages 与 Gemini 原生协议代理，支持思考过程展示、图片端点配置与单轮费用试算。
+> 多智能体执行图与可视化工作台的概念效果图，**仅供参考**，真实产品功能、UI交互请以实际为准。
 
-### 特色功能与设计架构（设计中）
+### 现阶段重点已实现特性
+
+#### 1. 安全性：多层加密、严格脱敏与 Broker 强鉴权隔离
+
+- **全程加密与脱敏，阻止 Agent 无意识读取**：私有模式下凭据经系统安全存储（Electron `safeStorage` / Windows DPAPI）逐账号加密落盘，不以明文文件或环境变量落地；业务数据库与凭据库物理隔离，UI 状态、API 响应、IPC 回复、事件流与日志全程脱敏。原始凭据仅在服务端请求作用域内短暂驻留，断连、失权或切换后端时立即清空。**在真实开发与调试过程中，这套加密与脱敏机制已经多次阻止了 Coding Agent 对凭据与账号信息的无意识读取，避免了凭据和账号信息泄露。**
+- **独立 Broker 的复杂鉴权与锁定防护**：共享模式与独立 Web 模式通过独立发布、应用内验签安装的 [Astra Credential Broker](https://github.com/SwingCosmic/astra-credential-broker/releases) 访问凭据。Broker 采用 **AES-256-GCM AEAD**（AAD 绑定 vault、存储版本、记录 ID 与修订）+ **HKDF-SHA-256** 加密存储，不暴露任何 HTTP 端口，仅通过按用户 SID 与 `vaultId` 派生的本机命名管道通信，结合双向 **HMAC-SHA-256** 挑战握手、OS 文件独占锁、`LOCKED` 锁定态保护、独立管理身份与记录级租约 Fencing。相比将凭据明文存放在本地目录的常见 CLI / Harness 工具，**外部木马即便处于同机环境，也需要窃取系统安全凭据，并且完整打通 Broker 的复杂鉴权通信与锁定机制才能读到凭据，窃取难度远超大部分 Harness 工具。**
+
+#### 2. 全面的模型管理：多账号/多协议覆盖继承与请求级完全掌控
+
+- **多维度自定义配置与覆盖继承**：针对多账号、多供应商、多原生协议（OpenAI Chat Completions / Responses、Anthropic Messages、Gemini Generate Content等）的场景，提供账号级聚合目录与「预置数据 / 供应商默认 → 模型共享层 → 单端点 / 单账号稀疏覆盖」的灵活继承与覆盖体系。同一模型可在共享基础配置的同时，按具体协议端点或账号精细覆写能力事实、调用参数与多维度价卡。
+- **原生 New API 中转站支持**：内置「New API 中转站」供应商模板，按站址自动生成多协议端点；支持在添加账号前匿名浏览站点公开模型目录与多分组挂牌报价（`/api/pricing`）、按推理 Key 发现可见模型与端点并合并能力元信息、一键查询当前 Key 用量，以及通过个人访问令牌（PAT）浏览并选取站点已签发的 Key。
+- **完全控制模型请求细节**：支持通用兼容自定义供应商与组合式请求规则（全局及按模型 `byModel` 自定义请求头、请求体字段递归合并、上游模型 ID 映射、思考开关与推理强度控制、参数模板与保留字段校验），配合版本化 JSON 预置包（导入、在线更新与一键回滚）、发送前出站请求预览，以及原生多协议流式试聊（支持思考过程展示、图片端点配置与单轮费用试算）。
+
+#### 3. Web 与 Electron 同源交付及跨产品凭据协同
+
+- **一套代码双端运行**：同一套 Vue 前端与 Hono 业务服务，既可作为桌面端本地运行（使用系统加密私有凭据），也可在无 Electron 环境下以独立 Node/Web 服务运行（通过 Broker 使用已授权凭据）。
+- **多主题外观与跨产品共享**：内置 12 套浅 / 深色主题并同步偏好；与 PolyQuota 默认各自使用独立加密私有库，需要共享时可在应用内一键验签安装 Broker，支持私有库导出、跨产品导入、独立切换至共享库，以及显式切回私有存储（切回前先写入并验证快照，确认后再清理密钥槽），同时保持两款产品业务数据库严格隔离。
+
+### 多智能体协作引擎（设计中）
 
 > 以下特性已完成概念与六层模块设计，详见 [GraphAgent 功能设计总览](./docs/graph-agent/design/README.md) 与 [分阶段实施计划](./docs/graph-agent/plan.md)。
-
-```mermaid
-flowchart LR
-  U["用户目标 / 群聊与私聊"] --> G["自由执行图<br/>DAG 调度 · 派单协商 · 预算树"]
-  G --> P["职位模板与员工池<br/>持久实例 / 临时扩容"]
-  P --> I["拦截器与策略门<br/>规则 + 语义审查"]
-  I --> E1["本地工具集 & MCP<br/>文件 · 终端 · Git · 网页 · 浏览器"]
-  I --> E2["跨设备自主 Worker<br/>能力探测 · 租约 · 产物传输"]
-  I --> E3["外部 Harness 与 A2A<br/>Codex / Claude Code CLI · AgentCard"]
-  G --> M["分层记忆与技能包<br/>Recap 短期整理 · Dreaming 做梦优化"]
-```
 
 #### 1. 完全放开的执行图与 Subagent 机制
 
@@ -116,7 +93,7 @@ flowchart LR
 - **外部 Coding Agent 双向适配（Codex、Claude Code CLI 等）**：通过统一 `RemoteAgentPort` 适配厂商公开 CLI/SDK，支持两种模式：
   - **作为客户端派发**：把 Codex、Claude Code 等外部 Harness 作为受限 Worker 执行代码修改、仓库操作或独立验证，仅授予明确的工作区路径、工具与预算，支持事件流订阅、重连与取消，产物经本地重新读取核验后才纳入验收。
   - **作为服务端接入**：允许外部客户端通过受控 API 向 GraphAgent 提交目标、订阅执行流并读取产物。
-- **原生结构化内置工具体系**：规划 33 类候选原生工具，涵盖精准文件读写与实时搜索/预览批改、受管终端（直接 argv 与 Windows pwsh 7/UTF-8）与一次性 Node/Python 脚本执行、具名 Git 工作流、网页研究（搜索/正文抽取/受控抓取，优先适配 Tavily）、HTTP 请求与后台下载、本地图片/短视频查看，以及结构化交互提问（`ask_user`）与循环内清单（`todo`）。
+- **原生结构化内置工具体系**：规划 33 类候选原生工具，涵盖精准文件读写与实时搜索/预览批改、受管终端（直接 argv 与 Windows pwsh 7/UTF-8）与一次性 Node/Python 脚本执行、具名 Git 工作流、网页研究（搜索/正文抽取/受控抓取，优先适配 Tavily）、HTTP 请求与后台下载、本地图片/短视频查看，以及结构化交互提问与循环内清单。
 - **浏览器与桌面自动化扩展**：浏览器操作按需挂载官方 Chrome DevTools MCP；Windows 桌面自动化规划以 UI Automation 语义树加视觉回退，并施加单桌面独占锁防止并发争抢焦点。
 
 #### 7. A2A 协议互操作
@@ -139,12 +116,53 @@ flowchart LR
 
 ---
 
-## 共享凭据与跨产品协同（已实现）
+## 架构概览与当前进度
 
-两款产品默认各自使用独立的加密私有存储；当同一台 Windows 电脑同时使用 PolyQuota 与 GraphAgent 时，可通过独立的 **[Astra Credential Broker](https://github.com/SwingCosmic/astra-credential-broker/releases)** 安全共享凭据，而业务数据库保持严格隔离：
+### 产品族与凭据架构
 
-- **应用内一键安装与验签**：在 PolyQuota「设置 → 管理凭据存储」或 GraphAgent「凭据管理」中自动检索兼容发行包，验证签名与文件摘要后安装，并缓存发行包供离线重装与另一产品复用。
-- **安全双向迁移**：支持私有库导出、跨产品导入、独立切换至共享库，以及显式切回私有存储（切回前先写入并验证快照，确认后再清理密钥槽）。
+```mermaid
+flowchart TB
+  subgraph Products["独立产品（独立运行身份与业务数据库）"]
+    GA["GraphAgent<br/>Web / Electron · 多智能体协作与模型工作台"]
+    PQ["PolyQuota<br/>Electron 托盘 · 订阅用量聚合与预警"]
+  end
+
+  subgraph Shared["共享底座（@astra-conductor/*）"]
+    CORE["多供应商接入 · 模型目录与原生协议 · 共用 UI"]
+  end
+
+  subgraph Vault["凭据存储（按产品按需选择）"]
+    LOCAL["本端私有加密存储"]
+    BROKER["Astra Credential Broker<br/>跨产品共享加密凭据库"]
+  end
+
+  GA --> CORE
+  PQ --> CORE
+  CORE --> LOCAL
+  CORE --> BROKER
+```
+
+### GraphAgent 多智能体引擎架构（设计中）
+
+```mermaid
+flowchart LR
+  U["用户目标 / 群聊与私聊"] --> G["自由执行图<br/>DAG 调度 · 派单协商 · 预算树"]
+  G --> P["职位模板与员工池<br/>持久实例 / 临时扩容"]
+  P --> I["拦截器与策略门<br/>规则 + 语义审查"]
+  I --> E1["本地工具集 & MCP<br/>文件 · 终端 · Git · 网页 · 浏览器"]
+  I --> E2["跨设备自主 Worker<br/>能力探测 · 租约 · 产物传输"]
+  I --> E3["外部 Harness 与 A2A<br/>Codex / Claude Code CLI · AgentCard"]
+  G --> M["分层记忆与技能包<br/>Recap 短期整理 · Dreaming 做梦优化"]
+```
+
+### 当前进度总览
+
+| 模块                     | 状态   | 概览                                                                                                                                                     |
+| ------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 共享供应商与加密凭据底座 | 已实现 | 主流订阅供应商 + 官方 API / 自定义中转站接入、全程脱敏、双向凭据导入导出、独立 Broker 强鉴权共享与切换                            |
+| PolyQuota 桌面端         | 已实现 | 多账号订阅配额实时聚合、分组与窗口进度、GLM 重置卡确认使用、12 套浅/深色主题、托盘/任务栏状态指示与分级预警                                              |
+| GraphAgent 基础工作台    | 已实现 | 独立 Web / Electron 同源交付、强加密防泄露体系、多账号多协议配置覆盖继承、原生 New API 模板与请求细节控制、版本化预置包、原生多协议流式试聊              |
+| GraphAgent 多智能体引擎  | 设计中 | 自由执行图与无限层级 Subagent、职位模板与持久实例、类 IM 群聊/私聊、Goal 预算树、跨设备派发、外部 Harness 集成、A2A、拦截器、分层记忆与 Recap / 做梦机制 |
 
 ---
 
@@ -152,10 +170,10 @@ flowchart LR
 
 ### Windows x64 桌面安装
 
-| 产品             | 打包命令                   | 默认安装包产物                                        |
-| ---------------- | -------------------------- | ----------------------------------------------------- |
-| PolyQuota 0.6.1  | `pnpm package:polyquota`   | `apps/polyquota/release/PolyQuota-0.6.1-setup.exe`    |
-| GraphAgent 0.2.1 | `pnpm package:graph-agent` | `apps/graph-agent/release/GraphAgent Setup 0.2.1.exe` |
+| 产品             | 打包命令                   | 默认安装包产物                                            |
+| ---------------- | -------------------------- | --------------------------------------------------------- |
+| PolyQuota 0.7.1  | `pnpm package:polyquota`   | `apps/polyquota/release/PolyQuota-0.7.1-setup-x64.exe`    |
+| GraphAgent 0.3.4 | `pnpm package:graph-agent` | `apps/graph-agent/release/GraphAgent-0.3.4-setup-x64.exe` |
 
 使用 GraphAgent 独立 Web 入口时，先在桌面端完成共享凭据接入并退出桌面端，再启动 Web 服务即可复用同一 Profile 的已授权共享凭据，详见 [GraphAgent 运行说明](./apps/graph-agent/README.md)。
 
@@ -171,8 +189,8 @@ git submodule update --init references/omniroute
 pnpm install
 
 # 3. 启动开发环境
-pnpm dev:polyquota        # 启动 PolyQuota 桌面端
-pnpm dev:graph-agent      # 启动 GraphAgent 桌面端
+pnpm dev:polyquota         # 启动 PolyQuota 桌面端
+pnpm dev:graph-agent       # 启动 GraphAgent 桌面端
 pnpm start:graph-agent:web # 启动 GraphAgent 正式 Web 服务（需先执行 pnpm build）
 
 # 4. 构建与检查
