@@ -50,7 +50,7 @@ function plan(overrides: Partial<RequestPlan> = {}): RequestPlan {
 /** Thinking switched off by the user on a model that can reason. */
 function off(): RequestPlan {
   return plan({
-    thinkingActive: false,
+    chat: { thinkingActive: false },
     parameters: { ...parameters, thinkingEnabled: false, effort: null },
   });
 }
@@ -340,7 +340,7 @@ describe("policies that require the endpoint's own off value", () => {
   it("accepts the off value DeepSeek requires and refuses a missing or changed one", () => {
     const offPlan = compile(offParameters, deepSeekModelPolicy);
     expect(offPlan.constraints.requiredFields["reasoning.effort"]).toBe("none");
-    expect(offPlan.suppressEffortField).toBe(true);
+    expect(offPlan.chat?.suppressEffortField).toBe(true);
     expect(responses.restore(template, offPlan)).toBe(template);
     expect(() => validateNativeBody(template, offPlan, "openai-responses")).not.toThrow();
     // The off value is never filled in for the client and no other value is accepted.

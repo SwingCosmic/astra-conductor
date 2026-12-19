@@ -12,6 +12,7 @@ import {
   type ModelRouteSummary,
   type OfferingRouteConfig,
   type ProtocolFamily,
+  type ProviderOperation,
 } from "@astra-conductor/contract/common";
 import { AppError } from "../errors.js";
 import type { Account, CredentialEnvelope } from "../models.js";
@@ -95,7 +96,7 @@ export function defaultRoutesFromConfig(
   }));
 }
 
-function familyRoutes(
+export function familyRoutes(
   routes: ModelRoute[],
   account: Account,
   credentialRevision: string,
@@ -124,7 +125,9 @@ function familyRoutes(
     const familyCatalog =
       !consistent ||
       !protocolFamilyDescriptors[protocolFamily].catalogPath ||
+      policy?.discovery?.skipCatalogFamilies?.includes(protocolFamily) ||
       route.familyPolicy?.catalog === "none" ||
+      policy?.discovery?.kind === "manual-only" ||
       policy?.catalogMode === "none"
         ? "none"
         : policy?.catalogMode === "vendor"
@@ -468,7 +471,7 @@ export function modelAuthorization(
   envelope: CredentialEnvelope | null,
   route: ModelRoute,
   modelId?: string,
-  operation: "chat" | "models" = "chat",
+  operation: ProviderOperation | "models" = "chat",
   source?: ConnectionProviderSource,
   policy?: ProviderOfferingModelPolicy,
 ): Record<string, string> {

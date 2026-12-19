@@ -348,6 +348,9 @@ const pageGroups = new WeakMap<ReadonlyMap<string, NewApiEndpointPath>, Record<s
 /** New API site-level public catalog: anonymous GET {siteRoot}/api/pricing. */
 export const newApiCatalog: CatalogProtocol<NewApiCatalogModel, NewApiSiteCatalogData> = {
   protocol: "new-api",
+  auth: "anonymous",
+  scope: "provider-site",
+  authoritativeMembership: false,
   source: "site-catalog",
   maxBytes: 4 * 1024 * 1024,
   defaultTimeoutMs: 10_000,

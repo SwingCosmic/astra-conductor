@@ -6,8 +6,7 @@ import {
   AuthCoordinator,
   CommonProviderApplicationService,
   CredentialVault,
-  createCatalogReader,
-  newApiCatalog,
+  CatalogReaderPool,
   CredentialMutationGate,
   CredentialMigrationService,
   SelectedBusinessStorage,
@@ -213,7 +212,9 @@ async function assembleGraphServices(
     visibleAccountIds: visible,
     changed: publish,
   });
+  const catalogReaders = new CatalogReaderPool();
   models = new GraphModelService({
+    catalogReaders,
     repository: business.models,
     visibilityRef: () => storage.visibilityRef,
     connectionProviders: providers.routeSource,
@@ -367,7 +368,7 @@ async function assembleGraphServices(
   if (migration) await migration.start();
   else if (binding) await retryWeb().catch(() => undefined);
 
-  const siteReader = createCatalogReader(newApiCatalog);
+  const siteReader = catalogReaders.get("new-api");
 
   return {
     appearance,

@@ -71,7 +71,7 @@ export function projectNewApiFamilyModels(
 
 export const newApiModelPolicy: ProviderOfferingModelPolicy = {
   offeringId: "new-api",
-  discoveryMode: "vendor-filtered",
+  discovery: { kind: "relay", publicCatalog: "new-api" },
   discoverableProtocols: newApiDiscoverableProtocols,
 
   transformCatalogPage(page, { raw }) {

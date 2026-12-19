@@ -53,13 +53,13 @@ export const geminiGenerateContent: ChatProtocol = {
     if (level !== null && level !== "none") {
       generationConfig.thinkingConfig = {
         thinkingLevel: level.toUpperCase(),
-        ...(plan.thinkingActive &&
-        !plan.suppressSummaryRequest &&
+        ...(plan.chat?.thinkingActive &&
+        !plan.chat?.suppressSummaryRequest &&
         facts.reasoningOutputMode === "summary"
           ? { includeThoughts: true }
           : {}),
       };
-    } else if (!plan.thinkingActive && facts.reasoningMode !== "none") {
+    } else if (!plan.chat?.thinkingActive && facts.reasoningMode !== "none") {
       generationConfig.thinkingConfig = { thinkingBudget: 0 };
     }
     return nativeDraft(

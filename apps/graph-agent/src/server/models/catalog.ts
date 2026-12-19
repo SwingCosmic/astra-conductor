@@ -1,13 +1,10 @@
-import { randomUUID } from "node:crypto";
 import {
-  protocolFamilyDescriptors,
   type AccountCatalogSummary,
   type CatalogSourceSummary,
   type FamilyEndpointSummary,
   type GraphModelChangeReason,
   type GraphModelSnapshot,
   type ModelCatalogSourceKind,
-  type ModelRoute,
   type ModelRouteSummary,
   type ProtocolFamily,
   type PublicError,
@@ -15,25 +12,18 @@ import {
 } from "@astra-conductor/contract/graph-agent";
 import {
   AppError,
-  createCatalogReader,
-  discoverRouteModels,
-  discoverVendorFullCatalog,
+  CatalogReaderPool,
+  discoverAccountCatalog,
+  resolveExpectedCatalogSources,
+  catalogRoutesForRefresh,
   isLocalKeyAccount,
-  newApiCatalog,
-  openRouterCatalog,
   resolveAccountDisplay,
   resolveCatalogDiscoveryMode,
-  resolveModelRoutes,
   toPublicError,
   type Account,
   type CatalogModelHint,
-  type CatalogReader,
 } from "@astra-conductor/core/internal";
-import {
-  filterCatalogByActiveBindings,
-  mergeAccountCatalog,
-  type SourceRefreshBatch,
-} from "./aggregation.js";
+import { filterCatalogByActiveBindings, mergeAccountCatalog } from "./aggregation.js";
 import { type AccountCatalogKey, type StoredAccountCatalog } from "./repository.js";
 import { disabled } from "./resolution.js";
 
@@ -49,6 +39,7 @@ export class ModelCatalog {
   constructor(
     private readonly options: Pick<
       ModelServiceOptions,
+      | "catalogReaders"
       | "connectionProviders"
       | "http"
       | "mutations"
@@ -62,13 +53,14 @@ export class ModelCatalog {
       | "visible"
     >,
     private readonly bindings: ModelBindings,
-  ) {}
+  ) {
+    this.readers = options.catalogReaders ?? new CatalogReaderPool();
+  }
   private get repo() {
     return this.options.repository;
   }
 
-  readonly publicCatalog = createCatalogReader(openRouterCatalog);
-  private readonly siteReader = createCatalogReader(newApiCatalog);
+  readonly readers: CatalogReaderPool;
   private revision = 0;
   private readonly observers = new Set<(stopping?: boolean) => void>();
   private readonly tasks = new Map<
@@ -189,7 +181,8 @@ export class ModelCatalog {
   ): StoredAccountCatalog | undefined {
     if (this.bindings.access(account).state !== "enabled") return undefined;
     const raw = this.repo.getAccountCatalog(this.accountCatalogKey(account));
-    const filtered = filterCatalogByActiveBindings(raw, this.activeFamilyBindings(routes));
+    const active = this.activeFamilyBindings(routes);
+    const filtered = filterCatalogByActiveBindings(raw, active, this.readers.registry);
     return this.hydrateDeclarationAddresses(account, filtered);
   }
 
@@ -198,31 +191,19 @@ export class ModelCatalog {
     routes: readonly ModelRouteSummary[] = this.bindings.realRoutes(account),
   ) {
     const policy = this.bindings.getPolicy(account.provider, account.offeringId) ?? undefined;
-    return resolveCatalogDiscoveryMode(
-      account,
-      routes as unknown as ModelRoute[],
-      this.options.connectionProviders,
-      policy,
-    );
+    return resolveCatalogDiscoveryMode(account, routes, this.options.connectionProviders, policy);
   }
 
   private expectedCatalogSources(
     account: Account,
     routes: readonly ModelRouteSummary[] = this.bindings.realRoutes(account),
   ): ModelCatalogSourceKind[] {
-    const mode = this.discoveryMode(account, routes);
-    if (mode === "manual-only") return [];
-    if (mode === "vendor-full") return ["openrouter-catalog"];
-    const families = new Set<ModelCatalogSourceKind>();
-    if (mode === "vendor-filtered") families.add("site-catalog");
-    for (const r of routes) {
-      if (r.familyCatalog === "none" || !r.familyBindingRevision) continue;
-      const family = r.protocolFamily ?? endpoint(r.protocol).protocolFamily;
-      if (protocolFamilyDescriptors[family].supportsCatalog) {
-        families.add(family);
-      }
-    }
-    return [...families];
+    return resolveExpectedCatalogSources(
+      account,
+      routes,
+      this.bindings.getPolicy(account.provider, account.offeringId) ?? undefined,
+      this.readers.registry,
+    );
   }
 
   buildSourceSummaries(
@@ -308,7 +289,7 @@ export class ModelCatalog {
       const policy = this.bindings.getPolicy(account.provider, account.offeringId);
       const real = this.bindings.realRoutes(account);
       const routes = this.bindings.catalogRoutes(account);
-      if (!routes.length && !policy?.discoveryMode) continue;
+      if (!routes.length && !policy?.discovery) continue;
       const mode = this.discoveryMode(account, real);
       const catalog = this.readAccountCatalog(account, routes);
       const sources = this.buildSourceSummaries(account, catalog, real);
@@ -439,20 +420,12 @@ export class ModelCatalog {
       targetSource = endpoint(request.protocol).protocolFamily;
     }
 
-    const familyRoutes = new Map<ProtocolFamily, ModelRouteSummary>();
-    if (mode !== "vendor-full") {
-      for (const r of routes) {
-        if (r.familyCatalog === "none" || !r.familyBindingRevision) continue;
-        const fam = r.protocolFamily ?? endpoint(r.protocol).protocolFamily;
-        if (!protocolFamilyDescriptors[fam].supportsCatalog) continue;
-        if (targetSource && targetSource !== "site-catalog" && targetSource !== fam) continue;
-        if (!familyRoutes.has(fam)) familyRoutes.set(fam, r);
-      }
-      if (!familyRoutes.size) {
-        throw new AppError("capability-unavailable", "该接入点未配置支持目录拉取的协议族");
-      }
-    }
-
+    const familyRoutes = catalogRoutesForRefresh(
+      routes,
+      policy,
+      targetSource,
+      this.readers.registry,
+    );
     const storeKey = this.accountCatalogKey(account);
     const taskKey = this.accountTaskKey(request.contextId, storeKey, targetSource);
     let task = this.tasks.get(taskKey);
@@ -489,113 +462,55 @@ export class ModelCatalog {
             );
           if (!matched) throw new AppError("stale-binding", "目录所属协议族或绑定已更新");
         }
-        if (mode !== "vendor-full") {
-          const liveReal = this.bindings.realRoutes(current);
-          for (const [fam, summary] of familyRoutes) {
-            const stillBound = liveReal.some(
-              (r) =>
-                r.familyCatalog !== "none" &&
-                (r.protocolFamily ?? endpoint(r.protocol).protocolFamily) === fam &&
-                r.familyBindingRevision === summary.familyBindingRevision,
-            );
-            if (!stillBound) throw new AppError("stale-binding", "目录所属协议族或绑定已更新");
-          }
+        const currentRoutes = catalogRoutesForRefresh(
+          this.bindings.realRoutes(current),
+          policy,
+          targetSource,
+          this.readers.registry,
+        );
+        for (const [family, summary] of familyRoutes) {
+          if (currentRoutes.get(family)?.familyBindingRevision !== summary.familyBindingRevision)
+            throw new AppError("stale-binding", "目录所属协议族或绑定已更新");
         }
       };
 
-      const endRefresh = this.siteReader.beginRefresh();
-      const endPublicRefresh = this.publicCatalog.beginRefresh();
       const done = this.options.mutations
         .run(async () => {
-          const batches: SourceRefreshBatch[] = [];
-          const sourceErrors: Partial<
-            Record<ModelCatalogSourceKind, { code: string; message: string }>
-          > = {};
-
-          if (mode === "vendor-full") {
-            const result = await discoverVendorFullCatalog(
-              this.options.http,
-              null,
-              stop.signal,
-              this.publicCatalog,
-            );
-            batches.push({
-              source: "openrouter-catalog",
-              bindingRevision: null,
-              fetchedAt: result.observedAt,
-              catalogRevision: result.revision,
-              incomplete: result.stale,
-              entries: result.models,
-            });
-            this.failures.delete(
-              this.accountTaskKey(request.contextId, storeKey, "openrouter-catalog"),
-            );
-          } else {
-            // protocol-native or vendor-filtered: fetch all catalog-capable protocol families concurrently
-            await this.options.refresh.withModelCredential(account, async (envelope) => {
-              const liveAccount = this.bindings.visibleAccount(request);
-              const decryptedRoutes = resolveModelRoutes(
-                liveAccount,
-                envelope,
-                this.options.connectionProviders,
-                policy,
-              );
-              const results = await Promise.allSettled(
-                [...familyRoutes.entries()].map(async ([family, summary]) => {
-                  const fullRoute = decryptedRoutes.find(
-                    (r) =>
-                      r.protocol === summary.protocol &&
-                      r.familyBindingRevision === summary.familyBindingRevision,
-                  );
-                  if (!fullRoute) throw new AppError("stale-binding", "协议族连接已变化");
-                  const entries = await discoverRouteModels(
-                    this.options.http,
-                    liveAccount,
-                    envelope,
-                    fullRoute,
-                    stop.signal,
-                    this.options.connectionProviders,
-                    "family",
-                    policy,
-                    this.siteReader as CatalogReader<unknown, unknown>,
-                    this.publicCatalog,
-                  );
-                  return {
-                    source: family as ModelCatalogSourceKind,
-                    bindingRevision: summary.familyBindingRevision ?? null,
-                    fetchedAt: new Date().toISOString(),
-                    catalogRevision: randomUUID(),
-                    incomplete: entries.some((e) => e.metadataUnavailable),
-                    entries,
-                  } satisfies SourceRefreshBatch;
-                }),
-              );
-              const familiesList = [...familyRoutes.keys()];
-              for (let i = 0; i < results.length; i++) {
-                const fam = familiesList[i]!;
-                const r = results[i]!;
-                const failKey = this.accountTaskKey(request.contextId, storeKey, fam);
-                if (r.status === "fulfilled") {
-                  batches.push(r.value);
-                  this.failures.delete(failKey);
-                } else if (!stop.signal.aborted) {
-                  const pubErr = toPublicError(r.reason);
-                  this.failures.set(failKey, pubErr);
-                  sourceErrors[fam] = { code: pubErr.code, message: pubErr.message };
-                }
-              }
-            });
-            if (stop.signal.aborted) check();
-            if (!batches.length) {
-              const firstErr = Object.values(sourceErrors)[0];
-              throw new AppError("upstream", firstErr?.message ?? "供应商模型列表请求失败", true);
-            }
-          }
-
+          check();
+          const { batches, sourceErrors } = await discoverAccountCatalog(
+            this.options.http,
+            account,
+            routes,
+            policy,
+            this.readers,
+            (fn) => this.options.refresh.withModelCredential(account, fn, check),
+            stop.signal,
+            this.options.connectionProviders,
+            targetSource,
+          );
           check();
           stop.signal.throwIfAborted();
+          for (const batch of batches)
+            this.failures.delete(this.accountTaskKey(request.contextId, storeKey, batch.source));
+          for (const [src, error] of Object.entries(sourceErrors))
+            this.failures.set(
+              this.accountTaskKey(request.contextId, storeKey, src as ModelCatalogSourceKind),
+              error,
+            );
+          if (!batches.length)
+            throw new AppError(
+              "upstream",
+              Object.values(sourceErrors)[0]?.message ?? "供应商模型列表请求失败",
+              true,
+            );
           const prev = this.repo.getAccountCatalog(storeKey);
-          const merged = mergeAccountCatalog(prev, batches, sourceErrors);
+          const merged = mergeAccountCatalog(
+            prev,
+            batches,
+            sourceErrors,
+            undefined,
+            this.readers.registry,
+          );
           this.repo.saveAccountCatalog(storeKey, merged);
           this.failures.delete(taskKey);
         })
@@ -605,8 +520,6 @@ export class ModelCatalog {
           throw err;
         })
         .finally(() => {
-          endRefresh();
-          endPublicRefresh();
           this.tasks.delete(taskKey);
           this.changed("catalogs");
         });
@@ -621,8 +534,11 @@ export class ModelCatalog {
   catalogModelHints(account: Account): CatalogModelHint[] {
     const catalog = this.readAccountCatalog(account);
     if (!catalog) return [];
+    const id = this.bindings.getPolicy(account.provider, account.offeringId)?.discovery
+      ?.publicCatalog;
+    const site = id ? this.readers.registry.resolve("catalog", id).source : undefined;
     return catalog.models.map((m) => {
-      const siteExtras = m.sourceExtras?.["site-catalog"] as
+      const siteExtras = (site ? m.sourceExtras?.[site] : undefined) as
         | { endpointTypes?: string[] }
         | undefined;
       const endpointTypes = siteExtras?.endpointTypes ?? m.endpointDeclarations?.map((d) => d.key);

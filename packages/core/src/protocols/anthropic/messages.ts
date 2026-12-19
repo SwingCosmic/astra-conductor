@@ -44,8 +44,8 @@ export const anthropicMessages: ChatProtocol = {
     body.max_tokens = plan.parameters.maxOutputTokens ?? facts.maxOutputTokens ?? 65536;
     if (level !== null) body.output_config = { effort: level };
     if (
-      plan.thinkingActive &&
-      !plan.suppressSummaryRequest &&
+      plan.chat?.thinkingActive &&
+      !plan.chat?.suppressSummaryRequest &&
       facts.reasoningOutputMode === "summary"
     ) {
       body.thinking = { type: "adaptive", display: "summarized" };

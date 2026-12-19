@@ -41,6 +41,7 @@ export const deepSeekDescriptor: ProviderDescriptor = {
 export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
   offeringId: "deepseek-api-key",
   routeConfig: deepSeekRouteConfig,
+  discovery: { kind: "publisher", skipCatalogFamilies: ["anthropic"] },
 
   transformModelFacts(facts, { operation }) {
     if (operation !== "chat" || facts.reasoningOutputMode) return facts;
@@ -51,6 +52,7 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
   },
 
   transformRequestPlan(plan, { protocol, facts }) {
+    if (!plan.chat) return plan;
     const supportsToggle = facts.reasoningMode !== "none";
     const warnings =
       facts.reasoningMode === "unknown"
@@ -71,18 +73,18 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
         return {
           ...plan,
           outputLimitField: "max_tokens",
-          suppressEffortField: true,
+          chat: { ...plan.chat, suppressEffortField: true },
           constraints: { ...plan.constraints, requiredFields, forbiddenFields },
           warnings,
         };
       }
-      const type = plan.thinkingActive ? "enabled" : "disabled";
+      const type = plan.chat?.thinkingActive ? "enabled" : "disabled";
       requiredFields["thinking.type"] = type;
-      if (!plan.thinkingActive) forbiddenFields.push("reasoning_effort");
+      if (!plan.chat?.thinkingActive) forbiddenFields.push("reasoning_effort");
       return {
         ...plan,
         outputLimitField: "max_tokens",
-        suppressEffortField: !plan.thinkingActive,
+        chat: { ...plan.chat, suppressEffortField: !plan.chat?.thinkingActive },
         constraints: { ...plan.constraints, requiredFields, forbiddenFields },
         warnings,
       };
@@ -93,17 +95,19 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
         forbiddenFields.push("reasoning");
         return {
           ...plan,
-          suppressEffortField: true,
-          suppressSummaryRequest: true,
+          chat: { ...plan.chat, suppressEffortField: true, suppressSummaryRequest: true },
           constraints: { ...plan.constraints, requiredFields, forbiddenFields },
           warnings,
         };
       }
-      if (!plan.thinkingActive) requiredFields["reasoning.effort"] = "none";
+      if (!plan.chat?.thinkingActive) requiredFields["reasoning.effort"] = "none";
       return {
         ...plan,
-        suppressEffortField: !plan.thinkingActive,
-        suppressSummaryRequest: true,
+        chat: {
+          ...plan.chat,
+          suppressEffortField: !plan.chat?.thinkingActive,
+          suppressSummaryRequest: true,
+        },
         constraints: { ...plan.constraints, requiredFields, forbiddenFields },
         warnings,
       };
@@ -114,19 +118,21 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
       forbiddenFields.push("thinking");
       return {
         ...plan,
-        suppressEffortField: true,
-        suppressSummaryRequest: true,
+        chat: { ...plan.chat, suppressEffortField: true, suppressSummaryRequest: true },
         constraints: { ...plan.constraints, requiredFields, forbiddenFields },
         warnings,
       };
     }
-    const type = plan.thinkingActive ? "enabled" : "disabled";
+    const type = plan.chat?.thinkingActive ? "enabled" : "disabled";
     requiredFields["thinking.type"] = type;
-    if (!plan.thinkingActive) forbiddenFields.push("output_config.effort");
+    if (!plan.chat?.thinkingActive) forbiddenFields.push("output_config.effort");
     return {
       ...plan,
-      suppressEffortField: !plan.thinkingActive,
-      suppressSummaryRequest: true,
+      chat: {
+        ...plan.chat,
+        suppressEffortField: !plan.chat?.thinkingActive,
+        suppressSummaryRequest: true,
+      },
       constraints: { ...plan.constraints, requiredFields, forbiddenFields },
       warnings,
     };
@@ -135,7 +141,7 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
   transformProtocolRequest(draft, { protocol, plan, facts }) {
     if (facts.reasoningMode === "none") return draft;
     if (protocol === "openai-responses") {
-      if (plan.thinkingActive) return draft;
+      if (plan.chat?.thinkingActive) return draft;
       return {
         ...draft,
         body: { ...draft.body, reasoning: { effort: "none" } },
@@ -145,7 +151,7 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
       ...draft,
       body: {
         ...draft.body,
-        thinking: { type: plan.thinkingActive ? "enabled" : "disabled" },
+        thinking: { type: plan.chat?.thinkingActive ? "enabled" : "disabled" },
       },
     };
   },

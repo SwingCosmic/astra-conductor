@@ -1,6 +1,6 @@
 import { AppError } from "../errors.js";
 
-const maxResponseBytes = 8 * 1024 * 1024;
+export const maxResponseBytes = 8 * 1024 * 1024;
 const encoder = new TextEncoder();
 const unsafe = () => new AppError("upstream", "无法安全转发模型响应");
 
@@ -136,4 +136,30 @@ export async function* approvedProxyBytes(
   const fullText = jsonParts.join("");
   decodeJson(fullText.replace(/^\uFEFF/, ""));
   yield encoder.encode(fullText);
+}
+
+/** Preserve arbitrary binary bytes, withholding possible secret prefixes across chunk boundaries. */
+export async function* approvedBinaryBytes(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  secrets: readonly string[],
+  signal: AbortSignal,
+) {
+  const needles = secrets.filter(Boolean).map((s) => Buffer.from(s));
+  const hold = Math.max(0, ...needles.map((n) => n.length - 1));
+  let pending = Buffer.alloc(0),
+    total = 0;
+  for (;;) {
+    signal.throwIfAborted();
+    const part = await reader.read();
+    signal.throwIfAborted();
+    if (part.done) break;
+    total += part.value.byteLength;
+    if (total > maxResponseBytes) throw new AppError("upstream", "模型响应超过读取上限");
+    const data = Buffer.concat([pending, part.value]);
+    if (needles.some((n) => data.includes(n))) throw unsafe();
+    const end = Math.max(0, data.length - hold);
+    pending = Buffer.from(data.subarray(end));
+    if (end) yield data.subarray(0, end);
+  }
+  if (pending.length) yield pending;
 }

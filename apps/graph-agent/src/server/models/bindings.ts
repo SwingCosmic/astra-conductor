@@ -1,10 +1,8 @@
 import { createHash } from "node:crypto";
 import {
   ContractValidationError,
-  familyVersion,
   modelEndpointDescriptor,
   modelEndpointDescriptors,
-  protocolFamilyDescriptors,
   type ActionAvailability,
   type CommandContext,
   type EndpointProtocol,
@@ -20,12 +18,13 @@ import {
 } from "@astra-conductor/contract/graph-agent";
 import {
   AppError,
-  computeFamilyBindingRevision,
+  familyRoutes,
   computeRouteBindingRevision,
   defaultRoutesFromConfig,
   isCustomProviderId,
   isLocalKeyAccount,
   resolveModelRoutes,
+  type CatalogReaderPool,
   type Account,
   type CommonProviderApplicationService,
   type ConnectionProviderSource,
@@ -44,6 +43,7 @@ import { disabled, enabled } from "./resolution.js";
 
 import { endpoint, available } from "./support.js";
 export interface ModelServiceOptions {
+  catalogReaders?: CatalogReaderPool;
   repository: GraphModelRepository;
   storage: SelectedBusinessStorage;
   providers: CommonProviderApplicationService;
@@ -138,42 +138,6 @@ export class ModelBindings {
     };
   }
 
-  private enrichFamilyRoutes(
-    routes: ModelRoute[],
-    account: Account,
-    credentialRevision: string,
-    policy: ProviderOfferingModelPolicy | null,
-  ): ModelRoute[] {
-    return routes.map((route) => {
-      const protocolFamily = modelEndpointDescriptor(route.protocol).protocolFamily;
-      const peers = routes.filter(
-        (r) => modelEndpointDescriptor(r.protocol).protocolFamily === protocolFamily,
-      );
-      const consistent = peers.every(
-        (r) => r.baseUrl === route.baseUrl && familyVersion(r) === familyVersion(route),
-      );
-      const familyBindingRevision = consistent
-        ? computeFamilyBindingRevision({
-            accountId: account.id,
-            providerId: account.provider,
-            offeringId: account.offeringId,
-            protocolFamily,
-            baseUrl: route.baseUrl,
-            protocolVersion: familyVersion(route),
-            endpointRevisions: route.familyBindingRevision ?? peers.map((r) => r.bindingRevision),
-            credentialRevision,
-          })
-        : undefined;
-      let familyCatalog: ModelRoute["familyCatalog"] = "native";
-      if (policy?.catalogMode === "vendor") familyCatalog = "vendor";
-      if (!consistent || !protocolFamilyDescriptors[protocolFamily].catalogPath)
-        familyCatalog = "none";
-      if (route.familyPolicy?.catalog === "none" || policy?.catalogMode === "none")
-        familyCatalog = "none";
-      return { ...route, protocolFamily, familyBindingRevision, familyCatalog };
-    });
-  }
-
   resolveLocalRoutes(
     account: Account,
     policy: ProviderOfferingModelPolicy | null,
@@ -206,7 +170,7 @@ export class ModelBindings {
       } else {
         endpoints = [];
       }
-      return this.enrichFamilyRoutes(endpoints, account, revision, policy).map((item) => ({
+      return familyRoutes(endpoints, account, revision, policy).map((item) => ({
         ...item,
         bindingRevision: computeRouteBindingRevision({
           accountId: account.id,
@@ -230,7 +194,7 @@ export class ModelBindings {
         return [];
       }
       const fixed = defaultRoutesFromConfig(routeConfig, account.offeringId);
-      return this.enrichFamilyRoutes(fixed, account, account.stableIdentity, policy);
+      return familyRoutes(fixed, account, account.stableIdentity, policy);
     }
 
     return null;

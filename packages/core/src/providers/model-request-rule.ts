@@ -6,6 +6,7 @@ import type {
   ModelRequestRule,
   ModelRoute,
 } from "@astra-conductor/contract/common";
+import { modelEndpointDescriptor } from "@astra-conductor/contract/common";
 import { AppError } from "../errors.js";
 import { protocolRegistry } from "../protocols/registry.js";
 import {
@@ -127,7 +128,7 @@ export const applyUserRuleDefaults: PolicyTransform<RequestPlan, RequestPlanCont
   for (const [field, value] of Object.entries(rule.defaults)) {
     if (
       nextParameters[field as keyof ModelParameters] == null &&
-      (field !== "effort" || plan.thinkingActive)
+      (field !== "effort" || plan.chat?.thinkingActive)
     ) {
       Object.assign(nextParameters, { [field]: value });
       changed = true;
@@ -159,7 +160,7 @@ export const applyUserAliasesAndTemplate: PolicyTransform<RequestPlan, RequestPl
         key === "model"
           ? id
           : key === "effort"
-            ? plan.thinkingActive && plan.parameters.effort
+            ? plan.chat?.thinkingActive && plan.parameters.effort
             : window;
       if (!value) throw new AppError("validation", "模型名称模板缺少有效参数：" + key);
       return value;
@@ -230,7 +231,12 @@ export interface CompileModelRequestPlanInput {
 /** Step 1 + Step 2: Compile a RequestPlan via the deterministic policy transform chain. */
 export function compileModelRequestPlan(input: CompileModelRequestPlanInput): RequestPlan {
   const facts = input.facts ?? {};
-  const basePlan = buildBaseRequestPlan(input.localModelId, facts, input.parameters);
+  const basePlan = buildBaseRequestPlan(
+    input.localModelId,
+    facts,
+    input.parameters,
+    modelEndpointDescriptor(input.route.protocol).chatExecutable,
+  );
   const context: RequestPlanContext = {
     providerId: input.providerId,
     offeringId: input.offeringId,
@@ -250,6 +256,7 @@ export function compileModelRequestPlan(input: CompileModelRequestPlanInput): Re
 
   const compiled = applyPolicyChain(basePlan, context, transforms);
 
+  if (!compiled.chat) return compiled;
   const warnings = [...compiled.warnings];
   if (
     compiled.parameters.contextWindow != null &&

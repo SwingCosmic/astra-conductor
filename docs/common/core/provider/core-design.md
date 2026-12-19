@@ -498,7 +498,7 @@ Kimi 贡献（2026-12-02 接入）归属 `providerId: "moonshot"`（供应商标
 | OpenCode (`opencode`) | `opencode-go` | [providers/opencode/model-policy.ts](../../../../packages/core/src/providers/opencode/model-policy.ts) | `routeConfig`（fixed）、`transformRequestPlan` | 固定端点与 Chat `max_tokens` 输出上限字段 |
 | Moonshot (`moonshot`) | `kimi-code-cn` / `kimi-code-global` | [providers/moonshot/model-policy.ts](../../../../packages/core/src/providers/moonshot/model-policy.ts) | 无（仅 `offeringId` 的占位策略） | 订阅接入点本轮只提供账号与用量：没有路由，`resolveModelRoutes` 返回空，不参与目录与推理 |
 | Moonshot (`moonshot`) | `kimi-api-key` | [providers/moonshot/model-policy.ts](../../../../packages/core/src/providers/moonshot/model-policy.ts) | `routeConfig`（editable：Chat / Responses / Messages）、`transformModelFacts`、`transformChatAvailability`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders` | Moonshot 开放平台可编辑按族路由；K3 系列思考始终开启（拒绝关闭与非 `low / high / max` 强度）、完整推理输出；服务端固定采样参数（编译请求丢弃温度与 top P 并告警，原生代理请求体由 `forbiddenFields` 拒绝，Chat 另禁 `thinking`）；Messages 端点改用 Bearer 鉴权 |
-| OpenRouter (`openrouter`) | `openrouter-api-key` | [providers/openrouter/index.ts](../../../../packages/core/src/providers/openrouter/index.ts) | `routeConfig`、`discoveryMode`、`publicCatalogProvider`、`requiresEndpointDeclaration` | 固定 Chat 与 Responses，使用平台完整目录，要求端点声明 |
+| OpenRouter (`openrouter`) | `openrouter-api-key` | [providers/openrouter/index.ts](../../../../packages/core/src/providers/openrouter/index.ts) | `routeConfig`、`discovery`、`requiresEndpointDeclaration` | 固定 Chat 与 Responses，以站点 Key 目录过滤公共目录，要求端点声明 |
 
 下表两类不绑定内置供应商：自定义模板按业务库保存的 `templateKind` 解析，历史兼容模板沿用通用策略。
 
@@ -592,7 +592,7 @@ GraphAgent 业务库使用产品 SQLite 短事务承载账号、供应商与模�
 
 | 发现模式 (`CatalogDiscoveryMode`) | 拉取行为 | 适用对象 |
 | --- | --- | --- |
-| `vendor-full` | 仅调用平台完整目录接口，不调用推理协议的 `/models` | OpenRouter（`GET https://openrouter.ai/api/v1/models?output_modalities=all`） |
+| `vendor-full` | 按站点 Key 目录确定成员，公共目录提供元数据 | OpenRouter（[站点级目录](./protocol-design.md#5-目录协议与错误格式)） |
 | `vendor-filtered` | 调用各已配置协议族的 Key 列表接口确定当前 Key 可见范围，并以平台完整目录 `/api/pricing` 补齐能力、端点声明与分组报价 | New API 中转站模板 |
 | `protocol-native` | 按已配置且具备列表能力的协议族并发拉取原生目录 | 内置供应商与通用兼容接口 |
 | `manual-only` | 不发远端列表请求，仅通过手工登记维护模型 | 仅配置无目录能力协议族的连接 |

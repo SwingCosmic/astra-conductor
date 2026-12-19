@@ -42,7 +42,7 @@
 - [Kimi Code 与 Moonshot 开放平台接入](./core/provider/moonshot-kimi/design.md)：[绑定设计](./core/provider/moonshot-kimi/design.md) · [实施方案](./core/provider/moonshot-kimi/implementation-plan.md)
 - [模型类型前置与选项治理](./core/provider/model-type-governance/design.md)（进行中）：[类型与选项适用设计](./core/provider/model-type-governance/design.md) · [实施方案](./core/provider/model-type-governance/implementation-plan.md)
 - [模型目录适配：目录发现解耦、单份聚合目录、模型级统一配置与 OpenRouter 接入](./core/provider/model-catalog-adaptation/design.md)（已交付）：[目录与端点设计](./core/provider/model-catalog-adaptation/design.md) · [实施方案](./core/provider/model-catalog-adaptation/implementation-plan.md)
-- [协议特性与模型目录扩展：中转站 Key 权限过滤、目录分支清理与非聊天协议扩展](./core/provider/protocol-catalog-expansion/design.md)（待实施）：[专项设计](./core/provider/protocol-catalog-expansion/design.md) · [实施方案](./core/provider/protocol-catalog-expansion/implementation-plan.md)
+- [协议特性与模型目录扩展：中转站 Key 权限过滤、目录分支清理与非聊天协议扩展](./core/provider/protocol-catalog-expansion/design.md)（第一批已完成，第二批待实施）：[专项设计](./core/provider/protocol-catalog-expansion/design.md) · [实施方案](./core/provider/protocol-catalog-expansion/implementation-plan.md)
 - [供应商标识重构、图标分层与启动数据升级](./core/provider-identity/design.md)：[设计](./core/provider-identity/design.md) · [实施方案](./core/provider-identity/implementation-plan.md)
 
 ## 凭据共享

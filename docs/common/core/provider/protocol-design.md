@@ -1,6 +1,6 @@
 # API 协议族与端点实现设计
 
-本文定义标准协议在字节、路径、请求字段和响应结构上的约定。协议实现接收已解析的请求计划与路由，不选择账号、推断供应商或持有凭据。端点描述、四个聊天端点、三个协议族、五个目录协议以及第 3 节的独立模块与静态索引均已实现。
+本文定义标准协议在字节、路径、请求字段和响应结构上的约定。协议实现接收已解析的请求计划与路由，不选择账号、推断供应商或持有凭据。端点描述、四个聊天端点、三个协议族、六个目录协议以及第 3 节的独立模块与静态索引均已实现。
 
 ## 1. API 协议与路由声明
 
@@ -23,7 +23,7 @@
 
 ## 3. 协议实现与静态注册
 
-`protocols/` 按协议特性组织。聊天与目录是两类已登记的特性，各有一个接口和多份实现；版本头与错误格式由族实现提供。向量、图像、音频等非聊天操作今后按下文“新增一类协议特性”的步骤接入。
+`protocols/` 按协议特性组织。生产注册表包含聊天与目录实现。JSON 同步、媒体和异步任务已定义特性接口与传输适配，具体端点在[第二批](./protocol-catalog-expansion/implementation-plan.md#3-第二批--新增非聊天端点)接入。版本头与错误格式由族实现提供。
 
 ```text
 packages/core/src/
@@ -47,6 +47,7 @@ packages/core/src/
     new-api/
       catalog.ts                GET /api/pricing
     openrouter/
+      key-catalog.ts            GET /models/user 账号可用型号
       catalog.ts                GET /models 结构化解析（不含匹配与 UI 文案）
       pricing.ts                报价与条件费率换算
 ```
@@ -64,8 +65,8 @@ flowchart LR
 
 - 特性实现只描述格式：聊天端点编码、解析、还原和校验请求，目录协议解析响应，族实现提供版本头与错误格式。三者都不发起 HTTP，不读取凭据，不选择账号。
 - `registry.ts` 显式导入实现，以聊天端点、目录协议和族分别建立只读索引。聊天端点的族归属由 `modelEndpointDescriptor(protocol).protocolFamily` 推导，目录协议自行声明所属族，不在应用维护对应表。两个 OpenAI 端点引用同一份族实现。
-- 生产组合根是 `protocolRegistry`；`createProtocolRegistry` 供测试组合根传入替身。注册表按特性映射 `ProtocolFeatureMap` 提供统一索引与筛选：`list(kind)` 列举指定特性下的全部已登记实现，`find(kind, key)` / `resolve(kind, key)` 按特性与标识查找，`supportedEndpoints(filter?)` 按 `ProviderOperation` 与 `ProtocolFamily` 快速筛选已支持的端点协议。`resolveNativeChat`、`findNativeChat`、`findNativeFamily`、`nativeFamilies`、`findFamilyCatalog`、`findCatalog` 与 `resolveCatalog` 作为具名便捷方法保留。未登记时 `resolve*` 抛出 `capability-unavailable`，不回退到其他实现。宿主挂载前调用 `assertDistinctNativeRoutes`，把动态段名归一后比较方法和路径。
-- 构造时拒绝重复键、未知描述符、缺失族实现、描述符不满足聊天 POST 和 JSON 编码的端点，以及指向不安全路径的 `nativeDisable`。族描述符声明了 `catalogPath` 的族必须恰有一个目录协议且首页路径与之一致，未声明目录的族和匿名目录不得登记族归属。协议模块禁止反向导入注册表或上层编排模块。`protocols/` 对 `providers/` 只作类型引用。
+- 生产组合根是 `protocolRegistry`；`createProtocolRegistry` 供测试组合根传入替身。注册表按特性映射 `ProtocolFeatureMap` 提供统一索引与筛选：`list(kind)` 列举指定特性下的全部已登记实现，`find(kind, key)` / `resolve(kind, key)` 按特性与标识查找，`supportedEndpoints(filter?)` 按 `operation`、`family` 与 `feature` 快速筛选已支持的端点协议。`resolveNativeChat`、`findNativeChat`、`findNativeFamily`、`nativeFamilies`、`findFamilyCatalog`、`findCatalog` 与 `resolveCatalog` 作为具名便捷方法保留。未登记时 `resolve*` 抛出 `capability-unavailable`，不回退到其他实现。宿主挂载前调用 `assertDistinctNativeRoutes`，把动态段名归一后比较方法和路径。
+- 构造时拒绝重复键、未知描述符、缺失族实现、操作或请求编码与特性不符的端点，以及指向不安全路径的 `nativeDisable`。族描述符声明了 `catalogPath` 的族必须恰有一个目录协议且首页路径与之一致，未声明目录的族和匿名目录不得登记族归属。协议模块禁止反向导入注册表或上层编排模块。`protocols/` 对 `providers/` 只作类型引用。
 - `shared.ts` 提供端点、族与目录共用的函数：点分路径的读取与写入、按计划还原型号与强度、解析 Body 型号与流式意图、`nativeDraft` 的公共头与绑定查询、原生错误类型与按状态的默认类型、列表页与条目公共字段的解析。同一条规则只在端点、目录、族或这些函数之一中实现。
 
 只为已实现的操作注册处理器。找不到实现时报告能力不可用，禁止按域名、模型名或请求体形状改选其他端点。新增端点时先登记公共描述符与对应实现，再由需要它的产品显式开放入口。
@@ -112,7 +113,7 @@ interface NativeFamily {
   formatError(detail: SafeErrorDetail): JsonValue;
 }
 
-type CatalogProtocolId = ProtocolFamily | "new-api" | "openrouter";
+type CatalogProtocolId = string;
 
 interface CatalogPage<TData = undefined> {
   /** 本页的原始条目，供应商策略可以替换或过滤；无法识别时为 null。 */
@@ -134,6 +135,9 @@ interface CatalogReadContext {
 
 interface CatalogProtocol<TRow = unknown, TData = undefined> {
   readonly protocol: CatalogProtocolId;
+  readonly auth: "anonymous" | "account-key";
+  readonly scope: "protocol-family" | "provider-site";
+  readonly authoritativeMembership: boolean;
   /** 写入聚合目录时的来源种类。 */
   readonly source: ModelCatalogSourceKind;
   /** 作为协议族的原生目录时登记的族，站点公共目录没有族。 */
@@ -142,7 +146,7 @@ interface CatalogProtocol<TRow = unknown, TData = undefined> {
   readonly maxBytes: number;
   /** 默认单次请求超时（毫秒），调用方可通过读取选项覆盖。 */
   readonly defaultTimeoutMs?: number;
-  /** 匿名目录的固定根地址；族目录和按站点根读取的目录没有固定根地址。 */
+  /** 站点目录的固定根地址；族目录和按站点根读取的目录没有固定根地址。 */
   readonly root?: string;
   /** 读取一页的目标。cursor 为 null 表示首页。 */
   page(cursor: string | null): NativeTarget;
@@ -153,6 +157,9 @@ interface CatalogProtocol<TRow = unknown, TData = undefined> {
 }
 
 interface ProtocolFeatureMap {
+  readonly "json-sync": { readonly key: EndpointProtocol; readonly entry: JsonSyncProtocol };
+  readonly media: { readonly key: EndpointProtocol; readonly entry: MediaProtocol };
+  readonly "async-task": { readonly key: EndpointProtocol; readonly entry: AsyncTaskProtocol };
   readonly chat: { readonly key: EndpointProtocol; readonly entry: NativeChatEntry };
   readonly catalog: { readonly key: CatalogProtocolId; readonly entry: CatalogProtocol };
 }
@@ -161,7 +168,7 @@ type ProtocolFeatureKind = keyof ProtocolFeatureMap;
 
 `EncodeInput` 包含路由、事实、单轮用户文本和可选系统提示词。`encode` 复用 `target` 构造草稿路径，标准路径和参数位置只维护一处。`NativeTarget` 只提供相对路径及协议动作必需的查询项。聊天的根地址始终从已授权路由取得；目录的根地址取账号的真实路由、目录声明的固定根地址或调用方给出的站点根。`SafeErrorDetail` 只有经过筛选的 `type`、`message`。公共入口把 `parse` 返回的两个必填值与端点、原生对象、字节和版本声明合成 `ParsedNativeChat`，后续流程不再猜测型号或流式开关来自哪个位置。请求带有其他族登记的版本头时在入口返回 400。`nativeDisable` 供计划编译判断策略是否已要求原生关闭思考，避免提示与端点实际写入的字段脱节。`restore` 沿端点自己的强度字段工作，顺序见[原生目标还原](./request-pipeline.md#6-原生目标还原和只读校验)。该对象没有规范消息、工具或响应事件模型。
 
-`CatalogProtocol` 的 `parsePage` 校验整页并返回原始条目、续页游标和整页数据，`parseModel` 把一个条目转换为该目录的行，同时取得本次读取的根地址、修订与观测时间。三个族与 OpenRouter 的行直接是公共模型条目，New API 的行是站点模型。读取由调用方完成，规则见[目录协议与错误格式](#5-目录协议与错误格式)。
+`CatalogProtocol` 的 `parsePage` 校验整页并返回原始条目、续页游标和整页数据，`parseModel` 把一个条目转换为该目录的行，同时取得本次读取的根地址、修订与观测时间。三个族和站点 Key 目录返回模型条目。OpenRouter 公开目录由 `toModel` 提取模型，New API 由模板策略处理站点模型与路径表。读取由调用方完成，规则见[目录协议与错误格式](#5-目录协议与错误格式)。
 
 ## 4. 标准聊天端点
 
@@ -180,7 +187,7 @@ Chat 的输出预算使用计划选定的 `max_tokens` 或默认 `max_completion
 
 ### 5.1 目录协议
 
-目录只服务于管理发现。目录接口分为**绑定 API Key 的协议级目录**与**供应商站点级公共目录**两类；读取结果转换为公共模型条目后按[发现模式](./model-catalog-adaptation/design.md#31-列表来源与完整性)进入聚合目录，产品不提供目录的透明代理入口。
+目录只服务于管理发现。目录接口分为**绑定 API Key 的协议级目录**、**供应商站点级公共目录**与**站点级 Key 权限目录**三类；读取结果转换为公共模型条目后按[发现模式](./model-catalog-adaptation/design.md#31-列表来源与完整性)进入聚合目录，产品不提供目录的透明代理入口。
 
 | 目录协议 | 接口类型 | 登记 | 聚合目录来源 | 所属族 | 请求 | 页与条目 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -188,11 +195,12 @@ Chat 的输出预算使用计划选定的 `max_tokens` 或默认 `max_completion
 | Anthropic 模型列表 | 绑定 API Key 的协议级目录 | `anthropic` | `anthropic` | `anthropic` | 族绑定下的 `GET {根地址}/models`，`after_id` 续页，携带本族版本头 | 列表形状同上。`max_tokens` 作为输出上限，`capabilities.effort` 与 `thinking` 决定推理模式与档位，内部校验 `type` 为 `"model"`（如提供） |
 | Gemini 模型列表 | 绑定 API Key 的协议级目录 | `gemini` | `gemini` | `gemini` | 族绑定下的 `GET {根地址}/models`，`pageToken` 续页 | `models` 数组与 `nextPageToken`，兼容 `data` 列表。按 `supportedGenerationMethods` 推导操作 |
 | New API 站点目录 | 供应商站点级公共目录 | `new-api` | `site-catalog` | 无 | 匿名 `GET {站点根}/api/pricing`，单页 | `data` 行、整页 `data` 保留 `endpointDeclaration` 与 `endpointPaths`。行含计费方式、分组报价与端点声明 |
+| OpenRouter 账号目录 | 站点级 Key 权限目录 | `openrouter-key` | `openrouter-key` | 无 | Bearer `GET https://openrouter.ai/api/v1/models/user?output_modalities=all` | 只取 `data[].id`，空列表清空成员，错误或截断保留原快照 |
 | OpenRouter 公开目录 | 供应商站点级公共目录 | `openrouter` | `openrouter-catalog` | 无 | 匿名 `GET https://openrouter.ai/api/v1/models?output_modalities=all`，单页 | `data` 条目。行另带 `canonical_slug`、操作类型、支持的参数、报价与结构化跳过项，不含 UI 文案 |
 
-绑定 API Key 的协议级目录由 `discoverRouteModels` 在账号的族绑定下逐页读取：以真实根地址拼首页路径，先取族固定查询再执行 `transformCatalogQuery`，每页经 `transformCatalogPage` 后转换为条目，按游标续页，最多 100 页、10000 个条目；供应商对某协议不提供目录接口时直接跳过。站点级公共目录由 `createCatalogReader` 返回的带类型读取器读取：同一目录与根地址的并发读取合并，快照同时保留 `models` 与整页级 `data`，支持调用方覆盖 `timeoutMs`，读取失败时按 `allowStale` 返回上次完整快照并标记 `stale`。New API 站点目录的行与整页路径表由模板策略合并进 Key 目录的候选，站点广场经同一读取器直接展示；OpenRouter 公开目录供 `vendor-full` 发现与手动匹配共用，匹配接受 60 秒内的快照。跨厂商型号匹配 `matchOpenRouterModels` 位于 `packages/core/src/model-catalog/openrouter-match.ts`，不进入 `protocols/`。中转站站点级 Key 目录过滤（如 OpenRouter 的 Key 权限过滤）与后续扩展见[协议特性与模型目录扩展](./protocol-catalog-expansion/design.md)。
+绑定 API Key 的协议级目录由 `discoverRouteModels` 在账号的族绑定下逐页读取：以真实根地址拼首页路径，先取族固定查询再执行 `transformCatalogQuery`，每页经 `transformCatalogPage` 后转换为条目，按游标续页，最多 100 页、10000 个条目；供应商对某协议不提供目录接口时直接跳过。站点级公共目录由 `createCatalogReader` 返回的带类型读取器读取：同一目录与根地址的并发读取合并，快照同时保留 `models` 与整页级 `data`，支持调用方覆盖 `timeoutMs`，读取失败时按 `allowStale` 返回上次完整快照并标记 `stale`。New API 站点目录的行与整页路径表由模板策略合并进 Key 目录的候选，站点广场经同一读取器直接展示；OpenRouter 公开目录供 `vendor-full` 发现与手动匹配共用，匹配接受 60 秒内的快照。跨厂商型号匹配 `matchOpenRouterModels` 位于 `packages/core/src/model-catalog/openrouter-match.ts`，不进入 `protocols/`。`CatalogReaderPool` 仅复用匿名读取器。站点 Key 读取器在本次凭据回调内创建，授权根地址必须与绑定一致。
 
-**实施状态。** 五个目录协议与 `createCatalogReader` 均已落地，产品已移除目录 GET 入口。
+**实施状态。** 六个目录协议与 `createCatalogReader` 均已落地，产品已移除目录 GET 入口。
 
 ### 5.2 错误格式
 

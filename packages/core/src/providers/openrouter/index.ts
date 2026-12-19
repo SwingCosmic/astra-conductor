@@ -33,8 +33,7 @@ export const openRouterDescriptor: ProviderDescriptor = {
 export const openRouterModelPolicy: ProviderOfferingModelPolicy = {
   offeringId: "openrouter-api-key",
   routeConfig: routes,
-  discoveryMode: "vendor-full",
+  discovery: { kind: "relay", publicCatalog: "openrouter", siteKeyCatalog: "openrouter-key" },
   catalogMode: "vendor",
-  publicCatalogProvider: "openrouter",
   requiresEndpointDeclaration: true,
 };

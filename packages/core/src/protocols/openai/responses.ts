@@ -44,8 +44,8 @@ export const openAiResponses: ChatProtocol = {
     };
     if (level !== null) body.reasoning = { effort: level };
     if (
-      plan.thinkingActive &&
-      !plan.suppressSummaryRequest &&
+      plan.chat?.thinkingActive &&
+      !plan.chat?.suppressSummaryRequest &&
       level !== "none" &&
       facts.reasoningOutputMode === "summary"
     ) {

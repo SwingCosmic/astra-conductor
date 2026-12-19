@@ -33,6 +33,7 @@ import {
   getBuiltInModelPolicy,
   isCustomProviderId,
   providerCatalog,
+  protocolRegistry,
   resolveModelFacts,
   type ChatAvailabilityContext,
   type ModelFactLayer,
@@ -669,11 +670,16 @@ export function projectEntry(
   ];
   const revision = state.revision;
   const defaultEffortChoices = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
-  const isOpenRouterOnly =
-    Boolean(catalogModel?.observedBy["openrouter-catalog"]) &&
-    Object.keys(catalogModel?.observedBy ?? {}).length === 1;
+  const usesSiteMembership = protocolRegistry
+    .list("catalog")
+    .some(
+      (c) =>
+        c.scope === "provider-site" &&
+        c.authoritativeMembership &&
+        catalogModel?.observedBy[c.source],
+    );
   const effortChoices =
-    effective.fields.effortLevels.value ?? (isOpenRouterOnly ? [] : defaultEffortChoices);
+    effective.fields.effortLevels.value ?? (usesSiteMembership ? [] : defaultEffortChoices);
   const parameterTemplate = baseTemplate.fields.effort
     ? {
         ...baseTemplate,

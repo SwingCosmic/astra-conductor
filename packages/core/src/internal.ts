@@ -88,6 +88,7 @@ export * from "./native-proxy/body.js";
 export * from "./native-proxy/errors.js";
 export * from "./native-proxy/request.js";
 export * from "./native-proxy/transfer.js";
+export * from "./native-proxy/operations.js";
 export {
   MigrationProfileUpgradeRequired,
   readSelectedSharedBinding,

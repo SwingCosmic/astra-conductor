@@ -13,7 +13,9 @@ describe("OpenRouter public discovery and user import", () => {
       http: {
         async fetch(url, init) {
           expect(new URL(String(url)).searchParams.get("output_modalities")).toBe("all");
-          expect(new Headers(init?.headers).has("authorization")).toBe(false);
+          expect(new Headers(init?.headers).has("authorization")).toBe(
+            new URL(String(url)).pathname.endsWith("/user"),
+          );
           return Response.json({
             data: [
               {

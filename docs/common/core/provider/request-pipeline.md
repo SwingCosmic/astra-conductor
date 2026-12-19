@@ -10,15 +10,19 @@
 
 ```ts
 /** 协议编码前的请求意图计划：生成路径与原生只读校验共用同一份 constraints */
+export interface ChatPlanExtension {
+  readonly thinkingActive: boolean;
+  readonly suppressEffortField?: boolean;
+  readonly suppressSummaryRequest?: boolean;
+}
+
 export interface RequestPlan {
   readonly localModelId: string;
   readonly upstreamModelId: string;
   readonly parameters: ModelParameters;
-  readonly thinkingActive: boolean;
+  readonly chat?: ChatPlanExtension;
   readonly consumedParameters: readonly ("effort" | "window")[];
   readonly outputLimitField?: "max_tokens" | "max_completion_tokens";
-  readonly suppressEffortField?: boolean;
-  readonly suppressSummaryRequest?: boolean;
   readonly constraints: {
     readonly requiredFields: Record<string, JsonValue>;
     readonly forbiddenFields: readonly string[];
@@ -56,8 +60,7 @@ export interface ProviderOfferingModelPolicy {
   readonly offeringId: string;
   /** 静态路由配置（供连接表单投影与服务端校验） */
   readonly routeConfig?: OfferingRouteConfig;
-  readonly discoveryMode?: CatalogDiscoveryMode;
-  readonly publicCatalogProvider?: string;
+  readonly discovery?: CatalogDiscoverySpec;
   readonly requiresEndpointDeclaration?: boolean;
   readonly catalogMode?: "native" | "vendor" | "none";
   readonly discoverableProtocols?: readonly EndpointProtocol[];
@@ -156,7 +159,7 @@ flowchart TD
 
 | 步骤 | 输入与输出 | 执行规则 |
 | --- | --- | --- |
-| 1. 基础计划 | 本地型号、事实、参数 → 初始 `RequestPlan` | `buildBaseRequestPlan` 在明确关闭思考或型号为 `reasoningMode: "none"` 时置 `thinkingActive = false`，清空强度，后续默认值不能重新开启。 |
+| 1. 基础计划 | 本地型号、事实、参数 → 初始 `RequestPlan` | `buildBaseRequestPlan` 在明确关闭思考或型号为 `reasoningMode: "none"` 时置 `chat.thinkingActive = false`，清空强度，后续默认值不能重新开启。 |
 | 2. 计划变换 | 初始计划 → 最终计划 | `applyUserRuleDefaults` → 适用型号策略 → 接入点或模板的 `transformRequestPlan` → `applyUserAliasesAndTemplate`。固定上游型号、有效参数、已消费参数、输出字段、抑制标志和约束。 |
 | 3. 协议编码与草稿变换 | 最终计划、消息、可选系统提示词 → `ProtocolRequestDraft` | `encodeProtocolDraft` 按端点编码，执行同序的 `transformProtocolRequest` 链，最后执行 `applyUserExtensions` 并校验草稿。 |
 | 4. 出口分流 | 草稿或原生输入 → 预览或调用结果 | 配置预览代入示例消息并脱敏。宿主生成以实际消息编码后授权发送。原生准备返回模板并保留计划，消费时按第 6 节还原与校验，跳过第 1–3 步。 |
@@ -188,6 +191,10 @@ Body 按族 → 端点 → 型号合并，普通对象递归合并，数组整�
 5. `restore` 未修改时返回原对象，沿用原字节和空白。需要还原时仅复制沿途对象，整包编码一次并复核大小。未知扩展、签名、工具、消息与采样值按原结构保留。仅改变路径、查询或请求头时不重编码 Body。
 
 ## 7. 调用级与尝试级执行契约
+
+`compileModelRequestPlan` 只为可执行聊天端点生成 `chat` 扩展。非聊天适配通过 `prepareNativeOperation` 复用型号映射、约束检查与绑定复核。JSON 和 multipart 主体在授权前编码，上传上限为 32 MiB，聊天入站仍限 4 MiB。协议声明允许的请求编码和响应 MIME 类型。
+
+`transferNative` 按 `NativeDispatch` 的方法、相对路径、查询、非秘密头和主体发起一次请求。每次复核路由并重新授权，首次 401 的恢复沿用 `nativeAuthRecovery`。响应累计上限 8 MiB，默认空闲超时 180 秒。JSON 完整校验后发布，SSE 与声明的二进制流按下游需求读取，跨分块检查凭据回显，直到流结束或取消才释放本次授权。`runNativeTask` 用独立请求提交、查询状态和读取结果，调用方指定轮询间隔、次数上限和取消信号，等待期间不持有凭据。
 
 一次调用包含一次准备和对该结果的消费。一次尝试对应一次实际 HTTP 出站。预览调用没有出站尝试。认证恢复可以产生第二次尝试，不能改变已选择的目标或参数。
 

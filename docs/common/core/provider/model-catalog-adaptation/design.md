@@ -8,7 +8,7 @@
 
 本轮包含六项：
 
-1. **目录拉取与推理协议族解耦**：将「模型目录发现来源」从「推理协议族」中拆出。`openai`、`anthropic`、`gemini` 三个请求协议族具备标准目录接口；其他无目录接口的协议照常参与端点配置，不阻塞目录拉取。OpenRouter 完全使用平台公开目录接口；NewAPI 使用平台完整目录接口并结合协议 Key 目录过滤当前账号可见子集。
+1. **目录拉取与推理协议族解耦**：将「模型目录发现来源」从「推理协议族」中拆出。`openai`、`anthropic`、`gemini` 三个请求协议族具备标准目录接口；其他无目录接口的协议照常参与端点配置，不阻塞目录拉取。OpenRouter 按站点 Key 目录过滤平台公开目录；NewAPI 使用平台完整目录接口并结合协议 Key 目录过滤当前账号可见子集。
 2. **完整展示上游模型目录**：保留未识别协议的名称与地址，并标明尚未适配。
 3. **模型级统一配置与单份聚合目录存储**：账号目录持久化为单份去重列表，仅对存在跨来源差异的字段保留稀疏嵌套字典；用户配置以模型为粒度保存在 `model_configs`，采用「公共配置（`shared`）+ 端点稀疏覆盖字典（`endpointOverrides`）」，在一个模型配置中同时管理所有支持的协议并支持一次性统一修改。
 4. **协议端点显式声明模型类型与端点多选**：凡是该模型类型可用且供应商已提供的端点均可供选择，无论远端模型数据中是否包含（数据中包含的默认勾选）；目录数量按模型的有效支持端点计算。
@@ -49,7 +49,9 @@ flowchart TD
     MANUAL["手工登记与已保存配置<br/>（含无目录接口的协议）"]
   end
 
-  OR -->|"完全使用平台目录"| STORE["model_catalogs<br/>每账号 1 份聚合模型列表<br/>+ sources_json 来源头<br/>+ 差异字段稀疏字典"]
+  OR --> ORFILTER["按站点 Key 目录过滤"]
+  ORKEY["OpenRouter /models/user"] --> ORFILTER
+  ORFILTER --> STORE["model_catalogs<br/>每账号 1 份聚合模型列表<br/>+ sources_json 来源头<br/>+ 差异字段稀疏字典"]
   NEWAPI_SITE -->|"完整元数据、报价与路径表"| FILTER["按协议 Key 目录过滤<br/>账号可见模型 ID 与 Key 声明"]
   PROTO -->|"NewAPI 模板：过滤完整站点目录"| FILTER
   FILTER --> STORE
@@ -68,7 +70,7 @@ flowchart TD
 
 | 发现模式 | 适用对象 | 拉取行为与模型范围 |
 | --- | --- | --- |
-| **平台完整目录（`vendor-full`）** | OpenRouter 内置接入 | 匿名读取 `GET https://openrouter.ai/api/v1/models?output_modalities=all`，完全使用该接口生成目录、字段、报价与端点声明，不请求推理协议族的 `/models` 接口。 |
+| **站点 Key 过滤（`vendor-full`）** | OpenRouter 内置接入 | 匿名读取 `GET https://openrouter.ai/api/v1/models?output_modalities=all`，以 `/models/user?output_modalities=all` 的 ID 集合确定账号成员，公开目录补充字段、报价与端点声明，不请求推理协议族的 `/models` 接口。 |
 | **平台完整目录 + 协议 Key 目录过滤（`vendor-filtered`）** | NewAPI 自定义模板 | 读取站点完整目录 `GET {siteBaseUrl}/api/pricing`（获取全站模型事实、分组报价、`supported_endpoint` 路径表与站点协议声明）以及当前 Key 在已配置且具目录接口的协议上拉取的 `/models` 列表（按各协议对应的版本路径匹配，如 `/v1`、`/v1beta`）；**以协议 Key 目录返回的模型 ID 集合（及 Key 级 `supported_endpoint_types`）过滤完整站点目录**，得到账号可见模型集合。站点广场浏览入口独立展示未过滤的完整站点目录。 |
 | **协议原生目录（`protocol-native`）** | 普通内置供应商、通用自定义中转站 | 对当前接入点已配置、且对应协议具备原生 `/models` 目录接口的来源（当前为 `openai`、`anthropic`、`gemini` 三个协议族）并发执行完整分页拉取并合并。未提供目录接口的协议（如 `grok-video`、`cohere`、`jev` 或后续新增协议）跳过目录拉取，不影响其他来源刷新，且其端点在模型编辑时照常可选。 |
 | **仅手工登记（`manual-only`）** | 既无平台目录也未配置原生目录协议的接入点（如纯 `jev` 或纯 `cohere` 接入） | 不发起远端拉取，目录由该范围的手工登记与已保存配置构成；刷新按钮禁用并说明通过手工登记管理模型。 |
@@ -270,11 +272,15 @@ NewAPI 站点目录与 OpenRouter 平台目录互斥启用：NewAPI 模板固定
 
 内置供应商 `providerId: "openrouter"`，显示名 OpenRouter，API Key 接入点 ID 为 `openrouter-api-key`。通过供应商贡献注册机制登记，描述、模型策略和目录适配位于 `packages/core/src/providers/openrouter/`；前端通过目录读取名称、图标及认证信息。
 
-按[项目架构](../../../../architecture.md#21-产品-service-与共享传输)的供应商策略依赖方向，公共模型、认证、传输、计量和界面代码不按厂商分支。OpenRouter 的主机地址、公开目录读取、解析与 ID 对应规则位于 `packages/core/src/providers/openrouter/`，图标素材映射位于 `packages/shared-ui/src/presentation.ts`。目录数据中用 `providerId: "openrouter"` 和来源取值 `openrouter-catalog` 标识来源。
+按[项目架构](../../../../architecture.md#21-产品-service-与共享传输)的供应商策略依赖方向，公共模型、认证、传输、计量和界面代码不按厂商分支。OpenRouter 的目录协议位于 `packages/core/src/protocols/openrouter/`，发现策略位于 `packages/core/src/providers/openrouter/`，图标素材映射位于 `packages/shared-ui/src/presentation.ts`。目录数据中用 `providerId: "openrouter"` 和来源取值 `openrouter-catalog` 标识来源。
 
 账号连接采用 OpenRouter 官方 API 根地址 `https://openrouter.ai/api/v1`。首批开放 `openai-chat` 和 `openai-responses`，默认勾选集合取这两项与远端 `endpoints` 声明的交集，其余端点按 3.2 规则展示为未适配。不提供订阅用量查询（`supportsSubscriptionUsage: false`）。
 
-OpenRouter 采用 `vendor-full` 目录发现模式，通过 Core 的 HTTP 端口匿名读取 `GET https://openrouter.ai/api/v1/models?output_modalities=all`（不带账号 Key、`credentials: "omit"`、`redirect: "error"`），作为独立来源 `openrouter-catalog` 写入目录，不请求推理协议族的 `/models` 接口。`output_modalities=all` 使结果包含非文本输出模型；只有完整请求的结果可替换缓存。参见[官方模型列表结构](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties)与[完整输出类别查询规则](https://openrouter.ai/docs/guides/overview/models#output_modalities)。
+`discoverAccountCatalog` 按接入点的 `CatalogDiscoverySpec` 编排发现，`resolveExpectedCatalogSources` 使用同一策略推导来源。模型发布者按绑定族取并集，跳过无目录能力的族和 `skipCatalogFamilies`（如 DeepSeek 的 Anthropic 族）。聚合时仅 `authoritativeMembership` 为真的来源可决定成员资格。
+
+OpenRouter 保留 `vendor-full` 展示模式。账号刷新使用 Bearer 请求 [OpenRouter API](https://openrouter.ai/openapi.json) 的 `GET /api/v1/models/user?output_modalities=all`，将 ID 集合独立保存为 `openrouter-key`。Key 独有型号保留，公开目录独有型号排除。Key 请求失败保留同一绑定的上次成功快照，成功返回空集则清空。绑定变化或只有旧版公开快照时需重新刷新。公开目录失败时允许复用上次完整元数据或跳过补充，标记 `metadataUnavailable` 和 `incomplete`。
+
+公共元数据通过 Core 的 HTTP 端口匿名读取 `GET https://openrouter.ai/api/v1/models?output_modalities=all`（不带账号 Key、`credentials: "omit"`、`redirect: "error"`），作为独立来源 `openrouter-catalog` 写入目录，不请求推理协议族的 `/models` 接口。`output_modalities=all` 使结果包含非文本输出模型；只有完整请求的结果可替换缓存。参见[官方模型列表结构](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties)与[完整输出类别查询规则](https://openrouter.ai/docs/guides/overview/models#output_modalities)。
 
 OpenRouter 目录使用独立解析器，处理以下字段：
 
@@ -514,7 +520,7 @@ flowchart TD
 
 | 关键决定 | 最终方案 |
 | --- | --- |
-| 目录发现与协议族解耦 | 推理协议族与目录拉取拆开；OpenAI / Anthropic / Gemini 使用各自原生目录，无目录接口的协议不阻塞拉取；OpenRouter 使用 `vendor-full` 平台目录，NewAPI 使用 `vendor-filtered`（协议 Key 目录过滤完整站点目录）。 |
+| 目录发现与协议族解耦 | 推理协议族与目录拉取拆开；OpenAI / Anthropic / Gemini 使用各自原生目录，无目录接口的协议不阻塞拉取；OpenRouter 使用 `vendor-full` 站点 Key 过滤，NewAPI 使用 `vendor-filtered`（协议 Key 目录过滤完整站点目录）。 |
 | 持久化粒度 | `model_catalogs` 按账号保存 1 份协议无关的共用模型列表，差异字段按来源做稀疏嵌套字典 `fieldDiffs`，各目录接口专属字段统一存入 `sourceExtras` JSON；`model_configs` 按模型保存 1 行（含 `manual`、`endpoints`、`shared` 与 `endpointOverrides`），`manual` 不绑定 `bindingRevision`。 |
 | 模型类型与列表分页 | 一个模型仅允许单一 `modelType` 与自动派生的唯一 `operation`，允许多个 `outputModalities`；目录类型冲突时标记 `catalogAnomaly` 并引导按支持端点重选。模型列表与模型详情拆分为独立接口，列表仅含基础字段并支持分页（默认 200 条）。 |
 | NewAPI 协议映射 | 在 `sourceExtras["site-catalog"]` 保留原始 `endpointTypes`；映射 `gemini` → `gemini-generate-content` / `gemini-tts`，路径解析与校验兼容 `{model}` 占位符与 `/v1beta` 前缀。 |

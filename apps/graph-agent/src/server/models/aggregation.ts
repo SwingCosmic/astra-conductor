@@ -18,7 +18,7 @@ import {
   type RateCard,
   type UpstreamEndpointDeclaration,
 } from "@astra-conductor/contract/graph-agent";
-import type { DiscoveredModel } from "@astra-conductor/core/internal";
+import { protocolRegistry, type SourceRefreshBatch } from "@astra-conductor/core/internal";
 import type {
   StoredAccountCatalog,
   StoredCatalogModel,
@@ -29,8 +29,6 @@ import { resolveCatalogModelType } from "./type-evidence.js";
 import { priceKey } from "./resolution.js";
 
 const priority: Partial<Record<ModelCatalogSourceKind, number>> = {
-  "site-catalog": 0,
-  "openrouter-catalog": 0,
   gemini: 1,
   anthropic: 2,
   openai: 3,
@@ -44,6 +42,7 @@ export function provided<T>(value: T | null | undefined): value is T {
 }
 
 export function sourcePriority(source: ModelCatalogSourceKind): number {
+  if (protocolRegistry.catalogMetadata(source)?.auth === "anonymous") return 0;
   return priority[source] ?? 4;
 }
 
@@ -93,15 +92,7 @@ export function mergeFields(rows: { source: ModelCatalogSourceKind; facts: Facts
   };
 }
 
-export interface SourceRefreshBatch {
-  source: ModelCatalogSourceKind;
-  bindingRevision: string | null;
-  fetchedAt: string;
-  catalogRevision: string;
-  incomplete?: boolean;
-  entries: DiscoveredModel[];
-}
-
+export type { SourceRefreshBatch };
 function dedupeDeclarations(list: UpstreamEndpointDeclaration[]): UpstreamEndpointDeclaration[] {
   return [...new Map(list.map((d) => [JSON.stringify(d), d])).values()];
 }
@@ -183,6 +174,7 @@ export function mergeAccountCatalog(
   batches: readonly SourceRefreshBatch[],
   sourceErrors: Partial<Record<ModelCatalogSourceKind, { code: string; message: string }>> = {},
   now = new Date().toISOString(),
+  registry = protocolRegistry,
 ): StoredAccountCatalog {
   const sources: Partial<Record<ModelCatalogSourceKind, StoredCatalogSource>> = {
     ...(previous?.sources ?? {}),
@@ -250,19 +242,23 @@ export function mergeAccountCatalog(
       const obs = obsByModel.get(entry.modelId) ?? {};
       const entrySource = entry.source ?? batch.source;
       // If NewAPI enriched this key entry with site-catalog publicMetadata, record both sources distinctly!
-      if (entry.publicMetadata && entry.publicMetadata.kind === "site-catalog") {
+      if (entry.publicMetadata) {
         if (!seenSiteSource.has(entry.publicMetadata.revision)) {
           seenSiteSource.add(entry.publicMetadata.revision);
-          sources["site-catalog"] = {
+          sources[entry.publicMetadata.kind] = {
             fetchedAt: entry.publicMetadata.observedAt,
             catalogRevision: entry.publicMetadata.revision,
             bindingRevision: null,
             ...(entry.metadataUnavailable ? { incomplete: true } : {}),
           };
         }
-        const siteDecl = entry.endpointDeclarations?.filter((d) => d.source === "site-catalog");
-        const keyDecl = entry.endpointDeclarations?.filter((d) => d.source !== "site-catalog");
-        obs["site-catalog"] = {
+        const siteDecl = entry.endpointDeclarations?.filter(
+          (d) => d.source === entry.publicMetadata!.kind,
+        );
+        const keyDecl = entry.endpointDeclarations?.filter(
+          (d) => d.source !== entry.publicMetadata!.kind,
+        );
+        obs[entry.publicMetadata.kind] = {
           rawModelId: entry.modelId,
           bindingRevision: null,
           facts: entry.publicMetadata.facts,
@@ -314,10 +310,12 @@ export function mergeAccountCatalog(
     }
   }
 
-  // Drop models that only have site-catalog without any member source (key catalog or openrouter-catalog)
+  // Public observations alone cannot keep a model in the account.
   const models: StoredCatalogModel[] = [];
   for (const [modelId, obs] of obsByModel) {
-    const hasMember = Object.keys(obs).some((k) => k !== "site-catalog");
+    const hasMember = Object.keys(obs).some(
+      (k) => registry.catalogMetadata(k)?.authoritativeMembership,
+    );
     if (!hasMember) continue;
     models.push(compileStoredModel(modelId, obs, extrasByModel.get(modelId)));
   }
@@ -332,6 +330,7 @@ export function mergeAccountCatalog(
 export function filterCatalogByActiveBindings(
   catalog: StoredAccountCatalog | undefined,
   activeFamilyBindings: ReadonlyMap<ProtocolFamily, string>,
+  registry = protocolRegistry,
 ): StoredAccountCatalog | undefined {
   if (!catalog) return undefined;
   const validSources: Partial<Record<ModelCatalogSourceKind, StoredCatalogSource>> = {};
@@ -341,19 +340,39 @@ export function filterCatalogByActiveBindings(
     ModelCatalogSourceKind,
     StoredCatalogSource,
   ][]) {
-    if (src === "site-catalog" || src === "openrouter-catalog") {
-      validSources[src] = info;
+    const meta = registry.catalogMetadata(src);
+    if (meta?.scope === "provider-site") {
+      if (
+        meta.authoritativeMembership &&
+        (!info.bindingRevision ||
+          ![...activeFamilyBindings.values()].includes(info.bindingRevision))
+      )
+        droppedSources.add(src);
+      else validSources[src] = info;
       continue;
     }
-    const active = activeFamilyBindings.get(src);
+    const active = activeFamilyBindings.get(src as ProtocolFamily);
     if (!active || (info.bindingRevision && info.bindingRevision !== active)) {
       droppedSources.add(src);
     } else {
       validSources[src] = info;
     }
   }
-  if (!droppedSources.size) return catalog;
 
+  // Legacy public-only snapshots predate account-level permission checks.
+  if (
+    !Object.keys(validSources).some((src) => registry.catalogMetadata(src)?.authoritativeMembership)
+  )
+    return undefined;
+  if (
+    !droppedSources.size &&
+    catalog.models.every((model) =>
+      Object.keys(model.observedBy).some(
+        (k) => registry.catalogMetadata(k)?.authoritativeMembership,
+      ),
+    )
+  )
+    return catalog;
   const models: StoredCatalogModel[] = [];
   for (const model of catalog.models) {
     const keptObs: StoredCatalogModel["observedBy"] = {};
@@ -361,9 +380,11 @@ export function filterCatalogByActiveBindings(
       ModelCatalogSourceKind,
       StoredModelObservation,
     ][]) {
-      if (!droppedSources.has(src)) keptObs[src] = obs;
+      if (validSources[src]) keptObs[src] = obs;
     }
-    const hasMember = Object.keys(keptObs).some((k) => k !== "site-catalog");
+    const hasMember = Object.keys(keptObs).some(
+      (k) => registry.catalogMetadata(k)?.authoritativeMembership,
+    );
     if (!hasMember) continue;
     models.push(compileStoredModel(model.modelId, keptObs, model.sourceExtras));
   }
@@ -424,7 +445,7 @@ export function buildCatalogEvidenceView(
   );
 
   const familyVariants: AggregatedModelFamilyVariant[] = obsEntries
-    .filter(([kind]) => kind !== "site-catalog" && kind !== "openrouter-catalog")
+    .filter(([kind]) => protocolRegistry.catalogMetadata(kind)?.scope === "protocol-family")
     .map(([kind, obs]) => {
       const family = kind as ProtocolFamily;
       const fields = obs.facts ?? {};

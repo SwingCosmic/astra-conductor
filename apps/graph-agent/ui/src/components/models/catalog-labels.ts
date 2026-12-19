@@ -182,6 +182,7 @@ export type BasicPriceKind = (typeof basicPriceKinds)[number];
 
 export function catalogSourceLabel(source: string | null): string {
   if (source === "site-catalog") return "New API 站点目录";
+  if (source === "openrouter-key") return "OpenRouter Key 权限目录";
   if (source === "openrouter-catalog") return "OpenRouter 公开目录";
   if (!source) return "未知";
   const familyName = protocolFamilyLabel(source).replace(/\s*协议族$/, "");

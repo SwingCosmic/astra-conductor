@@ -825,7 +825,7 @@ describe("Fictional provider policy end-to-end with zero core changes", () => {
         thinkingEnabled: true,
       },
     );
-    expect(base.thinkingActive).toBe(false);
+    expect(base.chat?.thinkingActive).toBe(false);
     expect(base.parameters.effort).toBeNull();
     expect(base.parameters).not.toHaveProperty("returnFullReasoning");
     expect(applyPolicyChain(1, {}, [(v) => v + 1, undefined, (v) => v * 3])).toBe(6);

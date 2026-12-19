@@ -58,7 +58,7 @@ export const kimiApiKeyModelPolicy: ProviderOfferingModelPolicy = {
   },
 
   transformRequestPlan(plan, { protocol }) {
-    if (!plan.thinkingActive) {
+    if (!plan.chat?.thinkingActive) {
       throw new AppError("validation", "Kimi K3 系列模型的思考始终开启，不支持关闭");
     }
     const effort = plan.parameters.effort;

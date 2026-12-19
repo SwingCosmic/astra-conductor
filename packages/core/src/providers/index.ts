@@ -44,6 +44,8 @@ export type {
   ProtocolRequestContext,
   ProtocolRequestDraft,
   ProviderContributionExtras,
+  CatalogDiscoverySpec,
+  ChatPlanExtension,
   ProviderOfferingModelPolicy,
   RequestPlan,
   RequestPlanConstraints,

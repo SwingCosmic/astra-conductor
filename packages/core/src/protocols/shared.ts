@@ -82,8 +82,8 @@ export function writePath(
 
 /** The effort a plan still expresses through the standard field; null when it must stay absent. */
 export function plannedEffort(plan: RequestPlan): string | null {
-  return plan.thinkingActive &&
-    !plan.suppressEffortField &&
+  return plan.chat?.thinkingActive &&
+    !plan.chat?.suppressEffortField &&
     !plan.consumedParameters.includes("effort")
     ? plan.parameters.effort
     : null;
@@ -201,7 +201,7 @@ export function validateNative(
   if (options.model && body.model !== plan.upstreamModelId) {
     throw new AppError("conflict", "请求模型标识与当前绑定映射结果不符");
   }
-  if (!plan.thinkingActive) options.thinkingOff();
+  if (!plan.chat?.thinkingActive) options.thinkingOff();
   if (plan.consumedParameters.includes("effort") && readPath(body, effort.path).exists)
     rejectNative();
 }

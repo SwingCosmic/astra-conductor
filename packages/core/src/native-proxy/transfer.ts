@@ -1,15 +1,16 @@
-import type { ModelRoute } from "@astra-conductor/contract/common";
+import { modelEndpointDescriptor, type ModelRoute } from "@astra-conductor/contract/common";
 import { AppError } from "../errors.js";
 import type { Account, CredentialEnvelope } from "../models.js";
 import type { HttpPort } from "../ports.js";
 import { protocolRegistry, type ProtocolRegistry } from "../protocols/registry.js";
 import type { ProviderOfferingModelPolicy } from "../providers/model-policy.js";
 import { modelAuthorization, type ConnectionProviderSource } from "../providers/model-routes.js";
-import { approvedProxyBytes } from "./body.js";
+import { approvedBinaryBytes, approvedProxyBytes } from "./body.js";
 import { readUpstreamStatus } from "./errors.js";
 import { assertMatchingNativeBinding, type NativeDispatch } from "./request.js";
 
-const DEFAULT_CHAT_IDLE_TIMEOUT_MS = 180_000;
+export const MAX_NATIVE_UPLOAD_BYTES = 32 * 1024 * 1024;
+const DEFAULT_IDLE_TIMEOUT_MS = 180_000;
 
 export interface TransferOptions {
   http: HttpPort;
@@ -51,7 +52,7 @@ export function createIdleTimer(idleTimeoutMs: number) {
 }
 
 /**
- * Executes one authorized native chat attempt. Resolves only after the response has finished
+ * Executes one authorized native attempt. Resolves only after the response has finished
  * or terminated, and guarantees each reader and listener is cleaned up exactly once.
  */
 export async function transferNative(
@@ -60,10 +61,22 @@ export async function transferNative(
 ): Promise<void> {
   const { account, envelope, route, source, signal, policy } = options;
   assertMatchingNativeBinding(dispatch.binding, route);
-  const family = (options.registry ?? protocolRegistry).resolveNativeChat(
-    dispatch.binding.protocol,
-  ).family;
-
+  const registry = options.registry ?? protocolRegistry;
+  const family = registry.findNativeFamily(dispatch.binding.family);
+  const descriptor = modelEndpointDescriptor(dispatch.binding.protocol);
+  if (
+    !family ||
+    !registry.supportedEndpoints({ family: family.family }).includes(descriptor.protocol)
+  )
+    throw new AppError("capability-unavailable", "未登记的端点或协议族");
+  if (dispatch.bytes && dispatch.bytes.byteLength > MAX_NATIVE_UPLOAD_BYTES)
+    throw new AppError("validation", "请求体超过大小限制");
+  if (
+    !dispatch.relativePath ||
+    /[?#\\]/.test(dispatch.relativePath) ||
+    /(^|\/)(\.|%2e){1,2}(\/|$)/i.test(dispatch.relativePath)
+  )
+    throw new AppError("validation", "无效的协议路径");
   const url = new URL(route.baseUrl.replace(/\/+$/, "") + "/" + dispatch.relativePath);
   for (const [name, value] of Object.entries(dispatch.query)) {
     url.searchParams.set(name, value);
@@ -71,17 +84,22 @@ export async function transferNative(
 
   const outgoing = new Headers(dispatch.headers);
   for (const [key, value] of Object.entries(
-    modelAuthorization(account, envelope, route, dispatch.upstreamModelId, "chat", source, policy),
+    modelAuthorization(
+      account,
+      envelope,
+      route,
+      dispatch.upstreamModelId,
+      descriptor.operation,
+      source,
+      policy,
+    ),
   )) {
     outgoing.set(key, value);
   }
-  outgoing.set("Content-Type", "application/json");
-  outgoing.set(
-    "Accept",
-    dispatch.stream ? "text/event-stream, application/json" : "application/json",
-  );
-
-  const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_CHAT_IDLE_TIMEOUT_MS;
+  if (dispatch.contentType) outgoing.set("Content-Type", dispatch.contentType);
+  else outgoing.delete("Content-Type");
+  outgoing.set("Accept", dispatch.responseTypes.join(", "));
+  const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
   const { idleAbort, armIdleTimer, clearIdleTimer } = createIdleTimer(idleTimeoutMs);
   const effectiveSignal = AbortSignal.any([signal, idleAbort.signal]);
   effectiveSignal.throwIfAborted();
@@ -90,7 +108,7 @@ export async function transferNative(
   let response: Response;
   try {
     response = await options.http.fetch(url, {
-      method: "POST",
+      method: dispatch.method,
       body: dispatch.bytes,
       headers: outgoing,
       credentials: "omit",
@@ -110,22 +128,28 @@ export async function transferNative(
     (s): s is string => typeof s === "string" && !!s,
   );
   if (!response.ok) {
-    clearIdleTimer();
-    throw await readUpstreamStatus(response, secrets, family);
+    try {
+      throw await readUpstreamStatus(response, secrets, family);
+    } finally {
+      clearIdleTimer();
+    }
   }
 
   const media = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-  const stream = media === "text/event-stream";
-  if (!response.body || !(media === "application/json" || stream)) {
+  const stream = media !== "application/json";
+  if (!response.body || !media || !dispatch.responseTypes.includes(media)) {
     clearIdleTimer();
     await response.body?.cancel().catch(() => {});
     throw new AppError("upstream", "上游返回的媒体类型与协议不符");
   }
 
   const reader = response.body.getReader();
-  const bytes = approvedProxyBytes(reader, stream, secrets, effectiveSignal);
+  const bytes =
+    stream && media !== "text/event-stream"
+      ? approvedBinaryBytes(reader, secrets, effectiveSignal)
+      : approvedProxyBytes(reader, stream, secrets, effectiveSignal);
   const headers = new Headers({
-    "content-type": media!,
+    "content-type": media,
     "cache-control": "no-store, no-transform",
   });
 

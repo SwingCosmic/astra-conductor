@@ -54,7 +54,9 @@ function makeFixture(baseUrl: string) {
     query: {},
     headers: {},
     upstreamModelId: "stall-model",
-    stream: false,
+    method: "POST",
+    contentType: "application/json",
+    responseTypes: ["application/json"],
     bytes: new TextEncoder().encode(JSON.stringify({ contents: [] })).buffer as ArrayBuffer,
   };
   return { account, envelope, route, dispatch, secret };
@@ -173,7 +175,7 @@ describe("core transferNative", () => {
 
     const abort = new AbortController();
     const run = transferNative(
-      { ...dispatch, stream: true },
+      { ...dispatch, responseTypes: ["text/event-stream", "application/json"] },
       {
         http,
         account,

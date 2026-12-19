@@ -18,15 +18,18 @@ import { openAiCatalog } from "./openai/catalog.js";
 import { openAiChat } from "./openai/chat.js";
 import { openAiFamily } from "./openai/family.js";
 import { openAiResponses } from "./openai/responses.js";
+import { openRouterKeyCatalog } from "./openrouter/key-catalog.js";
 import { openRouterCatalog } from "./openrouter/catalog.js";
 import type {
   CatalogProtocol,
   CatalogProtocolId,
+  CatalogProtocolMeta,
   ChatProtocol,
   EndpointFilter,
   FamilyCatalogProtocol,
   NativeChatEntry,
   NativeFamily,
+  OperationImplementation,
   ProtocolFeatureKind,
   ProtocolFeatureMap,
 } from "./types.js";
@@ -51,6 +54,7 @@ export interface ProtocolRegistry {
   nativeFamilies(): readonly NativeFamily[];
   /** Native protocol-level catalog for a family, when registered. */
   findFamilyCatalog(family: ProtocolFamily): FamilyCatalogProtocol | undefined;
+  catalogMetadata(source: string): CatalogProtocolMeta | undefined;
   /** Any registered catalog protocol by identifier. */
   findCatalog(protocol: CatalogProtocolId): CatalogProtocol | undefined;
   /** Resolves a registered catalog protocol or throws `capability-unavailable`. */
@@ -68,15 +72,13 @@ function isDotPath(value: string): boolean {
 }
 
 /**
- * Composes chat endpoint, family, and catalog implementations before any request is served.
- * Duplicate keys, unknown descriptors, handlers that are not executable chat POST endpoints
- * with JSON input, missing families, and catalog rules that disagree with public descriptors
- * all fail here.
+ * Validate catalog metadata and executable features against their public descriptors at startup.
  */
 export function createProtocolRegistry(
   endpoints: readonly ChatProtocol[],
   families: readonly NativeFamily[],
   catalogs: readonly CatalogProtocol[] = [],
+  operations: readonly OperationImplementation[] = [],
 ): ProtocolRegistry {
   const familyImplementations = new Map<ProtocolFamily, NativeFamily>();
   for (const family of families) {
@@ -93,6 +95,7 @@ export function createProtocolRegistry(
   }
 
   const catalogById = new Map<CatalogProtocolId, CatalogProtocol>();
+  const catalogSources = new Map<string, CatalogProtocol>();
   const catalogByFamily = new Map<ProtocolFamily, FamilyCatalogProtocol>();
   for (const catalog of catalogs) {
     if (catalogById.has(catalog.protocol)) {
@@ -110,6 +113,25 @@ export function createProtocolRegistry(
     if (catalog.root !== undefined) {
       parseHttpBaseUrl(catalog.root, `catalog.${catalog.protocol}.root`);
     }
+    if (catalog.family && catalog.auth === "anonymous")
+      throw new Error(
+        "Anonymous catalog protocol " + catalog.protocol + " must not declare a family",
+      );
+    if (
+      (catalog.scope === "protocol-family") !== (catalog.family !== undefined) ||
+      (catalog.auth === "account-key") !== catalog.authoritativeMembership ||
+      (catalog.family !== undefined && catalog.auth !== "account-key")
+    )
+      throw new Error("Invalid catalog metadata: " + catalog.protocol);
+    const prior = catalogSources.get(catalog.source);
+    if (
+      prior &&
+      (prior.auth !== catalog.auth ||
+        prior.scope !== catalog.scope ||
+        prior.family !== catalog.family)
+    )
+      throw new Error("Conflicting catalog source metadata: " + catalog.source);
+    catalogSources.set(catalog.source, catalog);
     if (catalog.family !== undefined) {
       if (catalog.root !== undefined) {
         throw new Error(`Anonymous catalog protocol ${catalog.protocol} must not declare a family`);
@@ -175,6 +197,39 @@ export function createProtocolRegistry(
     entries.set(protocol, Object.freeze({ protocol, endpoint, descriptor, family }));
   }
 
+  const implementations = new Map<EndpointProtocol, OperationImplementation>();
+  for (const endpoint of operations) {
+    const { protocol, feature } = endpoint;
+    if (entries.has(protocol) || implementations.has(protocol))
+      throw new Error("Duplicate endpoint implementation: " + protocol);
+    const descriptor = modelEndpointDescriptor(protocol);
+    if (!familyImplementations.has(descriptor.protocolFamily))
+      throw new Error("Missing protocol family for " + protocol);
+    const valid =
+      feature === "async-task"
+        ? descriptor.result === "task"
+        : feature === "media"
+          ? ["image-generation", "audio-speech", "audio-transcription"].includes(
+              descriptor.operation,
+            ) &&
+            endpoint.encodings.length > 0 &&
+            endpoint.encodings.every((e) => descriptor.bodyEncodings.includes(e)) &&
+            endpoint.responseTypes.length > 0 &&
+            endpoint.responseTypes.every(
+              (type) =>
+                type === "application/json" ||
+                /^(audio|image|video|application)\/[a-z0-9.+-]+$/.test(type),
+            )
+          : ["embeddings", "rerank", "decision"].includes(descriptor.operation) &&
+            descriptor.bodyEncodings.includes("json");
+    if (!valid) throw new Error("Incompatible protocol feature: " + protocol);
+    implementations.set(protocol, endpoint);
+  }
+  const supported = [...entries.keys(), ...implementations.keys()].map((protocol) => ({
+    protocol,
+    feature: implementations.get(protocol)?.feature ?? "chat",
+    descriptor: modelEndpointDescriptor(protocol),
+  }));
   const registeredFamilies = Object.freeze([...familyImplementations.values()]);
   const registeredChats = Object.freeze([...entries.values()]);
   const registeredCatalogs = Object.freeze([...catalogById.values()]);
@@ -194,29 +249,36 @@ export function createProtocolRegistry(
     return entry;
   };
 
+  const features = {
+    chat: registeredChats,
+    catalog: registeredCatalogs,
+    "json-sync": Object.freeze(operations.filter((e) => e.feature === "json-sync")),
+    media: Object.freeze(operations.filter((e) => e.feature === "media")),
+    "async-task": Object.freeze(operations.filter((e) => e.feature === "async-task")),
+  };
   function list<K extends ProtocolFeatureKind>(kind: K): readonly ProtocolFeatureMap[K]["entry"][] {
-    if (kind === "chat") return registeredChats as readonly ProtocolFeatureMap[K]["entry"][];
-    return registeredCatalogs as readonly ProtocolFeatureMap[K]["entry"][];
+    return features[kind] as readonly ProtocolFeatureMap[K]["entry"][];
   }
 
   function find<K extends ProtocolFeatureKind>(
     kind: K,
     key: ProtocolFeatureMap[K]["key"],
   ): ProtocolFeatureMap[K]["entry"] | undefined {
-    if (kind === "chat") {
-      return entries.get(key as EndpointProtocol) as ProtocolFeatureMap[K]["entry"] | undefined;
-    }
-    return catalogById.get(key as CatalogProtocolId) as ProtocolFeatureMap[K]["entry"] | undefined;
+    if (kind === "catalog") return catalogById.get(key);
+    const protocol = key as EndpointProtocol;
+    if (kind === "chat") return entries.get(protocol);
+    const impl = implementations.get(protocol);
+    return impl?.feature === kind ? impl : undefined;
   }
-
   function resolve<K extends ProtocolFeatureKind>(
     kind: K,
     key: ProtocolFeatureMap[K]["key"],
   ): ProtocolFeatureMap[K]["entry"] {
-    if (kind === "chat") {
-      return resolveNativeChat(key as EndpointProtocol) as ProtocolFeatureMap[K]["entry"];
-    }
-    return resolveCatalog(key as CatalogProtocolId) as ProtocolFeatureMap[K]["entry"];
+    if (kind === "catalog") return resolveCatalog(key);
+    if (kind === "chat") return resolveNativeChat(key as EndpointProtocol);
+    const found = find(kind, key);
+    if (!found) throw new AppError("capability-unavailable", "未登记的协议实现：" + key);
+    return found;
   }
 
   const registry: ProtocolRegistry = {
@@ -224,9 +286,10 @@ export function createProtocolRegistry(
     find,
     resolve,
     supportedEndpoints(filter) {
-      return registeredChats
+      return supported
         .filter(
           (entry) =>
+            (!filter?.feature || entry.feature === filter.feature) &&
             (!filter?.operation || entry.descriptor.operation === filter.operation) &&
             (!filter?.family || entry.descriptor.protocolFamily === filter.family),
         )
@@ -237,6 +300,7 @@ export function createProtocolRegistry(
     findNativeFamily: (family) => familyImplementations.get(family),
     nativeFamilies: () => registeredFamilies,
     findFamilyCatalog: (family) => catalogByFamily.get(family),
+    catalogMetadata: (source) => catalogSources.get(source),
     findCatalog: (protocol) => catalogById.get(protocol),
     resolveCatalog,
   };
@@ -263,5 +327,12 @@ export function assertDistinctNativeRoutes(routes: readonly NativeRoute[]): void
 export const protocolRegistry: ProtocolRegistry = createProtocolRegistry(
   [openAiChat, openAiResponses, anthropicMessages, geminiGenerateContent],
   [openAiFamily, anthropicFamily, geminiFamily],
-  [openAiCatalog, anthropicCatalog, geminiCatalog, newApiCatalog, openRouterCatalog],
+  [
+    openAiCatalog,
+    anthropicCatalog,
+    geminiCatalog,
+    newApiCatalog,
+    openRouterCatalog,
+    openRouterKeyCatalog,
+  ],
 );

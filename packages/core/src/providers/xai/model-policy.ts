@@ -81,11 +81,11 @@ export const grokBuildModelPolicy: ProviderOfferingModelPolicy = {
   transformRequestPlan(plan) {
     let nextParameters = plan.parameters;
     let effectiveEffort =
-      plan.thinkingActive && !plan.consumedParameters.includes("effort")
+      plan.chat?.thinkingActive && !plan.consumedParameters.includes("effort")
         ? plan.parameters.effort
         : null;
 
-    if (plan.thinkingActive && !plan.consumedParameters.includes("effort")) {
+    if (plan.chat?.thinkingActive && !plan.consumedParameters.includes("effort")) {
       if (effectiveEffort) {
         rejectUnsupportedGrokEffort(plan.upstreamModelId, effectiveEffort);
       } else {
@@ -101,11 +101,11 @@ export const grokBuildModelPolicy: ProviderOfferingModelPolicy = {
       ...plan.constraints.requiredFields,
       stream: true,
     };
-    if (plan.thinkingActive && effectiveEffort) {
+    if (plan.chat?.thinkingActive && effectiveEffort) {
       requiredFields["reasoning.effort"] = effectiveEffort;
     }
 
-    const requiredArrayItems = plan.thinkingActive
+    const requiredArrayItems = plan.chat?.thinkingActive
       ? {
           ...plan.constraints.requiredArrayItems,
           include: [GROK_BUILD_REASONING_INCLUDE] as readonly JsonValue[],
@@ -125,7 +125,7 @@ export const grokBuildModelPolicy: ProviderOfferingModelPolicy = {
 
   transformProtocolRequest(draft, { plan }) {
     const existingInclude = Array.isArray(draft.body.include) ? draft.body.include : [];
-    const include = plan.thinkingActive
+    const include = plan.chat?.thinkingActive
       ? existingInclude.includes(GROK_BUILD_REASONING_INCLUDE)
         ? existingInclude
         : [...existingInclude, GROK_BUILD_REASONING_INCLUDE]

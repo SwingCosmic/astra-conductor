@@ -38,11 +38,15 @@ export interface NativeDestination {
   readonly headers: Readonly<Record<string, string>>;
 }
 
-export interface NativeDispatch extends NativeDestination {
+interface DispatchTarget extends NativeDestination {
   readonly upstreamModelId: string;
-  readonly stream: boolean;
-  readonly bytes: ArrayBuffer;
+  readonly responseTypes: readonly string[];
 }
+export type NativePayload =
+  | { readonly method: "POST"; readonly contentType: string; readonly bytes: ArrayBuffer }
+  | { readonly method: "GET"; readonly contentType?: never; readonly bytes?: never };
+export type NativeDispatch = DispatchTarget & NativePayload;
+export type NativePost = DispatchTarget & Extract<NativePayload, { method: "POST" }>;
 
 /** Snapshots the verified route identity required to bind a prepared plan to later attempts. */
 export function createNativeBinding(route: ModelRoute): NativeBinding {
@@ -83,6 +87,37 @@ export function assertMatchingNativeBinding(
   }
 }
 
+export async function readBoundedNativeBody(
+  body: ReadableStream<Uint8Array> | null,
+  limit: number,
+) {
+  const reader = body?.getReader();
+  if (!reader) throw invalidNative("缺少原生请求体");
+  let count = 0;
+  const pieces: Uint8Array[] = [];
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      count += next.value.byteLength;
+      if (count > limit) {
+        await reader.cancel();
+        throw invalidNative("请求体超过大小限制");
+      }
+      pieces.push(next.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(count);
+  let offset = 0;
+  for (const piece of pieces) {
+    bytes.set(piece, offset);
+    offset += piece.length;
+  }
+  return bytes;
+}
+
 /** Reads one bounded JSON chat request, parses endpoint intent, and checks family version headers. */
 export async function readNativeChat(
   entry: NativeChatEntry,
@@ -98,30 +133,7 @@ export async function readNativeChat(
   if (Number(request.headers.get("content-length")) > MAX_NATIVE_CHAT_BYTES) {
     throw invalidNative("请求体超过大小限制");
   }
-  const reader = request.body?.getReader();
-  if (!reader) throw invalidNative("缺少原生请求体");
-  let count = 0;
-  const pieces: Uint8Array[] = [];
-  try {
-    for (;;) {
-      const next = await reader.read();
-      if (next.done) break;
-      count += next.value.byteLength;
-      if (count > MAX_NATIVE_CHAT_BYTES) {
-        await reader.cancel();
-        throw invalidNative("请求体超过大小限制");
-      }
-      pieces.push(next.value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(count);
-  let offset = 0;
-  for (const piece of pieces) {
-    bytes.set(piece, offset);
-    offset += piece.length;
-  }
+  const bytes = await readBoundedNativeBody(request.body, MAX_NATIVE_CHAT_BYTES);
   let raw: unknown;
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -162,7 +174,7 @@ export function prepareNativeChat(
   prepared: PreparedNativePlan,
   route: ModelRoute,
   registry: ProtocolRegistry = protocolRegistry,
-): NativeDispatch {
+): NativePost {
   if (parsed.protocol !== prepared.binding.protocol) {
     throw new AppError("conflict", "请求入口与准备上下文的协议不符");
   }
@@ -194,7 +206,9 @@ export function prepareNativeChat(
     query: Object.freeze({ ...prepared.fixedQuery, ...target.query }),
     headers: prepared.ruleHeaders,
     upstreamModelId: prepared.plan.upstreamModelId,
-    stream: parsed.stream,
+    method: "POST" as const,
+    contentType: "application/json",
+    responseTypes: parsed.stream ? ["text/event-stream", "application/json"] : ["application/json"],
     bytes,
   });
 }

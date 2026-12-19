@@ -5,6 +5,9 @@ import type { FamilyCatalogProtocol } from "../types.js";
 /** Anthropic protocol-level key catalog: GET {root}/models paginated with `after_id`. */
 export const anthropicCatalog: FamilyCatalogProtocol = {
   protocol: "anthropic",
+  auth: "account-key",
+  scope: "protocol-family",
+  authoritativeMembership: true,
   source: "anthropic",
   family: "anthropic",
   maxBytes: 4 * 1024 * 1024,

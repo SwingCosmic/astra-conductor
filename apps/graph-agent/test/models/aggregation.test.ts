@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   compileStoredModel,
+  filterCatalogByActiveBindings,
+  mergeAccountCatalog,
   effectiveFactsForFamily,
   mergeFields,
   provided,
@@ -118,5 +120,25 @@ describe("catalog field precedence", () => {
       },
     });
     expect(clean).toEqual({ modelType: "text-llm" });
+  });
+});
+
+describe("account membership", () => {
+  it("drops legacy public snapshots and invalidates site permissions on credential rotation", () => {
+    const entries = [{ modelId: "visible", displayName: "Visible", facts: {}, prices: [] }];
+    const common = { entries, fetchedAt: "2026-01-01", catalogRevision: "revision" };
+    const legacy = mergeAccountCatalog(undefined, [
+      { ...common, source: "openrouter-catalog", bindingRevision: null },
+    ]);
+    expect(legacy.models).toEqual([]);
+    const active = new Map([["openai", "current"]] as const);
+    expect(filterCatalogByActiveBindings(legacy, active)).toBeUndefined();
+    const current = mergeAccountCatalog(legacy, [
+      { ...common, source: "openrouter-key", bindingRevision: "current" },
+    ]);
+    expect(filterCatalogByActiveBindings(current, active)?.models).toHaveLength(1);
+    expect(
+      filterCatalogByActiveBindings(current, new Map([["openai", "rotated"]])),
+    ).toBeUndefined();
   });
 });

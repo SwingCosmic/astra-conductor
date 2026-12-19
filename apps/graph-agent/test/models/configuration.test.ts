@@ -683,16 +683,21 @@ describe("v6 unified model storage and split list/detail APIs", () => {
     ]);
   });
 
-  it("uses OpenRouter vendor-full discovery without calling /v1/models", async () => {
+  it("filters OpenRouter public discovery by authenticated site membership", async () => {
+    let keyStatus = 200;
+    let authorized = ["openai/gpt-4.1-mini"];
     const requestedUrls: string[] = [];
     const graph = await fixture(await temporaryDirectory(), cipher(), {
       http: {
         async fetch(url) {
           const href = String(url);
           requestedUrls.push(href);
+          if (href === "https://openrouter.ai/api/v1/models/user?output_modalities=all")
+            return Response.json({ data: authorized.map((id) => ({ id })) }, { status: keyStatus });
           expect(href).toBe("https://openrouter.ai/api/v1/models?output_modalities=all");
           return Response.json({
             data: [
+              { id: "hidden/model" },
               {
                 id: "openai/gpt-4.1-mini",
                 name: "GPT-4.1 Mini",
@@ -719,7 +724,10 @@ describe("v6 unified model storage and split list/detail APIs", () => {
 
     const refresh = await graph.command(prefix + "catalogs/refresh", { accountId: conn.accountId });
     expect(refresh.status).toBe(200);
-    expect(requestedUrls).toEqual(["https://openrouter.ai/api/v1/models?output_modalities=all"]);
+    expect(requestedUrls.sort()).toEqual([
+      "https://openrouter.ai/api/v1/models/user?output_modalities=all",
+      "https://openrouter.ai/api/v1/models?output_modalities=all",
+    ]);
     expect(requestedUrls.some((u) => /\/v1\/models$/.test(u))).toBe(false);
     const list = await graph.listModels({
       providerId: "openrouter",
@@ -729,5 +737,22 @@ describe("v6 unified model storage and split list/detail APIs", () => {
     });
     expect(list.discoveryMode).toBe("vendor-full");
     expect(list.items.map((i) => i.modelId)).toEqual(["openai/gpt-4.1-mini"]);
+    const reload = () => graph.command(prefix + "catalogs/refresh", { accountId: conn.accountId });
+    const ids = async () =>
+      (
+        await graph.listModels({
+          providerId: "openrouter",
+          offeringId: "openrouter-api-key",
+          accountId: conn.accountId,
+          scope: "account",
+        })
+      ).items.map((i) => i.modelId);
+    keyStatus = 403;
+    expect((await reload()).ok).toBe(false);
+    expect(await ids()).toEqual(["openai/gpt-4.1-mini"]);
+    keyStatus = 200;
+    authorized = [];
+    expect((await reload()).ok).toBe(true);
+    expect(await ids()).toEqual([]);
   });
 });

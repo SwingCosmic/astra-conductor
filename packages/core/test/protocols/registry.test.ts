@@ -44,6 +44,9 @@ function family(name: ProtocolFamily): NativeFamily {
 function familyCatalog(name: ProtocolFamily, path = "models"): CatalogProtocol {
   return {
     protocol: name,
+    auth: "account-key",
+    scope: "protocol-family",
+    authoritativeMembership: true,
     source: name as CatalogProtocol["source"],
     family: name,
     maxBytes: 1024 * 1024,
@@ -62,6 +65,9 @@ function anonymousCatalog(
 ): CatalogProtocol {
   return {
     protocol,
+    auth: "anonymous",
+    scope: "provider-site",
+    authoritativeMembership: false,
     source: protocol === "new-api" ? "site-catalog" : "openrouter-catalog",
     maxBytes: 1024 * 1024,
     page: () => ({ relativePath: "catalog", query: {} }),

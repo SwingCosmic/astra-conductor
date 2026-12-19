@@ -22,13 +22,13 @@ import {
 } from "../../src/internal.js";
 
 describe("catalog protocol feature", () => {
-  it("exposes all five built-in catalogs through protocolRegistry and rejects unknown IDs", () => {
+  it("exposes all six built-in catalogs through protocolRegistry and rejects unknown IDs", () => {
     expect(protocolRegistry.findFamilyCatalog("openai")).toBe(openAiCatalog);
     expect(protocolRegistry.findFamilyCatalog("anthropic")).toBe(anthropicCatalog);
     expect(protocolRegistry.findFamilyCatalog("gemini")).toBe(geminiCatalog);
     expect(protocolRegistry.findCatalog("new-api")).toBe(newApiCatalog);
     expect(protocolRegistry.findCatalog("openrouter")).toBe(openRouterCatalog);
-    expect(protocolRegistry.list("catalog")).toHaveLength(5);
+    expect(protocolRegistry.list("catalog")).toHaveLength(6);
     expect(protocolRegistry.supportedEndpoints({ operation: "chat", family: "openai" })).toEqual([
       "openai-chat",
       "openai-responses",
@@ -132,6 +132,9 @@ describe("catalog protocol feature", () => {
       formatError: (detail) => ({ error: detail }),
     };
     const fictionalCatalog: CatalogProtocol<DiscoveredModel, undefined> = {
+      auth: "account-key",
+      scope: "protocol-family",
+      authoritativeMembership: true,
       protocol: "openai",
       source: "openai",
       family: "openai",

@@ -182,6 +182,9 @@ export type RouterModel = ReturnType<typeof parseRouterModel>;
 /** OpenRouter site-level public catalog: anonymous GET https://openrouter.ai/api/v1/models?output_modalities=all. */
 export const openRouterCatalog: CatalogProtocol<RouterModel, undefined> = {
   protocol: "openrouter",
+  auth: "anonymous",
+  scope: "provider-site",
+  authoritativeMembership: false,
   source: "openrouter-catalog",
   maxBytes: 16 * 1024 * 1024,
   defaultTimeoutMs: 15_000,
@@ -206,6 +209,9 @@ export const openRouterCatalog: CatalogProtocol<RouterModel, undefined> = {
       seen.add(id);
     }
     return { entries: body.data, hasMore: false, data: undefined };
+  },
+  toModel(row) {
+    return row.model;
   },
   parseModel(entry, read) {
     return parseRouterModel(entry, read.revision, read.observedAt);

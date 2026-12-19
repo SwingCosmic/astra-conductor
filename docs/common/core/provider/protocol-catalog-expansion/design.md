@@ -1,6 +1,6 @@
 # 协议特性与模型目录扩展设计
 
-**状态：待实施。** 起点为已完成[原生代理重构](../../../../graph-agent/native-proxy-refactor/implementation-plan.md)的当前代码基线：四个聊天 POST 与五个目录协议已落在 `packages/core/src/protocols/`，`ProtocolRegistry` 已提供按特性类型筛选的能力（`list`、`find`、`resolve`、`supportedEndpoints`），请求读取与聊天传输已收拢到 `packages/core/src/native-proxy/`。本专项解决两类扩展需求：一是落地中转站站点级 Key 权限过滤并清除 GraphAgent 目录侧的硬编码分支；二是为非聊天模型协议建立特性接口并解耦传输底座。任务顺序与验收见同目录[实施方案](./implementation-plan.md)。
+**状态：第一批已实施，第二批待接入。** 起点为已完成[原生代理重构](../../../../graph-agent/native-proxy-refactor/implementation-plan.md)的当前代码基线：四个聊天 POST 与五个目录协议已落在 `packages/core/src/protocols/`，`ProtocolRegistry` 已提供按特性类型筛选的能力（`list`、`find`、`resolve`、`supportedEndpoints`），请求读取与聊天传输已收拢到 `packages/core/src/native-proxy/`。本专项解决两类扩展需求：一是落地中转站站点级 Key 权限过滤并清除 GraphAgent 目录侧的硬编码分支；二是为非聊天模型协议建立特性接口并解耦传输底座。任务顺序与验收见同目录[实施方案](./implementation-plan.md)。
 
 [起点与待解决问题](#1-起点与待解决问题) · [目录接口与供应商发现模型](#2-目录接口与供应商发现模型) · [中转站权限过滤与合并规则](#3-中转站权限过滤与合并规则) · [消除产品侧目录分支](#4-消除产品侧目录分支) · [非聊天协议特性与传输解耦](#5-非聊天协议特性与传输解耦) · [推演样例](#6-推演样例)
 
@@ -97,7 +97,7 @@ interface CatalogDiscoverySpec {
 | Key 目录失败 | 权限集合无法确认，本次刷新不以公共目录覆盖已保存的账号可用模型集合，保留上次成功快照并报告对应来源错误 |
 | 某协议族被 `skipCatalogFamilies` 或 `familyCatalog === "none"` 跳过 | 跳过该协议的目录请求，不记为来源错误；其余已配置协议照常并发拉取并取并集 |
 
-**待决项（阶段一实施前核对）。** OpenRouter 不区分协议的 API Key 权限过滤接口（如 `/api/v1/models/user` 或带账号 Bearer 凭据访问的授权端点响应差异、字段格式、限流与 401/403 错误语义）需在实施阶段一前对照 OpenRouter 官方文档与实测样本确认，再落入 `protocols/openrouter/key-catalog.ts`。
+**第一批接口选择。** 按 [OpenRouter OpenAPI 的 `listModelsUser`](https://openrouter.ai/openapi.json) 使用 Bearer 请求 `GET /api/v1/models/user?output_modalities=all`，省略分页参数读取完整集合。该接口按用户偏好、隐私与访问规则过滤，用于账号目录成员判定。实际调用仍由上游逐次授权。401 和 403 记为认证错误，429 记为可重试的限流错误，均保留同一绑定的上次成功快照。
 
 ### 3.3 目录合并优先级
 

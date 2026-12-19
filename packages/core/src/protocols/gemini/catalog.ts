@@ -63,6 +63,9 @@ function parseGeminiModel(value: unknown): DiscoveredModel {
 /** Gemini protocol-level key catalog: GET {root}/models paginated with `pageToken`, supporting compatible `data` lists. */
 export const geminiCatalog: FamilyCatalogProtocol = {
   protocol: "gemini",
+  auth: "account-key",
+  scope: "protocol-family",
+  authoritativeMembership: true,
   source: "gemini",
   family: "gemini",
   maxBytes: 4 * 1024 * 1024,

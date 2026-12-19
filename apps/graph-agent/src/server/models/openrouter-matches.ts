@@ -43,10 +43,12 @@ export class OpenRouterMatches {
       throw new ContractValidationError("自定义接入仅支持账号配置", "scope");
     if (input.operation !== operationForModelType(input.modelType))
       throw new ContractValidationError("操作与模型类型不一致", "operation");
-    const snapshot = await this.catalog.publicCatalog.read(this.options.http, null, undefined, {
-      maxAgeMs: 60_000,
-      allowStale: false,
-    });
+    const snapshot = await this.catalog.readers
+      .get("openrouter")
+      .read(this.options.http, null, undefined, {
+        maxAgeMs: 60_000,
+        allowStale: false,
+      });
     this.bindings.settings(input);
     this.bindings.validateRefSelection(input, input.selection);
     const detail = this.views.readModelDetail({

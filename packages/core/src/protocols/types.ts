@@ -88,7 +88,7 @@ export interface NativeChatEntry {
   readonly family: NativeFamily;
 }
 
-export type CatalogProtocolId = ProtocolFamily | "new-api" | "openrouter";
+export type CatalogProtocolId = string;
 
 export interface CatalogPage<TData = undefined> {
   /** Raw entries for the current page; vendor policies may replace or filter them. */
@@ -111,21 +111,52 @@ export type CatalogModelReadContext<TData = undefined> = TData extends undefined
   ? CatalogReadContext
   : CatalogReadContext & TData;
 
-export interface CatalogProtocol<TRow = unknown, TData = unknown> {
-  readonly protocol: CatalogProtocolId;
+export interface CatalogProtocolMeta {
+  readonly auth: "anonymous" | "account-key";
+  readonly scope: "protocol-family" | "provider-site";
+  readonly authoritativeMembership: boolean;
   readonly source: ModelCatalogSourceKind;
   readonly family?: ProtocolFamily;
+}
+export interface CatalogProtocol<TRow = unknown, TData = unknown> extends CatalogProtocolMeta {
+  readonly protocol: CatalogProtocolId;
   readonly maxBytes: number;
   readonly defaultTimeoutMs?: number;
   readonly root?: string;
   page(cursor: string | null): NativeTarget;
   parsePage(raw: unknown): CatalogPage<TData>;
+  toModel?(row: TRow): DiscoveredModel;
   parseModel(entry: unknown, read: CatalogModelReadContext<TData>): TRow;
 }
 
 export type FamilyCatalogProtocol = CatalogProtocol<DiscoveredModel, undefined>;
 
+interface OperationProtocol {
+  readonly protocol: EndpointProtocol;
+  target(upstreamModelId: string): NativeTarget;
+  validate(body: Readonly<Record<string, unknown>>, plan: RequestPlan): void;
+}
+export interface JsonSyncProtocol extends OperationProtocol {
+  readonly feature: "json-sync";
+}
+export interface MediaProtocol extends OperationProtocol {
+  readonly feature: "media";
+  readonly encodings: readonly ("json" | "multipart")[];
+  readonly responseTypes: readonly string[];
+}
+export type TaskStatus = "pending" | "complete" | "failed";
+export interface AsyncTaskProtocol extends OperationProtocol {
+  readonly feature: "async-task";
+  taskId(response: unknown): string;
+  statusTarget(id: string): NativeTarget;
+  status(response: unknown): TaskStatus;
+  resultTarget(id: string, status: unknown): NativeTarget;
+}
+export type OperationImplementation = JsonSyncProtocol | MediaProtocol | AsyncTaskProtocol;
 export interface ProtocolFeatureMap {
+  readonly "json-sync": { readonly key: EndpointProtocol; readonly entry: JsonSyncProtocol };
+  readonly media: { readonly key: EndpointProtocol; readonly entry: MediaProtocol };
+  readonly "async-task": { readonly key: EndpointProtocol; readonly entry: AsyncTaskProtocol };
   readonly chat: { readonly key: EndpointProtocol; readonly entry: NativeChatEntry };
   readonly catalog: { readonly key: CatalogProtocolId; readonly entry: CatalogProtocol };
 }
@@ -133,6 +164,7 @@ export interface ProtocolFeatureMap {
 export type ProtocolFeatureKind = keyof ProtocolFeatureMap;
 
 export interface EndpointFilter {
+  readonly feature?: Exclude<ProtocolFeatureKind, "catalog">;
   readonly operation?: ProviderOperation;
   readonly family?: ProtocolFamily;
 }

@@ -211,7 +211,7 @@ export class ChatCandidates {
       const policy = this.bindings.getPolicy(account.provider, account.offeringId);
       const real = this.bindings.realRoutes(account);
       const routes = this.bindings.catalogRoutes(account);
-      if (!routes.length && !policy?.discoveryMode) continue;
+      if (!routes.length && !policy?.discovery) continue;
       const mode = this.catalog.discoveryMode(account, real);
       const catalog = this.catalog.readAccountCatalog(account, routes);
       const sources = this.catalog.buildSourceSummaries(account, catalog, real);

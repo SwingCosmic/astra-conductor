@@ -4,7 +4,7 @@ import {
   endpointProtocols,
   parseHttpBaseUrl,
   type ActionAvailability,
-  type CatalogDiscoveryMode,
+  type ProtocolFamily,
   type EndpointDeclarationState,
   type EndpointProtocol,
   type JsonValue,
@@ -24,7 +24,7 @@ import type { Account, CredentialEnvelope } from "../models.js";
 import type { HttpPort } from "../ports.js";
 import { protocolRegistry, type ProtocolRegistry } from "../protocols/registry.js";
 import { readPath } from "../protocols/shared.js";
-import type { CatalogPage } from "../protocols/types.js";
+import type { CatalogProtocolId, CatalogPage } from "../protocols/types.js";
 import type { CatalogReader } from "./model-discovery.js";
 
 export type { CatalogPage };
@@ -108,6 +108,12 @@ export interface ModelChatUsage {
   reasoningTokens?: number;
 }
 
+export interface ChatPlanExtension {
+  readonly thinkingActive: boolean;
+  readonly suppressEffortField?: boolean;
+  readonly suppressSummaryRequest?: boolean;
+}
+
 export interface RequestPlanConstraints {
   readonly requiredFields: Record<string, JsonValue>;
   readonly forbiddenFields: readonly string[];
@@ -120,11 +126,9 @@ export interface RequestPlan {
   readonly localModelId: string;
   readonly upstreamModelId: string;
   readonly parameters: ModelParameters;
-  readonly thinkingActive: boolean;
+  readonly chat?: ChatPlanExtension;
   readonly consumedParameters: readonly ("effort" | "window")[];
   readonly outputLimitField?: "max_tokens" | "max_completion_tokens";
-  readonly suppressEffortField?: boolean;
-  readonly suppressSummaryRequest?: boolean;
   readonly constraints: RequestPlanConstraints;
   readonly warnings: readonly { code: string; message: string }[];
 }
@@ -209,7 +213,7 @@ export interface AuthHeadersContext {
   readonly account: Account;
   readonly envelope: CredentialEnvelope | null;
   readonly route: ModelRoute;
-  readonly operation: "chat" | "models";
+  readonly operation: ProviderOperation | "models";
   readonly modelId?: string;
   readonly secret: string;
 }
@@ -222,6 +226,13 @@ export interface UsageTransformContext {
   readonly rawResponse: unknown;
 }
 
+export interface CatalogDiscoverySpec {
+  readonly kind: "publisher" | "relay" | "manual-only";
+  readonly publicCatalog?: CatalogProtocolId;
+  readonly siteKeyCatalog?: CatalogProtocolId;
+  readonly skipCatalogFamilies?: readonly ProtocolFamily[];
+}
+
 /**
  * Core internal model policy: flat isomorphic (current, context) => next callbacks
  * supporting single-policy execution and explicit multi-policy chaining.
@@ -231,8 +242,7 @@ export interface ProviderOfferingModelPolicy {
   /** Static route configuration projected to connection dialogs and server validation. */
   readonly routeConfig?: OfferingRouteConfig;
   /** Explicit catalog discovery mode decoupled from inference protocol families. */
-  readonly discoveryMode?: CatalogDiscoveryMode;
-  readonly publicCatalogProvider?: string;
+  readonly discovery?: CatalogDiscoverySpec;
   readonly requiresEndpointDeclaration?: boolean;
   readonly catalogMode?: "native" | "vendor" | "none";
   /** Additional endpoint protocols discoverable beyond standard chat endpoints. */
@@ -313,9 +323,10 @@ export function buildBaseRequestPlan(
   localModelId: string,
   modelFacts: Partial<ModelFacts> = {},
   modelParameters: ModelParameters,
+  chat = true,
 ): RequestPlan {
   const thinkingDisabled =
-    modelParameters.thinkingEnabled === false || modelFacts.reasoningMode === "none";
+    chat && (modelParameters.thinkingEnabled === false || modelFacts.reasoningMode === "none");
   const parameters: ModelParameters = thinkingDisabled
     ? {
         ...modelParameters,
@@ -327,7 +338,7 @@ export function buildBaseRequestPlan(
     localModelId,
     upstreamModelId: localModelId,
     parameters,
-    thinkingActive: !thinkingDisabled,
+    ...(chat && { chat: { thinkingActive: !thinkingDisabled } }),
     consumedParameters: [],
     constraints: {
       requiredFields: {},

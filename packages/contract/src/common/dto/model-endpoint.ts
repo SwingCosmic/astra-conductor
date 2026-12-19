@@ -530,13 +530,18 @@ export type CatalogDiscoveryMode =
   | "protocol-native"
   | "manual-only";
 
-/** 目录数据来源：原生协议目录或平台公开目录。 */
-export type ModelCatalogSourceKind = ProtocolFamily | "site-catalog" | "openrouter-catalog";
+/** 目录数据来源：协议族目录、站点公共目录或站点 Key 目录。 */
+export type ModelCatalogSourceKind =
+  | ProtocolFamily
+  | "site-catalog"
+  | "openrouter-catalog"
+  | "openrouter-key";
 
 export const modelCatalogSources = [
   ...protocolFamilies,
   "site-catalog",
   "openrouter-catalog",
+  "openrouter-key",
 ] as const;
 
 /** 上游响应是否返回端点声明；未返回时全部模型记为「未返回端点声明」。 */
