@@ -6,6 +6,10 @@
   "type": "module",
   "main": "dist/platform/electron/main.js",
   "scripts": {
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "lint:ui": "eslint ui",
+    "lint:server": "eslint src/server",
     "icons:generate": "node scripts/run-icon-generator.mjs",
     "build": "tsc -p tsconfig.build.json && vite build --config ui/vite.config.ts && node scripts/build.mjs",
     "typecheck": "tsc --noEmit && vue-tsc --noEmit -p ui/tsconfig.json",

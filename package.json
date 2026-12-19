@@ -4,9 +4,12 @@
   "type": "module",
   "packageManager": "pnpm@10.34.4",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.24.0 || >=24.0.0"
   },
   "scripts": {
+    "lint": "pnpm lint:root && pnpm -r --no-bail run lint",
+    "lint:fix": "pnpm lint:root --fix && pnpm -r --no-bail run lint:fix",
+    "lint:root": "eslint --config eslint.config.js .",
     "build": "pnpm build:core && pnpm --filter @astra-conductor/polyquota build && pnpm --filter @astra-conductor/graph-agent build",
     "test": "pnpm --filter @astra-conductor/credentials test && pnpm --filter @astra-conductor/contract test && pnpm --filter @astra-conductor/core test && pnpm --filter @astra-conductor/shared-ui test && pnpm --filter @astra-conductor/polyquota test && pnpm --filter @astra-conductor/graph-agent test",
     "typecheck": "pnpm --filter @astra-conductor/credentials typecheck && pnpm --filter @astra-conductor/contract typecheck && pnpm --filter @astra-conductor/core typecheck && pnpm --filter @astra-conductor/shared-ui typecheck && pnpm --filter @astra-conductor/polyquota typecheck && pnpm --filter @astra-conductor/graph-agent typecheck",
@@ -29,6 +32,14 @@
     "test:core": "pnpm --filter @astra-conductor/credentials test && pnpm --filter @astra-conductor/contract test && pnpm --filter @astra-conductor/core test && pnpm --filter @astra-conductor/shared-ui test"
   },
   "devDependencies": {
+    "@eslint/js": "catalog:",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "eslint-plugin-vue": "catalog:",
+    "globals": "catalog:",
+    "typescript-eslint": "catalog:",
+    "vue-eslint-parser": "catalog:",
     "prettier": "catalog:",
     "typescript": "catalog:"
   },

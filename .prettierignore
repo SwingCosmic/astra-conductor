@@ -1,9 +1,6 @@
 references
 packages/core/src/vendor/omniroute
 docs
-dist
-release
-coverage
 pnpm-lock.yaml
-apps/polyquota/renderer
-apps/graph-agent/renderer/app.js
+/.agents/
+/apps/graph-agent/resources/model-presets/**/*.json

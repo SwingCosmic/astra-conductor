@@ -12,11 +12,7 @@ Before adding or changing documentation, read the [documentation guide](./docs/d
 
 ## Build, Test, and Development Commands
 
-Use Node.js 22.12 or newer and pnpm 10. When Node 18/20 is the system default, prepend the configured Node 24 installation:
-
-```powershell
-$env:Path = "$env:NODE24_HOME;$env:Path"
-```
+Use Node.js 22.x (22.24.0 or later in that line) or Node.js 24+ with pnpm 10.
 
 - `pnpm dev:polyquota`: build prerequisites and launch Electron.
 - `pnpm dev:graph-agent`: build prerequisites and launch the independent GraphAgent shell.
