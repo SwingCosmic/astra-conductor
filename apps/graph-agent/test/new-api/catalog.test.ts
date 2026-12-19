@@ -5,7 +5,12 @@ import {
   type PublicConnection,
 } from "@astra-conductor/contract/graph-agent";
 
-import { fictionalSecret, temporaryDirectory, cipher, fixture } from "../helpers/graph-server.js";
+import {
+  fictionalSecret,
+  temporaryDirectory,
+  cipher,
+  fixture,
+} from "../helpers/graph-server.js";
 
 describe("New API site and account model catalogs", () => {
   it("browses a subpath installation before adding a key and limits discovery by key and endpoint", async () => {
@@ -61,10 +66,14 @@ describe("New API site and account model catalogs", () => {
     };
     const provider = (
       await (
-        await graph.command(customRoot + "/create", { ...draft, operationId: "new-api-directory" })
+        await graph.command(customRoot + "/create", {
+          ...draft,
+          operationId: "new-api-directory",
+        })
       ).json()
     ).value;
-    const path = customRoot + "/" + provider.providerId + "/offerings/tenant/catalog?revision=";
+    const path =
+      customRoot + "/" + provider.providerId + "/offerings/tenant/catalog?revision=";
     const listing = await (await graph.app.request(path + provider.revision)).json();
     expect(listing.ok).toBe(true);
     expect(listing.value.map((m: { modelId: string }) => m.modelId)).toEqual([
@@ -72,7 +81,10 @@ describe("New API site and account model catalogs", () => {
       "chat",
       "responses",
     ]);
-    expect(listing.value[1].billing).toMatchObject({ kind: "per-request", modelPrice: 0.1 });
+    expect(listing.value[1].billing).toMatchObject({
+      kind: "per-request",
+      modelPrice: 0.1,
+    });
     const connection: PublicConnection = (
       await (
         await graph.command("/api/v1/accounts/connections/create", {
@@ -100,11 +112,13 @@ describe("New API site and account model catalogs", () => {
         scope: "account",
         protocol: "openai-chat",
       });
-      expect(list.items.map((e) => e.modelId)).toEqual(["chat"]);
+      expect(list.items.map(e => e.modelId)).toEqual(["chat"]);
     };
     await refresh();
     publicPricing = false;
-    expect((await (await graph.app.request(path + provider.revision)).json()).ok).toBe(false);
+    expect((await (await graph.app.request(path + provider.revision)).json()).ok).toBe(
+      false,
+    );
     await refresh();
     const edit = await graph.command(customRoot + "/edit", {
       ...draft,
@@ -113,9 +127,9 @@ describe("New API site and account model catalogs", () => {
       expectedRevision: provider.revision,
     });
     expect(edit.status).toBe(200);
-    expect((await (await graph.app.request(path + provider.revision)).json()).error.code).toBe(
-      "conflict",
-    );
+    expect(
+      (await (await graph.app.request(path + provider.revision)).json()).error.code,
+    ).toBe("conflict");
     await graph.services.stop();
     const reopened = await fixture(directory, protection, { http });
     publicPricing = true;
@@ -139,7 +153,10 @@ describe("New API site and account model catalogs", () => {
             return Response.json({
               success: true,
               supported_endpoint: { fx: { method: "POST", path: "/v1/fx" } },
-              data: [{ model_name: "Echo", context_length: 128000 }, { model_name: "public-only" }],
+              data: [
+                { model_name: "Echo", context_length: 128000 },
+                { model_name: "public-only" },
+              ],
             });
           }
           const anthropic = !!new Headers(init?.headers).get("x-api-key");
@@ -157,7 +174,9 @@ describe("New API site and account model catalogs", () => {
                   },
             );
           if (u.searchParams.has("after") || u.searchParams.has("after_id"))
-            return Response.json({ data: [{ id: "future", supported_endpoint_types: ["fx"] }] });
+            return Response.json({
+              data: [{ id: "future", supported_endpoint_types: ["fx"] }],
+            });
           return Response.json({
             data: [
               {
@@ -195,7 +214,7 @@ describe("New API site and account model catalogs", () => {
               "openai-responses",
               "anthropic-messages",
               "gemini-generate-content",
-            ].map((protocol) => ({
+            ].map(protocol => ({
               protocol,
               baseUrl: base + (protocol.startsWith("gemini") ? "/v1beta" : "/v1"),
             })),
@@ -221,7 +240,8 @@ describe("New API site and account model catalogs", () => {
     const command = async (action: string, data: object) =>
       (await graph.command(prefix + action, { ...data })).json();
     const read = async () =>
-      (await (await graph.app.request(prefix + "snapshot")).json()).value as GraphModelSnapshot;
+      (await (await graph.app.request(prefix + "snapshot")).json())
+        .value as GraphModelSnapshot;
     let snap = await read();
     const refresh = async () => command("catalogs/refresh", { accountId });
     const firstRefresh = await refresh();
@@ -239,23 +259,28 @@ describe("New API site and account model catalogs", () => {
       });
     expect(Object.fromEntries(calls)).toEqual({ gemini: 2, anthropic: 2, openai: 2 });
     expect(siteReads).toBe(1);
-    expect((await listAll()).items.map((m) => m.modelId).sort()).toEqual([
+    expect((await listAll()).items.map(m => m.modelId).sort()).toEqual([
       "Echo",
       "echo",
       "future",
     ]);
     let echo = await readDetail("Echo");
-    expect(echo.summaryFields.contextWindow).toEqual({ source: "site-catalog", value: 128000 });
+    expect(echo.summaryFields.contextWindow).toEqual({
+      source: "site-catalog",
+      value: 128000,
+    });
     expect(
-      echo.familyVariants.find((v) => v.protocolFamily === "anthropic")?.effectiveFields
+      echo.familyVariants.find(v => v.protocolFamily === "anthropic")?.effectiveFields
         .contextWindow?.value,
     ).toBe(200000);
     expect(
-      echo.familyVariants.find((v) => v.protocolFamily === "openai")?.effectiveFields.contextWindow
-        ?.source,
+      echo.familyVariants.find(v => v.protocolFamily === "openai")?.effectiveFields
+        .contextWindow?.source,
     ).toBe("site-catalog");
-    expect(echo.fieldConflicts[0].values.map((v) => v.value)).toEqual([128000, 90000, 200000]);
-    expect(echo.sources.find((s) => s.kind === "gemini")?.rawModelId).toBe("models/Echo");
+    expect(echo.fieldConflicts[0].values.map(v => v.value)).toEqual([
+      128000, 90000, 200000,
+    ]);
+    expect(echo.sources.find(s => s.kind === "gemini")?.rawModelId).toBe("models/Echo");
     const future = await readDetail("future");
     expect(future.endpointDeclarations[0]).toMatchObject({
       adaptation: "unadapted",
@@ -263,7 +288,7 @@ describe("New API site and account model catalogs", () => {
     });
     expect(future.endpointSupport.effectiveEndpoints).toEqual([]);
     const effective = async () =>
-      (await readDetail("Echo")).endpointSupport.effectiveEndpoints.map((e) => e.protocol);
+      (await readDetail("Echo")).endpointSupport.effectiveEndpoints.map(e => e.protocol);
     expect(await effective()).toEqual(
       expect.arrayContaining(["openai-responses", "anthropic-messages"]),
     );
@@ -300,7 +325,9 @@ describe("New API site and account model catalogs", () => {
     snap = await read();
     expect(await effective()).toEqual(["anthropic-messages"]);
     expect(
-      (await readDetail("Echo")).endpointSupport.autoAvailableEndpoints.map((e) => e.protocol),
+      (await readDetail("Echo")).endpointSupport.autoAvailableEndpoints.map(
+        e => e.protocol,
+      ),
     ).toContain("openai-chat");
     snap = (await save(null)).value;
     expect(await effective()).toContain("openai-chat");
@@ -313,7 +340,7 @@ describe("New API site and account model catalogs", () => {
     expect((await listAll()).incomplete).toBe(true);
     echo = await readDetail("Echo");
     expect(echo.summaryFields.contextWindow?.value).toBe(128000);
-    expect(echo.endpointSupport.effectiveEndpoints.map((e) => e.protocol)).toContain(
+    expect(echo.endpointSupport.effectiveEndpoints.map(e => e.protocol)).toContain(
       "anthropic-messages",
     );
   });
@@ -325,7 +352,8 @@ describe("New API site and account model catalogs", () => {
     let overLimit = false;
     const http: GraphServicesOptions["http"] = {
       async fetch(url) {
-        if (String(url) === base + "/api/pricing") return new Response("private", { status: 403 });
+        if (String(url) === base + "/api/pricing")
+          return new Response("private", { status: 403 });
         expect(String(url)).toBe(base + "/v1/models");
         return Response.json({
           object: "list",
@@ -333,7 +361,10 @@ describe("New API site and account model catalogs", () => {
             ? [
                 {
                   id: "wide-model",
-                  supported_endpoint_types: Array.from({ length: 257 }, (_, i) => "protocol-" + i),
+                  supported_endpoint_types: Array.from(
+                    { length: 257 },
+                    (_, i) => "protocol-" + i,
+                  ),
                 },
               ]
             : [{ id: "chat", supported_endpoint_types: ["openai", "example-video"] }],
@@ -381,7 +412,7 @@ describe("New API site and account model catalogs", () => {
         expectedBindingRevision: connection.routes[0].bindingRevision,
       });
     const accountSummary = (snapshot: GraphModelSnapshot) =>
-      snapshot.accountCatalogs.find((c) => c.accountId === connection.accountId)!;
+      snapshot.accountCatalogs.find(c => c.accountId === connection.accountId)!;
     const list = () =>
       graph.listModels({
         providerId: provider.providerId,
@@ -401,9 +432,9 @@ describe("New API site and account model catalogs", () => {
       catalog: { state: "ready" },
     });
     expect(
-      accountSummary(first.value).sources.find((s) => s.source === "openai")?.error,
+      accountSummary(first.value).sources.find(s => s.source === "openai")?.error,
     ).toBeNull();
-    expect((await list()).items.map((i) => i.modelId)).toEqual(["chat"]);
+    expect((await list()).items.map(i => i.modelId)).toEqual(["chat"]);
 
     overLimit = true;
     const failed = await (await refresh()).json();
@@ -415,10 +446,12 @@ describe("New API site and account model catalogs", () => {
     expect(accountSummary(afterSnap)).toMatchObject({
       catalog: { state: "ready", stale: true },
     });
-    expect(accountSummary(afterSnap).sources.find((s) => s.source === "openai")).toMatchObject({
+    expect(
+      accountSummary(afterSnap).sources.find(s => s.source === "openai"),
+    ).toMatchObject({
       state: "error",
       error: { code: "upstream", message: expect.stringContaining("端点声明") },
     });
-    expect((await list()).items.map((i) => i.modelId)).toEqual(["chat"]);
+    expect((await list()).items.map(i => i.modelId)).toEqual(["chat"]);
   });
 });

@@ -64,7 +64,7 @@ app.on("window-all-closed", () => {});
 app
   .whenReady()
   .then(start)
-  .catch((error) => {
+  .catch(error => {
     console.error(product + " loop startup: " + error.message);
     app.exit(1);
   });
@@ -150,7 +150,9 @@ async function start() {
         if (sample) sample.usageRequests++;
         return Response.json({
           plan_type: "plus",
-          rate_limit: { primary_window: { used_percent: 25, limit_window_seconds: 18_000 } },
+          rate_limit: {
+            primary_window: { used_percent: 25, limit_window_seconds: 18_000 },
+          },
         });
       }
       assert(String(url).includes("/oauth/token"), "unexpected provider request");
@@ -187,7 +189,7 @@ async function start() {
     });
     hono = createGraphHonoApp(runtime);
   } else {
-    runtime = await startRuntime((registry) => {
+    runtime = await startRuntime(registry => {
       registerElectronServices(registry, {
         dataDirectory: directory,
         nativeBinding,
@@ -209,17 +211,19 @@ async function start() {
   }
   const scopedRequests = new AbortController();
   let relocation;
-  protocol.handle(scheme, (request) => {
+  protocol.handle(scheme, request => {
     const url = new URL(request.url);
     if (url.hostname !== "app") return new Response(null, { status: 404 });
     if (url.pathname.startsWith("/api/")) {
       const response = hono.fetch(
-        new Request(request, { signal: AbortSignal.any([request.signal, scopedRequests.signal]) }),
+        new Request(request, {
+          signal: AbortSignal.any([request.signal, scopedRequests.signal]),
+        }),
       );
       if (url.pathname === "/api/v1/credential-sharing/relocate" && relocation) {
         const pending = relocation;
         void Promise.resolve(response)
-          .then(async (reply) => {
+          .then(async reply => {
             const result = await reply.clone().json();
             if (!result.ok)
               throw new Error(
@@ -245,8 +249,10 @@ async function start() {
   });
   await win.loadURL(seed === "performance" ? "about:blank" : origin + "/");
   const evaluate = (fn, ...args) =>
-    win.webContents.executeJavaScript("(" + fn.toString() + ")(..." + JSON.stringify(args) + ")");
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    win.webContents.executeJavaScript(
+      "(" + fn.toString() + ")(..." + JSON.stringify(args) + ")",
+    );
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   async function wait(name, condition) {
     const end = Date.now() + 90_000;
     while (Date.now() < end) {
@@ -256,20 +262,21 @@ async function start() {
     }
     const diagnostic = await evaluate(() => ({
       heading: document.querySelector("h1")?.textContent,
-      error: document.querySelector('.credential-storage-manager [role="status"]:last-child')
-        ?.textContent,
-      buttons: [...document.querySelectorAll("button")].map((b) => b.textContent.trim()),
+      error: document.querySelector(
+        '.credential-storage-manager [role="status"]:last-child',
+      )?.textContent,
+      buttons: [...document.querySelectorAll("button")].map(b => b.textContent.trim()),
     }));
     throw new Error(name + " timed out " + JSON.stringify(diagnostic));
   }
   async function click(...names) {
     return wait(names.join("/"), () =>
-      evaluate((names) => {
+      evaluate(names => {
         const b = [...document.querySelectorAll("button")].find(
-          (b) =>
+          b =>
             !b.disabled &&
             (names.includes(b.textContent.trim()) ||
-              (b.closest("nav") && names.some((n) => b.textContent.trim().endsWith(n)))),
+              (b.closest("nav") && names.some(n => b.textContent.trim().endsWith(n)))),
         );
         if (!b) return false;
         b.click();
@@ -282,7 +289,7 @@ async function start() {
       evaluate(
         (label, value) => {
           const input = [...document.querySelectorAll("input")].find(
-            (n) => n.getAttribute("aria-label") === label,
+            n => n.getAttribute("aria-label") === label,
           );
           if (!input || input.disabled) return false;
           input.value = value;
@@ -330,7 +337,8 @@ async function start() {
   async function state(wanted) {
     await wait(wanted, () =>
       evaluate(
-        (title) => [...document.querySelectorAll("h2")].some((h) => h.textContent.trim() === title),
+        title =>
+          [...document.querySelectorAll("h2")].some(h => h.textContent.trim() === title),
         captions[wanted],
       ),
     );
@@ -343,7 +351,8 @@ async function start() {
     assert.equal(status.activeBackend, status.selectedBackend);
     assert.equal(status.rememberedKey, wanted !== "private");
     assert(
-      !JSON.stringify(status).includes("FICTIONAL-") && !JSON.stringify(status).includes("acm1_"),
+      !JSON.stringify(status).includes("FICTIONAL-") &&
+        !JSON.stringify(status).includes("acm1_"),
     );
     return status;
   }
@@ -360,7 +369,7 @@ async function start() {
   }
   async function stopWeb() {
     if (!web) return;
-    const closed = new Promise((resolve) => webServer.close(resolve));
+    const closed = new Promise(resolve => webServer.close(resolve));
     webServer.closeAllConnections?.();
     await web.stop();
     await closed;
@@ -369,7 +378,12 @@ async function start() {
   async function webStart() {
     await stopWeb();
     const { binding } = await profile();
-    const existing = new WindowsBrokerHost(host.home, host.localPackageDirectory, sharing, true);
+    const existing = new WindowsBrokerHost(
+      host.home,
+      host.localPackageDirectory,
+      sharing,
+      true,
+    );
     web = await createGraphServices({
       ...dependencies,
       directory: path.join(root, "web"),
@@ -377,7 +391,7 @@ async function start() {
       host: existing,
       brokerBinding: binding,
     });
-    webServer = await new Promise((resolve) => {
+    webServer = await new Promise(resolve => {
       const server = serve(
         {
           fetch: createGraphHonoApp(web).fetch,
@@ -428,12 +442,14 @@ async function start() {
         await click(arg === "available" ? "下载并安装发行包" : "安装已缓存的发行包");
         await wait("release install", () =>
           evaluate(() => {
-            const error = document.querySelector(".credential-storage-manager [role=alert]");
+            const error = document.querySelector(
+              ".credential-storage-manager [role=alert]",
+            );
             if (error) throw Error(error.textContent);
             return (
               document.body.textContent.includes("凭据服务组件已安装") &&
               [...document.querySelectorAll("button")].some(
-                (b) => !b.disabled && b.textContent.trim() === "安装已缓存的发行包",
+                b => !b.disabled && b.textContent.trim() === "安装已缓存的发行包",
               )
             );
           }),
@@ -495,7 +511,7 @@ async function start() {
         await wait("retry form", () =>
           evaluate(() =>
             Array.from(document.querySelectorAll("button")).some(
-              (b) => b.textContent.trim() === "重试导入",
+              b => b.textContent.trim() === "重试导入",
             ),
           ),
         );
@@ -507,12 +523,14 @@ async function start() {
         await click("迁移到共享存储", "使用共享当前值并迁移", "重试迁移");
         await wait("business activation", async () => {
           const ready = await evaluate(() =>
-            [...document.querySelectorAll("h2")].some((h) => h.textContent.includes("迁移完成")),
+            [...document.querySelectorAll("h2")].some(h =>
+              h.textContent.includes("迁移完成"),
+            ),
           );
           if (ready) return true;
           await evaluate(() => {
             const b = [...document.querySelectorAll("button")].find(
-              (b) => !b.disabled && b.textContent.trim() === "使用共享当前值并迁移",
+              b => !b.disabled && b.textContent.trim() === "使用共享当前值并迁移",
             );
             b?.click();
           });
@@ -525,12 +543,16 @@ async function start() {
         await wait("prepare completion", async () => {
           const result = await evaluate(() => {
             const buttons = [...document.querySelectorAll("button")]
-              .filter((b) => !b.disabled)
-              .map((b) => b.textContent.trim());
-            return buttons.includes("重试准备") ? "failed" : buttons.includes("切换到内置存储");
+              .filter(b => !b.disabled)
+              .map(b => b.textContent.trim());
+            return buttons.includes("重试准备")
+              ? "failed"
+              : buttons.includes("切换到内置存储");
           });
           if (result === "failed")
-            throw Error("snapshot preparation failed: " + (await api(credentials)).lastError);
+            throw Error(
+              "snapshot preparation failed: " + (await api(credentials)).lastError,
+            );
           return result;
         });
         return state("private-ready");
@@ -538,7 +560,10 @@ async function start() {
         await click("切换到内置存储", "重试切换");
         return state("private");
       case "list":
-        return (await api(providers)).accounts.map((a) => ({ id: a.id, name: a.displayName }));
+        return (await api(providers)).accounts.map(a => ({
+          id: a.id,
+          name: a.displayName,
+        }));
       case "model-key-create": {
         let providerId = "codex",
           offeringId = "openai-api-key";
@@ -552,7 +577,9 @@ async function start() {
               {
                 offeringId: "cn",
                 name: "CN",
-                routes: [{ protocol: "openai-chat", baseUrl: "https://relay.example/v1" }],
+                routes: [
+                  { protocol: "openai-chat", baseUrl: "https://relay.example/v1" },
+                ],
               },
             ],
           });
@@ -561,10 +588,13 @@ async function start() {
         }
         const result = await api("/api/v1/accounts/connections/create", {
           operationId:
-            arg === "custom" ? "model-loop-custom-account" : "model-loop-official-account",
+            arg === "custom"
+              ? "model-loop-custom-account"
+              : "model-loop-official-account",
           providerId,
           offeringId,
-          displayName: arg === "custom" ? "Local relay account" : "Local official account",
+          displayName:
+            arg === "custom" ? "Local relay account" : "Local official account",
           accountIdentifier: "fixture-login",
           apiKey: "FICTIONAL-MODEL-ORIGINAL",
           routes: [],
@@ -573,11 +603,11 @@ async function start() {
       }
       case "model-key-read": {
         await wait("peer model connection", async () =>
-          (await api(providers)).accounts.some((a) => a.id === arg.id),
+          (await api(providers)).accounts.some(a => a.id === arg.id),
         );
         const current = await api("/api/v1/accounts/" + arg.id + "/connection");
         assert.equal(current.routes.length, 2);
-        assert(current.routes.every((r) => r.baseUrl === "https://api.openai.com/v1"));
+        assert(current.routes.every(r => r.baseUrl === "https://api.openai.com/v1"));
         return current;
       }
       case "model-key-edit": {
@@ -618,25 +648,35 @@ async function start() {
       }
       case "ignores-custom-provider": {
         assert(!graph);
-        assert(!(await api(providers)).accounts.some((a) => a.id === arg));
-        assert(!(await api("/api/v1/polyquota/snapshot")).accounts.some((a) => a.id === arg));
+        assert(!(await api(providers)).accounts.some(a => a.id === arg));
+        assert(
+          !(await api("/api/v1/polyquota/snapshot")).accounts.some(a => a.id === arg),
+        );
         return true;
       }
       case "model-key-no-usage": {
         assert(!graph);
-        assert((await api(providers)).accounts.some((a) => a.id === arg));
-        assert(!(await api("/api/v1/polyquota/snapshot")).accounts.some((a) => a.id === arg));
+        assert((await api(providers)).accounts.some(a => a.id === arg));
+        assert(
+          !(await api("/api/v1/polyquota/snapshot")).accounts.some(a => a.id === arg),
+        );
         const before = upstreamAttempts;
-        const response = await hono.request("/api/v1/polyquota/accounts/" + arg + "/refresh", {
-          method: "POST",
-        });
+        const response = await hono.request(
+          "/api/v1/polyquota/accounts/" + arg + "/refresh",
+          {
+            method: "POST",
+          },
+        );
         assert.equal((await response.json()).value?.status, "skipped");
         assert.equal(upstreamAttempts, before);
         return true;
       }
       case "refresh": {
         const before = refreshCalls;
-        const outcome = await api("/api/v1/accounts/" + accountId + "/refresh-credentials", {});
+        const outcome = await api(
+          "/api/v1/accounts/" + accountId + "/refresh-credentials",
+          {},
+        );
         assert.equal(
           outcome.status,
           "updated",
@@ -648,9 +688,12 @@ async function start() {
       case "no-usage": {
         assert(!graph);
         const before = upstreamAttempts;
-        const response = await hono.request("/api/v1/polyquota/accounts/inference-only/refresh", {
-          method: "POST",
-        });
+        const response = await hono.request(
+          "/api/v1/polyquota/accounts/inference-only/refresh",
+          {
+            method: "POST",
+          },
+        );
         const result = await response.json();
         assert(result.ok);
         assert.equal(result.value.status, "skipped");
@@ -670,7 +713,7 @@ async function start() {
       case "rotate-peer-token": {
         assert(!graph && seed === "performance");
         assert([accountId, probeId].includes(arg));
-        const revision = await withSharing(async (shared) => {
+        const revision = await withSharing(async shared => {
           const { account, credentials } = await shared.readAccount(arg);
           await shared.saveAccount(account, {
             ...credentials,
@@ -699,9 +742,12 @@ async function start() {
                 const start = performance.now();
                 await measurements.run(sample, async () => {
                   const accounts = await api(providers);
-                  assert(accounts.accounts.some((item) => item.id === probeId));
+                  assert(accounts.accounts.some(item => item.id === probeId));
                   const current = await reader.getCredential(probeId);
-                  assert.equal(current.description.revision, committed.description.revision);
+                  assert.equal(
+                    current.description.revision,
+                    committed.description.revision,
+                  );
                   assert(
                     current.payload === committed.payload,
                     "expected the last committed value",
@@ -741,19 +787,22 @@ async function start() {
         return samples;
       }
       case "verify-record":
-        return withSharing(async (shared) => {
+        return withSharing(async shared => {
           const { credentials } = await shared.readAccount(arg.id);
-          assert(credentials.secrets[arg.field] === arg.value, "unexpected shared record value");
+          assert(
+            credentials.secrets[arg.field] === arg.value,
+            "unexpected shared record value",
+          );
           return true;
         });
       case "replace":
-        return withSharing(async (shared) => {
+        return withSharing(async shared => {
           const a = account("loop-created-key", arg, true);
           await shared.saveAccount(a, envelope(a, "FICTIONAL-" + arg));
           return true;
         });
       case "competing-create":
-        return withSharing(async (shared) => {
+        return withSharing(async shared => {
           const a = {
             ...account("loop-" + product, "competing Key", true),
             stableIdentity: "same-test-identity",
@@ -768,7 +817,7 @@ async function start() {
         });
       case "delete": {
         const snap = await api(providers);
-        const c = snap.connections.find((c) => c.accountId === arg);
+        const c = snap.connections.find(c => c.accountId === arg);
         assert(c);
         await api("/api/v1/accounts/" + arg + "/delete", {
           expectedRecordRevision: c.recordRevision,
@@ -809,7 +858,7 @@ async function start() {
         throw Error("unknown loop operation");
     }
   }
-  process.on("message", async (request) => {
+  process.on("message", async request => {
     try {
       const value = await handle(request);
       process.send({ id: request.id, value }, () => {

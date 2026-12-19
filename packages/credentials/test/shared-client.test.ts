@@ -40,9 +40,13 @@ function operation(operationId: string, status = "granted"): BrokerOperation {
   };
 }
 function harness(
-  override?: (method: string, params: Record<string, unknown>) => unknown | Promise<unknown>,
+  override?: (
+    method: string,
+    params: Record<string, unknown>,
+  ) => unknown | Promise<unknown>,
 ) {
-  const calls: { method: string; params: Record<string, unknown>; channel: number }[] = [];
+  const calls: { method: string; params: Record<string, unknown>; channel: number }[] =
+    [];
   const closed = new Set<number>();
   let currentOperation = "";
   let connects = 0;
@@ -70,7 +74,8 @@ function harness(
           return operation(currentOperation, "started");
         if (method === "commitUpdate" || method === "getOperation")
           return operation(currentOperation, "committed");
-        if (method === "abortUpdate") return operation(currentOperation, "failed-released");
+        if (method === "abortUpdate")
+          return operation(currentOperation, "failed-released");
         if (method === "cancelQueuedUpdate")
           return operation(String(record.operationId), "cancelled");
         throw new Error("Unexpected method: " + method);
@@ -97,7 +102,11 @@ describe("shared broker updates", () => {
           operation: { ...operation(op), credentialId: id },
         };
       }
-      if (method === "markUpdateStarted" || method === "abortUpdate" || method === "commitUpdate") {
+      if (
+        method === "markUpdateStarted" ||
+        method === "abortUpdate" ||
+        method === "commitUpdate"
+      ) {
         const lease = (params.lease ?? params) as { operationId: string };
         return {
           ...operation(
@@ -115,7 +124,7 @@ describe("shared broker updates", () => {
     });
     const cancel = new AbortController();
     let started!: () => void;
-    const active = new Promise<void>((resolve) => {
+    const active = new Promise<void>(resolve => {
       started = resolve;
     });
     const slow = client.update(
@@ -131,35 +140,39 @@ describe("shared broker updates", () => {
     await active;
     await client.getCredential("record");
     const updateFast = () =>
-      client.update("fast", "1", async () => ({ value: "ok", commit: { payload: "QzI" } }));
+      client.update("fast", "1", async () => ({
+        value: "ok",
+        commit: { payload: "QzI" },
+      }));
     expect((await updateFast()).value).toBe("ok");
     cancel.abort();
     await cancelled;
     expect((await updateFast()).value).toBe("ok");
     expect(
-      new Set(calls.filter((call) => call.method === "beginUpdate").map((call) => call.channel))
-        .size,
+      new Set(
+        calls.filter(call => call.method === "beginUpdate").map(call => call.channel),
+      ).size,
     ).toBe(1);
-    expect(calls.find((call) => call.method === "getCredential")?.channel).not.toBe(
+    expect(calls.find(call => call.method === "getCredential")?.channel).not.toBe(
       calls[0]?.channel,
     );
     expect(connects()).toBe(2);
     expect(closed.size).toBe(0);
     await Promise.all([client.disconnect(), client.disconnect()]);
-    expect(calls.filter((call) => call.method === "disconnect")).toHaveLength(1);
+    expect(calls.filter(call => call.method === "disconnect")).toHaveLength(1);
     expect(closed.size).toBe(2);
   });
 
   it("can disconnect during a long poll without waiting on the subscriber's external signal", async () => {
     let resolvePage!: () => void;
     let began!: () => void;
-    const ready = new Promise<void>((resolve) => {
+    const ready = new Promise<void>(resolve => {
       began = resolve;
     });
-    const page = new Promise<void>((resolve) => {
+    const page = new Promise<void>(resolve => {
       resolvePage = resolve;
     });
-    const { client, calls, connects, closed } = harness(async (method) => {
+    const { client, calls, connects, closed } = harness(async method => {
       if (method === "watchEvents") {
         began();
         await page;
@@ -177,7 +190,7 @@ describe("shared broker updates", () => {
     resolvePage();
     await watching;
     expect(closed.size).toBe(3);
-    expect(calls.filter((call) => call.method === "disconnect")).toHaveLength(1);
+    expect(calls.filter(call => call.method === "disconnect")).toHaveLength(1);
     expect(connects()).toBe(3);
     expect(seen).not.toHaveBeenCalled();
   });
@@ -193,10 +206,10 @@ describe("shared broker updates", () => {
 
   it("does not reopen the lease pipe if cleanup loses its connection after close", async () => {
     let entered!: () => void;
-    const ready = new Promise<void>((resolve) => {
+    const ready = new Promise<void>(resolve => {
       entered = resolve;
     });
-    const { client, calls, connects, closed } = harness((method) => {
+    const { client, calls, connects, closed } = harness(method => {
       if (method === "abortUpdate") throw new BrokerError("broker-disconnected");
     });
     const updating = client.update("record", "1", async () => {
@@ -207,16 +220,16 @@ describe("shared broker updates", () => {
     await ready;
     client.close();
     await result;
-    expect(calls.filter((call) => call.method === "abortUpdate")).toHaveLength(1);
+    expect(calls.filter(call => call.method === "abortUpdate")).toHaveLength(1);
     expect(connects()).toBe(1);
     expect(closed.size).toBe(1);
   });
   it("drains update cleanup before disconnect so late cleanup cannot reopen the session", async () => {
     let ready!: () => void;
-    const started = new Promise<void>((resolve) => {
+    const started = new Promise<void>(resolve => {
       ready = resolve;
     });
-    const { client, calls } = harness((method) =>
+    const { client, calls } = harness(method =>
       method === "disconnect" ? { disconnected: true } : undefined,
     );
     const updating = client.update("record", "1", async () => {
@@ -227,21 +240,30 @@ describe("shared broker updates", () => {
     await started;
     await client.disconnect();
     await stopped;
-    expect(calls.slice(-2).map((call) => call.method)).toEqual(["abortUpdate", "disconnect"]);
-    await expect(client.update("record", "1", async () => ({ value: true }))).rejects.toThrow(
-      "client-closed",
-    );
+    expect(calls.slice(-2).map(call => call.method)).toEqual([
+      "abortUpdate",
+      "disconnect",
+    ]);
+    await expect(
+      client.update("record", "1", async () => ({ value: true })),
+    ).rejects.toThrow("client-closed");
   });
   it("obtains and starts a lease before calling the provider and preserves unspecified metadata", async () => {
     const { client, calls } = harness();
-    const result = await client.update("record", "1", async (current) => {
-      expect(calls.map((call) => call.method)).toEqual(["beginUpdate", "markUpdateStarted"]);
+    const result = await client.update("record", "1", async current => {
+      expect(calls.map(call => call.method)).toEqual([
+        "beginUpdate",
+        "markUpdateStarted",
+      ]);
       expect(current).toEqual(credential());
-      return { value: "refreshed", commit: { payload: Buffer.from("C2").toString("base64url") } };
+      return {
+        value: "refreshed",
+        commit: { payload: Buffer.from("C2").toString("base64url") },
+      };
     });
     expect(result.value).toBe("refreshed");
     expect(result.operation.status).toBe("committed");
-    expect(calls.find((call) => call.method === "commitUpdate")?.params).not.toHaveProperty(
+    expect(calls.find(call => call.method === "commitUpdate")?.params).not.toHaveProperty(
       "setMetadata",
     );
     client.close();
@@ -257,9 +279,11 @@ describe("shared broker updates", () => {
         : undefined,
     );
     const provider = vi.fn();
-    await expect(client.update("record", "1", provider)).rejects.toThrow("stale-revision");
+    await expect(client.update("record", "1", provider)).rejects.toThrow(
+      "stale-revision",
+    );
     expect(provider).not.toHaveBeenCalled();
-    expect(calls.some((call) => call.method === "markUpdateStarted")).toBe(false);
+    expect(calls.some(call => call.method === "markUpdateStarted")).toBe(false);
     client.close();
   });
   it("releases immediately on provider failure without recording its message or changing payload", async () => {
@@ -269,45 +293,47 @@ describe("shared broker updates", () => {
         throw new Error("secret-provider-token");
       }),
     ).rejects.toThrow("secret-provider-token");
-    const abort = calls.find((call) => call.method === "abortUpdate")!;
+    const abort = calls.find(call => call.method === "abortUpdate")!;
     expect(abort.params).toMatchObject({
       failureCode: "provider-error",
       upstreamOutcome: "unknown",
     });
     expect(JSON.stringify(calls)).not.toContain("secret-provider-token");
-    expect(calls.some((call) => call.method === "commitUpdate")).toBe(false);
+    expect(calls.some(call => call.method === "commitUpdate")).toBe(false);
     client.close();
   });
   it("releases an unchanged result without creating a revision", async () => {
     const { client, calls } = harness();
-    expect((await client.update("record", "1", async () => ({ value: "unchanged" }))).value).toBe(
-      "unchanged",
-    );
-    expect(calls.find((call) => call.method === "abortUpdate")?.params).toMatchObject({
+    expect(
+      (await client.update("record", "1", async () => ({ value: "unchanged" }))).value,
+    ).toBe("unchanged");
+    expect(calls.find(call => call.method === "abortUpdate")?.params).toMatchObject({
       upstreamOutcome: "unchanged",
       retryable: false,
     });
-    expect(calls.some((call) => call.method === "commitUpdate")).toBe(false);
+    expect(calls.some(call => call.method === "commitUpdate")).toBe(false);
     client.close();
   });
   it("replays the identical commit after a lost response and never repeats the provider", async () => {
     let commits = 0;
-    const { client, calls, connects } = harness((method) => {
+    const { client, calls, connects } = harness(method => {
       if (method === "commitUpdate" && commits++ === 0)
         throw new BrokerError("broker-disconnected");
     });
     const provider = vi.fn(async () => ({ value: "done", commit: { payload: "QzI" } }));
-    expect((await client.update("record", "1", provider)).operation.status).toBe("committed");
+    expect((await client.update("record", "1", provider)).operation.status).toBe(
+      "committed",
+    );
     expect(provider).toHaveBeenCalledTimes(1);
     expect(connects()).toBe(2);
-    const requests = calls.filter((call) => call.method === "commitUpdate");
+    const requests = calls.filter(call => call.method === "commitUpdate");
     expect(requests).toHaveLength(2);
     expect(requests[0]!.params).toEqual(requests[1]!.params);
-    expect(calls.some((call) => call.method === "abortUpdate")).toBe(false);
+    expect(calls.some(call => call.method === "abortUpdate")).toBe(false);
     client.close();
   });
   it("queries a durable receipt after both commit responses are lost", async () => {
-    const { client, calls } = harness((method) => {
+    const { client, calls } = harness(method => {
       if (method === "commitUpdate") throw new BrokerError("broker-disconnected");
     });
     expect(
@@ -322,14 +348,17 @@ describe("shared broker updates", () => {
     client.close();
   });
   it("retains unknown commit outcome instead of aborting or calling the provider again", async () => {
-    const { client, calls } = harness((method) => {
+    const { client, calls } = harness(method => {
       if (method === "commitUpdate" || method === "getOperation")
         throw new BrokerError("broker-disconnected");
     });
     await expect(
-      client.update("record", "1", async () => ({ value: true, commit: { payload: "QzI" } })),
+      client.update("record", "1", async () => ({
+        value: true,
+        commit: { payload: "QzI" },
+      })),
     ).rejects.toThrow("commit-outcome-unknown");
-    expect(calls.some((call) => call.method === "abortUpdate")).toBe(false);
+    expect(calls.some(call => call.method === "abortUpdate")).toBe(false);
     client.close();
   });
   it("cancels only its queued ticket while another connection remains alive", async () => {
@@ -345,11 +374,11 @@ describe("shared broker updates", () => {
       }
     });
     const provider = vi.fn();
-    await expect(client.update("record", "1", provider, { signal: signal.signal })).rejects.toThrow(
-      "cancelled",
-    );
+    await expect(
+      client.update("record", "1", provider, { signal: signal.signal }),
+    ).rejects.toThrow("cancelled");
     expect(calls.at(-1)?.method).toBe("cancelQueuedUpdate");
-    expect(calls.some((call) => call.method === "disconnect")).toBe(false);
+    expect(calls.some(call => call.method === "disconnect")).toBe(false);
     expect(provider).not.toHaveBeenCalled();
     client.close();
   });
@@ -359,19 +388,19 @@ describe("shared broker updates", () => {
     const { client, calls } = harness();
     const provider = vi.fn(
       () =>
-        new Promise<{ value: string; commit: { payload: string } }>((resolve) => {
+        new Promise<{ value: string; commit: { payload: string } }>(resolve => {
           complete = resolve;
         }),
     );
     const updating = client.update("record", "1", provider);
     const failure = expect(updating).rejects.toThrow("request-timeout");
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(calls.filter((call) => call.method === "renewUpdate")).toHaveLength(1);
+    expect(calls.filter(call => call.method === "renewUpdate")).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(110_000);
     await failure;
     complete({ value: "late", commit: { payload: "QzI" } });
     await Promise.resolve();
-    expect(calls.some((call) => call.method === "commitUpdate")).toBe(false);
+    expect(calls.some(call => call.method === "commitUpdate")).toBe(false);
     expect(calls.at(-1)?.method).toBe("abortUpdate");
     client.close();
   });
@@ -391,7 +420,7 @@ describe("descriptions and event catch-up", () => {
     ).toHaveLength(2);
     expect(
       calls.every(
-        (call) =>
+        call =>
           call.method === "listCredentials" &&
           JSON.stringify(call.params.metadataEquals) === '{"supportsUsage":"true"}',
       ),
@@ -402,7 +431,7 @@ describe("descriptions and event catch-up", () => {
     const signal = new AbortController();
     let watches = 0;
     const pages: string[][] = [];
-    const { client, calls } = harness((method) => {
+    const { client, calls } = harness(method => {
       if (method !== "watchEvents") return;
       watches++;
       if (watches === 2) throw new BrokerError("broker-disconnected");
@@ -419,15 +448,15 @@ describe("descriptions and event catch-up", () => {
       };
     });
     await client.watchEvents(
-      async (page) => {
-        pages.push(page.items.map((item) => item.revision));
+      async page => {
+        pages.push(page.items.map(item => item.revision));
         if (pages.length === 2) signal.abort();
       },
       { signal: signal.signal },
     );
     expect(pages).toEqual([["3"], []]);
     expect(
-      calls.filter((call) => call.method === "watchEvents").map((call) => call.params.cursor),
+      calls.filter(call => call.method === "watchEvents").map(call => call.params.cursor),
     ).toEqual(["0", "3", "3"]);
     client.close();
   });

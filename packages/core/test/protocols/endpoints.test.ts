@@ -24,7 +24,10 @@ import { chatEffort, chatModel, chatSamples, sampleProtocols } from "./samples.j
 
 type SampleProtocol = (typeof sampleProtocols)[number];
 
-const route = (protocol: EndpointProtocol, extra: Partial<ModelRoute> = {}): ModelRoute => ({
+const route = (
+  protocol: EndpointProtocol,
+  extra: Partial<ModelRoute> = {},
+): ModelRoute => ({
   protocol,
   baseUrl: "https://relay.invalid/v1",
   protocolVersion: null,
@@ -54,7 +57,11 @@ function off(): RequestPlan {
     parameters: { ...parameters, thinkingEnabled: false, effort: null },
   });
 }
-const parts = (body: Record<string, unknown>, query = "", params: Record<string, string> = {}) => ({
+const parts = (
+  body: Record<string, unknown>,
+  query = "",
+  params: Record<string, string> = {},
+) => ({
   params,
   query: new URLSearchParams(query),
   body,
@@ -86,11 +93,14 @@ const restoredAlias: Record<SampleProtocol, Record<string, unknown>> = {
   // Gemini names the model in the path, so only the effort is restored.
   "gemini-generate-content": {
     ...chatSamples["gemini-generate-content"].alias,
-    generationConfig: { temperature: 0.5, thinkingConfig: { thinkingLevel: chatEffort.gemini } },
+    generationConfig: {
+      temperature: 0.5,
+      thinkingConfig: { thinkingLevel: chatEffort.gemini },
+    },
   },
 };
 
-describe.each(sampleProtocols)("%s endpoint", (protocol) => {
+describe.each(sampleProtocols)("%s endpoint", protocol => {
   const sample = chatSamples[protocol];
   const entry = protocolRegistry.resolveNativeChat(protocol);
   const bodyModel = entry.descriptor.modelIdLocation === "body";
@@ -114,7 +124,10 @@ describe.each(sampleProtocols)("%s endpoint", (protocol) => {
     expect(draft.query).toEqual({});
     const familyPolicy: ProtocolFamilyPolicy = { query: { tenant: "fictional" } };
     expect(
-      entry.endpoint.encode(plan(), { ...input, route: route(protocol, { familyPolicy }) }).query,
+      entry.endpoint.encode(plan(), {
+        ...input,
+        route: route(protocol, { familyPolicy }),
+      }).query,
     ).toEqual({
       tenant: "fictional",
     });
@@ -122,7 +135,9 @@ describe.each(sampleProtocols)("%s endpoint", (protocol) => {
 
   it("parses the model and the stream intent from the slots the protocol defines", () => {
     if (protocol === "gemini-generate-content") {
-      expect(entry.endpoint.parse(action("models/team/flash", "generateContent"))).toEqual({
+      expect(
+        entry.endpoint.parse(action("models/team/flash", "generateContent")),
+      ).toEqual({
         model: "models/team/flash",
         stream: false,
       });
@@ -143,21 +158,30 @@ describe.each(sampleProtocols)("%s endpoint", (protocol) => {
         ["", { modelAction: "models/demo:countTokens" }, "{model}"],
         ["", { modelAction: "models/demo:streamGenerateContent" }, "alt=sse"],
         ["alt=json", { modelAction: "models/demo:streamGenerateContent" }, "alt=sse"],
-        ["alt=sse&key=leak", { modelAction: "models/demo:streamGenerateContent" }, "alt=sse"],
-        ["alt=sse&alt=sse", { modelAction: "models/demo:streamGenerateContent" }, "alt=sse"],
+        [
+          "alt=sse&key=leak",
+          { modelAction: "models/demo:streamGenerateContent" },
+          "alt=sse",
+        ],
+        [
+          "alt=sse&alt=sse",
+          { modelAction: "models/demo:streamGenerateContent" },
+          "alt=sse",
+        ],
         ["alt=sse", { modelAction: "models/demo:generateContent" }, "查询参数"],
       ] as const) {
-        expect(() => entry.endpoint.parse(parts({ contents: [] }, query, params)), query).toThrow(
-          message,
-        );
+        expect(
+          () => entry.endpoint.parse(parts({ contents: [] }, query, params)),
+          query,
+        ).toThrow(message);
       }
       const streaming = parts({ contents: [], stream: true }, "alt=sse", {
         modelAction: "models/demo:streamGenerateContent",
       });
       expect(() => entry.endpoint.parse(streaming)).toThrow("stream");
-      expect(() => entry.endpoint.parse({ ...streaming, body: { systemInstruction: {} } })).toThrow(
-        "型号或输入",
-      );
+      expect(() =>
+        entry.endpoint.parse({ ...streaming, body: { systemInstruction: {} } }),
+      ).toThrow("型号或输入");
       return;
     }
     expect(entry.endpoint.parse(parts(sample.request))).toEqual({
@@ -234,7 +258,10 @@ describe.each(sampleProtocols)("%s endpoint", (protocol) => {
       "请求体字段所在位置不是对象",
     );
     expect(() =>
-      entry.endpoint.restore({ ...sample.alias, [Object.keys(parent)[0]!]: null }, plan()),
+      entry.endpoint.restore(
+        { ...sample.alias, [Object.keys(parent)[0]!]: null },
+        plan(),
+      ),
     ).toThrow("请求体字段所在位置不是对象");
   });
 
@@ -247,14 +274,19 @@ describe.each(sampleProtocols)("%s endpoint", (protocol) => {
         generationConfig: { thinkingConfig: { thinkingLevel: "HIGH" } },
       },
     };
-    const base = bodyModel ? { model: chatModel.upstream, messages: [] } : { contents: [] };
+    const base = bodyModel
+      ? { model: chatModel.upstream, messages: [] }
+      : { contents: [] };
     const validate = (body: Record<string, unknown>, next: RequestPlan) =>
       validateNativeBody(body, next, protocol);
     expect(() => validate({ ...base, ...effort[protocol] }, off())).toThrow();
     expect(() => validate(base, off())).not.toThrow();
     expect(() => validate({ ...base, ...effort[protocol] }, plan())).not.toThrow();
     expect(() =>
-      validate({ ...base, ...effort[protocol] }, plan({ consumedParameters: ["effort"] })),
+      validate(
+        { ...base, ...effort[protocol] },
+        plan({ consumedParameters: ["effort"] }),
+      ),
     ).toThrow();
     if (bodyModel) {
       expect(() => validate({ ...base, model: "other" }, plan())).toThrow(
@@ -269,8 +301,14 @@ describe("native thinking-off declarations", () => {
     protocolRegistry.resolveNativeChat(protocol).endpoint.nativeDisable;
   it("names the constraint field of each endpoint that can turn thinking off by itself", () => {
     expect(disable("openai-chat")).toEqual({ field: "thinking.type", value: "disabled" });
-    expect(disable("openai-responses")).toEqual({ field: "reasoning.effort", value: "none" });
-    expect(disable("anthropic-messages")).toEqual({ field: "thinking.type", value: "disabled" });
+    expect(disable("openai-responses")).toEqual({
+      field: "reasoning.effort",
+      value: "none",
+    });
+    expect(disable("anthropic-messages")).toEqual({
+      field: "thinking.type",
+      value: "disabled",
+    });
     // Gemini turns thinking off through thinkingBudget, which the encoder writes itself.
     expect(disable("gemini-generate-content")).toBeUndefined();
   });
@@ -295,11 +333,15 @@ describe("native thinking-off declarations", () => {
         facts: { reasoningMode: "effort" },
         parameters: offParameters,
         policy,
-      }).warnings.map((warning) => warning.code);
+      }).warnings.map(warning => warning.code);
     for (const protocol of sampleProtocols) {
       expect(warnings(protocol), protocol).toContain(hint);
     }
-    for (const protocol of ["openai-chat", "openai-responses", "anthropic-messages"] as const) {
+    for (const protocol of [
+      "openai-chat",
+      "openai-responses",
+      "anthropic-messages",
+    ] as const) {
       expect(warnings(protocol, deepSeekModelPolicy), protocol).not.toContain(hint);
     }
     // The same endpoint with another policy keeps the hint.
@@ -329,7 +371,11 @@ describe("policies that require the endpoint's own off value", () => {
     contextWindow: null,
     maxOutputTokens: 512,
   };
-  const onParameters: ModelParameters = { ...offParameters, thinkingEnabled: true, effort: "high" };
+  const onParameters: ModelParameters = {
+    ...offParameters,
+    thinkingEnabled: true,
+    effort: "high",
+  };
   const template: Record<string, unknown> = {
     model: "fictional-model",
     input: "hi",
@@ -370,11 +416,15 @@ describe("policies that require the endpoint's own off value", () => {
     expect(consumed.consumedParameters).toContain("effort");
     const bare = { model: "fictional-model", input: "hi" };
     expect(responses.restore(bare, consumed)).toBe(bare);
-    expect(() => responses.restore({ ...bare, reasoning: { effort: "high" } }, consumed)).toThrow(
-      "当前调用已关闭思考或不允许传递思考强度",
-    );
     expect(() =>
-      validateNativeBody({ ...bare, reasoning: { effort: "high" } }, consumed, "openai-responses"),
+      responses.restore({ ...bare, reasoning: { effort: "high" } }, consumed),
+    ).toThrow("当前调用已关闭思考或不允许传递思考强度");
+    expect(() =>
+      validateNativeBody(
+        { ...bare, reasoning: { effort: "high" } },
+        consumed,
+        "openai-responses",
+      ),
     ).toThrow();
   });
 
@@ -385,12 +435,21 @@ describe("policies that require the endpoint's own off value", () => {
       codexModelPolicy,
     );
     expect(codex.constraints.requiredNonEmptyStrings).toContain("instructions");
-    const codexBody = { model: "fictional-model", input: "hi", stream: true, store: false };
+    const codexBody = {
+      model: "fictional-model",
+      input: "hi",
+      stream: true,
+      store: false,
+    };
     expect(() =>
       validateNativeBody({ ...codexBody, instructions: " " }, codex, "openai-responses"),
     ).toThrow("instructions");
     expect(() =>
-      validateNativeBody({ ...codexBody, instructions: "policy" }, codex, "openai-responses"),
+      validateNativeBody(
+        { ...codexBody, instructions: "policy" },
+        codex,
+        "openai-responses",
+      ),
     ).not.toThrow();
     // Grok requires an include entry and pins the effort it selected.
     const grok = compileModelRequestPlan({
@@ -412,7 +471,9 @@ describe("policies that require the endpoint's own off value", () => {
       reasoning: { effort: "high" },
       include: ["other"],
     };
-    expect(() => validateNativeBody(grokBody, grok, "openai-responses")).toThrow("include");
+    expect(() => validateNativeBody(grokBody, grok, "openai-responses")).toThrow(
+      "include",
+    );
     expect(() =>
       validateNativeBody(
         { ...grokBody, include: ["reasoning.encrypted_content", "other"] },
@@ -460,7 +521,9 @@ describe("family rules composed with policies", () => {
       "anthropic-version": "2023-06-01",
       Authorization: "<redacted>",
     });
-    expect(headers({ protocolVersion: "2024-10-01" })["anthropic-version"]).toBe("2024-10-01");
+    expect(headers({ protocolVersion: "2024-10-01" })["anthropic-version"]).toBe(
+      "2024-10-01",
+    );
   });
 
   it("sends a bound family version and the family's default through the preview", () => {

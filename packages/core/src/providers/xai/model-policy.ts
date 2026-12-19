@@ -28,13 +28,18 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 function rejectUnsupportedGrokEffort(modelId: string, effort: string): void {
-  if (effortFreeModels.has(modelId) || !GROK_BUILD_SUPPORTED_REASONING_EFFORTS.includes(effort)) {
+  if (
+    effortFreeModels.has(modelId) ||
+    !GROK_BUILD_SUPPORTED_REASONING_EFFORTS.includes(effort)
+  ) {
     throw new AppError("validation", "Grok Build 模型不支持所选思考强度");
   }
 }
 
 function grokBuildFallbackEffort(modelId: string): string | null {
-  return modelsNeedingDefaultEffort.has(modelId) ? GROK_BUILD_DEFAULT_REASONING_EFFORT : null;
+  return modelsNeedingDefaultEffort.has(modelId)
+    ? GROK_BUILD_DEFAULT_REASONING_EFFORT
+    : null;
 }
 
 export const grokBuildModelPolicy: ProviderOfferingModelPolicy = {
@@ -53,7 +58,8 @@ export const grokBuildModelPolicy: ProviderOfferingModelPolicy = {
       if (
         item.hidden === true ||
         meta.hidden === true ||
-        (item.apiBackend ?? item.api_backend ?? meta.apiBackend ?? meta.api_backend) !== "responses"
+        (item.apiBackend ?? item.api_backend ?? meta.apiBackend ?? meta.api_backend) !==
+          "responses"
       ) {
         continue;
       }
@@ -147,7 +153,11 @@ export const grokBuildModelPolicy: ProviderOfferingModelPolicy = {
   transformAuthHeaders(_headers, { account, envelope, operation, modelId, secret }) {
     const identity = (key: string) => {
       const value = account.publicMetadata[key];
-      return typeof value === "string" && value ? (envelope ? value : "<redacted>") : undefined;
+      return typeof value === "string" && value
+        ? envelope
+          ? value
+          : "<redacted>"
+        : undefined;
     };
     const rawType = account.publicMetadata.principalType;
     const options = {

@@ -6,7 +6,9 @@ import { bundledModelPack, matchPreset } from "../../src/server/models/pack.js";
 describe("bundled model presets & canonical vendor matching", () => {
   it("keeps catalog family spelling when generating variant names", () => {
     const { presets, familyNames } = bundledModelPack();
-    expect(modelDisplayName("glm-5.3-flashx-legal", familyNames)).toBe("GLM 5.3 Flashx Legal");
+    expect(modelDisplayName("glm-5.3-flashx-legal", familyNames)).toBe(
+      "GLM 5.3 Flashx Legal",
+    );
     expect(modelDisplayName("deepseek-v4-pro", familyNames)).toBe("DeepSeek V4 Pro");
     expect(modelDisplayName("qwen3.7-max", familyNames)).toBe("Qwen3.7 Max");
     expect(modelDisplayName("provider/glm-9", familyNames)).toBe("provider/GLM 9");
@@ -33,7 +35,7 @@ describe("bundled model presets & canonical vendor matching", () => {
       "glm-5.3",
       "claude-opus-5",
     ];
-    const index = new Map(ids.map((modelId) => [modelId, [{ ...example, modelId }]]));
+    const index = new Map(ids.map(modelId => [modelId, [{ ...example, modelId }]]));
     for (const id of ids.slice(0, 4)) {
       expect(matchPreset(index, ids[0]!)?.modelId).toBe(id);
       index.delete(id);
@@ -46,7 +48,7 @@ describe("bundled model presets & canonical vendor matching", () => {
   it("validates the bundled model pack and scopes openai rate card to canonical providerId openai", () => {
     const pack = bundledModelPack();
     const openaiRateCard = [...pack.rates.values()].find(
-      (card) => card.rateCardId === "openai/gpt-4.1-mini/api",
+      card => card.rateCardId === "openai/gpt-4.1-mini/api",
     );
     expect(openaiRateCard).toBeDefined();
     expect(openaiRateCard?.scope?.providerId).toBe("openai");
@@ -55,8 +57,12 @@ describe("bundled model presets & canonical vendor matching", () => {
 
   it("matches all 7 primary model vendors directly by canonical providerId", () => {
     const pack = bundledModelPack();
-    const presetVendors = new Set(pack.presets.map((preset) => preset.vendor.toLowerCase()));
-    const registeredProviders = new Set(providerCatalog.map((descriptor) => descriptor.provider));
+    const presetVendors = new Set(
+      pack.presets.map(preset => preset.vendor.toLowerCase()),
+    );
+    const registeredProviders = new Set(
+      providerCatalog.map(descriptor => descriptor.provider),
+    );
 
     for (const vendor of [
       "openai",

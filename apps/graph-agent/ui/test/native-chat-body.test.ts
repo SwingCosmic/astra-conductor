@@ -3,7 +3,9 @@ import { buildNativeChatBody } from "../src/services/native-chat-body";
 
 describe("buildNativeChatBody", () => {
   it("defaults to streaming and writes the prompt into a Responses input", () => {
-    expect(buildNativeChatBody("openai-responses", { model: "m", store: false }, "你好")).toEqual({
+    expect(
+      buildNativeChatBody("openai-responses", { model: "m", store: false }, "你好"),
+    ).toEqual({
       model: "m",
       store: false,
       stream: true,

@@ -48,7 +48,15 @@ function normalized(raw: unknown, unit: string) {
       : value;
   return /^\d{1,28}(?:\.\d{1,24})?$/.test(shifted) ? shifted : undefined;
 }
-const week = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const week = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+];
 function clock(value: unknown) {
   if (
     typeof value !== "number" ||
@@ -83,8 +91,9 @@ function condition(row: Record<string, unknown>) {
     when.windows = [[a, b]];
   }
   if ("utc_days" in row) {
-    if (!Array.isArray(row.utc_days) || !row.utc_days.length || row.utc_days.length > 7) return;
-    when.weekdays = row.utc_days.map((day) => week.indexOf(day) + 1);
+    if (!Array.isArray(row.utc_days) || !row.utc_days.length || row.utc_days.length > 7)
+      return;
+    when.weekdays = row.utc_days.map(day => week.indexOf(day) + 1);
     if (when.weekdays.includes(0)) return;
     when.timeZone = "UTC";
   }
@@ -131,7 +140,11 @@ export function routerPrices(
       value: String(value),
       unit,
       operation:
-        field === "image_output" ? "image-generation" : field === "image" ? "chat" : operations[0],
+        field === "image_output"
+          ? "image-generation"
+          : field === "image"
+            ? "chat"
+            : operations[0],
     });
     card.chargeLines.push({
       lineId: field,
@@ -151,7 +164,8 @@ export function routerPrices(
   }
   if (Array.isArray(raw.overrides)) {
     for (const [i, entry] of raw.overrides.entries()) {
-      const row: Record<string, unknown> = entry && typeof entry === "object" ? entry : {};
+      const row: Record<string, unknown> =
+        entry && typeof entry === "object" ? entry : {};
       const when = condition(row);
       const setAmounts: Record<string, string> = {};
       for (const line of card.chargeLines) {

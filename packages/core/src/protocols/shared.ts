@@ -74,7 +74,9 @@ export function writePath(
       current[segment] = copy;
       current = copy;
     } else {
-      rejectNative(`请求体字段所在位置不是对象：${segments.slice(0, index + 1).join(".")}`);
+      rejectNative(
+        `请求体字段所在位置不是对象：${segments.slice(0, index + 1).join(".")}`,
+      );
     }
   }
   return root;
@@ -140,7 +142,12 @@ export function parseBodyModel(
       ? typeof body.input === "string" || Array.isArray(body.input)
       : Array.isArray(body.messages);
   const stream = body.stream === undefined ? false : body.stream;
-  if (typeof body.model !== "string" || !body.model || !shape || typeof stream !== "boolean") {
+  if (
+    typeof body.model !== "string" ||
+    !body.model ||
+    !shape ||
+    typeof stream !== "boolean"
+  ) {
     throw invalidNative("缺少所选协议要求的型号或输入");
   }
   return { model: body.model, stream };
@@ -159,7 +166,8 @@ export function restoreNative(
   let next = body;
   if (options.model) {
     assertPlannedModel(body.model, plan, "请求体");
-    if (body.model !== plan.upstreamModelId) next = { ...body, model: plan.upstreamModelId };
+    if (body.model !== plan.upstreamModelId)
+      next = { ...body, model: plan.upstreamModelId };
   }
   const current = readPath(body, effort.path);
   const absent = "当前调用已关闭思考或不允许传递思考强度";
@@ -169,7 +177,8 @@ export function restoreNative(
   } else {
     const required = plan.constraints.requiredFields[effort.path];
     const requiredOff =
-      options.disable?.field === effort.path && isDeepStrictEqual(required, options.disable.value)
+      options.disable?.field === effort.path &&
+      isDeepStrictEqual(required, options.disable.value)
         ? required
         : undefined;
     const expected = plannedEffort(plan);
@@ -227,7 +236,9 @@ const statusErrorTypes: Readonly<Record<number, string>> = {
 
 /** The type reported when an upstream refusal carried no safe native type. */
 export function defaultErrorType(status: number): string {
-  return statusErrorTypes[status] ?? (status < 500 ? "invalid_request_error" : "api_error");
+  return (
+    statusErrorTypes[status] ?? (status < 500 ? "invalid_request_error" : "api_error")
+  );
 }
 
 /** Reads `error.type` from an upstream body when it names a known type. */
@@ -238,7 +249,9 @@ export function readErrorType(value: unknown): string | undefined {
 }
 
 /** The `{ error: detail }` shell; families without a shell of their own use it as well. */
-export const plainErrorShell = (detail: SafeErrorDetail): JsonValue => ({ error: detail });
+export const plainErrorShell = (detail: SafeErrorDetail): JsonValue => ({
+  error: detail,
+});
 
 /** Quoted prices are nonnegative decimal strings, possibly longer than double precision. */
 export function decimalAmount(value: unknown): string | undefined {
@@ -282,7 +295,7 @@ export function catalogLabel(value: unknown): string | undefined {
 export function catalogLabels(value: unknown, max = 64): string[] | undefined {
   return Array.isArray(value) &&
     value.length <= max &&
-    value.every((v) => catalogLabel(v) !== undefined)
+    value.every(v => catalogLabel(v) !== undefined)
     ? (value as string[])
     : undefined;
 }
@@ -358,7 +371,7 @@ export function parseStandardModelEntry(
     catalogLabels(effort.supported_levels) ??
     catalogLabels(
       Array.isArray(m.supported_reasoning_levels)
-        ? m.supported_reasoning_levels.map((v) =>
+        ? m.supported_reasoning_levels.map(v =>
             typeof v === "string" ? v : catalogRecord(v).effort,
           )
         : undefined,
@@ -375,7 +388,8 @@ export function parseStandardModelEntry(
         ? "native-state"
         : "none";
     const defined = Object.entries(effortCaps).filter(
-      ([key, val]) => key !== "supported" && typeof catalogRecord(val).supported === "boolean",
+      ([key, val]) =>
+        key !== "supported" && typeof catalogRecord(val).supported === "boolean",
     );
     if (defined.length) {
       facts.effortLevels = defined
@@ -384,7 +398,10 @@ export function parseStandardModelEntry(
     }
   }
   const defaultEffort = catalogLabel(effort.default_level ?? m.default_reasoning_level);
-  if (defaultEffort && (!facts.effortLevels || facts.effortLevels.includes(defaultEffort))) {
+  if (
+    defaultEffort &&
+    (!facts.effortLevels || facts.effortLevels.includes(defaultEffort))
+  ) {
     facts.defaultEffort = defaultEffort;
   }
   // Only accept quotes carrying explicit billing dimensions. A bare number has no currency or unit.

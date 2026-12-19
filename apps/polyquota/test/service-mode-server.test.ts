@@ -23,9 +23,11 @@ vi.mock("@astra-conductor/core/host/node-directory-picker", async () => {
 const stops: (() => Promise<void>)[] = [];
 const directories: string[] = [];
 afterEach(async () => {
-  await Promise.all(stops.splice(0).map((stop) => stop()));
+  await Promise.all(stops.splice(0).map(stop => stop()));
   await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
+    directories
+      .splice(0)
+      .map(directory => rm(directory, { recursive: true, force: true })),
   );
 });
 
@@ -42,8 +44,8 @@ describe("service mode backend", () => {
   it("matches the documented route inventory and keeps refresh failures in successful business DTOs", async () => {
     const instance = await server();
     const routes = instance
-      .businessApp!.routes.filter((route) => route.method !== "ALL")
-      .map((route) => `${route.method} ${route.path}`);
+      .businessApp!.routes.filter(route => route.method !== "ALL")
+      .map(route => `${route.method} ${route.path}`);
     expect(routes.sort()).toEqual(
       [
         "GET /api/v1/status",
@@ -98,16 +100,24 @@ describe("service mode backend", () => {
         "POST /api/v1/notifications/:notificationId/acknowledge",
       ].sort(),
     );
-    const refresh = vi.spyOn(instance.runtime.application, "refreshAccount").mockResolvedValue({
-      status: "failed",
-      accountId: "account-1",
-      error: { code: "network", message: "public failure", retryable: true },
-    });
-    const response = await instance.app.request("/api/v1/polyquota/accounts/account-1/refresh", {
-      method: "POST",
-    });
+    const refresh = vi
+      .spyOn(instance.runtime.application, "refreshAccount")
+      .mockResolvedValue({
+        status: "failed",
+        accountId: "account-1",
+        error: { code: "network", message: "public failure", retryable: true },
+      });
+    const response = await instance.app.request(
+      "/api/v1/polyquota/accounts/account-1/refresh",
+      {
+        method: "POST",
+      },
+    );
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ ok: true, value: { status: "failed" } });
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      value: { status: "failed" },
+    });
     expect(refresh).toHaveBeenCalledWith("account-1");
     const status = await instance.runtime.providers.getSnapshot();
     const picker = await fetch(`${instance.url}/v1/credential-sharing/select-directory`, {
@@ -123,18 +133,26 @@ describe("service mode backend", () => {
       ok: false,
       error: { code: "desktop-unavailable", message: "当前宿主不能打开目录选择器" },
     });
-    const redeem = vi.spyOn(instance.runtime.application, "redeemResetCredit").mockResolvedValue({
-      status: "redeemed",
-      accountId: "account-1",
-      refreshStatus: "updated",
-      remainingResetCredits: null,
-    });
-    for (const redemption of [{ kind: "aggregate" }, { kind: "item", itemId: "item-1" }]) {
-      const response = await instance.app.request("/api/v1/polyquota/reset-credits/redeem", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accountId: "account-1", redemption }),
+    const redeem = vi
+      .spyOn(instance.runtime.application, "redeemResetCredit")
+      .mockResolvedValue({
+        status: "redeemed",
+        accountId: "account-1",
+        refreshStatus: "updated",
+        remainingResetCredits: null,
       });
+    for (const redemption of [
+      { kind: "aggregate" },
+      { kind: "item", itemId: "item-1" },
+    ]) {
+      const response = await instance.app.request(
+        "/api/v1/polyquota/reset-credits/redeem",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: "account-1", redemption }),
+        },
+      );
       expect(response.status).toBe(200);
       expect(redeem).toHaveBeenLastCalledWith("account-1", redemption);
     }
@@ -147,7 +165,10 @@ describe("service mode backend", () => {
     const returnToPrivate = vi.spyOn(sharing, "returnToPrivate").mockResolvedValue();
     const rejoin = vi.spyOn(sharing, "rejoinShared").mockResolvedValue();
     const snapshot = await instance.runtime.providers.getSnapshot();
-    const context = { instanceId: snapshot.instanceId, contextId: snapshot.backend.contextId };
+    const context = {
+      instanceId: snapshot.instanceId,
+      contextId: snapshot.backend.contextId,
+    };
     const migrationKey = `acm1_${Buffer.alloc(32, 7).toString("base64url")}`;
     const invalidBodies = [
       ["enable-shared", { unexpected: true }],
@@ -155,7 +176,10 @@ describe("service mode backend", () => {
       ["return-to-private", { acceptIndependentRefreshRisk: false }],
       ["return-to-private", { acceptIndependentRefreshRisk: "true" }],
       ["return-to-private", { acceptIndependentRefreshRisk: true, unexpected: true }],
-      ["return-to-private", { acceptIndependentRefreshRisk: true, offlineSnapshotAt: "yesterday" }],
+      [
+        "return-to-private",
+        { acceptIndependentRefreshRisk: true, offlineSnapshotAt: "yesterday" },
+      ],
       ["rejoin-shared", {}],
       ["rejoin-shared", { migrationKey: false }],
       ["rejoin-shared", { migrationKey: "wrong-key" }],
@@ -176,7 +200,10 @@ describe("service mode backend", () => {
       expect(response.status).toBe(400);
       expect(response.headers.get("cache-control")).toBe("no-store");
       const result = await response.text();
-      expect(JSON.parse(result)).toMatchObject({ ok: false, error: { code: "validation" } });
+      expect(JSON.parse(result)).toMatchObject({
+        ok: false,
+        error: { code: "validation" },
+      });
       expect(result).not.toContain(migrationKey);
     }
     expect(enable).not.toHaveBeenCalled();
@@ -211,7 +238,7 @@ describe("service mode backend", () => {
     let release!: () => void;
     const operation = instance.runtime.track(
       () =>
-        new Promise<void>((resolve) => {
+        new Promise<void>(resolve => {
           release = resolve;
         }),
     );
@@ -227,7 +254,11 @@ describe("service mode backend", () => {
     await operation;
     await stop;
     expect(instance.runtime.state).toBe("stopped");
-    const next = await startServer({ port: 0, dataDirectory: instance.dataDirectory, env: {} });
+    const next = await startServer({
+      port: 0,
+      dataDirectory: instance.dataDirectory,
+      env: {},
+    });
     stops.push(() => next.stop());
     await next.ready;
   });
@@ -235,20 +266,25 @@ describe("service mode backend", () => {
   it("runs real loopback HTTP, SQLite persistence, SSE and exclusive data ownership without Electron", async () => {
     const instance = await server();
     const initial = await fetch(`${instance.url}/v1/polyquota/snapshot`).then(
-      (response) => response.json() as Promise<{ ok: true; value: PolyQuotaSnapshot }>,
+      response => response.json() as Promise<{ ok: true; value: PolyQuotaSnapshot }>,
     );
     expect(initial.value.providers).toHaveLength(8);
-    expect(initial.value.providers.map((p) => p.provider)).not.toContain("deepseek");
-    expect(initial.value.providers.map((p) => p.provider)).not.toContain("compatible-api-key");
-    const openai = initial.value.providers.find((p) => p.provider === "openai");
-    expect(openai?.offerings.map((o) => o.id)).toEqual(["codex"]);
-    const google = initial.value.providers.find((p) => p.provider === "google");
-    expect(google?.offerings.map((o) => o.id)).toEqual(["antigravity"]);
+    expect(initial.value.providers.map(p => p.provider)).not.toContain("deepseek");
+    expect(initial.value.providers.map(p => p.provider)).not.toContain(
+      "compatible-api-key",
+    );
+    const openai = initial.value.providers.find(p => p.provider === "openai");
+    expect(openai?.offerings.map(o => o.id)).toEqual(["codex"]);
+    const google = initial.value.providers.find(p => p.provider === "google");
+    expect(google?.offerings.map(o => o.id)).toEqual(["antigravity"]);
     // PolyQuota 只列出订阅用量接入点：Kimi Code 国内版 / 国际版可见，按量 API 被过滤。
-    const moonshot = initial.value.providers.find((p) => p.provider === "moonshot");
-    expect(moonshot?.offerings.map((o) => o.id)).toEqual(["kimi-code-cn", "kimi-code-global"]);
+    const moonshot = initial.value.providers.find(p => p.provider === "moonshot");
+    expect(moonshot?.offerings.map(o => o.id)).toEqual([
+      "kimi-code-cn",
+      "kimi-code-global",
+    ]);
     expect(
-      moonshot?.offerings[0]?.authMethods.find((method) => method.method === "device-code")
+      moonshot?.offerings[0]?.authMethods.find(method => method.method === "device-code")
         ?.options,
     ).toEqual([
       expect.objectContaining({
@@ -261,7 +297,7 @@ describe("service mode backend", () => {
     expect(
       (
         await fetch(`${instance.url}/v1/host/capabilities`).then(
-          (response) => response.json() as Promise<{ ok: true; value: HostCapabilities }>,
+          response => response.json() as Promise<{ ok: true; value: HostCapabilities }>,
         )
       ).value,
     ).toEqual({ desktop: false, notifications: "browser", credentials: false });
@@ -271,7 +307,9 @@ describe("service mode backend", () => {
     const abort = new AbortController();
     const response = await fetch(`${instance.url}/v1/events`, { signal: abort.signal });
     const reader = response.body!.getReader();
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain("event: ready");
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(
+      "event: ready",
+    );
     const settings = {
       ...initial.value.settings,
       pollingEnabled: false,
@@ -283,7 +321,9 @@ describe("service mode backend", () => {
       body: JSON.stringify(settings),
     });
     expect(await saved.json()).toEqual({ ok: true, value: null });
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain("event: changed");
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(
+      "event: changed",
+    );
     abort.abort();
     await reader.cancel().catch(() => undefined);
     await vi.waitFor(() => expect(instance.runtime.events.subscriberCount).toBe(1)); // runtime auth projection only
@@ -297,7 +337,7 @@ describe("service mode backend", () => {
     stops.push(() => restarted.stop());
     await restarted.ready;
     const snapshot = await fetch(`${restarted.url}/v1/polyquota/snapshot`).then(
-      (value) => value.json() as Promise<{ ok: true; value: PolyQuotaSnapshot }>,
+      value => value.json() as Promise<{ ok: true; value: PolyQuotaSnapshot }>,
     );
     expect(snapshot.value.settings).toEqual(settings);
     expect(snapshot.value.instanceId).not.toBe(initial.value.instanceId);
@@ -327,7 +367,7 @@ describe("service mode backend", () => {
     });
 
     const providerSnapshot = await fetch(`${instance.url}/v1/providers`).then(
-      (response) =>
+      response =>
         response.json() as Promise<{
           ok: true;
           value: {
@@ -341,14 +381,14 @@ describe("service mode backend", () => {
         }>,
     );
     expect(providerSnapshot.ok).toBe(true);
-    const ids = providerSnapshot.value.providers.map((p) => p.provider);
+    const ids = providerSnapshot.value.providers.map(p => p.provider);
     expect(ids).not.toContain("deepseek");
     expect(ids).not.toContain("compatible-api-key");
-    const openai = providerSnapshot.value.providers.find((p) => p.provider === "openai");
-    expect(openai?.offerings.map((o) => o.id)).toEqual(["codex"]);
+    const openai = providerSnapshot.value.providers.find(p => p.provider === "openai");
+    expect(openai?.offerings.map(o => o.id)).toEqual(["codex"]);
     expect(openai?.offerings[0]?.supportsSubscriptionUsage).toBe(true);
-    const google = providerSnapshot.value.providers.find((p) => p.provider === "google");
-    expect(google?.offerings.map((o) => o.id)).toEqual(["antigravity"]);
+    const google = providerSnapshot.value.providers.find(p => p.provider === "google");
+    expect(google?.offerings.map(o => o.id)).toEqual(["antigravity"]);
     expect(providerSnapshot.value.accounts).toEqual([]);
 
     for (const [providerId, offeringId] of [
@@ -392,7 +432,11 @@ describe("service mode backend", () => {
       ["/v1/accounts/account-1/delete", '{"unexpected":1}', "application/json"],
       ["/v1/polyquota/settings/save", "{", "application/json"],
       ["/v1/polyquota/settings/save", '{"pollingEnabled":false}', "text/plain"],
-      ["/v1/auth/sessions/session-1/cancel", '{"sessionId":"session-2"}', "application/json"],
+      [
+        "/v1/auth/sessions/session-1/cancel",
+        '{"sessionId":"session-2"}',
+        "application/json",
+      ],
     ]) {
       const response = await fetch(`${instance.url}${route}`, {
         method: "POST",
@@ -405,14 +449,17 @@ describe("service mode backend", () => {
     expect(save).not.toHaveBeenCalled();
     expect(set).not.toHaveBeenCalled();
     expect(
-      (await fetch(`${instance.url}/v1/status`, { headers: { Origin: "https://untrusted.test" } }))
-        .status,
+      (
+        await fetch(`${instance.url}/v1/status`, {
+          headers: { Origin: "https://untrusted.test" },
+        })
+      ).status,
     ).toBe(403);
     const rejectedHost = await new Promise<number | undefined>((resolve, reject) => {
       const request = httpRequest(
         `${instance.url}/v1/status`,
         { headers: { Host: "attacker.test" } },
-        (response) => {
+        response => {
           response.resume();
           resolve(response.statusCode);
         },
@@ -430,10 +477,12 @@ describe("service mode backend", () => {
       },
     });
     expect(preflight.status).toBe(204);
-    expect(preflight.headers.get("access-control-allow-origin")).toBe("http://127.0.0.1:5173");
-    expect((await fetch(`${instance.url}/v1/host/window/show`, { method: "POST" })).status).toBe(
-      501,
+    expect(preflight.headers.get("access-control-allow-origin")).toBe(
+      "http://127.0.0.1:5173",
     );
+    expect(
+      (await fetch(`${instance.url}/v1/host/window/show`, { method: "POST" })).status,
+    ).toBe(501);
     expect((await fetch(`${instance.url}/v1/auth/sessions/unknown`)).status).toBe(404);
     expect((await fetch(`${instance.url}/api/v1/status`)).status).toBe(404);
   });
@@ -471,7 +520,9 @@ describe("service mode backend", () => {
       }),
     });
     expect(result.status).toBe(503);
-    expect(((await result.json()) as { error: PublicError }).error.code).toBe("secure-storage");
+    expect(((await result.json()) as { error: PublicError }).error.code).toBe(
+      "secure-storage",
+    );
     expect(await readFile(path.join(cli, "auth.json"), "utf8")).toBe(raw);
     expect((await instance.runtime.application.getSnapshot()).accounts).toHaveLength(0);
   });
@@ -490,7 +541,9 @@ describe("service mode backend", () => {
     expect(await rewritten.text()).toBe('{"x":1}');
     abort.abort();
     expect(rewritten.signal.aborted).toBe(true);
-    expect(rewriteRequest(new Request("http://127.0.0.1/api-other/v1/status"), "/api")).toBeNull();
+    expect(
+      rewriteRequest(new Request("http://127.0.0.1/api-other/v1/status"), "/api"),
+    ).toBeNull();
   });
 
   it("serves only registered dynamic resources and never falls back to the packaged UI", async () => {
@@ -505,7 +558,11 @@ describe("service mode backend", () => {
         ["html", "index.html"],
       ]),
     );
-    const adapter = new ElectronProtocolAdapter(instance.app, resources, new Set(["null"]));
+    const adapter = new ElectronProtocolAdapter(
+      instance.app,
+      resources,
+      new Set(["null"]),
+    );
     const response = await adapter.handle(
       new Request("polyquota-app://resources/icon", { headers: { Origin: "null" } }),
     );

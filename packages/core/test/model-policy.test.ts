@@ -39,8 +39,8 @@ function createTestRegistry() {
   const storage = new MemoryStorage();
   const vault = new CredentialVault(storage, {
     isAvailable: async () => true,
-    encrypt: async (text) => Buffer.from(text),
-    decrypt: async (bytes) => ({
+    encrypt: async text => Buffer.from(text),
+    decrypt: async bytes => ({
       plaintext: Buffer.from(bytes).toString(),
       shouldReEncrypt: false,
     }),
@@ -76,7 +76,10 @@ function makeAccount(overrides: Partial<Account> = {}): Account {
   };
 }
 
-function makeEnvelope(account: Account, secret = "fictional-policy-key"): CredentialEnvelope {
+function makeEnvelope(
+  account: Account,
+  secret = "fictional-policy-key",
+): CredentialEnvelope {
   return {
     version: 1,
     accountId: account.id,
@@ -94,7 +97,10 @@ describe("ProviderRegistry startup validation and resolveModelPolicy", () => {
   it("resolves built-in offerings, custom templates, legacy compatible-api-key, and rejects unknowns", () => {
     const { registry } = createTestRegistry();
 
-    const codexPolicy = registry.resolveModelPolicy({ providerId: "openai", offeringId: "codex" });
+    const codexPolicy = registry.resolveModelPolicy({
+      providerId: "openai",
+      offeringId: "codex",
+    });
     const openAiPolicy = registry.resolveModelPolicy({
       providerId: "openai",
       offeringId: "openai-api-key",
@@ -104,12 +110,15 @@ describe("ProviderRegistry startup validation and resolveModelPolicy", () => {
     expect(codexPolicy).not.toBe(openAiPolicy);
 
     expect(
-      registry.resolveModelPolicy({ providerId: "deepseek", offeringId: "deepseek-api-key" }),
+      registry.resolveModelPolicy({
+        providerId: "deepseek",
+        offeringId: "deepseek-api-key",
+      }),
     ).toBe(deepSeekModelPolicy);
 
-    expect(registry.resolveModelPolicy({ providerId: "custom-relay", offeringId: "o-1" })).toBe(
-      genericModelPolicy,
-    );
+    expect(
+      registry.resolveModelPolicy({ providerId: "custom-relay", offeringId: "o-1" }),
+    ).toBe(genericModelPolicy);
     expect(
       registry.resolveModelPolicy({
         providerId: "custom-relay",
@@ -177,7 +186,9 @@ describe("ProviderRegistry startup validation and resolveModelPolicy", () => {
           baseContribution({
             mode: "fixed",
             allowedProtocols: ["openai-chat"],
-            defaults: [{ protocol: "openai-responses", baseUrl: "https://test.example/v1" }],
+            defaults: [
+              { protocol: "openai-responses", baseUrl: "https://test.example/v1" },
+            ],
           }),
         ]),
     ).toThrow(/not in allowedProtocols/);
@@ -219,7 +230,7 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
   const envelope = makeEnvelope(account);
   const routes = resolveModelRoutes(account, envelope, undefined, deepSeekModelPolicy);
   const routeFor = (protocol: EndpointProtocol): ModelRoute =>
-    routes.find((r) => r.protocol === protocol)!;
+    routes.find(r => r.protocol === protocol)!;
 
   it("covers all 3 protocols across all 5 scenarios in preview, send, and validateNativeBody", async () => {
     const baseParams: ModelParameters = {
@@ -264,7 +275,12 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
     );
     expect(responsesEnabled.body).toEqual({
       model: "deepseek-flash",
-      input: [{ role: "user", content: [{ type: "input_text", text: "Hello from GraphAgent." }] }],
+      input: [
+        {
+          role: "user",
+          content: [{ type: "input_text", text: "Hello from GraphAgent." }],
+        },
+      ],
       store: false,
       max_output_tokens: 512,
       reasoning: { effort: "high" },
@@ -308,7 +324,9 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
       max_tokens: 512,
       thinking: { type: "disabled" },
     });
-    expect(chatDisabled.warnings.some((w) => w.code === "thinking-display-disabled")).toBe(false);
+    expect(chatDisabled.warnings.some(w => w.code === "thinking-display-disabled")).toBe(
+      false,
+    );
 
     const responsesDisabled = previewModelChat(
       account,
@@ -320,7 +338,12 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
     );
     expect(responsesDisabled.body).toEqual({
       model: "deepseek-flash",
-      input: [{ role: "user", content: [{ type: "input_text", text: "Hello from GraphAgent." }] }],
+      input: [
+        {
+          role: "user",
+          content: [{ type: "input_text", text: "Hello from GraphAgent." }],
+        },
+      ],
       store: false,
       max_output_tokens: 512,
       reasoning: { effort: "none" },
@@ -342,7 +365,11 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
     });
 
     // 3. Explicit non-reasoning model (reasoningMode = "none")
-    for (const protocol of ["openai-chat", "openai-responses", "anthropic-messages"] as const) {
+    for (const protocol of [
+      "openai-chat",
+      "openai-responses",
+      "anthropic-messages",
+    ] as const) {
       const preview = previewModelChat(
         account,
         routeFor(protocol),
@@ -371,11 +398,19 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
       expect(() => validateNativeBody(preview.body, plan, protocol)).not.toThrow();
       if (protocol === "openai-responses") {
         expect(() =>
-          validateNativeBody({ ...preview.body, reasoning: { effort: "none" } }, plan, protocol),
+          validateNativeBody(
+            { ...preview.body, reasoning: { effort: "none" } },
+            plan,
+            protocol,
+          ),
         ).toThrow();
       } else {
         expect(() =>
-          validateNativeBody({ ...preview.body, thinking: { type: "disabled" } }, plan, protocol),
+          validateNativeBody(
+            { ...preview.body, thinking: { type: "disabled" } },
+            plan,
+            protocol,
+          ),
         ).toThrow();
       }
     }
@@ -435,7 +470,7 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
       { policy: deepSeekModelPolicy, facts: { reasoningMode: "unknown" } },
     );
     expect(noFull.body).toEqual(chatEnabled.body);
-    expect(noFull.warnings.some((w) => w.code === "reasoning-unverified")).toBe(true);
+    expect(noFull.warnings.some(w => w.code === "reasoning-unverified")).toBe(true);
 
     // sendModelChatDetailed executes the exact compiled body
     const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
@@ -475,7 +510,12 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
     });
     expect(() =>
       validateNativeBody(
-        { model: "deepseek-flash", messages: [], thinking: { type: "disabled" }, tools: [] },
+        {
+          model: "deepseek-flash",
+          messages: [],
+          thinking: { type: "disabled" },
+          tools: [],
+        },
         disabledChatPlan,
         "openai-chat",
       ),
@@ -518,7 +558,12 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
       customAccount,
       customRoute,
       "deepseek-flash",
-      { maxOutputTokens: 512, effort: "high", contextWindow: null, thinkingEnabled: false },
+      {
+        maxOutputTokens: 512,
+        effort: "high",
+        contextWindow: null,
+        thinkingEnabled: false,
+      },
       { routes: () => [customRoute], templateKind: () => "generic" },
       { policy: genericModelPolicy, facts: { reasoningMode: "effort" } },
     );
@@ -528,7 +573,7 @@ describe("DeepSeek 3-protocol truth table, native validation, and same-URL custo
       max_completion_tokens: 512,
     });
     expect(preview.body).not.toHaveProperty("thinking");
-    expect(preview.warnings.some((w) => w.code === "thinking-display-disabled")).toBe(true);
+    expect(preview.warnings.some(w => w.code === "thinking-display-disabled")).toBe(true);
   });
 });
 
@@ -582,9 +627,11 @@ describe("Unified account.routes.<accountId> storage and 5-field default compari
       ],
     });
 
-    const persistedRaw = storage.settings.get(accountRoutesSettingKey(official.accountId));
+    const persistedRaw = storage.settings.get(
+      accountRoutesSettingKey(official.accountId),
+    );
     expect(typeof persistedRaw).toBe("string");
-    expect(edited.routes.find((r) => r.protocol === "openai-chat")?.requestRule).toEqual({
+    expect(edited.routes.find(r => r.protocol === "openai-chat")?.requestRule).toEqual({
       operation: "chat",
       aliases: { fast: "deepseek-chat" },
     });
@@ -592,7 +639,7 @@ describe("Unified account.routes.<accountId> storage and 5-field default compari
 
     // Round-trip through getConnection
     const reloaded = await service.getConnection(official.accountId);
-    expect(reloaded.routes.find((r) => r.protocol === "openai-chat")?.requestRule).toEqual({
+    expect(reloaded.routes.find(r => r.protocol === "openai-chat")?.requestRule).toEqual({
       operation: "chat",
       aliases: { fast: "deepseek-chat" },
     });
@@ -669,22 +716,24 @@ describe("Fictional provider policy end-to-end with zero core changes", () => {
     const fictionalRouteConfig: OfferingRouteConfig = {
       mode: "fixed",
       allowedProtocols: ["openai-chat"],
-      defaults: [{ protocol: "openai-chat", baseUrl: "https://fictional.example/api/v1" }],
+      defaults: [
+        { protocol: "openai-chat", baseUrl: "https://fictional.example/api/v1" },
+      ],
     };
 
     const fictionalPolicy: ProviderOfferingModelPolicy = {
       offeringId: "fictional-api",
       routeConfig: fictionalRouteConfig,
       catalogMode: "vendor",
-      transformCatalogQuery: (q) => ({ ...q, api_channel: "stable" }),
+      transformCatalogQuery: q => ({ ...q, api_channel: "stable" }),
       transformCatalogPage: (page, { raw }) => {
         const items = (raw as { items?: { code: string }[] }).items;
         if (!Array.isArray(items)) return { ...page, entries: null };
-        return { ...page, entries: items.map((item) => ({ id: item.code })) };
+        return { ...page, entries: items.map(item => ({ id: item.code })) };
       },
-      transformCatalogCandidates: async (models) =>
-        models.map((m) => ({ ...m, displayName: `Fictional ${m.modelId}` })),
-      transformRequestPlan: (plan) => ({
+      transformCatalogCandidates: async models =>
+        models.map(m => ({ ...m, displayName: `Fictional ${m.modelId}` })),
+      transformRequestPlan: plan => ({
         ...plan,
         outputLimitField: "max_tokens",
         constraints: {
@@ -692,7 +741,7 @@ describe("Fictional provider policy end-to-end with zero core changes", () => {
           requiredFields: { ...plan.constraints.requiredFields, fictional_mode: "v2" },
         },
       }),
-      transformProtocolRequest: (draft) => ({
+      transformProtocolRequest: draft => ({
         ...draft,
         body: { ...draft.body, fictional_mode: "v2" },
         headers: { ...draft.headers, "x-fictional-client": "1" },
@@ -701,7 +750,10 @@ describe("Fictional provider policy end-to-end with zero core changes", () => {
         ...headers,
         "x-fictional-auth": envelope ? `Key ${secret}` : "<redacted>",
       }),
-      transformUsage: (usage) => ({ ...usage, reasoningTokens: usage.reasoningTokens ?? 5 }),
+      transformUsage: usage => ({
+        ...usage,
+        reasoningTokens: usage.reasoningTokens ?? 5,
+      }),
     };
 
     const registry = new ProviderRegistry([
@@ -743,8 +795,12 @@ describe("Fictional provider policy end-to-end with zero core changes", () => {
 
     // 1. Discovery
     const discoverFetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
-      expect(String(url)).toBe("https://fictional.example/api/v1/models?api_channel=stable");
-      expect(new Headers(init?.headers).get("x-fictional-auth")).toBe("Key fictional-secret-token");
+      expect(String(url)).toBe(
+        "https://fictional.example/api/v1/models?api_channel=stable",
+      );
+      expect(new Headers(init?.headers).get("x-fictional-auth")).toBe(
+        "Key fictional-secret-token",
+      );
       return Response.json({ items: [{ code: "fict-pro" }] });
     });
     const discovered = await discoverRouteModels(
@@ -757,10 +813,16 @@ describe("Fictional provider policy end-to-end with zero core changes", () => {
       "route",
       resolved,
     );
-    expect(discovered).toMatchObject([{ modelId: "fict-pro", displayName: "Fictional fict-pro" }]);
+    expect(discovered).toMatchObject([
+      { modelId: "fict-pro", displayName: "Fictional fict-pro" },
+    ]);
 
     // 2. Preview
-    const params: ModelParameters = { maxOutputTokens: 256, effort: null, contextWindow: null };
+    const params: ModelParameters = {
+      maxOutputTokens: 256,
+      effort: null,
+      contextWindow: null,
+    };
     const preview = previewModelChat(account, route, "fict-pro", params, undefined, {
       policy: resolved,
     });
@@ -828,9 +890,9 @@ describe("Fictional provider policy end-to-end with zero core changes", () => {
     expect(base.chat?.thinkingActive).toBe(false);
     expect(base.parameters.effort).toBeNull();
     expect(base.parameters).not.toHaveProperty("returnFullReasoning");
-    expect(applyPolicyChain(1, {}, [(v) => v + 1, undefined, (v) => v * 3])).toBe(6);
+    expect(applyPolicyChain(1, {}, [v => v + 1, undefined, v => v * 3])).toBe(6);
     expect(
-      await applyAsyncPolicyChain("a", {}, [async (v) => v + "b", undefined, (v) => v + "c"]),
+      await applyAsyncPolicyChain("a", {}, [async v => v + "b", undefined, v => v + "c"]),
     ).toBe("abc");
   });
 });

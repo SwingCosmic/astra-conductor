@@ -11,11 +11,11 @@ export const openAiCatalog: FamilyCatalogProtocol = {
   source: "openai",
   family: "openai",
   maxBytes: 4 * 1024 * 1024,
-  page: (cursor) => {
+  page: cursor => {
     const query: Record<string, string> = cursor ? { after: cursor } : {};
     return { relativePath: "models", query };
   },
-  parsePage: (raw) => parseStandardListPage(raw, { entryKindField: "object" }),
+  parsePage: raw => parseStandardListPage(raw, { entryKindField: "object" }),
   parseModel: (entry): DiscoveredModel =>
     parseStandardModelEntry(entry, { source: "openai", entryKindField: "object" }),
 };

@@ -80,7 +80,9 @@ describe("GraphAgent common provider host", () => {
       }),
     };
     const graph = await fixture(directory, protection, { host });
-    const status = await (await graph.app.request("/api/v1/credential-sharing/status")).json();
+    const status = await (
+      await graph.app.request("/api/v1/credential-sharing/status")
+    ).json();
     expect(status.value).toMatchObject({
       role: "both",
       migrationState: "import-ready",
@@ -132,7 +134,9 @@ describe("GraphAgent common provider host", () => {
       ).status,
     ).toBe(503);
     expect(graph.upstream).not.toHaveBeenCalled();
-    const status = await (await graph.app.request("/api/v1/credential-sharing/status")).json();
+    const status = await (
+      await graph.app.request("/api/v1/credential-sharing/status")
+    ).json();
     expect(status.value.privateAvailable).toBe(false);
     expect(status.value.capabilities.verifyImport.state).toBe("disabled");
   });
@@ -144,7 +148,9 @@ describe("GraphAgent common provider host", () => {
     );
     const host = createGraphBrokerHost(directory, true);
     const inspect = vi.spyOn(host, "inspect");
-    await expect(host.connect(directory, "unapproved-client", "instance")).rejects.toMatchObject({
+    await expect(
+      host.connect(directory, "unapproved-client", "instance"),
+    ).rejects.toMatchObject({
       code: "access-denied",
     });
     expect(inspect).not.toHaveBeenCalled();
@@ -165,7 +171,10 @@ describe("GraphAgent common provider host", () => {
     expect(JSON.stringify(result)).not.toContain(fictionalSecret);
     await first.command(`/api/v1/accounts/${accountId}/set-enabled`, { enabled: false });
     expect((await first.snapshot()).accounts[0].enabled).toBe(false);
-    const rawVault = await readFile(path.join(directory, "private-business.json"), "utf8");
+    const rawVault = await readFile(
+      path.join(directory, "private-business.json"),
+      "utf8",
+    );
     expect(rawVault).not.toContain(fictionalSecret);
     const savedVault = JSON.parse(rawVault);
     expect(Object.keys(savedVault).sort()).toEqual(["credentials", "version"]);
@@ -210,7 +219,9 @@ describe("GraphAgent common provider host", () => {
     });
     expect(response.status).toBe(503);
     expect(web.upstream).not.toHaveBeenCalled();
-    const status = await (await web.app.request("/api/v1/credential-sharing/status")).json();
+    const status = await (
+      await web.app.request("/api/v1/credential-sharing/status")
+    ).json();
     expect(status.value).toMatchObject({
       privateAvailable: false,
       activeBackend: "unavailable",
@@ -244,7 +255,9 @@ describe("GraphAgent common provider host", () => {
       method: "api-key",
       apiKey: fictionalSecret,
     });
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain("event: changed");
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(
+      "event: changed",
+    );
     expect(new TextDecoder().decode((await reader.read()).value)).toContain(
       '"scope":"credentials"',
     );
@@ -296,12 +309,17 @@ describe("GraphAgent common provider host", () => {
         uninstall: async () => undefined,
         connect: async () => ({
           close() {},
-          call: async (method) => {
+          call: async method => {
             methods.push(method);
             if (method === "status") return { ownership: "broker" };
-            if (method === "listCredentials") return { items: [opaque], nextCursor: null };
+            if (method === "listCredentials")
+              return { items: [opaque], nextCursor: null };
             if (method === "getSnapshotWatermark" && canRead)
-              return { vaultId: "vault", storageVersion: "version", watermark: "a".repeat(64) };
+              return {
+                vaultId: "vault",
+                storageVersion: "version",
+                watermark: "a".repeat(64),
+              };
             if (method === "disconnect") return {};
             throw new BrokerError("forbidden");
           },
@@ -309,13 +327,24 @@ describe("GraphAgent common provider host", () => {
       },
     });
     await vi.waitFor(() => expect(methods).toContain("getSnapshotWatermark"));
-    expect((await web.snapshot()).backend).toMatchObject({ selected: "shared", active: "shared" });
+    expect((await web.snapshot()).backend).toMatchObject({
+      selected: "shared",
+      active: "shared",
+    });
     expect(methods).not.toContain("getSharingState");
-    const status = await (await web.app.request("/api/v1/credential-sharing/status")).json();
-    expect(status.value).toMatchObject({ privateAvailable: false, accounts: [], recordCount: 0 });
+    const status = await (
+      await web.app.request("/api/v1/credential-sharing/status")
+    ).json();
+    expect(status.value).toMatchObject({
+      privateAvailable: false,
+      accounts: [],
+      recordCount: 0,
+    });
     expect(JSON.stringify(status)).not.toContain(fictionalSecret);
     canRead = false;
-    expect((await (await web.command("/api/v1/credential-sharing/retry")).json()).ok).toBe(false);
+    expect(
+      (await (await web.command("/api/v1/credential-sharing/retry")).json()).ok,
+    ).toBe(false);
     expect((await web.snapshot()).backend.active).toBe("unavailable");
   });
 
@@ -335,13 +364,17 @@ describe("GraphAgent common provider host", () => {
         uninstall: async () => undefined,
         connect: async () => ({
           close() {},
-          call: async (method) => {
+          call: async method => {
             if (method === "status") return { ownership: "broker" };
             if (method === "listCredentials") return { items: [], nextCursor: null };
             if (method === "getSnapshotWatermark")
-              return { vaultId: "vault", storageVersion: "version", watermark: "a".repeat(64) };
+              return {
+                vaultId: "vault",
+                storageVersion: "version",
+                watermark: "a".repeat(64),
+              };
             if (method === "watchEvents") {
-              await new Promise((resolve) => setTimeout(resolve, 20));
+              await new Promise(resolve => setTimeout(resolve, 20));
               if (offline) throw new BrokerError("access-denied");
               return { items: [], nextCursor: "0" };
             }
@@ -360,7 +393,9 @@ describe("GraphAgent common provider host", () => {
     });
     expect(web.upstream).not.toHaveBeenCalled();
     offline = false;
-    await vi.waitFor(() => expect(web.services.runtime.isConnected).toBe(true), { timeout: 3000 });
+    await vi.waitFor(() => expect(web.services.runtime.isConnected).toBe(true), {
+      timeout: 3000,
+    });
     expect((await web.snapshot()).backend.active).toBe("shared");
     expect(await readdir(directory)).not.toContain("private-business.json");
   });

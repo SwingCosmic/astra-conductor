@@ -95,7 +95,8 @@ export interface CredentialMigrationOptions {
   changed?(): void;
 }
 const messages: Record<string, string> = {
-  "release-rate-limited": "GitHub 的发行查询已达到频率限制，请稍后重试或使用已缓存的发行包",
+  "release-rate-limited":
+    "GitHub 的发行查询已达到频率限制，请稍后重试或使用已缓存的发行包",
   "release-no-compatible-version": "没有适用于当前客户端的 Windows x64 发行版",
   "release-cache-missing": "请先在线下载已验证的发行包",
   "release-older-than-installed": "已安装的组件版本更高",
@@ -107,7 +108,8 @@ const messages: Record<string, string> = {
   "component-incompatible": `凭据共享组件需要升级到 API level ${BROKER_COMPATIBILITY.requiredApiLevel}`,
   "component-not-installed": "请先安装兼容的凭据共享组件",
   "authorization-in-progress": "请先完成或取消当前账号授权",
-  "vault-directory-not-empty": "目标目录含有共享库以外的文件，请选择空目录或完整的共享库目录",
+  "vault-directory-not-empty":
+    "目标目录含有共享库以外的文件，请选择空目录或完整的共享库目录",
   "vault-in-use": "共享库还有客户端或凭据更新正在使用，请关闭后重试导出",
   "export-component-upgrade-required":
     "此导出需要支持安全重建的凭据共享组件，请升级到 API level 3.1",
@@ -177,7 +179,8 @@ export class CredentialMigrationService {
   private watcher?: ReturnType<typeof setTimeout>;
   private syncing?: Promise<void>;
   private stopped = false;
-  private review: NonNullable<CredentialManagementStatus["migrationReview"]> | null = null;
+  private review: NonNullable<CredentialManagementStatus["migrationReview"]> | null =
+    null;
   private pending?: {
     preview: CredentialImportPreview;
     binding: MigrationBinding;
@@ -190,8 +193,13 @@ export class CredentialMigrationService {
     return this.profile.operation?.id ?? null;
   }
   constructor(private readonly options: CredentialMigrationOptions) {
-    this.profile = readMigrationProfile(options.cacheDirectory, options.product, options.storage);
-    if (this.profile.selectedBackend === "shared") this.selectUnavailable(this.requireBinding());
+    this.profile = readMigrationProfile(
+      options.cacheDirectory,
+      options.product,
+      options.storage,
+    );
+    if (this.profile.selectedBackend === "shared")
+      this.selectUnavailable(this.requireBinding());
     this.options.host.setReleaseTokenProvider?.(() => this.releaseAuthToken());
   }
   private persist(next: MigrationProfile): void {
@@ -211,7 +219,9 @@ export class CredentialMigrationService {
   }
   private exclusive<T>(action: () => Promise<T>): Promise<T> {
     if (this.operation || this.stopped)
-      return Promise.reject(new AppError("conflict", "本端凭据操作正在执行，请刷新后重试"));
+      return Promise.reject(
+        new AppError("conflict", "本端凭据操作正在执行，请刷新后重试"),
+      );
     this.lastError = null;
     clearTimeout(this.watcher);
     const result = Promise.resolve()
@@ -219,7 +229,7 @@ export class CredentialMigrationService {
         await this.syncing;
         return action();
       })
-      .catch((error) => {
+      .catch(error => {
         this.lastError =
           error instanceof BrokerError || error instanceof AppError
             ? error.code
@@ -282,8 +292,12 @@ export class CredentialMigrationService {
     }
     if (existsSync(directory)) {
       const info = await lstat(directory);
-      requireValue(info.isDirectory() && !info.isSymbolicLink(), "invalid-vault-directory");
-      if (empty) requireValue(!(await readdir(directory)).length, "vault-directory-not-empty");
+      requireValue(
+        info.isDirectory() && !info.isSymbolicLink(),
+        "invalid-vault-directory",
+      );
+      if (empty)
+        requireValue(!(await readdir(directory)).length, "vault-directory-not-empty");
     }
     return actual;
   }
@@ -304,14 +318,22 @@ export class CredentialMigrationService {
     return text(decoded.masterKey);
   }
   /** A protected snapshot can be checked with a public watermark even if the master-key slot was lost. */
-  private async checkSnapshotWatermark(binding: MigrationBinding, snapshot: PrivateSnapshot) {
+  private async checkSnapshotWatermark(
+    binding: MigrationBinding,
+    snapshot: PrivateSnapshot,
+  ) {
     await verifyManifest(binding, snapshot, this.options.cipher);
     const broker = new SharedBrokerClient(async () => {
       await this.compatible();
       await this.verifyVaultIdentity(binding.vaultDirectory, binding.version.vaultId);
-      return this.options.host.connect(binding.vaultDirectory, binding.clientId, this.instanceId, {
-        existingGrantOnly: true,
-      });
+      return this.options.host.connect(
+        binding.vaultDirectory,
+        binding.clientId,
+        this.instanceId,
+        {
+          existingGrantOnly: true,
+        },
+      );
     });
     try {
       await this.validateBinding(binding, broker);
@@ -370,9 +392,14 @@ export class CredentialMigrationService {
   }
   private async connect(binding: MigrationBinding, existingGrantOnly = true) {
     await this.verifyLocation(binding);
-    return this.options.host.connect(binding.vaultDirectory, binding.clientId, this.instanceId, {
-      existingGrantOnly,
-    });
+    return this.options.host.connect(
+      binding.vaultDirectory,
+      binding.clientId,
+      this.instanceId,
+      {
+        existingGrantOnly,
+      },
+    );
   }
   private client(binding: MigrationBinding, existingGrantOnly = true) {
     return new SharedBrokerClient(() => this.connect(binding, existingGrantOnly));
@@ -390,7 +417,9 @@ export class CredentialMigrationService {
   }
   private async delivery(binding: MigrationBinding): Promise<CredentialExportDelivery> {
     requireValue(
-      binding.exportOperationId && !binding.deliveryAcknowledged && !binding.deliveryAckPending,
+      binding.exportOperationId &&
+        !binding.deliveryAcknowledged &&
+        !binding.deliveryAckPending,
       "delivery-unavailable",
     );
     await this.compatible();
@@ -398,8 +427,8 @@ export class CredentialMigrationService {
     try {
       const migrationKey = text(object(await conn.call("recoverDelivery")).migrationKey);
       requireValue(
-        (await unpack(binding.vaultDirectory, binding.version, migrationKey)).masterKey ===
-          (await this.readKey(binding)),
+        (await unpack(binding.vaultDirectory, binding.version, migrationKey))
+          .masterKey === (await this.readKey(binding)),
         "key-cache-mismatch",
       );
       return { migrationKey, storageVersion: binding.version.storageVersion };
@@ -411,10 +440,19 @@ export class CredentialMigrationService {
     operationId: string,
     snapshot: Awaited<ReturnType<typeof exportSnapshot>>,
   ) {
-    const request = { operationId, sourceWatermark: snapshot.watermark, records: snapshot.records };
+    const request = {
+      operationId,
+      sourceWatermark: snapshot.watermark,
+      records: snapshot.records,
+    };
     requireValue(
       Buffer.byteLength(
-        canonical({ protocolVersion: 1, id: randomUUID(), method: "publish", params: request }),
+        canonical({
+          protocolVersion: 1,
+          id: randomUUID(),
+          method: "publish",
+          params: request,
+        }),
       ) <=
         2 * 1024 * 1024,
       "message-too-large",
@@ -435,7 +473,10 @@ export class CredentialMigrationService {
       "operation-in-progress",
     );
     const host = this.options.host;
-    const directory = await this.directory(raw, !host.prepareExport && !op && !priorBinding);
+    const directory = await this.directory(
+      raw,
+      !host.prepareExport && !op && !priorBinding,
+    );
     const entries = existsSync(directory) ? await readdir(directory) : [];
     const empty = !entries.length;
     if (
@@ -448,7 +489,8 @@ export class CredentialMigrationService {
       requireValue(entries.includes("manifest.json"), "vault-directory-not-empty");
       try {
         observedVaultId = id(
-          object(parseJson(await readFile(path.join(directory, "manifest.json")))).vaultId,
+          object(parseJson(await readFile(path.join(directory, "manifest.json"))))
+            .vaultId,
         );
       } catch {
         throw new BrokerError("vault-directory-not-empty");
@@ -489,7 +531,12 @@ export class CredentialMigrationService {
     }
     let preparedId: string | undefined;
     try {
-      preparedId = await host.prepareExport?.(directory, op.clientId, op.id, observedVaultId);
+      preparedId = await host.prepareExport?.(
+        directory,
+        op.clientId,
+        op.id,
+        observedVaultId,
+      );
     } catch (error) {
       if (
         observedVaultId &&
@@ -497,7 +544,11 @@ export class CredentialMigrationService {
         error.code === "export-target-conflict"
       ) {
         const source = await this.barrier(() =>
-          exportSnapshot(this.options.storage, this.options.cipher, this.options.providers),
+          exportSnapshot(
+            this.options.storage,
+            this.options.cipher,
+            this.options.providers,
+          ),
         );
         this.publishRequest(op.id, source);
         this.save({ operation: { ...op, failedVaultId: observedVaultId } });
@@ -509,7 +560,8 @@ export class CredentialMigrationService {
     const conn = await this.options.host.connect(directory, op.clientId, this.instanceId);
     try {
       const status = object(await conn.call("status"));
-      if (preparedId) requireValue(status.vaultId === preparedId, "vault-identity-mismatch");
+      if (preparedId)
+        requireValue(status.vaultId === preparedId, "vault-identity-mismatch");
       if (!op.grantVaultId) {
         op = { ...op, grantVaultId: id(status.vaultId), keyRef: op.id + ".key" };
         this.save({ operation: op });
@@ -519,7 +571,11 @@ export class CredentialMigrationService {
         receipt = object(await conn.call("getOperation", { operationId: op.id }));
       else {
         const snapshot = await this.barrier(() =>
-          exportSnapshot(this.options.storage, this.options.cipher, this.options.providers),
+          exportSnapshot(
+            this.options.storage,
+            this.options.cipher,
+            this.options.providers,
+          ),
         );
         if (op.sourceWatermark && op.sourceWatermark !== snapshot.watermark)
           op = { ...op, id: randomUUID() };
@@ -541,7 +597,10 @@ export class CredentialMigrationService {
       );
       const version = versionFrom({ ...receipt, vaultId: status.vaultId });
       if (op.version)
-        requireValue(canonical(op.version) === canonical(version), "export-receipt-mismatch");
+        requireValue(
+          canonical(op.version) === canonical(version),
+          "export-receipt-mismatch",
+        );
       else this.save({ operation: { ...op, version } });
       const migrationKey = text(
         receipt.migrationKey ?? object(await conn.call("recoverDelivery")).migrationKey,
@@ -550,13 +609,13 @@ export class CredentialMigrationService {
       const sourceClientId = op.clientId;
       requireValue(
         snapshot.records.every(
-          (r) =>
+          r =>
             r.description.createdByClientId === sourceClientId &&
             r.description.lastUpdatedByClientId === sourceClientId,
         ) && recordDigest(snapshot.records.map(recordInput)) === op.recordDigest,
         "export-readback-mismatch",
       );
-      const accounts = snapshot.records.map((record) =>
+      const accounts = snapshot.records.map(record =>
         previewRecord(record, this.options.providers),
       );
       const binding: MigrationBinding = {
@@ -569,9 +628,9 @@ export class CredentialMigrationService {
         deliveryAcknowledged: false,
         accounts,
         recordCount: accounts.length,
-        managedIds: accounts.map((a) => a.id),
+        managedIds: accounts.map(a => a.id),
         privateBaseline: op.privateBaseline,
-        sharedBaseline: Object.fromEntries(accounts.map((a) => [a.id, a.revision])),
+        sharedBaseline: Object.fromEntries(accounts.map(a => [a.id, a.revision])),
         snapshotAt: op.snapshotAt,
       };
       await this.rememberKey(binding, snapshot.masterKey);
@@ -591,7 +650,8 @@ export class CredentialMigrationService {
   resumeExport(): Promise<CredentialExportDelivery | null> {
     return this.exclusive(async () => {
       const binding = this.profile.binding;
-      if (!binding) return this.performExport(this.requireOperation("export").vaultDirectory);
+      if (!binding)
+        return this.performExport(this.requireOperation("export").vaultDirectory);
       if (binding.deliveryAcknowledged && binding.exportOperationId) return null;
       if (binding.deliveryAckPending) {
         await this.acknowledge(binding);
@@ -612,7 +672,8 @@ export class CredentialMigrationService {
       const host = this.options.host;
       requireValue(host.clearExportTarget, "export-component-upgrade-required");
       await host.clearExportTarget(op.vaultDirectory, op.clientId, op.id, vaultId);
-      if (op.keyRef) await rm(keyFile(this.options.cacheDirectory, op.keyRef), { force: true });
+      if (op.keyRef)
+        await rm(keyFile(this.options.cacheDirectory, op.keyRef), { force: true });
       this.save({
         operation: {
           kind: "export",
@@ -643,7 +704,11 @@ export class CredentialMigrationService {
     try {
       await conn.call("acknowledgeDelivery");
       this.save({
-        binding: { ...binding, deliveryAcknowledged: true, deliveryAckPending: undefined },
+        binding: {
+          ...binding,
+          deliveryAcknowledged: true,
+          deliveryAckPending: undefined,
+        },
       });
     } finally {
       conn.close();
@@ -667,7 +732,10 @@ export class CredentialMigrationService {
         keyCleanupPending: true,
         sessionCleanupPending: true,
       };
-      this.save({ operation: undefined, cleanup: [...(this.profile.cleanup ?? []), task] });
+      this.save({
+        operation: undefined,
+        cleanup: [...(this.profile.cleanup ?? []), task],
+      });
       await this.cleanup();
     } else if (op.keyRef && this.profile.binding?.keyRef !== op.keyRef)
       await rm(keyFile(this.options.cacheDirectory, op.keyRef), { force: true });
@@ -711,19 +779,25 @@ export class CredentialMigrationService {
       op.keyRef = op.id + ".key";
       this.save({ operation: op });
     }
-    const manifest = object(parseJson(await readFile(path.join(directory, "manifest.json"))));
+    const manifest = object(
+      parseJson(await readFile(path.join(directory, "manifest.json"))),
+    );
     const vaultId = id(manifest.vaultId);
     // B2/B3 use one published version. Read and decrypt locally before registering a new client.
-    const entries = await readdir(path.join(directory, "versions"), { withFileTypes: true });
+    const entries = await readdir(path.join(directory, "versions"), {
+      withFileTypes: true,
+    });
     const versions = entries.filter(
-      (item) =>
+      item =>
         item.isDirectory() &&
         existsSync(path.join(directory, "versions", item.name, "version.json")),
     );
     requireValue(versions.length === 1, "ambiguous-storage-version");
     const storageVersion = id(versions[0]!.name);
     const metadata = object(
-      parseJson(await readFile(path.join(directory, "versions", storageVersion, "version.json"))),
+      parseJson(
+        await readFile(path.join(directory, "versions", storageVersion, "version.json")),
+      ),
     );
     const version = versionFrom(metadata);
     requireValue(
@@ -733,9 +807,10 @@ export class CredentialMigrationService {
       "vault-identity-mismatch",
     );
     const snapshot = await unpack(directory, version, input.migrationKey);
-    if (op.version) requireValue(canonical(op.version) === canonical(version), "version-mismatch");
+    if (op.version)
+      requireValue(canonical(op.version) === canonical(version), "version-mismatch");
     else this.save({ operation: { ...op, version } });
-    const accounts = snapshot.records.map((record) =>
+    const accounts = snapshot.records.map(record =>
       previewRecord(record, this.options.providers),
     );
     const conflicts = accounts.filter((_, index) => {
@@ -762,7 +837,7 @@ export class CredentialMigrationService {
           recordCount: accounts.length,
           accounts,
           privateBaseline: privateBaseline(this.options.storage),
-          sharedBaseline: Object.fromEntries(accounts.map((a) => [a.id, a.revision])),
+          sharedBaseline: Object.fromEntries(accounts.map(a => [a.id, a.revision])),
           managedIds: [],
         };
     const preview = {
@@ -789,7 +864,9 @@ export class CredentialMigrationService {
     if (this.profile.lastImportId === previewId) return;
     const pending = this.pending;
     requireValue(
-      pending && pending.expiresAt > Date.now() && pending.preview.previewId === previewId,
+      pending &&
+        pending.expiresAt > Date.now() &&
+        pending.preview.previewId === previewId,
       "import-preview-expired",
     );
     const op = this.requireOperation("import");
@@ -821,7 +898,9 @@ export class CredentialMigrationService {
         operation: undefined,
         lastImportId: previewId,
         binding,
-        migrationState: this.profile.binding ? this.profile.migrationState : "import-ready",
+        migrationState: this.profile.binding
+          ? this.profile.migrationState
+          : "import-ready",
       });
     } finally {
       broker.close();
@@ -838,9 +917,15 @@ export class CredentialMigrationService {
     });
   }
   private selectUnavailable(binding: MigrationBinding) {
-    const identity = canonical([binding.clientId, binding.version, binding.vaultDirectory]);
+    const identity = canonical([
+      binding.clientId,
+      binding.version,
+      binding.vaultDirectory,
+    ]);
     const changed =
-      this.selectedIdentity !== identity || !!this.shared || !this.options.switcher.isShared;
+      this.selectedIdentity !== identity ||
+      !!this.shared ||
+      !this.options.switcher.isShared;
     this.selectedIdentity = identity;
     this.sharedStorage =
       this.options.selectStorage?.("shared", binding) ||
@@ -872,9 +957,9 @@ export class CredentialMigrationService {
   private async synchronize(shared: SharedCredentialService, broker: SharedBrokerClient) {
     const listed = await broker.listCredentials();
     const accounts = await shared.listAccounts(listed);
-    const descriptions = new Map(listed.map((item) => [item.credentialId, item]));
+    const descriptions = new Map(listed.map(item => [item.credentialId, item]));
     const projection = this.sharedStorage!;
-    const ids = new Set(accounts.map((account) => account.id));
+    const ids = new Set(accounts.map(account => account.id));
     projection.transaction(() => {
       for (const previous of projection.accounts.list())
         if (!ids.has(previous.id)) projection.accounts.delete(previous.id);
@@ -903,14 +988,15 @@ export class CredentialMigrationService {
     this.visibleUsage = new Set(
       accounts
         .filter(
-          (account) =>
+          account =>
             (descriptions.get(account.id)?.metadata.supportsUsage ??
-              credentialPurposeMetadata(account, this.options.providers).supportsUsage) ===
-              "true" && supportsSubscriptionUsage(account, this.options.providers),
+              credentialPurposeMetadata(account, this.options.providers)
+                .supportsUsage) === "true" &&
+            supportsSubscriptionUsage(account, this.options.providers),
         )
-        .map((account) => account.id),
+        .map(account => account.id),
     );
-    this.previews = accounts.map((account) => ({
+    this.previews = accounts.map(account => ({
       id: account.id,
       provider: account.provider,
       maskedIdentifier: account.maskedIdentifier,
@@ -955,19 +1041,21 @@ export class CredentialMigrationService {
     confirmationId?: string,
   ) {
     const descriptions = await broker.listCredentials();
-    const current = Object.fromEntries(descriptions.map((d) => [d.credentialId, d.revision]));
+    const current = Object.fromEntries(
+      descriptions.map(d => [d.credentialId, d.revision]),
+    );
     const local = privateBaseline(this.options.storage);
     const baseline = binding.privateBaseline ?? {};
     const shared =
       binding.sharedBaseline ??
-      Object.fromEntries((binding.accounts ?? []).map((a) => [a.id, a.revision]));
+      Object.fromEntries((binding.accounts ?? []).map(a => [a.id, a.revision]));
     const changed = new Set(
       [
         ...Object.keys(local),
         ...Object.keys(baseline),
         ...Object.keys(current),
         ...Object.keys(shared),
-      ].filter((id) => local[id] !== baseline[id] || current[id] !== shared[id]),
+      ].filter(id => local[id] !== baseline[id] || current[id] !== shared[id]),
     );
     if (!changed.size) {
       this.review = null;
@@ -980,18 +1068,22 @@ export class CredentialMigrationService {
     }
     const accounts: CredentialAccountPreview[] = [];
     for (const id of changed) {
-      const description = descriptions.find((d) => d.credentialId === id);
+      const description = descriptions.find(d => d.credentialId === id);
       if (description)
-        accounts.push(previewRecord(await broker.getCredential(id), this.options.providers));
+        accounts.push(
+          previewRecord(await broker.getCredential(id), this.options.providers),
+        );
       else {
         const account = this.options.storage.accounts.get(id);
         accounts.push({
           id,
           provider:
-            account?.provider ?? binding.accounts?.find((a) => a.id === id)?.provider ?? "unknown",
+            account?.provider ??
+            binding.accounts?.find(a => a.id === id)?.provider ??
+            "unknown",
           maskedIdentifier:
             account?.maskedIdentifier ??
-            binding.accounts?.find((a) => a.id === id)?.maskedIdentifier ??
+            binding.accounts?.find(a => a.id === id)?.maskedIdentifier ??
             "—",
           canRefresh: false,
           revision: "0",
@@ -1040,14 +1132,15 @@ export class CredentialMigrationService {
           if (
             binding.exportOperationId &&
             binding.privateBaseline &&
-            canonical(privateBaseline(this.options.storage)) === canonical(binding.privateBaseline)
+            canonical(privateBaseline(this.options.storage)) ===
+              canonical(binding.privateBaseline)
           ) {
             const watermark = await snapshotWatermark(broker, binding);
             const descriptions = await broker.listCredentials();
             if (
               binding.sharedBaseline &&
               canonical(
-                Object.fromEntries(descriptions.map((d) => [d.credentialId, d.revision])),
+                Object.fromEntries(descriptions.map(d => [d.credentialId, d.revision])),
               ) === canonical(binding.sharedBaseline)
             ) {
               const records = await readCurrentRecords(broker, descriptions);
@@ -1056,7 +1149,7 @@ export class CredentialMigrationService {
                 {
                   at: binding.snapshotAt ?? new Date().toISOString(),
                   watermark,
-                  records: records.map((r) => {
+                  records: records.map(r => {
                     const decoded = decodeSharedCredential(r);
                     return {
                       id: r.description.credentialId,
@@ -1070,8 +1163,13 @@ export class CredentialMigrationService {
                 },
                 this.options.cipher,
               );
-              const vault = new CredentialVault(this.options.storage, this.options.cipher);
-              await verifyPrivateSnapshot(snapshot, this.options.storage, (id) => vault.load(id));
+              const vault = new CredentialVault(
+                this.options.storage,
+                this.options.cipher,
+              );
+              await verifyPrivateSnapshot(snapshot, this.options.storage, id =>
+                vault.load(id),
+              );
               if ((await snapshotWatermark(broker, binding)) === watermark)
                 privateSnapshot = snapshot;
             }
@@ -1090,14 +1188,18 @@ export class CredentialMigrationService {
       if (selected) this.selectUnavailable(binding);
       else {
         if (this.options.switcher.isShared) this.selectPrivate();
-        if (this.profile.operation?.kind === "enable-shared") this.save({ operation: undefined });
+        if (this.profile.operation?.kind === "enable-shared")
+          this.save({ operation: undefined });
       }
       throw error;
     }
   }
   returnToPrivate(acceptIndependentRefreshRisk: boolean, offlineSnapshotAt?: string) {
     return this.exclusive(async () => {
-      requireValue(acceptIndependentRefreshRisk === true, "independent-refresh-risk-not-accepted");
+      requireValue(
+        acceptIndependentRefreshRisk === true,
+        "independent-refresh-risk-not-accepted",
+      );
       requireValue(this.isSharedSelected(), "shared-not-selected");
       const binding = this.requireBinding();
       const snapshot = await this.barrier(async () => {
@@ -1105,7 +1207,11 @@ export class CredentialMigrationService {
           operation:
             this.profile.operation?.kind === "prepare-private"
               ? this.profile.operation
-              : this.allocate("prepare-private", binding.vaultDirectory, binding.clientId),
+              : this.allocate(
+                  "prepare-private",
+                  binding.vaultDirectory,
+                  binding.clientId,
+                ),
         });
         let broker: SharedBrokerClient | undefined;
         try {
@@ -1130,22 +1236,27 @@ export class CredentialMigrationService {
             this.options.cipher,
           );
           const snapshot =
-            receipt?.clientId === binding.clientId ? receipt.snapshot : binding.privateSnapshot;
+            receipt?.clientId === binding.clientId
+              ? receipt.snapshot
+              : binding.privateSnapshot;
           if (!snapshot) throw error;
           if (error instanceof BrokerError && error.code === "key-cache-unavailable")
             await this.checkSnapshotWatermark(binding, snapshot);
-          else if (offline(error)) await verifyManifest(binding, snapshot, this.options.cipher);
+          else if (offline(error))
+            await verifyManifest(binding, snapshot, this.options.cipher);
           else throw error;
           requireValue(offlineSnapshotAt === snapshot.at, "confirm-offline-snapshot");
           const vault = new CredentialVault(this.options.storage, this.options.cipher);
-          await verifyPrivateSnapshot(snapshot, this.options.storage, (id) => vault.load(id));
+          await verifyPrivateSnapshot(snapshot, this.options.storage, id =>
+            vault.load(id),
+          );
           return snapshot;
         } finally {
           broker?.close();
         }
       });
       const managedIds = [
-        ...new Set([...(binding.managedIds ?? []), ...snapshot.records.map((r) => r.id)]),
+        ...new Set([...(binding.managedIds ?? []), ...snapshot.records.map(r => r.id)]),
       ];
       this.save({
         operation: undefined,
@@ -1178,10 +1289,10 @@ export class CredentialMigrationService {
         try {
           await this.checkSnapshotWatermark(binding, snapshot);
           this.selectPrivate();
-          await verifyPrivateSnapshot(snapshot, this.options.storage, (id) =>
+          await verifyPrivateSnapshot(snapshot, this.options.storage, id =>
             this.options.switcher.load(id),
           );
-          const ids = new Set(snapshot.records.map((record) => record.id));
+          const ids = new Set(snapshot.records.map(record => record.id));
           for (const id of binding.managedIds ?? [])
             requireValue(
               ids.has(id) || !this.options.storage.accounts.get(id),
@@ -1241,7 +1352,7 @@ export class CredentialMigrationService {
     for (const task of tasks) {
       requireValue(
         durable.cleanup?.some(
-          (row) => row.clientId === task.clientId && row.keyRef === task.keyRef,
+          row => row.clientId === task.clientId && row.keyRef === task.keyRef,
         ) &&
           durable.binding?.keyRef !== task.keyRef &&
           durable.binding?.clientId !== task.clientId,
@@ -1250,7 +1361,11 @@ export class CredentialMigrationService {
       const next = { ...task };
       if (next.sessionCleanupPending) {
         try {
-          await this.options.host.revokeGrant?.(task.vaultDirectory, task.vaultId, task.clientId);
+          await this.options.host.revokeGrant?.(
+            task.vaultDirectory,
+            task.vaultId,
+            task.clientId,
+          );
           next.sessionCleanupPending = false;
         } catch {
           /* Offline grants are retried independently of the local key. */
@@ -1310,7 +1425,7 @@ export class CredentialMigrationService {
     return this.exclusive(async () => {
       const accounts = this.releaseAuthAccounts();
       const selected =
-        accountId !== null && accounts.some((account) => account.id === accountId)
+        accountId !== null && accounts.some(account => account.id === accountId)
           ? accountId
           : null;
       if (enabled && selected === null)
@@ -1321,14 +1436,17 @@ export class CredentialMigrationService {
   private releaseAuthAccounts(): Account[] {
     const accounts = this.options.switcher.isShared
       ? this.shared && this.sharedStorage
-        ? this.sharedStorage.accounts.list().filter((account) => this.visible.has(account.id))
+        ? this.sharedStorage.accounts
+            .list()
+            .filter(account => this.visible.has(account.id))
         : []
       : this.options.storage.accounts.list();
     return accounts
-      .filter((account) => account.provider === "github" && account.enabled)
+      .filter(account => account.provider === "github" && account.enabled)
       .sort(
         (left, right) =>
-          left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
+          left.createdAt.localeCompare(right.createdAt) ||
+          left.id.localeCompare(right.id),
       );
   }
   private projectReleaseAuthAccount(account: Account): CredentialReleaseAuthAccount {
@@ -1337,7 +1455,7 @@ export class CredentialMigrationService {
       displayName: account.displayName,
       maskedIdentifier: account.maskedIdentifier,
       authMethod: account.authMethod,
-      authMethodLabel: resolveAuthMethodLabel(account, (offeringId) =>
+      authMethodLabel: resolveAuthMethodLabel(account, offeringId =>
         this.options.providers.findOffering(offeringId),
       ),
       publicMetadata: { ...account.publicMetadata },
@@ -1346,7 +1464,9 @@ export class CredentialMigrationService {
   private async releaseAuthToken(): Promise<string | undefined> {
     const settings = this.profile.releaseAuth;
     if (!settings?.enabled || !settings.accountId) return undefined;
-    const account = this.releaseAuthAccounts().find((item) => item.id === settings.accountId);
+    const account = this.releaseAuthAccounts().find(
+      item => item.id === settings.accountId,
+    );
     if (!account) return undefined;
     try {
       const token = (await this.options.switcher.load(account.id)).secrets.accessToken;
@@ -1375,7 +1495,11 @@ export class CredentialMigrationService {
     return this.profile.selectedBackend === "shared";
   }
   private get activeBackend(): "private" | "shared" | "unavailable" {
-    return this.options.switcher.isShared ? (this.shared ? "shared" : "unavailable") : "private";
+    return this.options.switcher.isShared
+      ? this.shared
+        ? "shared"
+        : "unavailable"
+      : "private";
   }
   getBackendContext(): BackendContext {
     return {
@@ -1446,8 +1570,9 @@ export class CredentialMigrationService {
       }
     } else
       rememberedKey = !!cleanup?.some(
-        (task) =>
-          task.keyCleanupPending && existsSync(keyFile(this.options.cacheDirectory, task.keyRef)),
+        task =>
+          task.keyCleanupPending &&
+          existsSync(keyFile(this.options.cacheDirectory, task.keyRef)),
       );
     const runtime =
       binding && installation.installState === "installed"
@@ -1473,9 +1598,11 @@ export class CredentialMigrationService {
     const delivery = !!binding?.exportOperationId && !binding.deliveryAcknowledged;
     const activeBackend =
       this.activeBackend === "private" && !available ? "unavailable" : this.activeBackend;
-    const keyCleanupPending = !!cleanup?.some((t) => t.keyCleanupPending);
-    const sessionCleanupPending = !!cleanup?.some((t) => t.sessionCleanupPending);
-    const hasValidImportPreview = Boolean(this.pending && this.pending.expiresAt > Date.now());
+    const keyCleanupPending = !!cleanup?.some(t => t.keyCleanupPending);
+    const sessionCleanupPending = !!cleanup?.some(t => t.sessionCleanupPending);
+    const hasValidImportPreview = Boolean(
+      this.pending && this.pending.expiresAt > Date.now(),
+    );
     const deliveryAcknowledged = binding?.deliveryAcknowledged ?? false;
     const wizard = computeCredentialWizardProjection({
       migrationState,
@@ -1535,11 +1662,11 @@ export class CredentialMigrationService {
         accountId:
           this.profile.releaseAuth?.accountId &&
           this.releaseAuthAccounts().some(
-            (account) => account.id === this.profile.releaseAuth?.accountId,
+            account => account.id === this.profile.releaseAuth?.accountId,
           )
             ? this.profile.releaseAuth.accountId
             : null,
-        accounts: this.releaseAuthAccounts().map((account) =>
+        accounts: this.releaseAuthAccounts().map(account =>
           this.projectReleaseAuthAccount(account),
         ),
       },
@@ -1553,11 +1680,15 @@ export class CredentialMigrationService {
             vaultDirectory: operation.vaultDirectory,
             step: this.operationStep(operation),
             stepCode: this.operationStepCode(operation, hasValidImportPreview),
-            ...(operation.failedVaultId ? { failedVaultId: operation.failedVaultId } : {}),
+            ...(operation.failedVaultId
+              ? { failedVaultId: operation.failedVaultId }
+              : {}),
           }
         : null,
       migrationReview: this.review,
-      ...(hasValidImportPreview && this.pending ? { importPreview: this.pending.preview } : {}),
+      ...(hasValidImportPreview && this.pending
+        ? { importPreview: this.pending.preview }
+        : {}),
       wizard,
       capabilities: {
         recoverDelivery: capability(delivery),
@@ -1593,8 +1724,9 @@ export class CredentialMigrationService {
     if (this.stopped || !this.isSharedSelected()) return;
     this.watcher = setTimeout(() => {
       this.syncing = this.poll()
-        .catch((error) => {
-          this.lastError = error instanceof BrokerError ? error.code : "shared-sync-unavailable";
+        .catch(error => {
+          this.lastError =
+            error instanceof BrokerError ? error.code : "shared-sync-unavailable";
           this.selectUnavailable(this.requireBinding());
           this.options.changed?.();
         })
@@ -1637,15 +1769,19 @@ export class CredentialMigrationService {
           this.options.storage,
           this.options.cipher,
         );
-        if (receipt && receipt.operationId === intent.id && receipt.clientId === binding.clientId) {
+        if (
+          receipt &&
+          receipt.operationId === intent.id &&
+          receipt.clientId === binding.clientId
+        ) {
           const vault = new CredentialVault(this.options.storage, this.options.cipher);
-          await verifyPrivateSnapshot(receipt.snapshot, this.options.storage, (id) =>
+          await verifyPrivateSnapshot(receipt.snapshot, this.options.storage, id =>
             vault.load(id),
           );
           const managedIds = [
             ...new Set([
               ...(binding.managedIds ?? []),
-              ...receipt.snapshot.records.map((r) => r.id),
+              ...receipt.snapshot.records.map(r => r.id),
             ]),
           ];
           this.save({
@@ -1657,7 +1793,10 @@ export class CredentialMigrationService {
       } catch {
         this.lastError = "private-snapshot-readback-failed";
       }
-    } else if (intent?.kind === "switch-private" && this.profile.migrationState === "private-ready")
+    } else if (
+      intent?.kind === "switch-private" &&
+      this.profile.migrationState === "private-ready"
+    )
       this.save({ operation: undefined });
     if (this.isSharedSelected() || this.profile.operation?.kind === "enable-shared") {
       try {

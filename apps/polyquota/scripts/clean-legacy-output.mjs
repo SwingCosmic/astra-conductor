@@ -21,9 +21,11 @@ for (const filename of [
     "proxy-detection",
     "quota-chrome",
     "server/credential-sharing/service",
-  ].flatMap((name) => [`${name}.js`, `${name}.js.map`]),
+  ].flatMap(name => [`${name}.js`, `${name}.js.map`]),
 ]) {
-  await rm(fileURLToPath(new URL(`../dist/${filename}`, import.meta.url)), { force: true });
+  await rm(fileURLToPath(new URL(`../dist/${filename}`, import.meta.url)), {
+    force: true,
+  });
 }
 const output = fileURLToPath(new URL("../dist/", import.meta.url));
 for (const directory of ["auth", "http", "runtime", "credential-sharing"]) {

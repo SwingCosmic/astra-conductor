@@ -23,12 +23,15 @@ async function temporaryDirectory() {
   return directory;
 }
 
-const request: DirectoryPickerRequest = { title: "选择目录", confirmLabel: "使用此文件夹" };
+const request: DirectoryPickerRequest = {
+  title: "选择目录",
+  confirmLabel: "使用此文件夹",
+};
 
 describe("directory picker", () => {
   it("rejects invalid copy and a missing start folder before any dialog opens", async () => {
     const opens: DirectoryPickerRequest[] = [];
-    const picker = serializeDirectoryPicker(async (value) => {
+    const picker = serializeDirectoryPicker(async value => {
       opens.push(value);
       return value.startingDirectory ?? "D:\\chosen";
     });
@@ -57,7 +60,7 @@ describe("directory picker", () => {
     const link = path.join(directory, "linked");
     await symlink(directory, link, "junction");
     const opens: DirectoryPickerRequest[] = [];
-    const picker = serializeDirectoryPicker(async (value) => {
+    const picker = serializeDirectoryPicker(async value => {
       opens.push(value);
       return null;
     });
@@ -75,8 +78,8 @@ describe("directory picker", () => {
     let release: (value: string | null) => void = () => {};
     const titles: string[] = [];
     const picker = serializeDirectoryPicker(
-      (value) =>
-        new Promise((resolve) => {
+      value =>
+        new Promise(resolve => {
           titles.push(value.title);
           if (titles.length === 1) release = resolve;
           else resolve("D:\\second");
@@ -104,7 +107,12 @@ describe("directory picker", () => {
 
   it("asks Electron only for a folder and returns cancel or the chosen path", async () => {
     const calls: Array<{
-      options: { title: string; buttonLabel: string; properties: string[]; defaultPath?: string };
+      options: {
+        title: string;
+        buttonLabel: string;
+        properties: string[];
+        defaultPath?: string;
+      };
       owner?: object;
     }> = [];
     const owner = {};
@@ -112,7 +120,9 @@ describe("directory picker", () => {
     const picker = createElectronDirectoryPicker(
       {
         async showOpenDialog(
-          ...args: [ElectronDirectoryDialogOptions] | [object, ElectronDirectoryDialogOptions]
+          ...args:
+            | [ElectronDirectoryDialogOptions]
+            | [object, ElectronDirectoryDialogOptions]
         ) {
           if (args.length === 1) calls.push({ options: args[0] });
           else calls.push({ owner: args[0], options: args[1] });
@@ -130,9 +140,17 @@ describe("directory picker", () => {
     await expect(
       picker.selectDirectory({ ...request, startingDirectory: directory }),
     ).resolves.toBe("D:\\shared\\acme-vault");
-    expect(calls.map((call) => call.options)).toEqual([
-      { title: request.title, buttonLabel: request.confirmLabel, properties: ["openDirectory"] },
-      { title: request.title, buttonLabel: request.confirmLabel, properties: ["openDirectory"] },
+    expect(calls.map(call => call.options)).toEqual([
+      {
+        title: request.title,
+        buttonLabel: request.confirmLabel,
+        properties: ["openDirectory"],
+      },
+      {
+        title: request.title,
+        buttonLabel: request.confirmLabel,
+        properties: ["openDirectory"],
+      },
       {
         title: request.title,
         buttonLabel: request.confirmLabel,
@@ -140,6 +158,6 @@ describe("directory picker", () => {
         defaultPath: directory,
       },
     ]);
-    expect(calls.map((call) => call.owner)).toEqual([undefined, owner, owner]);
+    expect(calls.map(call => call.owner)).toEqual([undefined, owner, owner]);
   });
 });

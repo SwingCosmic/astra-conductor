@@ -18,14 +18,14 @@ export function createSmallIconSvg(source, size, options = {}) {
   const polarity = options.polarity === "dark" ? "dark" : "light";
   const lightColor = source.match(/stroke="(#[A-Fa-f0-9]+)"/)[1];
   const rawColors = [...source.matchAll(/<rect[^>]+fill="(#[A-Fa-f0-9]+)"/g)].map(
-    (match) => match[1],
+    match => match[1],
   );
   const color = polarity === "dark" ? "#7CB0FF" : lightColor;
   const isDefaultAllWhite =
-    rawColors.length > 0 && rawColors.every((fill) => fill.toUpperCase() === "#FFFFFF");
+    rawColors.length > 0 && rawColors.every(fill => fill.toUpperCase() === "#FFFFFF");
   const colors =
     polarity === "dark"
-      ? rawColors.map((fill) => {
+      ? rawColors.map(fill => {
           const upper = fill.toUpperCase();
           if (isDefaultAllWhite) return "#FFFFFF";
           return DARK_BAR_COLOR_MAP[upper] ?? fill;
@@ -37,7 +37,7 @@ export function createSmallIconSvg(source, size, options = {}) {
   const y = Math.round(34.679 * scale - side / 2);
   // The one-pixel outer shell is the border; fills touch its inner edge with no padding.
   const barHeight = (side - 2) / 3;
-  const bars = [0, 1, 2].map((index) => ({
+  const bars = [0, 1, 2].map(index => ({
     x: x + 1,
     y: y + 1 + index * barHeight,
     width: side - 2,
@@ -69,7 +69,7 @@ export function createSmallIconSvg(source, size, options = {}) {
     <rect x="${x}" y="${y}" width="${side}" height="${side}" rx="1" fill="${color}" data-border-width="1"/>
   </g>
   </g>
-${colors.length ? runs.map((bar) => rect(bar, bar.fill)).join("\n  ") : ""}
+${colors.length ? runs.map(bar => rect(bar, bar.fill)).join("\n  ") : ""}
 </svg>\n`;
 }
 
@@ -82,18 +82,21 @@ export function createStandardTrayIconSvg(source, options = {}) {
   }
   const lightColor = source.match(/stroke="(#[A-Fa-f0-9]+)"/)[1];
   const rawColors = [...source.matchAll(/<rect[^>]+fill="(#[A-Fa-f0-9]+)"/g)].map(
-    (match) => match[1],
+    match => match[1],
   );
   const isDefaultAllWhite =
-    rawColors.length > 0 && rawColors.every((fill) => fill.toUpperCase() === "#FFFFFF");
+    rawColors.length > 0 && rawColors.every(fill => fill.toUpperCase() === "#FFFFFF");
 
   let adapted = source.replaceAll(lightColor, "#7CB0FF");
   if (!isDefaultAllWhite) {
     adapted = adapted.replace(/<path fill="#FFFFFF"/g, '<path fill="#141923"');
-    adapted = adapted.replace(/<rect([^>]+)fill="(#[A-Fa-f0-9]+)"/g, (_match, attrs, fill) => {
-      const mapped = DARK_BAR_COLOR_MAP[fill.toUpperCase()] ?? fill;
-      return `<rect${attrs}fill="${mapped}"`;
-    });
+    adapted = adapted.replace(
+      /<rect([^>]+)fill="(#[A-Fa-f0-9]+)"/g,
+      (_match, attrs, fill) => {
+        const mapped = DARK_BAR_COLOR_MAP[fill.toUpperCase()] ?? fill;
+        return `<rect${attrs}fill="${mapped}"`;
+      },
+    );
   }
   return adapted;
 }

@@ -10,16 +10,19 @@ if (process.platform === "win32") {
   const root = import.meta.dirname;
   const project = path.join(root, "directory-picker.vcxproj");
   const output = fileURLToPath(
-    new URL(`../../packages/core/bin/win32-${process.arch}/directory-picker.exe`, import.meta.url),
+    new URL(
+      `../../packages/core/bin/win32-${process.arch}/directory-picker.exe`,
+      import.meta.url,
+    ),
   );
-  const inputs = [project, path.join(root, "main.cpp"), import.meta.filename].map((file) =>
+  const inputs = [project, path.join(root, "main.cpp"), import.meta.filename].map(file =>
     statSync(file),
   );
   const binary = statSync(output, { throwIfNoEntry: false });
   if (
     binary?.isFile() &&
     binary.size > 0 &&
-    inputs.every((input) => input.mtimeMs <= binary.mtimeMs)
+    inputs.every(input => input.mtimeMs <= binary.mtimeMs)
   ) {
     console.log(`Using shared directory picker: ${output}`);
   } else {

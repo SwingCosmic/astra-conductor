@@ -26,13 +26,21 @@ const account: Account = {
   updatedAt: "2026-09-30T00:00:00.000Z",
 };
 
-const CODEX_METHODS: readonly AuthMethod[] = ["browser-oauth", "device-code", "cli-import"];
+const CODEX_METHODS: readonly AuthMethod[] = [
+  "browser-oauth",
+  "device-code",
+  "cli-import",
+];
 const GLM_METHODS: readonly AuthMethod[] = ["cli-import", "api-key"];
 
 function fakeFlow(
   provider: ProviderId = "openai",
   supportedMethods: readonly AuthMethod[] = CODEX_METHODS,
-): { flow: ProviderAuthFlow; finish: ReturnType<typeof vi.fn>; cancel: ReturnType<typeof vi.fn> } {
+): {
+  flow: ProviderAuthFlow;
+  finish: ReturnType<typeof vi.fn>;
+  cancel: ReturnType<typeof vi.fn>;
+} {
   const finish = vi.fn().mockResolvedValue(account);
   const cancel = vi.fn();
   const flow: ProviderAuthFlow = {
@@ -78,7 +86,7 @@ function zaiFlow(): ProviderAuthFlow {
 
 /** 账号 facet 由 flow 包装而来；descriptor 取自真实目录并只声明 account 能力。 */
 function contributionFromFlow(flow: ProviderAuthFlow): ProviderContribution {
-  const descriptor = providerCatalog.find((item) => item.provider === flow.provider);
+  const descriptor = providerCatalog.find(item => item.provider === flow.provider);
   if (!descriptor) throw new Error(`no catalog descriptor for ${flow.provider}`);
   return {
     descriptor: { ...descriptor, capabilities: ["account"] },
@@ -91,9 +99,13 @@ function contributionFromFlow(flow: ProviderAuthFlow): ProviderContribution {
 }
 
 function coordinatorWith(flows: readonly ProviderAuthFlow[]): AuthCoordinator {
-  return new AuthCoordinator(new ProviderRegistry(flows.map(contributionFromFlow)), undefined, {
-    authorization: { present: async () => "awaiting-user" },
-  });
+  return new AuthCoordinator(
+    new ProviderRegistry(flows.map(contributionFromFlow)),
+    undefined,
+    {
+      authorization: { present: async () => "awaiting-user" },
+    },
+  );
 }
 
 describe("auth coordinator", () => {
@@ -194,7 +206,7 @@ describe("auth coordinator", () => {
   });
 
   it("rejects offerings whose provider has no account facet", async () => {
-    const zaiDescriptor = providerCatalog.find((item) => item.provider === "zai");
+    const zaiDescriptor = providerCatalog.find(item => item.provider === "zai");
     if (!zaiDescriptor) throw new Error("missing zai descriptor");
     const coordinator = new AuthCoordinator(
       new ProviderRegistry([{ descriptor: { ...zaiDescriptor, capabilities: [] } }]),
@@ -207,7 +219,9 @@ describe("auth coordinator", () => {
 
   it("fails construction when a facet misses a catalog method", () => {
     const incomplete = fakeFlow("openai", ["browser-oauth", "device-code"]);
-    expect(() => coordinatorWith([incomplete.flow])).toThrow(/missing catalog method: cli-import/);
+    expect(() => coordinatorWith([incomplete.flow])).toThrow(
+      /missing catalog method: cli-import/,
+    );
   });
 
   it("fails construction when a facet declares an uncatalogued method", () => {
@@ -216,7 +230,7 @@ describe("auth coordinator", () => {
   });
 
   it("passes declared auth options to the facet and rejects undeclared keys", async () => {
-    const moonshotDescriptor = providerCatalog.find((item) => item.provider === "moonshot");
+    const moonshotDescriptor = providerCatalog.find(item => item.provider === "moonshot");
     if (!moonshotDescriptor) throw new Error("missing moonshot descriptor");
     const start = vi.fn<ProviderAuthFlow["start"]>(
       async (): Promise<AuthFlowStart> => ({
@@ -238,7 +252,9 @@ describe("auth coordinator", () => {
     );
 
     // 协调器只做“键已声明”的交叉校验，取值原样绑定给供应商实现。
-    await coordinator.start("kimi-code-cn", "device-code", { options: { "cli-identity": true } });
+    await coordinator.start("kimi-code-cn", "device-code", {
+      options: { "cli-identity": true },
+    });
     await coordinator.start("kimi-code-global", "device-code", {
       apiKey: "ignored",
       options: { "cli-identity": false },
@@ -257,7 +273,9 @@ describe("auth coordinator", () => {
       coordinator.start("kimi-code-cn", "api-key", { options: { "cli-identity": true } }),
     ).rejects.toThrow("未声明授权选项：cli-identity");
     await expect(
-      coordinator.start("kimi-code-cn", "device-code", { options: { "unknown-flag": true } }),
+      coordinator.start("kimi-code-cn", "device-code", {
+        options: { "unknown-flag": true },
+      }),
     ).rejects.toThrow("未声明授权选项：unknown-flag");
     const codex = coordinatorWith([fakeFlow().flow]);
     await expect(

@@ -1,4 +1,7 @@
-import type { ServiceResult, PolyQuotaSnapshot } from "@astra-conductor/contract/polyquota";
+import type {
+  ServiceResult,
+  PolyQuotaSnapshot,
+} from "@astra-conductor/contract/polyquota";
 import { app, BrowserWindow, protocol, session } from "electron";
 import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -37,7 +40,7 @@ void app
     await partition.setProxy({ mode: "direct" });
     const outgoing = new AbortController();
     const runtime = await startRuntime(
-      (registry) =>
+      registry =>
         registerElectronServices(registry, {
           dataDirectory,
           nativeBinding: path.join(root, "lib/better-sqlite3/better_sqlite3.node"),
@@ -53,10 +56,12 @@ void app
       () => outgoing.abort(),
     );
     const hono = createHonoApp(runtime);
-    hono.get("/api/v1/probe", (c) =>
-      c.json({ query: c.req.query("q"), method: c.req.method }, 202, { "X-Probe": "preserved" }),
+    hono.get("/api/v1/probe", c =>
+      c.json({ query: c.req.query("q"), method: c.req.method }, 202, {
+        "X-Probe": "preserved",
+      }),
     );
-    hono.post("/api/v1/probe", async (c) =>
+    hono.post("/api/v1/probe", async c =>
       c.json({
         body: await c.req.json(),
         contentType: c.req.header("content-type"),
@@ -72,10 +77,13 @@ void app
       resources,
       new Set(["null", new URL(devUrl).origin]),
     );
-    partition.protocol.handle("polyquota-app", (request) => adapter.handle(request));
+    partition.protocol.handle("polyquota-app", request => adapter.handle(request));
     let window: BrowserWindow | undefined;
     let exitCode = 0;
-    const clientBundle = await readFile(path.join(root, "dist/protocol-client.js"), "utf8");
+    const clientBundle = await readFile(
+      path.join(root, "dist/protocol-client.js"),
+      "utf8",
+    );
 
     async function waitForSubscriptions(count: number): Promise<void> {
       const limit = Date.now() + 3000;
@@ -84,7 +92,7 @@ void app
           throw new Error(
             `Leaked subscriptions: expected ${count}, received ${runtime.events.subscriberCount}`,
           );
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await new Promise(resolve => setTimeout(resolve, 20));
       }
     }
 
@@ -111,14 +119,19 @@ void app
         });
         guardPage(
           window,
-          mode === "file" ? pathToFileURL(path.join(root, "renderer/index.html")).href : devUrl,
+          mode === "file"
+            ? pathToFileURL(path.join(root, "renderer/index.html")).href
+            : devUrl,
           () => adapter.abortRequests(),
         );
         window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-        if (mode === "file") await window.loadFile(path.join(root, "renderer/index.html"));
+        if (mode === "file")
+          await window.loadFile(path.join(root, "renderer/index.html"));
         else await window.loadURL(devUrl);
         const sourceUrl = window.webContents.getURL();
-        if (mode === "file" ? !sourceUrl.startsWith("file:") : !sourceUrl.startsWith(devUrl))
+        if (
+          mode === "file" ? !sourceUrl.startsWith("file:") : !sourceUrl.startsWith(devUrl)
+        )
           throw new Error("UI load path changed");
         await window.webContents.executeJavaScript(`(async () => {
           if ("polyQuotaElectronService" in window) throw new Error("Legacy business bridge present");
@@ -150,7 +163,7 @@ void app
             }
             window.Notification = TestNotification;
           })()`);
-          const delivered = new Promise<boolean>((resolve) => {
+          const delivered = new Promise<boolean>(resolve => {
             const receive = (message: unknown): void => {
               const result = message as { type?: string; delivered?: boolean };
               if (result.type !== "polyquota:test-notification-result") return;
@@ -160,7 +173,8 @@ void app
             process.on("message", receive);
           });
           process.send?.({ type: "polyquota:test-notification" });
-          if (!(await delivered)) throw new Error("Web notification receipt was not delivered");
+          if (!(await delivered))
+            throw new Error("Web notification receipt was not delivered");
           console.info("POLYQUOTA_WEB_NOTIFICATION_OK");
           console.info("POLYQUOTA_WEB_UI_SAVE_OK");
         }
@@ -170,22 +184,30 @@ void app
             const limit = Date.now() + 5000;
             while (document.querySelectorAll(".provider-row").length !== 8) { if (Date.now() > limit) throw new Error("Shared provider page did not load"); await new Promise(r => setTimeout(r, 20)); }
           })()`);
-          await window.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true });
-          await new Promise((resolve) => setTimeout(resolve, 150));
+          await window.webContents.capturePage(undefined, {
+            stayHidden: true,
+            stayAwake: true,
+          });
+          await new Promise(resolve => setTimeout(resolve, 150));
           const artifactDirectory =
-            process.env.POLYQUOTA_SMOKE_ARTIFACTS ?? path.join(tmpdir(), "astra-stage1-ui");
+            process.env.POLYQUOTA_SMOKE_ARTIFACTS ??
+            path.join(tmpdir(), "astra-stage1-ui");
           await mkdir(artifactDirectory, { recursive: true });
           const screenshot = path.join(artifactDirectory, "polyquota-providers.png");
           await writeFile(
             screenshot,
             (
-              await window.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })
+              await window.webContents.capturePage(undefined, {
+                stayHidden: true,
+                stayAwake: true,
+              })
             ).toPNG(),
           );
           console.info(`POLYQUOTA_UI_SCREENSHOT ${screenshot}`);
         }
         const baseline = runtime.events.subscriberCount;
-        const result = await window.webContents.executeJavaScript(`${clientBundle}\n(async () => {
+        const result = await window.webContents
+          .executeJavaScript(`${clientBundle}\n(async () => {
       const base = "polyquota-app://app";
       const query = await fetch(base + "/api/v1/probe?q=中文");
       if (query.status !== 202 || query.headers.get("x-probe") !== "preserved") throw new Error("response metadata lost");
@@ -237,7 +259,7 @@ void app
       }
       // The Vite page ran against a separate real Node backend, with no demo accounts.
       const backend = await fetch(`${backendUrl}/v1/polyquota/snapshot`).then(
-        (response) => response.json() as Promise<ServiceResult<PolyQuotaSnapshot>>,
+        response => response.json() as Promise<ServiceResult<PolyQuotaSnapshot>>,
       );
       if (!backend.ok || backend.value.accounts.length)
         throw new Error("Web verification used demo data");

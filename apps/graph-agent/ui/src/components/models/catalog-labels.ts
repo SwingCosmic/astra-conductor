@@ -6,21 +6,22 @@ import {
 import type { ModelFacts, ModelParameters } from "@astra-conductor/contract/graph-agent";
 
 export function endpointLabel(protocol: string): string {
-  return modelEndpointDescriptors.find((d) => d.protocol === protocol)?.label ?? protocol;
+  return modelEndpointDescriptors.find(d => d.protocol === protocol)?.label ?? protocol;
 }
 
 export function protocolFamilyLabel(family: string): string {
   return (
-    protocolFamilyDescriptors[family as keyof typeof protocolFamilyDescriptors]?.label ?? family
+    protocolFamilyDescriptors[family as keyof typeof protocolFamilyDescriptors]?.label ??
+    family
   );
 }
 
 export const operationLabels: Record<string, string> = Object.fromEntries(
-  modelTypeDescriptors.map((item) => [item.operation, item.operationLabel]),
+  modelTypeDescriptors.map(item => [item.operation, item.operationLabel]),
 );
 
 export const typeLabels: Record<string, string> = Object.fromEntries(
-  modelTypeDescriptors.map((item) => [item.modelType, item.label]),
+  modelTypeDescriptors.map(item => [item.modelType, item.label]),
 );
 
 export const modalityLabels: Record<string, string> = {
@@ -111,7 +112,14 @@ export const parameterLabels: Partial<Record<keyof ModelParameters, string>> = {
 };
 
 export const paramKeys: Record<string, (keyof ModelParameters)[]> = {
-  chat: ["thinkingEnabled", "maxOutputTokens", "contextWindow", "effort", "temperature", "topP"],
+  chat: [
+    "thinkingEnabled",
+    "maxOutputTokens",
+    "contextWindow",
+    "effort",
+    "temperature",
+    "topP",
+  ],
   "image-generation": ["size", "quality", "count", "format"],
   "video-generation": ["size", "quality", "durationSeconds", "format"],
   "audio-speech": ["voice", "format"],
@@ -229,7 +237,9 @@ export const accessFilterLabels: Record<string, string> = {
   subscription: "订阅",
 };
 
-export function authTagTone(method?: string): "brand" | "blue" | "green" | "amber" | "neutral" {
+export function authTagTone(
+  method?: string,
+): "brand" | "blue" | "green" | "amber" | "neutral" {
   switch (method) {
     case "browser-oauth":
       return "brand";
@@ -267,7 +277,8 @@ export function defaultMeterForOperation(operation: string): {
 }
 
 export function defaultUnitForMeter(meter: string): { quantity: number; unit: string } {
-  if (meter.toLowerCase().includes("token")) return { quantity: 1_000_000, unit: "token" };
+  if (meter.toLowerCase().includes("token"))
+    return { quantity: 1_000_000, unit: "token" };
   switch (meter) {
     case "images":
       return { quantity: 1, unit: "image" };

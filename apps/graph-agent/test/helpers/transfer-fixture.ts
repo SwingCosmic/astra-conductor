@@ -52,7 +52,11 @@ export function transferFixture(records: TransferSnapshot["records"] = []) {
     tag: cipher.getAuthTag().toString("base64url"),
   };
   const bytes = Buffer.from(JSON.stringify(pack));
-  const keyCheckCipher = createCipheriv("aes-256-gcm", Buffer.alloc(32, 9), Buffer.alloc(12, 4));
+  const keyCheckCipher = createCipheriv(
+    "aes-256-gcm",
+    Buffer.alloc(32, 9),
+    Buffer.alloc(12, 4),
+  );
   keyCheckCipher.setAAD(
     Buffer.from(
       canonical([

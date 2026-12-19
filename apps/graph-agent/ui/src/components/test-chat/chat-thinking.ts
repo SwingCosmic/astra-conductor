@@ -46,5 +46,7 @@ export function describeThinking(
   effective: EffectiveThinking,
 ): string | null {
   if (endpoint.reasoningMode !== "effort") return null;
-  return effective.thinkingEnabled ? `思考：${formatEffortLabel(effective.effort)}` : "思考：关闭";
+  return effective.thinkingEnabled
+    ? `思考：${formatEffortLabel(effective.effort)}`
+    : "思考：关闭";
 }

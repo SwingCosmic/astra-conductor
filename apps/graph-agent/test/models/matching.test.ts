@@ -4,7 +4,12 @@ import {
   type PublicConnection,
 } from "@astra-conductor/contract/graph-agent";
 
-import { fictionalSecret, temporaryDirectory, cipher, fixture } from "../helpers/graph-server.js";
+import {
+  fictionalSecret,
+  temporaryDirectory,
+  cipher,
+  fixture,
+} from "../helpers/graph-server.js";
 
 describe("OpenRouter public discovery and user import", () => {
   it("keeps only declared executable paths, saves traceable overrides and supports reset", async () => {
@@ -61,16 +66,23 @@ describe("OpenRouter public discovery and user import", () => {
     };
     const refresh = () => command("catalogs/refresh", { accountId });
     let snap: GraphModelSnapshot = await refresh();
-    const list = () => graph.listModels({ providerId, offeringId, accountId, scope: "account" });
+    const list = () =>
+      graph.listModels({ providerId, offeringId, accountId, scope: "account" });
     const detail = (modelId: string) =>
-      graph.readModelDetail({ providerId, offeringId, accountId, scope: "account", modelId });
+      graph.readModelDetail({
+        providerId,
+        offeringId,
+        accountId,
+        scope: "account",
+        modelId,
+      });
     const listPage = await list();
     expect(listPage.discoveryMode).toBe("vendor-full");
     expect(listPage.items).toHaveLength(2);
     const echoDetail = await detail("fixture/echo");
     const videoDetail = await detail("fixture/video");
     expect(videoDetail.endpointSupport.effectiveEndpoints).toEqual([]);
-    expect(echoDetail.endpointSupport.executableEndpoints.map((e) => e.protocol)).toEqual([
+    expect(echoDetail.endpointSupport.executableEndpoints.map(e => e.protocol)).toEqual([
       "openai-chat",
     ]);
     expect(echoDetail.summaryFields.contextWindow?.source).toBe("openrouter-catalog");
@@ -82,7 +94,8 @@ describe("OpenRouter public discovery and user import", () => {
         modelId: "fixture/echo",
       },
       expectedSettingsRevision: snap.settingsRevision,
-      expectedBindingRevision: routes.find((r) => r.protocol === "openai-chat")!.bindingRevision,
+      expectedBindingRevision: routes.find(r => r.protocol === "openai-chat")!
+        .bindingRevision,
       scope: "account",
     });
     const result = await command("catalogs/match-openrouter", {
@@ -92,7 +105,8 @@ describe("OpenRouter public discovery and user import", () => {
       draftRevision: "one",
     });
     expect(result.draftRevision).toBe("one");
-    const { matchId, changes, priceChanges, parameterChanges, rateCard } = result.candidates[0];
+    const { matchId, changes, priceChanges, parameterChanges, rateCard } =
+      result.candidates[0];
     expect(rateCard.overrides[0].when.above).toBe(4096);
     snap = await command("draft/save", {
       ...target(),
@@ -103,16 +117,17 @@ describe("OpenRouter public discovery and user import", () => {
       rateCard,
     });
     let afterSave = await detail("fixture/echo");
-    expect(afterSave.endpointEntries["openai-chat"]!.fields.contextWindow.source?.kind).toBe(
-      "user",
-    );
+    expect(
+      afterSave.endpointEntries["openai-chat"]!.fields.contextWindow.source?.kind,
+    ).toBe("user");
     expect(
       afterSave.sharedEntry!.accountOverrides.importSources?.["fact:contextWindow"],
     ).toMatchObject({ modelId: "fixture/echo" });
     capacity = 54321;
     snap = await refresh();
     expect(
-      (await detail("fixture/echo")).endpointEntries["openai-chat"]!.fields.contextWindow.value,
+      (await detail("fixture/echo")).endpointEntries["openai-chat"]!.fields.contextWindow
+        .value,
     ).toBe(12345);
     snap = await command("draft/save", {
       ...target(),
@@ -121,7 +136,9 @@ describe("OpenRouter public discovery and user import", () => {
       parameterChanges: [],
     });
     afterSave = await detail("fixture/echo");
-    expect(afterSave.endpointEntries["openai-chat"]!.fields.contextWindow.value).toBe(54321);
+    expect(afterSave.endpointEntries["openai-chat"]!.fields.contextWindow.value).toBe(
+      54321,
+    );
     expect(
       afterSave.sharedEntry!.accountOverrides.importSources?.["fact:contextWindow"],
     ).toBeUndefined();

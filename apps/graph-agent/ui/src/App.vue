@@ -26,7 +26,8 @@ const active = ref("home"),
 const version = String(import.meta.env.VITE_APP_VERSION);
 const graphService = inject(graphServiceKey);
 const startupUpgrade = useStartupUpgradeService();
-const isDesktop = typeof window !== "undefined" && window.location.protocol === "graph-agent-app:";
+const isDesktop =
+  typeof window !== "undefined" && window.location.protocol === "graph-agent-app:";
 
 const prepareStartup =
   startupUpgrade && graphService
@@ -48,8 +49,10 @@ const navigation = [
 ] as const;
 async function navigate(id: string, fromAccount?: PublicAccount) {
   if (id === active.value) return;
-  if (active.value === "models" && editor.value && !(await editor.value.mayLeave())) return;
-  focusAccount.value = active.value === "models" && id === "providers" ? account.value : undefined;
+  if (active.value === "models" && editor.value && !(await editor.value.mayLeave()))
+    return;
+  focusAccount.value =
+    active.value === "models" && id === "providers" ? account.value : undefined;
   account.value = fromAccount;
   active.value = id;
 }
@@ -58,23 +61,26 @@ async function navigate(id: string, fromAccount?: PublicAccount) {
   <StartupGate
     :brand="{ name: 'GraphAgent', icon, product: 'graph-agent' }"
     :show-exit="isDesktop"
-    :prepare="prepareStartup"
-  >
+    :prepare="prepareStartup">
     <template #recovery>
       <CredentialsPage :show-back="false" />
     </template>
     <AppShell
-      :brand="{ name: 'GraphAgent', icon, version, theme: 'purple', product: 'graph-agent' }"
+      :brand="{
+        name: 'GraphAgent',
+        icon,
+        version,
+        theme: 'purple',
+        product: 'graph-agent',
+      }"
       :navigation="navigation"
       :active-id="active"
       @navigate="navigate($event)"
-      @open-theme-settings="navigate('settings')"
-    >
+      @open-theme-settings="navigate('settings')">
       <ProvidersPage
         v-if="active === 'providers'"
         hide-compatible-template
-        :focus-account="focusAccount"
-      >
+        :focus-account="focusAccount">
         <template #custom-providers="{ snapshot, reload }"
           ><CustomProvidersPanel
             :snapshot="snapshot"
@@ -93,13 +99,14 @@ async function navigate(id: string, fromAccount?: PublicAccount) {
               resolveAccountDisplay(
                 a,
                 Boolean(
-                  a.isCustom || provider?.connectionKind || provider?.id === 'compatible-api-key',
+                  a.isCustom ||
+                    provider?.connectionKind ||
+                    provider?.id === 'compatible-api-key',
                 ),
               ).primary +
               ' 的模型'
             "
-            @click="navigate('models', a)"
-          >
+            @click="navigate('models', a)">
             模型配置 <AppIcon name="arrow-right" :size="14" /></button></template
       ></ProvidersPage>
       <CredentialsPage v-else-if="active === 'credentials'" :show-back="false" />
@@ -108,8 +115,7 @@ async function navigate(id: string, fromAccount?: PublicAccount) {
         v-else-if="active === 'models'"
         ref="editor"
         :initial-account="account"
-        @providers="navigate('providers')"
-      />
+        @providers="navigate('providers')" />
       <TestChatPage v-else @configure="navigate('models')" />
     </AppShell>
   </StartupGate>

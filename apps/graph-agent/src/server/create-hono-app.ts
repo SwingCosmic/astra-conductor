@@ -27,7 +27,11 @@ export function createGraphHonoApp(services: GraphServices): Hono {
       return c.json(
         {
           ok: false,
-          error: { code: "service-unavailable", message: "服务正在停止", retryable: true },
+          error: {
+            code: "service-unavailable",
+            message: "服务正在停止",
+            retryable: true,
+          },
         },
         503,
       );
@@ -45,8 +49,8 @@ export function createGraphHonoApp(services: GraphServices): Hono {
   app.route("/", createModelRoutes(services));
   app.route("/", createGraphChatRoutes(services));
   app.route("/", createNewApiRoutes(services));
-  app.get("/api/v1/events", (c) => services.eventStream(c.req.raw.signal));
-  app.get("/api/v1/status", (c) =>
+  app.get("/api/v1/events", c => services.eventStream(c.req.raw.signal));
+  app.get("/api/v1/status", c =>
     c.json({
       ok: true,
       value: {
@@ -56,9 +60,12 @@ export function createGraphHonoApp(services: GraphServices): Hono {
       },
     }),
   );
-  app.notFound((c) =>
+  app.notFound(c =>
     c.json(
-      { ok: false, error: { code: "not-found", message: "接口不存在", retryable: false } },
+      {
+        ok: false,
+        error: { code: "not-found", message: "接口不存在", retryable: false },
+      },
       404,
     ),
   );

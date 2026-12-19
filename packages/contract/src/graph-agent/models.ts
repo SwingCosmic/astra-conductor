@@ -91,7 +91,12 @@ export interface OpenRouterMatches {
   draftRevision: string;
   candidates: OpenRouterCandidate[];
 }
-export type ModelListStatusFilter = "all" | "configured" | "executable" | "anomaly" | "unadapted";
+export type ModelListStatusFilter =
+  | "all"
+  | "configured"
+  | "executable"
+  | "anomaly"
+  | "unadapted";
 export interface ListModelsRequest {
   providerId: string;
   offeringId: string;
@@ -279,17 +284,23 @@ export interface IGraphAgentModelService {
   saveEndpointSelection(
     input: SaveEndpointSelectionRequest,
   ): Promise<ServiceResult<GraphModelSnapshot>>;
-  estimateModelCost(input: EstimateModelCostRequest): Promise<ServiceResult<BillingEstimate>>;
+  estimateModelCost(
+    input: EstimateModelCostRequest,
+  ): Promise<ServiceResult<BillingEstimate>>;
   previewModelDraft(
     input: ModelCommandInput<SaveModelDraftRequest>,
   ): Promise<ServiceResult<ModelEntryView>>;
   saveModelDraft(
     input: ModelCommandInput<SaveModelDraftRequest>,
   ): Promise<ServiceResult<GraphModelSnapshot>>;
-  changeModelPack(input: ChangeModelPackRequest): Promise<ServiceResult<GraphModelSnapshot>>;
+  changeModelPack(
+    input: ChangeModelPackRequest,
+  ): Promise<ServiceResult<GraphModelSnapshot>>;
   getSnapshot(): Promise<ServiceResult<GraphModelSnapshot>>;
   subscribe(listener: (event: GraphModelChangedEvent) => void): () => void;
-  refreshCatalog(input: RefreshCatalogRequest): Promise<ServiceResult<GraphModelSnapshot>>;
+  refreshCatalog(
+    input: RefreshCatalogRequest,
+  ): Promise<ServiceResult<GraphModelSnapshot>>;
   editManualModel(
     input: ModelCommandInput<EditManualModelRequest>,
   ): Promise<ServiceResult<GraphModelSnapshot>>;
@@ -658,7 +669,11 @@ export interface EstimateModelCostRequest extends CommandContext {
 
 export type ModelParameterChange =
   | { field: keyof ModelParameters; operation: "clear" }
-  | { field: keyof ModelParameters; operation: "set"; value: string | number | boolean | null };
+  | {
+      field: keyof ModelParameters;
+      operation: "set";
+      value: string | number | boolean | null;
+    };
 
 export type ModelDraftTarget = "shared" | { protocol: EndpointProtocol };
 
@@ -777,5 +792,8 @@ export interface ModelRequestPreview {
   warnings: { code: string; message: string }[];
 }
 export type GraphModelChangeReason = "bindings" | "catalogs" | "model-settings";
-export type GraphModelChangedEvent = ChangedEvent<"graph-agent.models", GraphModelChangeReason>;
+export type GraphModelChangedEvent = ChangedEvent<
+  "graph-agent.models",
+  GraphModelChangeReason
+>;
 export type GraphReadyEvent = ReadyEvent<CommonViewScope | "graph-agent.models">;

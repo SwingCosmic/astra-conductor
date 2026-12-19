@@ -51,12 +51,18 @@ export interface NewApiSiteCatalogData {
 // attach only when a declared path covers it; gemini maps to generateContent or TTS
 // depending on the model hint.
 export const newApiEndpointTypes: Readonly<
-  Record<string, readonly { protocol: EndpointProtocol; pathGated?: true; ttsOnly?: true }[]>
+  Record<
+    string,
+    readonly { protocol: EndpointProtocol; pathGated?: true; ttsOnly?: true }[]
+  >
 > = {
   openai: [{ protocol: "openai-chat" }],
   "openai-response": [{ protocol: "openai-responses" }],
   anthropic: [{ protocol: "anthropic-messages" }],
-  gemini: [{ protocol: "gemini-generate-content" }, { protocol: "gemini-tts", ttsOnly: true }],
+  gemini: [
+    { protocol: "gemini-generate-content" },
+    { protocol: "gemini-tts", ttsOnly: true },
+  ],
   "image-generation": [
     { protocol: "openai-images-generations" },
     { protocol: "openai-images-edits", pathGated: true },
@@ -65,16 +71,17 @@ export const newApiEndpointTypes: Readonly<
 };
 const endpointLinks = Object.values(newApiEndpointTypes).flat();
 /** 可以经 New API 协议声明发现的本地端点。 */
-export const newApiDiscoverableProtocols: readonly EndpointProtocol[] = endpointProtocols.filter(
-  (protocol) => endpointLinks.some((link) => link.protocol === protocol),
-);
+export const newApiDiscoverableProtocols: readonly EndpointProtocol[] =
+  endpointProtocols.filter(protocol =>
+    endpointLinks.some(link => link.protocol === protocol),
+  );
 export function canDiscoverNewApiRoute(protocol: EndpointProtocol): boolean {
-  return endpointLinks.some((link) => link.protocol === protocol);
+  return endpointLinks.some(link => link.protocol === protocol);
 }
 /** 与本地端点按协议定义直接对应的上游键；只在路径覆盖时关联的端点没有对应键。 */
 export function newApiContractKey(protocol: EndpointProtocol): string | undefined {
   return Object.entries(newApiEndpointTypes).find(([, links]) =>
-    links.some((link) => link.protocol === protocol && !link.pathGated),
+    links.some(link => link.protocol === protocol && !link.pathGated),
   )?.[0];
 }
 
@@ -128,7 +135,8 @@ function modelBilling(row: Record<string, unknown>): NewApiCatalogModel["billing
 function isGeminiImageModelId(modelId: string): boolean {
   return (
     /nano[-_.]?banana/i.test(modelId) ||
-    (/(?:^|[-_./])gemini(?:$|[-_.])/i.test(modelId) && /(?:^|[-_.])image(?:$|[-_.])/i.test(modelId))
+    (/(?:^|[-_./])gemini(?:$|[-_.])/i.test(modelId) &&
+      /(?:^|[-_.])image(?:$|[-_.])/i.test(modelId))
   );
 }
 function modelFacts(row: Record<string, unknown>, modelId?: string): Partial<ModelFacts> {
@@ -137,13 +145,15 @@ function modelFacts(row: Record<string, unknown>, modelId?: string): Partial<Mod
     ["contextWindow", row.context_length],
     ["maxOutputTokens", row.max_output_tokens],
   ] as const)
-    if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) facts[field] = value;
+    if (typeof value === "number" && Number.isSafeInteger(value) && value > 0)
+      facts[field] = value;
   const inputs = uniqueLabels(row.input_modalities),
     outputs = uniqueLabels(row.output_modalities);
   if (inputs) facts.inputModalities = inputs;
   if (outputs) facts.outputModalities = outputs;
   const caps = uniqueLabels(row.capabilities) ?? [];
-  if (caps.includes("function_calling") || caps.includes("tools")) facts.toolCalling = "supported";
+  if (caps.includes("function_calling") || caps.includes("tools"))
+    facts.toolCalling = "supported";
   if (caps.includes("json_mode")) facts.structuredOutput = "json";
   if (outputs?.includes("image") || (modelId && isGeminiImageModelId(modelId))) {
     facts.operations = ["image-generation"];
@@ -161,7 +171,9 @@ function groupPrices(
   const groups = enabled.includes("all") ? Object.keys(groupRatios) : enabled;
   const prices: ModelPrice[] = [];
   for (const group of groups) {
-    const groupRatio = Object.hasOwn(groupRatios, group) ? ratio(groupRatios[group]) : null;
+    const groupRatio = Object.hasOwn(groupRatios, group)
+      ? ratio(groupRatios[group])
+      : null;
     if (groupRatio === null || !isLabel(group)) continue;
     // Upstream web/src/features/pricing/lib/price.ts publishes base USD per million
     // tokens as 2 * model_ratio. Keep every quote scoped to its advertised group.
@@ -207,7 +219,11 @@ function fullAddress(value: string): string | null {
 }
 /** 上游给出的路径文本：站点根下的路径，或完整的 HTTP(S) 地址；无效时为 null。 */
 function endpointPath(value: unknown): string | null {
-  if (typeof value !== "string" || value.length > 512 || !/^[^\s\x00-\x1f\x7f]+$/.test(value))
+  if (
+    typeof value !== "string" ||
+    value.length > 512 ||
+    !/^[^\s\x00-\x1f\x7f]+$/.test(value)
+  )
     return null;
   return /^https?:\/\//i.test(value) ? fullAddress(value) : value;
 }
@@ -239,7 +255,8 @@ function isTtsModelHint(hint?: {
 }): boolean {
   if (!hint) return false;
   if (hint.modelId && /(?:^|[-_.])tts(?:$|[-_.])/i.test(hint.modelId)) return true;
-  if (hint.outputModalities?.length === 1 && hint.outputModalities[0] === "audio") return true;
+  if (hint.outputModalities?.length === 1 && hint.outputModalities[0] === "audio")
+    return true;
   return false;
 }
 /** 一项上游声明关联的本地端点。缺少路径时只按协议键对应。 */
@@ -271,7 +288,7 @@ export function newApiLocalEndpoints(
       )
         attached.add(link.protocol);
   }
-  return newApiDiscoverableProtocols.filter((protocol) => attached.has(protocol));
+  return newApiDiscoverableProtocols.filter(protocol => attached.has(protocol));
 }
 
 /**
@@ -320,11 +337,13 @@ export function newApiEndpointDeclarations(
   paths: ReadonlyMap<string, NewApiEndpointPath>,
   context: NewApiDeclarationContext,
 ): UpstreamEndpointDeclaration[] {
-  return endpointTypes.map((key) => {
+  return endpointTypes.map(key => {
     const { path, method } = paths.get(key) ?? { path: null, method: null };
     const protocols = newApiLocalEndpoints(key, path, context.modelHint);
     const address =
-      path !== null && context.siteRoot ? newApiEndpointAddress(context.siteRoot, path) : null;
+      path !== null && context.siteRoot
+        ? newApiEndpointAddress(context.siteRoot, path)
+        : null;
     return {
       key,
       displayName: key,
@@ -333,7 +352,8 @@ export function newApiEndpointDeclarations(
       source: context.source,
       protocolFamily: context.protocolFamily,
       familyBindingRevision: context.familyBindingRevision,
-      addressSource: address !== null ? "remote" : protocols.length ? "adapter" : "unknown",
+      addressSource:
+        address !== null ? "remote" : protocols.length ? "adapter" : "unknown",
       adaptation: protocols.length ? "adapted" : "unadapted",
       protocols,
       address,
@@ -343,7 +363,10 @@ export function newApiEndpointDeclarations(
 
 // Keep page-scoped group ratios private to the parsed endpointPaths map so public
 // snapshot data only exposes endpointDeclaration and endpointPaths.
-const pageGroups = new WeakMap<ReadonlyMap<string, NewApiEndpointPath>, Record<string, unknown>>();
+const pageGroups = new WeakMap<
+  ReadonlyMap<string, NewApiEndpointPath>,
+  Record<string, unknown>
+>();
 
 /** New API site-level public catalog: anonymous GET {siteRoot}/api/pricing. */
 export const newApiCatalog: CatalogProtocol<NewApiCatalogModel, NewApiSiteCatalogData> = {
@@ -402,16 +425,20 @@ export const newApiCatalog: CatalogProtocol<NewApiCatalogModel, NewApiSiteCatalo
       modelId: row.model_name,
       displayName: isLabel(row.display_name) ? row.display_name : row.model_name,
       endpointTypes,
-      endpointDeclarations: newApiEndpointDeclarations(endpointTypes, read.endpointPaths, {
-        source: "site-catalog",
-        protocolFamily: null,
-        familyBindingRevision: null,
-        ...(siteRoot ? { siteRoot } : {}),
-        modelHint: {
-          modelId: row.model_name,
-          outputModalities: facts.outputModalities ?? undefined,
+      endpointDeclarations: newApiEndpointDeclarations(
+        endpointTypes,
+        read.endpointPaths,
+        {
+          source: "site-catalog",
+          protocolFamily: null,
+          familyBindingRevision: null,
+          ...(siteRoot ? { siteRoot } : {}),
+          modelHint: {
+            modelId: row.model_name,
+            outputModalities: facts.outputModalities ?? undefined,
+          },
         },
-      }),
+      ),
       facts,
       prices,
       billing,

@@ -86,12 +86,18 @@ export interface ICustomProviderService {
 }
 
 function label(value: unknown, key: string): string {
-  if (typeof value !== "string" || !value.trim() || value.length > 128 || /[\x00-\x1f]/.test(value))
+  if (
+    typeof value !== "string" ||
+    !value.trim() ||
+    value.length > 128 ||
+    /[\x00-\x1f]/.test(value)
+  )
     return fail(key);
   return value.trim();
 }
 export function providerSlug(value: unknown, field = "providerId"): string {
-  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(value)) return fail(field);
+  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(value))
+    return fail(field);
   return value;
 }
 function parseSiteBaseUrl(value: unknown): string {
@@ -99,7 +105,10 @@ function parseSiteBaseUrl(value: unknown): string {
   if (/\/(?:v1|api)$/i.test(site)) return fail("offerings.siteBaseUrl");
   return site;
 }
-export function parseProviderDraft(value: unknown, previous?: CustomProvider): CustomProviderDraft {
+export function parseProviderDraft(
+  value: unknown,
+  previous?: CustomProvider,
+): CustomProviderDraft {
   const v = object(value, "provider");
   const templateKind =
     v.templateKind === undefined ? (previous?.templateKind ?? "generic") : v.templateKind;
@@ -132,12 +141,13 @@ export function parseProviderDraft(value: unknown, previous?: CustomProvider): C
     const offeringId = providerSlug(r.offeringId, "offeringId");
     const site =
       r.siteBaseUrl === undefined
-        ? previous?.offerings.find((o) => o.offeringId === offeringId)?.siteBaseUrl
+        ? previous?.offerings.find(o => o.offeringId === offeringId)?.siteBaseUrl
         : r.siteBaseUrl;
-    if (!Array.isArray(r.routes) || !r.routes.length || r.routes.length > 64) return fail("routes");
-    const prior = previous?.offerings.find((o) => o.offeringId === offeringId);
-    const routes = r.routes.map(parseModelRouteInput).map((route) => {
-      const existing = prior?.routes.find((old) => old.protocol === route.protocol);
+    if (!Array.isArray(r.routes) || !r.routes.length || r.routes.length > 64)
+      return fail("routes");
+    const prior = previous?.offerings.find(o => o.offeringId === offeringId);
+    const routes = r.routes.map(parseModelRouteInput).map(route => {
+      const existing = prior?.routes.find(old => old.protocol === route.protocol);
       if (route.requestRule === undefined && existing?.requestRule)
         return { ...route, requestRule: existing.requestRule };
       if (route.requestRule && Object.keys(route.requestRule).length === 1) {
@@ -146,7 +156,8 @@ export function parseProviderDraft(value: unknown, previous?: CustomProvider): C
       }
       return route;
     });
-    if (new Set(routes.map((x) => x.protocol)).size !== routes.length) return fail("routes");
+    if (new Set(routes.map(x => x.protocol)).size !== routes.length)
+      return fail("routes");
     assertFamilyRoots(routes);
     return {
       offeringId,
@@ -155,7 +166,7 @@ export function parseProviderDraft(value: unknown, previous?: CustomProvider): C
       ...(templateKind === "new-api" && { siteBaseUrl: parseSiteBaseUrl(site) }),
     };
   });
-  if (new Set(offerings.map((x) => x.offeringId)).size !== offerings.length)
+  if (new Set(offerings.map(x => x.offeringId)).size !== offerings.length)
     return fail("offerings");
   return {
     name,
@@ -204,11 +215,10 @@ export const customProviderOperations = {
       "/catalog?revision=" +
       customRevision(expectedRevision),
   ),
-  create: apiOperation<Guarded<CustomProviderDraft & { operationId: string }>, CustomProvider>(
-    "POST",
-    base + "/create",
-    { body },
-  ),
+  create: apiOperation<
+    Guarded<CustomProviderDraft & { operationId: string }>,
+    CustomProvider
+  >("POST", base + "/create", { body }),
   configureForAccount: apiOperation<
     Guarded<CustomProviderDraft & { accountId: string; expectedRevision: string }>,
     CustomProvider
@@ -226,7 +236,11 @@ export const customProviderOperations = {
     base + "/remove",
     { body },
   ),
-  bindAccount: apiOperation<Guarded<BindCustomAccount>, void>("POST", base + "/bind-account", {
-    body,
-  }),
+  bindAccount: apiOperation<Guarded<BindCustomAccount>, void>(
+    "POST",
+    base + "/bind-account",
+    {
+      body,
+    },
+  ),
 };

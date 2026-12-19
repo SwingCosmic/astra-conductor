@@ -35,10 +35,16 @@ export function envProxyAddress(env: NodeJS.ProcessEnv): string | null {
   return `${proxy.protocol}//${proxy.hostname}${proxy.port ? `:${proxy.port}` : ""}`;
 }
 
-export function detectProxyStatus(deps: ProxyDetectionDeps = {}): Promise<PublicSystemStatus> {
+export function detectProxyStatus(
+  deps: ProxyDetectionDeps = {},
+): Promise<PublicSystemStatus> {
   const address = envProxyAddress(deps.env ?? process.env);
-  if (address) return Promise.resolve({ proxyMode: "environment", proxyAddress: address });
-  return detectSystemProxy(deps.runCommand ?? runCommand, deps.platform ?? process.platform);
+  if (address)
+    return Promise.resolve({ proxyMode: "environment", proxyAddress: address });
+  return detectSystemProxy(
+    deps.runCommand ?? runCommand,
+    deps.platform ?? process.platform,
+  );
 }
 
 async function detectSystemProxy(
@@ -63,7 +69,10 @@ async function detectWindowsSystemProxy(run: CommandRunner): Promise<PublicSyste
       return null;
     }
   };
-  const [enabled, server] = await Promise.all([readValue("ProxyEnable"), readValue("ProxyServer")]);
+  const [enabled, server] = await Promise.all([
+    readValue("ProxyEnable"),
+    readValue("ProxyServer"),
+  ]);
   if (enabled === null) return { proxyMode: "unknown", proxyAddress: null };
   if (enabled !== "0x1" || !server) return { proxyMode: "direct", proxyAddress: null };
   return { proxyMode: "system", proxyAddress: parseWindowsProxyServer(server) };
@@ -76,9 +85,17 @@ function parseWindowsProxyServer(server: string): string {
   for (const part of server.split(";")) {
     const equals = part.indexOf("=");
     if (equals <= 0) continue;
-    perProtocol.set(part.slice(0, equals).trim().toLowerCase(), part.slice(equals + 1).trim());
+    perProtocol.set(
+      part.slice(0, equals).trim().toLowerCase(),
+      part.slice(equals + 1).trim(),
+    );
   }
-  return perProtocol.get("https") ?? perProtocol.get("http") ?? perProtocol.get("socks") ?? server;
+  return (
+    perProtocol.get("https") ??
+    perProtocol.get("http") ??
+    perProtocol.get("socks") ??
+    server
+  );
 }
 
 const macProxyCandidates = [
@@ -89,7 +106,7 @@ const macProxyCandidates = [
 
 async function detectDarwinSystemProxy(run: CommandRunner): Promise<PublicSystemStatus> {
   const flags = await run("scutil", ["--proxy"])
-    .then((output) => parseKeyValueLines(output))
+    .then(output => parseKeyValueLines(output))
     .catch(() => null);
   if (!flags) return { proxyMode: "unknown", proxyAddress: null };
   for (const { enable, host, port } of macProxyCandidates) {
@@ -97,7 +114,10 @@ async function detectDarwinSystemProxy(run: CommandRunner): Promise<PublicSystem
     const address = flags.get(host);
     if (!address) continue;
     const portNumber = flags.get(port);
-    return { proxyMode: "system", proxyAddress: `${address}${portNumber ? `:${portNumber}` : ""}` };
+    return {
+      proxyMode: "system",
+      proxyAddress: `${address}${portNumber ? `:${portNumber}` : ""}`,
+    };
   }
   return { proxyMode: "direct", proxyAddress: null };
 }
@@ -113,7 +133,10 @@ async function detectLinuxSystemProxy(run: CommandRunner): Promise<PublicSystemS
   const mode = await readValue("org.gnome.system.proxy", "mode");
   if (mode === null) return { proxyMode: "unknown", proxyAddress: null };
   if (mode !== "manual") return { proxyMode: "direct", proxyAddress: null };
-  for (const schema of ["org.gnome.system.proxy.https", "org.gnome.system.proxy.http"] as const) {
+  for (const schema of [
+    "org.gnome.system.proxy.https",
+    "org.gnome.system.proxy.http",
+  ] as const) {
     const host = await readValue(schema, "host");
     const port = host ? await readValue(schema, "port") : null;
     if (host && port) return { proxyMode: "system", proxyAddress: `${host}:${port}` };

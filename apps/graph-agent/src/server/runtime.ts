@@ -65,9 +65,12 @@ export class GraphCredentialRuntime {
       .value(CoreServices.files, options?.files ?? { readText: unavailable })
       .value(CoreServices.environment, {
         homeDirectory: () => os.homedir(),
-        env: (key) => process.env[key],
+        env: key => process.env[key],
       })
-      .value(CoreServices.callbackServer, options?.callbackServer ?? { start: unavailable })
+      .value(
+        CoreServices.callbackServer,
+        options?.callbackServer ?? { start: unavailable },
+      )
       .value(
         CoreServices.vault,
         options?.credentials ?? {
@@ -85,7 +88,11 @@ export class GraphCredentialRuntime {
     return this.connected;
   }
   visibleAccountIds(): ReadonlySet<string> | null {
-    return this.sharedSelected ? (this.connected ? this.visibleIds : new Set<string>()) : null;
+    return this.sharedSelected
+      ? this.connected
+        ? this.visibleIds
+        : new Set<string>()
+      : null;
   }
   async activate(
     binding: { vaultDirectory: string; clientId: string },
@@ -166,7 +173,7 @@ export class GraphCredentialRuntime {
     let noEventGrant = false;
     try {
       await client.watchEvents(
-        async (page) => {
+        async page => {
           for (const event of page.items)
             shared.invalidate(
               event.credentialId,
@@ -176,7 +183,7 @@ export class GraphCredentialRuntime {
         },
         {
           signal: AbortSignal.any([signal, stopEvents.signal]),
-          onError: (code) => {
+          onError: code => {
             if (code === "forbidden") {
               noEventGrant = true;
               stopEvents.abort();
@@ -211,8 +218,8 @@ export class GraphCredentialRuntime {
     const accounts = await shared.listAccounts(descriptions);
     if (this.client !== client || this.shared !== shared) return false;
     this.descriptions = descriptions;
-    const verified = new Map(accounts.map((account) => [account.id, account]));
-    this.previews = descriptions.flatMap((description) => {
+    const verified = new Map(accounts.map(account => [account.id, account]));
+    this.previews = descriptions.flatMap(description => {
       const account = verified.get(description.credentialId);
       return account
         ? [
@@ -231,7 +238,9 @@ export class GraphCredentialRuntime {
       this.options.storage.transaction(() => {
         for (const old of this.options!.storage.accounts.list())
           if (!this.visibleIds.has(old.id)) this.options!.storage.accounts.delete(old.id);
-        const descriptionsById = new Map(descriptions.map((item) => [item.credentialId, item]));
+        const descriptionsById = new Map(
+          descriptions.map(item => [item.credentialId, item]),
+        );
         for (const account of accounts) {
           const local = this.options!.storage.accounts.get(account.id);
           const description = descriptionsById.get(account.id);
@@ -244,7 +253,11 @@ export class GraphCredentialRuntime {
             : account;
           const preserved = hasSharedName
             ? { displayName: account.displayName, publicMetadata: account.publicMetadata }
-            : preserveCustomDisplayName(local, account.displayName, account.publicMetadata);
+            : preserveCustomDisplayName(
+                local,
+                account.displayName,
+                account.publicMetadata,
+              );
           this.options!.storage.accounts.save({
             ...base,
             ...preserved,
@@ -256,7 +269,7 @@ export class GraphCredentialRuntime {
     return true;
   }
   async accounts(): Promise<AccountPreview[]> {
-    return this.connected ? this.previews.map((account) => ({ ...account })) : [];
+    return this.connected ? this.previews.map(account => ({ ...account })) : [];
   }
   private acceptsRefresh(description: CredentialDescription): boolean {
     const provider = description.metadata.provider ?? "";
@@ -272,7 +285,7 @@ export class GraphCredentialRuntime {
       !!offering &&
       offering.provider === provider &&
       offering.offering.authMethods.some(
-        (method) => method.method === description.metadata.authMethod,
+        method => method.method === description.metadata.authMethod,
       ) &&
       !!this.providers.getRefreshAccount({
         provider,
@@ -283,8 +296,11 @@ export class GraphCredentialRuntime {
   }
   async refresh(accountId: string): Promise<void> {
     requireValue(this.connected && this.shared && this.client, "sharing-not-active");
-    const description = this.descriptions.find((item) => item.credentialId === accountId);
-    requireValue(description && this.acceptsRefresh(description), "provider-refresh-unavailable");
+    const description = this.descriptions.find(item => item.credentialId === accountId);
+    requireValue(
+      description && this.acceptsRefresh(description),
+      "provider-refresh-unavailable",
+    );
     await this.shared.refreshById(
       accountId,
       (envelope, current) => {

@@ -43,7 +43,8 @@ export function mixin<
   let result: ClassConstructor = Base;
   for (const slice of slices) {
     for (const member of slice.members) {
-      if (owners.has(member)) throw new Error(`Service member has multiple owners: ${member}`);
+      if (owners.has(member))
+        throw new Error(`Service member has multiple owners: ${member}`);
       owners.add(member);
     }
     const next = slice(result as TBase);

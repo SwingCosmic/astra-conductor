@@ -90,7 +90,10 @@ export class OpencodeGoAdapter implements UsageProviderAdapter {
     };
   }
 
-  async fetchUsage(account: Account, envelope: CredentialEnvelope): Promise<UsageSnapshot> {
+  async fetchUsage(
+    account: Account,
+    envelope: CredentialEnvelope,
+  ): Promise<UsageSnapshot> {
     const apiKey = envelope.secrets.apiKey;
     if (!apiKey) throw new AppError("authentication", "OpenCode Go API Key 不可用");
     const result = await this.requestUsage(apiKey);
@@ -103,7 +106,7 @@ export class OpencodeGoAdapter implements UsageProviderAdapter {
       accountId: account.id,
       plan: result.plan,
       overallRemainingPercentage: Math.min(
-        ...quotas.map((item) => item.remainingPercentage ?? 100),
+        ...quotas.map(item => item.remainingPercentage ?? 100),
       ),
       groups: [{ key: "default", displayName: null, quotas: includedQuotas(quotas) }],
       extras: [],
@@ -118,7 +121,9 @@ export class OpencodeGoAdapter implements UsageProviderAdapter {
     const authentication = result.status === 401 || result.status === 403;
     throw new AppError(
       authentication ? "authentication" : result.status === null ? "network" : "upstream",
-      authentication ? "OpenCode Go API Key 无效" : `OpenCode Go 用量请求失败：${result.message}`,
+      authentication
+        ? "OpenCode Go API Key 无效"
+        : `OpenCode Go 用量请求失败：${result.message}`,
       !authentication,
     );
   }
@@ -134,8 +139,15 @@ export class OpencodeGoAccountProvisioner {
 
   async save(input: OpencodeGoProvisioningResult): Promise<Account> {
     const timestamp = this.now().toISOString();
-    const existing = this.storage.accounts.findByStableIdentity("opencode", input.stableIdentity);
-    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
+    const existing = this.storage.accounts.findByStableIdentity(
+      "opencode",
+      input.stableIdentity,
+    );
+    const preserved = preserveCustomDisplayName(
+      existing,
+      input.displayName,
+      input.publicMetadata,
+    );
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "opencode",

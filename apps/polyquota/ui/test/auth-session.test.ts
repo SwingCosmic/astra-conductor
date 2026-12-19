@@ -30,13 +30,17 @@ async function setup() {
   const snapshot = await service.getSnapshot();
   if (!snapshot.ok) throw new Error("fixture missing");
   const provider = catalogPresentations(snapshot.value.providers).find(
-    (item) => item.id === "codex",
+    item => item.id === "codex",
   )!;
   const account = snapshot.value.accounts[0]!;
   const start = vi.spyOn(service, "startAuth");
   const finish = vi.spyOn(service, "finishAuth");
-  const cancel = vi.spyOn(service, "cancelAuth").mockResolvedValue({ ok: true, value: undefined });
-  const query = vi.spyOn(service, "getAuthSession").mockResolvedValue({ ok: true, value: pending });
+  const cancel = vi
+    .spyOn(service, "cancelAuth")
+    .mockResolvedValue({ ok: true, value: undefined });
+  const query = vi
+    .spyOn(service, "getAuthSession")
+    .mockResolvedValue({ ok: true, value: pending });
   const open = () =>
     mount(AuthModal, {
       props: { provider },
@@ -57,7 +61,9 @@ describe("auth session restoration", () => {
     const wrapper = open();
     await flushPromises();
     expect(wrapper.text()).toContain("ABCD-1234");
-    expect(wrapper.get(".verification-uri").attributes("href")).toBe(pending.verificationUri);
+    expect(wrapper.get(".verification-uri").attributes("href")).toBe(
+      pending.verificationUri,
+    );
     expect(start).not.toHaveBeenCalled();
     expect(finish).not.toHaveBeenCalled();
     wrapper.unmount();
@@ -99,7 +105,10 @@ describe("auth session restoration", () => {
 
   it("recovers a retained terminal account and never repeats start or finish", async () => {
     const { query, start, finish, open, account } = await setup();
-    query.mockResolvedValue({ ok: true, value: { ...pending, status: "completed", account } });
+    query.mockResolvedValue({
+      ok: true,
+      value: { ...pending, status: "completed", account },
+    });
     sessionStorage.setItem(key, pending.sessionId);
     const wrapper = open();
     await flushPromises();
@@ -115,7 +124,7 @@ describe("auth session restoration", () => {
     let resolve!: (value: ServiceResult<PublicAccount>) => void;
     finish.mockImplementation(
       () =>
-        new Promise((done) => {
+        new Promise(done => {
           resolve = done;
         }),
     );
@@ -136,7 +145,7 @@ describe("auth session restoration", () => {
     let resolve!: (value: ServiceResult<PublicAccount>) => void;
     finish.mockImplementation(
       () =>
-        new Promise((done) => {
+        new Promise(done => {
           resolve = done;
         }),
     );
@@ -144,7 +153,10 @@ describe("auth session restoration", () => {
     const wrapper = open();
     await flushPromises();
     await wrapper.get("footer .primary-action").trigger("click");
-    query.mockResolvedValue({ ok: true, value: { ...pending, status: "completed", account } });
+    query.mockResolvedValue({
+      ok: true,
+      value: { ...pending, status: "completed", account },
+    });
     await vi.advanceTimersByTimeAsync(1500);
     resolve({ ok: true, value: account });
     await flushPromises();
@@ -157,14 +169,14 @@ describe("auth session restoration", () => {
     let resolve!: (value: ServiceResult<AuthStartResult>) => void;
     start.mockImplementation(
       () =>
-        new Promise((done) => {
+        new Promise(done => {
           resolve = done;
         }),
     );
     const wrapper = open();
     const tab = wrapper
       .findAll(".auth-tabs button")
-      .find((button) => button.text().includes("设备码"))!;
+      .find(button => button.text().includes("设备码"))!;
     await tab.trigger("click");
     await wrapper.get("footer .primary-action").trigger("click");
     await wrapper.get('button[data-action="close-dialog"]').trigger("click");

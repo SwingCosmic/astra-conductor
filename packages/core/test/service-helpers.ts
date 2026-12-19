@@ -30,6 +30,9 @@ export function providerServices(options: {
     .value(CoreServices.storage, options.storage)
     .value(CoreServices.vault, options.vault)
     .value(CoreServices.callbackServer, options.callbackServer)
-    .value(CoreServices.files, { readText: (filename) => readFile(filename, "utf8") })
-    .value(CoreServices.environment, { homeDirectory: homedir, env: (name) => process.env[name] });
+    .value(CoreServices.files, { readText: filename => readFile(filename, "utf8") })
+    .value(CoreServices.environment, {
+      homeDirectory: homedir,
+      env: name => process.env[name],
+    });
 }

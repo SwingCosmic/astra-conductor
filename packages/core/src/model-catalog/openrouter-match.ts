@@ -27,13 +27,13 @@ export function matchOpenRouterModels(
   id: string,
   vendor?: string,
 ): RouterModel[] {
-  const exact = models.filter((r) => r.model.modelId === id);
+  const exact = models.filter(r => r.model.modelId === id);
   if (exact.length) return exact;
-  const canonical = models.filter((r) => r.canonicalSlug === id);
+  const canonical = models.filter(r => r.canonicalSlug === id);
   if (canonical.length) return canonical;
   const namespace = namespaces.get(vendor?.toLowerCase() ?? "");
   const qualified = id.includes("/") ? id : namespace ? namespace + "/" + id : undefined;
   if (!qualified) return [];
   const target = aliases.get(qualified) ?? qualified;
-  return models.filter((r) => r.model.modelId === target || r.canonicalSlug === target);
+  return models.filter(r => r.model.modelId === target || r.canonicalSlug === target);
 }

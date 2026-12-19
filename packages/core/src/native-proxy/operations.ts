@@ -1,5 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { modelEndpointDescriptor, type ModelRoute } from "@astra-conductor/contract/common";
+import {
+  modelEndpointDescriptor,
+  type ModelRoute,
+} from "@astra-conductor/contract/common";
 import { AppError } from "../errors.js";
 import { protocolRegistry, type ProtocolRegistry } from "../protocols/registry.js";
 import type { NativeTarget, OperationImplementation } from "../protocols/types.js";
@@ -32,7 +35,8 @@ function encode(input: OperationInput, fields: Record<string, unknown>) {
   let total = 0;
   for (const file of input.files ?? []) {
     total += file.data.size;
-    if (total > MAX_NATIVE_UPLOAD_BYTES) throw new AppError("validation", "上传文件超过大小限制");
+    if (total > MAX_NATIVE_UPLOAD_BYTES)
+      throw new AppError("validation", "上传文件超过大小限制");
     form.append(file.name, file.data, file.filename);
   }
   return new Response(form);
@@ -72,7 +76,8 @@ export async function prepareNativeOperation(
   endpoint.validate(fields, plan);
   const target = endpoint.target(plan.upstreamModelId);
   const encoded = encode(input, fields);
-  const bytes = (await readBoundedNativeBody(encoded.body, MAX_NATIVE_UPLOAD_BYTES)).buffer;
+  const bytes = (await readBoundedNativeBody(encoded.body, MAX_NATIVE_UPLOAD_BYTES))
+    .buffer;
   return {
     binding: prepared.binding,
     upstreamModelId: plan.upstreamModelId,
@@ -82,7 +87,8 @@ export async function prepareNativeOperation(
     headers: prepared.ruleHeaders,
     bytes,
     contentType: encoded.headers.get("content-type")!,
-    responseTypes: endpoint.feature === "media" ? endpoint.responseTypes : ["application/json"],
+    responseTypes:
+      endpoint.feature === "media" ? endpoint.responseTypes : ["application/json"],
   };
 }
 

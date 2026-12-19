@@ -103,7 +103,11 @@ export class ModelBindings {
     return account;
   }
 
-  getReadableAccount(accountId: string, providerId?: string, offeringId?: string): Account {
+  getReadableAccount(
+    accountId: string,
+    providerId?: string,
+    offeringId?: string,
+  ): Account {
     const account = this.options.storage.accounts.get(accountId);
     if (!account || this.options.visible()?.has(account.id) === false)
       throw new AppError("not-found", "账号不存在或不可访问");
@@ -144,7 +148,7 @@ export class ModelBindings {
   ): ModelRoute[] | null {
     const source = this.options.connectionProviders;
     const isLocalKey =
-      isLocalKeyAccount(account, (id) => this.options.registry.findOffering(id)) ||
+      isLocalKeyAccount(account, id => this.options.registry.findOffering(id)) ||
       (account.authMethod === "api-key" &&
         typeof account.publicMetadata.credentialBindingRevision === "string" &&
         Boolean(policy?.routeConfig));
@@ -163,14 +167,18 @@ export class ModelBindings {
             "official-v1",
           );
         } else if (revision.startsWith("default-") || revision.startsWith("official-")) {
-          endpoints = defaultRoutesFromConfig(policy.routeConfig, account.offeringId, "default-v1");
+          endpoints = defaultRoutesFromConfig(
+            policy.routeConfig,
+            account.offeringId,
+            "default-v1",
+          );
         } else {
           endpoints = source?.accountRoutes?.(account.id) ?? [];
         }
       } else {
         endpoints = [];
       }
-      return familyRoutes(endpoints, account, revision, policy).map((item) => ({
+      return familyRoutes(endpoints, account, revision, policy).map(item => ({
         ...item,
         bindingRevision: computeRouteBindingRevision({
           accountId: account.id,
@@ -189,7 +197,9 @@ export class ModelBindings {
       if (
         !policy &&
         (owner?.provider !== account.provider ||
-          !owner.offering.authMethods.some((method) => method.method === account.authMethod))
+          !owner.offering.authMethods.some(
+            method => method.method === account.authMethod,
+          ))
       ) {
         return [];
       }
@@ -208,7 +218,7 @@ export class ModelBindings {
   ): ModelRoute | null {
     const routes = this.resolveLocalRoutes(account, policy);
     if (routes === null) return null;
-    const found = routes.find((r) => r.protocol === protocol);
+    const found = routes.find(r => r.protocol === protocol);
     if (!found || found.bindingRevision !== expectedBindingRevision)
       throw new AppError("stale-binding", "模型连接已变更");
     return found;
@@ -217,15 +227,21 @@ export class ModelBindings {
   /** Configured routes plus sibling endpoints sharing the same protocol family root. */
   catalogRoutes(account: Account): ModelRouteSummary[] {
     const policy = this.getPolicy(account.provider, account.offeringId) ?? undefined;
-    const routes = resolveModelRoutes(account, undefined, this.options.connectionProviders, policy);
-    const present = new Set(routes.map((route) => route.protocol));
+    const routes = resolveModelRoutes(
+      account,
+      undefined,
+      this.options.connectionProviders,
+      policy,
+    );
+    const present = new Set(routes.map(route => route.protocol));
     const peers = new Map<ProtocolFamily, ModelRouteSummary>();
     for (const route of routes) {
       const family = route.protocolFamily ?? endpoint(route.protocol).protocolFamily;
       if (route.familyBindingRevision && !peers.has(family)) peers.set(family, route);
     }
-    const siblings = modelEndpointDescriptors.flatMap((descriptor) => {
-      if (present.has(descriptor.protocol) || policy?.requiresEndpointDeclaration) return [];
+    const siblings = modelEndpointDescriptors.flatMap(descriptor => {
+      if (present.has(descriptor.protocol) || policy?.requiresEndpointDeclaration)
+        return [];
       const peer = peers.get(descriptor.protocolFamily);
       if (!peer?.familyBindingRevision) return [];
       return [
@@ -236,7 +252,11 @@ export class ModelBindings {
           familyCatalog: peer.familyCatalog,
           bindingRevision: createHash("sha256")
             .update(
-              JSON.stringify(["family-endpoint", descriptor.protocol, peer.familyBindingRevision]),
+              JSON.stringify([
+                "family-endpoint",
+                descriptor.protocol,
+                peer.familyBindingRevision,
+              ]),
             )
             .digest("hex"),
         },
@@ -247,7 +267,12 @@ export class ModelBindings {
 
   realRoutes(account: Account): ModelRouteSummary[] {
     const policy = this.getPolicy(account.provider, account.offeringId) ?? undefined;
-    return resolveModelRoutes(account, undefined, this.options.connectionProviders, policy);
+    return resolveModelRoutes(
+      account,
+      undefined,
+      this.options.connectionProviders,
+      policy,
+    );
   }
 
   configKey(
@@ -266,7 +291,7 @@ export class ModelBindings {
   availableEndpointsFor(
     account: Account,
     routes: readonly ModelRouteSummary[] = this.catalogRoutes(account),
-    real = new Set(this.realRoutes(account).map((r) => r.protocol)),
+    real = new Set(this.realRoutes(account).map(r => r.protocol)),
   ): AvailableEndpointInfo[] {
     const access = this.access(account);
     const seen = new Set<EndpointProtocol>();
@@ -280,7 +305,8 @@ export class ModelBindings {
         protocolFamily: desc.protocolFamily,
         bindingRevision: r.bindingRevision ?? null,
         hidden: desc.hidden,
-        executable: access.state === "enabled" && real.has(r.protocol) && desc.chatExecutable,
+        executable:
+          access.state === "enabled" && real.has(r.protocol) && desc.chatExecutable,
       });
     }
     return list;
@@ -293,7 +319,7 @@ export class ModelBindings {
   ): ModelEndpointDescriptor {
     if (supportEndpoints.length) return endpoint(supportEndpoints[0]!.protocol);
     if (modelType) {
-      const matching = modelEndpointDescriptors.find((d) =>
+      const matching = modelEndpointDescriptors.find(d =>
         d.supportedModelTypes.includes(modelType),
       );
       if (matching) return matching;
@@ -304,7 +330,9 @@ export class ModelBindings {
 
   boundAccount(input: RouteBindingRequest) {
     const account = this.visibleAccount(input);
-    const route = this.catalogRoutes(account).find((item) => item.protocol === input.protocol);
+    const route = this.catalogRoutes(account).find(
+      item => item.protocol === input.protocol,
+    );
     if (!route || route.bindingRevision !== input.expectedBindingRevision)
       throw new AppError("stale-binding", "模型连接已变更，请重新选择");
     return account;
@@ -323,7 +351,7 @@ export class ModelBindings {
       envelope,
       this.options.connectionProviders,
       activePolicy,
-    ).find((r) => r.protocol === input.protocol);
+    ).find(r => r.protocol === input.protocol);
     if (!route || route.bindingRevision !== input.expectedBindingRevision)
       throw new AppError("stale-binding", "模型连接已变更");
     return { account, route };
@@ -355,6 +383,7 @@ export class ModelBindings {
   settings(context: CommandContext & { expectedSettingsRevision: string }) {
     this.options.providers.assertContext(context);
     this.options.mutations.assertAvailable();
-    if (this.repo.state().revision !== context.expectedSettingsRevision) settingsConflict();
+    if (this.repo.state().revision !== context.expectedSettingsRevision)
+      settingsConflict();
   }
 }

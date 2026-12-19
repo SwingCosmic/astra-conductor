@@ -11,7 +11,8 @@ export const withAppearance = defineServiceSlice(
   (Base: typeof ServiceClientBase) =>
     class AppearanceSlice extends Base {
       readonly appearance: IAppearanceService = {
-        getPreference: () => this.transport.request(appearanceOperations.getPreference, undefined),
+        getPreference: () =>
+          this.transport.request(appearanceOperations.getPreference, undefined),
         savePreference: (preference: AppearancePreference) =>
           this.transport.request(appearanceOperations.savePreference, preference),
       };

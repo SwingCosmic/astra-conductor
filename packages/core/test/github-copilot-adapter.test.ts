@@ -64,7 +64,8 @@ describe("github copilot device flow", () => {
           device_code: "device-1",
           user_code: "ABCD-1234",
           verification_uri: "https://github.com/login/device",
-          verification_uri_complete: "https://github.com/login/device?user_code=ABCD-1234",
+          verification_uri_complete:
+            "https://github.com/login/device?user_code=ABCD-1234",
           expires_in: 900,
           // 测试内轮询间隔为 0，避免真实 sleep。
           interval: 0,
@@ -74,7 +75,11 @@ describe("github copilot device flow", () => {
         polls += 1;
         return polls === 1
           ? jsonResponse({ error: "authorization_pending" })
-          : jsonResponse({ access_token: "gho_oauth", token_type: "bearer", scope: "read:user" });
+          : jsonResponse({
+              access_token: "gho_oauth",
+              token_type: "bearer",
+              scope: "read:user",
+            });
       }
       if (url.includes("copilot_internal/user")) {
         // v2/token 会话令牌交换已被 GitHub 拒斥；接入校验改走 /user。
@@ -117,15 +122,16 @@ describe("github copilot device flow", () => {
       },
     });
 
-    const tokenPoll = calls.find((call) => call.url.endsWith("/login/oauth/access_token"))!;
+    const tokenPoll = calls.find(call => call.url.endsWith("/login/oauth/access_token"))!;
     const body = new URLSearchParams(String(tokenPoll.init?.body));
     expect(body.get("grant_type")).toBe("urn:ietf:params:oauth:grant-type:device_code");
-    const validationHeaders = calls.find((call) => call.url.includes("copilot_internal/user"))!.init
-      ?.headers as Record<string, string>;
+    const validationHeaders = calls.find(call =>
+      call.url.includes("copilot_internal/user"),
+    )!.init?.headers as Record<string, string>;
     expect(validationHeaders.Authorization).toBe("Bearer gho_oauth");
     expect(validationHeaders["Editor-Version"]).toMatch(/^copilot\//);
     // /user 是公共 REST 端点，不带 copilot 编辑器指纹头（真实账号曾因这套头被拒）。
-    const userHeaders = calls.find((call) => call.url.endsWith("api.github.com/user"))!.init
+    const userHeaders = calls.find(call => call.url.endsWith("api.github.com/user"))!.init
       ?.headers as Record<string, string>;
     expect(userHeaders.Authorization).toBe("Bearer gho_oauth");
     expect(userHeaders["X-GitHub-Api-Version"]).toBeUndefined();
@@ -147,7 +153,8 @@ describe("github copilot device flow", () => {
       if (url.endsWith("/login/oauth/access_token")) {
         return jsonResponse({ access_token: "gho_oauth" });
       }
-      if (url.includes("copilot_internal/user")) return new Response(null, { status: 403 });
+      if (url.includes("copilot_internal/user"))
+        return new Response(null, { status: 403 });
       return new Response(null, { status: 404 });
     }) as typeof fetch;
     const adapter = new CopilotAdapter(httpServices(fetchImpl, clock));
@@ -195,7 +202,10 @@ describe("github copilot device flow", () => {
       intervalSec: 0,
       expiresAtMs: now.getTime() + 60_000,
     });
-    const fingerprint = createHash("sha256").update("gho_oauth").digest("hex").slice(0, 24);
+    const fingerprint = createHash("sha256")
+      .update("gho_oauth")
+      .digest("hex")
+      .slice(0, 24);
     expect(provisioning.stableIdentity).toBe(`github-token:${fingerprint}`);
     expect(provisioning.displayName).toBe("GitHub Copilot 账号");
     expect(provisioning.publicMetadata).toEqual({});
@@ -223,7 +233,10 @@ describe("github copilot device flow", () => {
       intervalSec: 0,
       expiresAtMs: now.getTime() + 60_000,
     });
-    const fingerprint = createHash("sha256").update("gho_oauth").digest("hex").slice(0, 24);
+    const fingerprint = createHash("sha256")
+      .update("gho_oauth")
+      .digest("hex")
+      .slice(0, 24);
     expect(provisioning.stableIdentity).toBe(`github-token:${fingerprint}`);
     expect(provisioning.displayName).toBe("GitHub Copilot 账号");
   });
@@ -355,12 +368,14 @@ describe("github copilot usage", () => {
 
     expect(snapshot.plan).toBe("free_limited");
     expect(snapshot.rawPlanLabel).toBe("Copilot Free");
-    const chat = snapshot.groups[0]!.quotas.find((quota) => quota.key === "chat")!;
+    const chat = snapshot.groups[0]!.quotas.find(quota => quota.key === "chat")!;
     expect(chat.used).toBe(0);
     expect(chat.remainingPercentage).toBe(100);
     // 有限用户的计数是真实请求量，可展示 使用量/总量。
     expect(chat.rawAmounts).toBe(true);
-    const completions = snapshot.groups[0]!.quotas.find((quota) => quota.key === "completions")!;
+    const completions = snapshot.groups[0]!.quotas.find(
+      quota => quota.key === "completions",
+    )!;
     expect(completions.used).toBe(1500);
     expect(completions.remainingPercentage).toBe(25);
     expect(completions.rawAmounts).toBe(true);
@@ -397,7 +412,10 @@ describe("github copilot usage", () => {
 
     expect(snapshot.plan).toBe("free_limited");
     expect(snapshot.rawPlanLabel).toBe("Copilot Free");
-    expect(snapshot.groups[0]!.quotas.map((quota) => quota.key)).toEqual(["chat", "completions"]);
+    expect(snapshot.groups[0]!.quotas.map(quota => quota.key)).toEqual([
+      "chat",
+      "completions",
+    ]);
     expect(snapshot.overallRemainingPercentage).toBe(100);
   });
 
@@ -407,7 +425,11 @@ describe("github copilot usage", () => {
         copilot_plan: "max",
         quota_reset_date: "2026-11-01T00:00:00Z",
         quota_snapshots: {
-          premium_interactions: { entitlement: 20_000, remaining: 18_000, unlimited: false },
+          premium_interactions: {
+            entitlement: 20_000,
+            remaining: 18_000,
+            unlimited: false,
+          },
         },
       })) as typeof fetch);
     const adapter = new CopilotAdapter(
@@ -445,7 +467,9 @@ describe("github copilot usage", () => {
 
     // 403 响应体不是 message 结构时叶子抛错，这里验证无令牌路径的错误分类。
     const secretless = { ...envelope, secrets: {} };
-    await expect(adapter.fetchUsage(account, secretless)).rejects.toThrow("GitHub 访问令牌不可用");
+    await expect(adapter.fetchUsage(account, secretless)).rejects.toThrow(
+      "GitHub 访问令牌不可用",
+    );
   });
 });
 
@@ -466,7 +490,8 @@ describe("github copilot auth flow", () => {
                 device_code: "device-1",
                 user_code: "ABCD-1234",
                 verification_uri: "https://github.com/login/device",
-                verification_uri_complete: "https://github.com/login/device?user_code=ABCD-1234",
+                verification_uri_complete:
+                  "https://github.com/login/device?user_code=ABCD-1234",
                 expires_in: 900,
                 interval: 5,
               })
@@ -506,7 +531,7 @@ describe("github copilot auth flow", () => {
   it("declares the offering with the copilot icon key and plan catalog", () => {
     const offering = githubDescriptor.offerings[0]!;
     expect(offering.iconKey).toBe("copilot");
-    expect(offering.authMethods.map((method) => method.method)).toEqual(["device-code"]);
-    expect(offering.plans.map((plan) => plan.displayName)).toContain("Copilot Pro+");
+    expect(offering.authMethods.map(method => method.method)).toEqual(["device-code"]);
+    expect(offering.plans.map(plan => plan.displayName)).toContain("Copilot Pro+");
   });
 });

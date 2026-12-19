@@ -57,7 +57,7 @@ suite("broker named pipe authentication", () => {
         let businessRequests = 0;
         let authenticated = false;
         const sockets = new Set<Socket>();
-        const server = createServer((socket) => {
+        const server = createServer(socket => {
           sockets.add(socket);
           socket.on("close", () => sockets.delete(socket));
           socket.on("error", () => undefined);
@@ -76,14 +76,15 @@ suite("broker named pipe authentication", () => {
             buffer = Buffer.concat([buffer, bytes]);
             while (buffer.length >= 4 && buffer.length >= buffer.readInt32LE(0) + 4) {
               const length = buffer.readInt32LE(0);
-              const value = JSON.parse(buffer.subarray(4, length + 4).toString()) as Record<
-                string,
-                unknown
-              >;
+              const value = JSON.parse(
+                buffer.subarray(4, length + 4).toString(),
+              ) as Record<string, unknown>;
               buffer = buffer.subarray(length + 4);
               if (!hello) {
                 hello = value;
-                const verifier = createHash("sha256").update(Buffer.alloc(32, 8)).digest();
+                const verifier = createHash("sha256")
+                  .update(Buffer.alloc(32, 8))
+                  .digest();
                 const proof = (role: string) =>
                   createHmac("sha256", verifier)
                     .update(
@@ -110,7 +111,9 @@ suite("broker named pipe authentication", () => {
                 authenticated = value.proof === proof("client");
                 socket.write(
                   frame({
-                    proof: validProof ? proof("server") : Buffer.alloc(32).toString("base64url"),
+                    proof: validProof
+                      ? proof("server")
+                      : Buffer.alloc(32).toString("base64url"),
                   }),
                 );
               } else {
@@ -149,61 +152,68 @@ suite("broker named pipe authentication", () => {
           );
         } finally {
           for (const socket of sockets) socket.destroy();
-          await new Promise<void>((resolve) => server.close(() => resolve()));
+          await new Promise<void>(resolve => server.close(() => resolve()));
         }
       },
     );
 
   it.each([
     ["missing API revision", { apiRevision: undefined }, "api-incompatible"],
-    ["missing runtime version", { componentVersion: undefined }, "invalid-component-version"],
+    [
+      "missing runtime version",
+      { componentVersion: undefined },
+      "invalid-component-version",
+    ],
     ["old API revision", { apiRevision: 2 }, "api-incompatible"],
     ["invalid API revision", { apiRevision: "2" }, "api-incompatible"],
     ["insufficient fractional API", { apiRevision: 1.5 }, "api-incompatible"],
     ["wrong wire major", { protocolVersion: 2 }, "protocol-incompatible"],
-  ] as const)("refuses %s before sending Hello or business RPCs", async (_name, changes, code) => {
-    const identity = {
-      vaultId: randomUUID(),
-      ownerSid: "S-1-5-21-1001",
-      clientId: "compatibility-client",
-      instanceId: "compatibility-instance",
-      accessToken: Buffer.alloc(32, 8).toString("base64url"),
-    };
-    const suffix = createHash("sha256")
-      .update(`${identity.ownerSid}:${identity.vaultId}`)
-      .digest("base64url");
-    const pipe = String.raw`\\.\pipe\astra-credentials-v1-${suffix}`;
-    const sockets = new Set<Socket>();
-    let bytesReceived = 0;
-    const server = createServer((socket) => {
-      sockets.add(socket);
-      socket.on("close", () => sockets.delete(socket));
-      socket.on("error", () => undefined);
-      socket.on("data", (bytes: Buffer) => {
-        bytesReceived += bytes.length;
+  ] as const)(
+    "refuses %s before sending Hello or business RPCs",
+    async (_name, changes, code) => {
+      const identity = {
+        vaultId: randomUUID(),
+        ownerSid: "S-1-5-21-1001",
+        clientId: "compatibility-client",
+        instanceId: "compatibility-instance",
+        accessToken: Buffer.alloc(32, 8).toString("base64url"),
+      };
+      const suffix = createHash("sha256")
+        .update(`${identity.ownerSid}:${identity.vaultId}`)
+        .digest("base64url");
+      const pipe = String.raw`\\.\pipe\astra-credentials-v1-${suffix}`;
+      const sockets = new Set<Socket>();
+      let bytesReceived = 0;
+      const server = createServer(socket => {
+        sockets.add(socket);
+        socket.on("close", () => sockets.delete(socket));
+        socket.on("error", () => undefined);
+        socket.on("data", (bytes: Buffer) => {
+          bytesReceived += bytes.length;
+        });
+        socket.write(
+          frame({
+            protocolVersion: 1,
+            apiRevision: 3,
+            componentVersion: "0.2.0",
+            vaultId: identity.vaultId,
+            generation: "generation",
+            nonce: Buffer.alloc(32, 3).toString("base64url"),
+            ...changes,
+          }),
+        );
       });
-      socket.write(
-        frame({
-          protocolVersion: 1,
-          apiRevision: 3,
-          componentVersion: "0.2.0",
-          vaultId: identity.vaultId,
-          generation: "generation",
-          nonce: Buffer.alloc(32, 3).toString("base64url"),
-          ...changes,
-        }),
-      );
-    });
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(pipe, resolve);
-    });
-    try {
-      await expect(BrokerClient.connect(identity)).rejects.toThrow(code);
-      expect(bytesReceived).toBe(0);
-    } finally {
-      for (const socket of sockets) socket.destroy();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
-  });
+      await new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(pipe, resolve);
+      });
+      try {
+        await expect(BrokerClient.connect(identity)).rejects.toThrow(code);
+        expect(bytesReceived).toBe(0);
+      } finally {
+        for (const socket of sockets) socket.destroy();
+        await new Promise<void>(resolve => server.close(() => resolve()));
+      }
+    },
+  );
 });

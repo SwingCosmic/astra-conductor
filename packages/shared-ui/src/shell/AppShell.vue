@@ -31,11 +31,14 @@ const props = withDefaults(
 defineEmits<{ navigate: [id: string]; openThemeSettings: [] }>();
 
 const resolvedProduct = computed<"polyquota" | "graph-agent">(
-  () => props.brand.product ?? (props.brand.theme === "purple" ? "graph-agent" : "polyquota"),
+  () =>
+    props.brand.product ?? (props.brand.theme === "purple" ? "graph-agent" : "polyquota"),
 );
 
 const previousProduct =
-  typeof document !== "undefined" ? document.documentElement.getAttribute("data-product") : null;
+  typeof document !== "undefined"
+    ? document.documentElement.getAttribute("data-product")
+    : null;
 let lastWrittenProduct: string | null = null;
 
 watchEffect(() => {
@@ -51,7 +54,8 @@ watchEffect(() => {
 onBeforeUnmount(() => {
   if (typeof document === "undefined" || lastWrittenProduct === null) return;
   if (document.documentElement.getAttribute("data-product") === lastWrittenProduct) {
-    if (previousProduct === null) document.documentElement.removeAttribute("data-product");
+    if (previousProduct === null)
+      document.documentElement.removeAttribute("data-product");
     else document.documentElement.setAttribute("data-product", previousProduct);
   }
 });
@@ -72,8 +76,7 @@ onBeforeUnmount(() => {
           :key="item.id"
           :class="{ active: activeId === item.id }"
           :aria-current="activeId === item.id ? 'page' : undefined"
-          @click="$emit('navigate', item.id)"
-        >
+          @click="$emit('navigate', item.id)">
           <span v-if="item.icon" class="nav-icon" aria-hidden="true">
             <AppIcon v-if="isIconName(item.icon)" :name="item.icon" :size="18" />
             <template v-else>{{ item.icon }}</template> </span
@@ -84,8 +87,7 @@ onBeforeUnmount(() => {
         <ThemeQuickSwitch
           v-if="showThemeSwitch"
           :product="resolvedProduct"
-          @open-theme-settings="$emit('openThemeSettings')"
-        />
+          @open-theme-settings="$emit('openThemeSettings')" />
         <span v-if="brand.version" class="version">v{{ brand.version }}</span>
       </div>
     </aside>
@@ -177,7 +179,11 @@ onBeforeUnmount(() => {
 
 .brand-mark-plate {
   --product-icon-primary: #2f7cf6;
-  --brand-plate-tint: color-mix(in srgb, var(--product-icon-primary) 85%, var(--text-primary) 15%);
+  --brand-plate-tint: color-mix(
+    in srgb,
+    var(--product-icon-primary) 85%,
+    var(--text-primary) 15%
+  );
   display: grid;
   flex: 0 0 auto;
   width: 34px;

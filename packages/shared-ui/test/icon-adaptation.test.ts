@@ -32,7 +32,9 @@ function assertStrictSvgXml(filePath: string): void {
   expect(raw.trim(), `${filePath} should end with </svg>`).toMatch(/<\/svg>$/);
   for (const match of raw.matchAll(/<!--([\s\S]*?)-->/g)) {
     const body = match[1] ?? "";
-    expect(body, `${filePath} comment must not contain '--' (XML 1.0)`).not.toContain("--");
+    expect(body, `${filePath} comment must not contain '--' (XML 1.0)`).not.toContain(
+      "--",
+    );
     expect(body.endsWith("-"), `${filePath} comment must not end with '-'`).toBe(false);
   }
 }
@@ -43,14 +45,14 @@ describe("icon dark/light adaptation, provider icon fallback and SVG XML hygiene
   });
 
   it("ensures every built-in vendor SVG and product master SVG is valid XML 1.0", () => {
-    const vendorSvgs = readdirSync(vendorIconDir).filter((file) => file.endsWith(".svg"));
+    const vendorSvgs = readdirSync(vendorIconDir).filter(file => file.endsWith(".svg"));
     expect(vendorSvgs).toContain("opencode-dark.svg");
     expect(vendorSvgs).toContain("kimi-dark.svg");
     for (const file of vendorSvgs) {
       assertStrictSvgXml(path.join(vendorIconDir, file));
     }
 
-    const productSvgs = readdirSync(productIconDir).filter((file) => file.endsWith(".svg"));
+    const productSvgs = readdirSync(productIconDir).filter(file => file.endsWith(".svg"));
     expect(productSvgs).toContain("polyquota.svg");
     expect(productSvgs).toContain("graphagent.svg");
     for (const file of productSvgs) {
@@ -130,7 +132,9 @@ describe("icon dark/light adaptation, provider icon fallback and SVG XML hygiene
       authMethods: [],
       plans: [],
     };
-    expect(resolveOfferingIcon(offeringWithoutKey, googleProvider)).toMatch(/google\.svg$/);
+    expect(resolveOfferingIcon(offeringWithoutKey, googleProvider)).toMatch(
+      /google\.svg$/,
+    );
     expect(resolveOfferingIcon(offeringWithoutKey, missingProvider)).toBeUndefined();
 
     const mark = mount(ProviderMark, {
@@ -163,7 +167,10 @@ describe("icon dark/light adaptation, provider icon fallback and SVG XML hygiene
       "mimo",
     ];
     for (const key of requiredKeys) {
-      expect(ICON_ASSET_META[key], `ICON_ASSET_META should register '${key}'`).toBeDefined();
+      expect(
+        ICON_ASSET_META[key],
+        `ICON_ASSET_META should register '${key}'`,
+      ).toBeDefined();
     }
     expect(ICON_ASSET_META.qwen?.kind).toBe("monochrome");
     expect(ICON_ASSET_META.qwen?.plate).toBe("theme");
@@ -175,18 +182,20 @@ describe("icon dark/light adaptation, provider icon fallback and SVG XML hygiene
     expect(ICON_ASSET_META.meta?.kind).toBe("color");
 
     // 1. Model family icon takes priority over provider icon
-    expect(resolveModelIconMeta({ familyIconKey: "claude" }, ICON_ASSET_META.openrouter)).toBe(
-      ICON_ASSET_META.claude,
-    );
+    expect(
+      resolveModelIconMeta({ familyIconKey: "claude" }, ICON_ASSET_META.openrouter),
+    ).toBe(ICON_ASSET_META.claude);
     // 2. Missing/unsupplemented family icon falls back to provider icon
-    expect(resolveModelIconMeta({ familyIconKey: "hunyuan" }, ICON_ASSET_META.openrouter)).toBe(
-      ICON_ASSET_META.openrouter,
-    );
+    expect(
+      resolveModelIconMeta({ familyIconKey: "hunyuan" }, ICON_ASSET_META.openrouter),
+    ).toBe(ICON_ASSET_META.openrouter);
     expect(resolveModelIconMeta({ familyIconKey: null }, ICON_ASSET_META.openai)).toBe(
       ICON_ASSET_META.openai,
     );
     // 3. No family icon and no provider icon returns undefined (ProviderMark initial fallback)
-    expect(resolveModelIconMeta({ familyIconKey: "microsoft" }, undefined)).toBeUndefined();
+    expect(
+      resolveModelIconMeta({ familyIconKey: "microsoft" }, undefined),
+    ).toBeUndefined();
     expect(resolveModelIconMeta(null, null)).toBeUndefined();
   });
 });

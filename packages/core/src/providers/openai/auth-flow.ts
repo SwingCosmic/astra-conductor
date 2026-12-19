@@ -40,7 +40,11 @@ const CALLBACK = {
   path: "/auth/callback",
 } as const;
 
-const SUPPORTED_METHODS: readonly AuthMethod[] = ["browser-oauth", "device-code", "cli-import"];
+const SUPPORTED_METHODS: readonly AuthMethod[] = [
+  "browser-oauth",
+  "device-code",
+  "cli-import",
+];
 
 /** 展示用默认路径提示，与 codexAuthPath 的真实解析同源维护（CODEX_HOME 优先）。 */
 export const CODEX_CLI_IMPORT_PATH_HINT = "~/.codex/auth.json";
@@ -53,17 +57,25 @@ function codexAuthPath(environment?: UserEnvironmentService): string {
 }
 
 export function createCodexAuthFlow(deps: CodexAuthFlowDeps): ProviderAuthFlow {
-  const readFileImpl = deps.readFile ?? ((filePath: string) => readFile(filePath, "utf8"));
+  const readFileImpl =
+    deps.readFile ?? ((filePath: string) => readFile(filePath, "utf8"));
 
   async function importFromCodexCli(): Promise<Account> {
     try {
-      const raw = JSON.parse(await readFileImpl(codexAuthPath(deps.environment))) as unknown;
+      const raw = JSON.parse(
+        await readFileImpl(codexAuthPath(deps.environment)),
+      ) as unknown;
       return await deps.provisioner.save(deps.adapter.fromCliAuth(raw));
     } catch (error) {
       if (error instanceof AppError) throw error;
-      throw new AppError("validation", "无法读取 Codex CLI 凭据，请先运行 codex login", false, {
-        cause: error,
-      });
+      throw new AppError(
+        "validation",
+        "无法读取 Codex CLI 凭据，请先运行 codex login",
+        false,
+        {
+          cause: error,
+        },
+      );
     }
   }
 
@@ -87,7 +99,9 @@ export function createCodexAuthFlow(deps: CodexAuthFlowDeps): ProviderAuthFlow {
     } catch (error) {
       controller.abort();
       if (error instanceof AppError) throw error;
-      throw new AppError("network", "无法监听 codex 授权回调端口", false, { cause: error });
+      throw new AppError("network", "无法监听 codex 授权回调端口", false, {
+        cause: error,
+      });
     }
     const redirectUri = `http://${CALLBACK.redirectHost}:${port}${CALLBACK.path}`;
     let authorization: BrowserAuthorization;
@@ -99,8 +113,8 @@ export function createCodexAuthFlow(deps: CodexAuthFlowDeps): ProviderAuthFlow {
     }
     expectedState = authorization.state;
     const account = handler.completion
-      .then((code) => deps.adapter.finishBrowserAuthorization(authorization, code))
-      .then((provisioning) => {
+      .then(code => deps.adapter.finishBrowserAuthorization(authorization, code))
+      .then(provisioning => {
         controller.signal.throwIfAborted();
         return deps.provisioner.save(provisioning);
       });
@@ -118,9 +132,8 @@ export function createCodexAuthFlow(deps: CodexAuthFlowDeps): ProviderAuthFlow {
 
   async function startDeviceLogin(): Promise<AuthFlowStart> {
     const controller = new AbortController();
-    const authorization: DeviceAuthorization = await deps.adapter.requestDeviceAuthorization(
-      controller.signal,
-    );
+    const authorization: DeviceAuthorization =
+      await deps.adapter.requestDeviceAuthorization(controller.signal);
     return {
       status: "pending",
       interaction: "device-code",
@@ -130,7 +143,7 @@ export function createCodexAuthFlow(deps: CodexAuthFlowDeps): ProviderAuthFlow {
       finish: () =>
         deps.adapter
           .finishDeviceAuthorization(authorization, controller.signal)
-          .then((provisioning) => {
+          .then(provisioning => {
             controller.signal.throwIfAborted();
             return deps.provisioner.save(provisioning);
           }),

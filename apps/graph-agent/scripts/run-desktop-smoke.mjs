@@ -20,7 +20,7 @@ child.on("error", () => {
   clearTimeout(timeout);
   process.exit(1);
 });
-child.on("exit", (code) => {
+child.on("exit", code => {
   clearTimeout(timeout);
   console.log(`GraphAgent desktop artifacts: ${root}`);
   process.exit(code ?? 1);

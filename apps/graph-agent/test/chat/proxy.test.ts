@@ -23,16 +23,17 @@ import {
 describe("GraphAgent single-turn chat route", () => {
   it("streams across both loopback HTTP connections and cancels the upstream socket on disconnect", async () => {
     let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
+    const gate = new Promise<void>(resolve => {
       release = resolve;
     });
     let closed!: () => void;
-    const upstreamClosed = new Promise<void>((resolve) => {
+    const upstreamClosed = new Promise<void>(resolve => {
       closed = resolve;
     });
     let drains = 0;
     const first = 'data: {"choices":[{"delta":{"content":"first"}}]}\n\n';
-    const large = 'data: {"choices":[{"delta":{"content":"' + "a".repeat(128 * 1024) + '"}}]}\n\n';
+    const large =
+      'data: {"choices":[{"delta":{"content":"' + "a".repeat(128 * 1024) + '"}}]}\n\n';
     const upstream = createServer(async (request, response) => {
       expect(request.headers.authorization).toBe("Bearer " + fictionalSecret);
       request.resume();
@@ -51,7 +52,9 @@ describe("GraphAgent single-turn chat route", () => {
     upstream.listen(0, "127.0.0.1");
     await once(upstream, "listening");
     const port = (upstream.address() as { port: number }).port;
-    const graph = await fixture(await temporaryDirectory(), cipher(), { http: { fetch } });
+    const graph = await fixture(await temporaryDirectory(), cipher(), {
+      http: { fetch },
+    });
     const host = serve({
       port: 0,
       hostname: "127.0.0.1",
@@ -157,7 +160,9 @@ describe("GraphAgent single-turn chat route", () => {
             ++sent;
             expect(init?.redirect).toBe("manual");
             const headers = new Headers(init?.headers);
-            expect(headers.has("x-graphagent-context-id") || headers.has("cookie")).toBe(false);
+            expect(headers.has("x-graphagent-context-id") || headers.has("cookie")).toBe(
+              false,
+            );
             if (family === "openai")
               expect(headers.get("Authorization")).toBe("Bearer " + fictionalSecret);
             else {
@@ -165,11 +170,16 @@ describe("GraphAgent single-turn chat route", () => {
               expect(headers.get("anthropic-version")).toBe("2023-06-01");
             }
             if (String(url) === "https://proxy-fixture.invalid/tenant/v1/models?limit=5")
-              return new Response(directory, { headers: { "content-type": "application/json" } });
+              return new Response(directory, {
+                headers: { "content-type": "application/json" },
+              });
             expect(String(url)).toBe("https://proxy-fixture.invalid/tenant/v1/" + path);
             expect(new TextDecoder().decode(init?.body as ArrayBuffer)).toBe(body);
             if (status !== 200)
-              return new Response(fictionalSecret, { status, headers: { "retry-after": "17" } });
+              return new Response(fictionalSecret, {
+                status,
+                headers: { "retry-after": "17" },
+              });
             if (jsonAnswer)
               return new Response(jsonAnswer, {
                 headers: { "content-type": "application/json; charset=utf-8" },
@@ -184,7 +194,10 @@ describe("GraphAgent single-turn chat route", () => {
                 },
               }),
               {
-                headers: { "content-type": "text/event-stream", "set-cookie": "never=exposed" },
+                headers: {
+                  "content-type": "text/event-stream",
+                  "set-cookie": "never=exposed",
+                },
               },
             );
           },
@@ -200,7 +213,12 @@ describe("GraphAgent single-turn chat route", () => {
               {
                 name: "Site",
                 offeringId: "site",
-                routes: [{ protocol: routeId, baseUrl: "https://proxy-fixture.invalid/tenant/v1" }],
+                routes: [
+                  {
+                    protocol: routeId,
+                    baseUrl: "https://proxy-fixture.invalid/tenant/v1",
+                  },
+                ],
               },
             ],
           })
@@ -229,7 +247,9 @@ describe("GraphAgent single-turn chat route", () => {
         Cookie: "untrusted=cookie",
       });
       const base = "/api/v1/graph-agent/proxy/" + family + "/v1/";
-      expect((await graph.app.request(base + "models?limit=5", { headers: h })).status).toBe(404);
+      expect(
+        (await graph.app.request(base + "models?limit=5", { headers: h })).status,
+      ).toBe(404);
       expect(sent).toBe(0);
       const selection = {
         accountId: account.accountId,
@@ -270,14 +290,17 @@ describe("GraphAgent single-turn chat route", () => {
       expect((await post(body.replace("native/model", "other"))).status).toBe(400);
       expect((await post(body, "00000000-0000-4000-8000-000000000000")).status).toBe(409);
       if (family === "openai") {
-        const wrong = await graph.app.request("/api/v1/graph-agent/proxy/anthropic/v1/messages", {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "X-GraphAgent-Prepare-Id": await nextPrepareId(),
+        const wrong = await graph.app.request(
+          "/api/v1/graph-agent/proxy/anthropic/v1/messages",
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "X-GraphAgent-Prepare-Id": await nextPrepareId(),
+            },
+            body: JSON.stringify({ model: "native/model", messages: [] }),
           },
-          body: JSON.stringify({ model: "native/model", messages: [] }),
-        });
+        );
         expect(wrong.status).toBe(409);
         expect((await wrong.json()).type).toBe("error");
       }
@@ -297,7 +320,8 @@ describe("GraphAgent single-turn chat route", () => {
       expect(response.status).toBe(200);
       // prepareId is single-use: replaying it must be rejected
       expect((await post(body, streamPrepareId)).status).toBe(409);
-      const first = 'event: extension\r\ndata: {"value":"你好","nested":{ "x":42 }}\r\n\r\n';
+      const first =
+        'event: extension\r\ndata: {"value":"你好","nested":{ "x":42 }}\r\n\r\n';
       const reader = response.body!.getReader();
       const raw = bytes.encode(first);
       for (const byte of raw) incoming.enqueue(Uint8Array.of(byte));
@@ -349,13 +373,15 @@ describe("GraphAgent single-turn chat route", () => {
     let inFlightSignal: AbortSignal | null = null;
     let started!: () => void;
     let release!: () => void;
-    const waiting = new Promise<void>((resolve) => (started = resolve));
-    const upstreamGate = new Promise<void>((resolve) => (release = resolve));
+    const waiting = new Promise<void>(resolve => (started = resolve));
+    const upstreamGate = new Promise<void>(resolve => (release = resolve));
     const { command, app } = await fixture(directory, cipher(), {
       http: {
         fetch: async (url, init) => {
           expect(String(url)).toBe("https://relay.example/prefix/v1/chat/completions");
-          expect(new Headers(init?.headers).get("authorization")).toBe("Bearer " + fictionalSecret);
+          expect(new Headers(init?.headers).get("authorization")).toBe(
+            "Bearer " + fictionalSecret,
+          );
           const body = JSON.parse(
             typeof init?.body === "string"
               ? init.body
@@ -405,10 +431,16 @@ describe("GraphAgent single-turn chat route", () => {
       expectedBindingRevision,
     };
     expect(
-      (await command(chatPath + "/prepare", { ...input, expectedBindingRevision: "changed" }))
-        .status,
+      (
+        await command(chatPath + "/prepare", {
+          ...input,
+          expectedBindingRevision: "changed",
+        })
+      ).status,
     ).toBe(409);
-    expect((await command(chatPath + "/prepare", { ...input, prompt: "hello" })).status).toBe(400);
+    expect(
+      (await command(chatPath + "/prepare", { ...input, prompt: "hello" })).status,
+    ).toBe(400);
     expect(delivered).toHaveLength(0);
     const send = async (prepared: PrepareChatResult) =>
       app.request("/api/v1/graph-agent/proxy/openai/v1/chat/completions", {
@@ -442,7 +474,10 @@ describe("GraphAgent single-turn chat route", () => {
         { role: "user", content: "Hello from GraphAgent." },
       ],
     ]);
-    const database = await readFile(path.join(directory, "private-business.json"), "utf8");
+    const database = await readFile(
+      path.join(directory, "private-business.json"),
+      "utf8",
+    );
     for (const content of [
       fictionalSecret,
       "Hello from GraphAgent.",
@@ -461,7 +496,9 @@ describe("OpenRouter native chat", () => {
         fetch: async (url, init) => {
           const u = new URL(String(url));
           urls.push(u.pathname);
-          expect(new Headers(init?.headers).get("authorization")).toBe("Bearer " + fictionalSecret);
+          expect(new Headers(init?.headers).get("authorization")).toBe(
+            "Bearer " + fictionalSecret,
+          );
           return Response.json({
             id: "gen-sample1",
             choices: [{ message: { content: "done" } }],
@@ -483,7 +520,10 @@ describe("OpenRouter native chat", () => {
       protocol: "openai-chat",
       modelId: "some-model",
     };
-    const bind = { selection, expectedBindingRevision: connection.routes[0].bindingRevision };
+    const bind = {
+      selection,
+      expectedBindingRevision: connection.routes[0].bindingRevision,
+    };
     const get = async () =>
       (await (await graph.app.request(root + "snapshot")).json()).value.settingsRevision;
     await graph.command(root + "entries/edit", {
@@ -496,7 +536,12 @@ describe("OpenRouter native chat", () => {
       revision: "one",
       currency: "USD",
       chargeLines: [
-        { lineId: "req", meter: "requests", amount: "0.02", per: { quantity: 1, unit: "request" } },
+        {
+          lineId: "req",
+          meter: "requests",
+          amount: "0.02",
+          per: { quantity: 1, unit: "request" },
+        },
       ],
       overrides: [],
       entitlements: [],
@@ -515,14 +560,17 @@ describe("OpenRouter native chat", () => {
       expectedSettingsRevision: await get(),
       expectedBindingRevision: bind.expectedBindingRevision,
     });
-    const answer = await graph.app.request("/api/v1/graph-agent/proxy/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-GraphAgent-Prepare-Id": prepared.prepareId!,
+    const answer = await graph.app.request(
+      "/api/v1/graph-agent/proxy/openai/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-GraphAgent-Prepare-Id": prepared.prepareId!,
+        },
+        body: JSON.stringify(prepared.body),
       },
-      body: JSON.stringify(prepared.body),
-    });
+    );
     expect(answer.status).toBe(200);
     expect(
       ((await answer.json()) as { choices: { message: { content: string } }[] }).choices,
@@ -542,7 +590,9 @@ describe("native proxy limits", () => {
         fetch: async () => {
           upstreamCalls++;
           return Response.json({
-            choices: [{ message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+            choices: [
+              { message: { role: "assistant", content: "ok" }, finish_reason: "stop" },
+            ],
           });
         },
       },
@@ -592,7 +642,10 @@ describe("native proxy limits", () => {
 
     decrypt.mockClear();
     const invalidModel = await send(
-      JSON.stringify({ model: "wrong/model", messages: [{ role: "user", content: "hi" }] }),
+      JSON.stringify({
+        model: "wrong/model",
+        messages: [{ role: "user", content: "hi" }],
+      }),
     );
     expect(invalidModel.status).toBe(400);
     expect(decrypt).not.toHaveBeenCalled();

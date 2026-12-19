@@ -26,7 +26,10 @@ const unavailable = <T>(): Promise<ServiceResult<T>> =>
     ok: false,
     error: { code: "unavailable", message: "功能不可用", retryable: false },
   });
-const snapshot = (instanceId = "instance-1", revision = 0): ProviderManagementSnapshot => ({
+const snapshot = (
+  instanceId = "instance-1",
+  revision = 0,
+): ProviderManagementSnapshot => ({
   schemaVersion: 1,
   instanceId,
   revision,
@@ -96,7 +99,10 @@ const status: CredentialManagementStatus = {
   lastError: null,
   role: "receiver",
   privateAvailable: true,
-  capabilities: { verifyImport: { state: "enabled" }, confirmImport: { state: "enabled" } },
+  capabilities: {
+    verifyImport: { state: "enabled" },
+    confirmImport: { state: "enabled" },
+  },
 };
 function credentials(): ICredentialManagementService {
   return {
@@ -137,53 +143,63 @@ describe("shared management pages", () => {
     { confirm: false, busy: false, calls: ["export", "confirm"] },
     { confirm: true, busy: true, calls: ["export", "confirm", "clear"] },
     { confirm: true, busy: false, calls: ["export", "confirm", "clear", "export"] },
-  ])("separates confirmation, clearing and one retry ($confirm, $busy)", async (scenario) => {
-    const service = credentials();
-    const calls: string[] = [];
-    const target = "C:/chosen";
-    const operation = {
-      id: "export-op",
-      kind: "export",
-      vaultDirectory: target,
-      failedVaultId: "old-vault",
-    };
-    service.getStatus = async () => ({ ok: true, value: { ...status, operation } });
-    service.exportCredentials = async () => {
-      calls.push("export");
-      return {
-        ok: false,
-        error: { code: "export-target-conflict", message: "不可导出", retryable: false },
+  ])(
+    "separates confirmation, clearing and one retry ($confirm, $busy)",
+    async scenario => {
+      const service = credentials();
+      const calls: string[] = [];
+      const target = "C:/chosen";
+      const operation = {
+        id: "export-op",
+        kind: "export",
+        vaultDirectory: target,
+        failedVaultId: "old-vault",
       };
-    };
-    service.clearExportTarget = async (op, id) => {
-      calls.push("clear");
-      expect([op, id]).toEqual([operation.id, operation.failedVaultId]);
-      return scenario.busy
-        ? { ok: false, error: { code: "vault-in-use", message: "共享库正在使用", retryable: true } }
-        : { ok: true, value: undefined };
-    };
-    const confirm = vi.spyOn(window, "confirm").mockImplementation((prompt) => {
-      expect(prompt).toContain(target);
-      calls.push("confirm");
-      return scenario.confirm;
-    });
-    const wrapper = page(service);
-    try {
-      await flushPromises();
-      await wrapper.get("form").trigger("submit");
-      await flushPromises();
-      expect(calls).toEqual(scenario.calls);
-    } finally {
-      wrapper.unmount();
-      confirm.mockRestore();
-    }
-  });
+      service.getStatus = async () => ({ ok: true, value: { ...status, operation } });
+      service.exportCredentials = async () => {
+        calls.push("export");
+        return {
+          ok: false,
+          error: {
+            code: "export-target-conflict",
+            message: "不可导出",
+            retryable: false,
+          },
+        };
+      };
+      service.clearExportTarget = async (op, id) => {
+        calls.push("clear");
+        expect([op, id]).toEqual([operation.id, operation.failedVaultId]);
+        return scenario.busy
+          ? {
+              ok: false,
+              error: { code: "vault-in-use", message: "共享库正在使用", retryable: true },
+            }
+          : { ok: true, value: undefined };
+      };
+      const confirm = vi.spyOn(window, "confirm").mockImplementation(prompt => {
+        expect(prompt).toContain(target);
+        calls.push("confirm");
+        return scenario.confirm;
+      });
+      const wrapper = page(service);
+      try {
+        await flushPromises();
+        await wrapper.get("form").trigger("submit");
+        await flushPromises();
+        expect(calls).toEqual(scenario.calls);
+      } finally {
+        wrapper.unmount();
+        confirm.mockRestore();
+      }
+    },
+  );
 
   it("keeps the verified import and private backend across status refresh and a retryable failure", async () => {
     const service = credentials();
     const wrapper = page(service);
     const button = (label: string) =>
-      wrapper.findAll("button").find((item) => item.text() === label)!;
+      wrapper.findAll("button").find(item => item.text() === label)!;
     vi.spyOn(service, "verifyImport").mockResolvedValue({
       ok: true,
       value: { previewId: "preview", storageVersion: "v1", recordCount: 0, accounts: [] },
@@ -203,12 +219,18 @@ describe("shared management pages", () => {
       });
     await flushPromises();
     await button("导入凭据").trigger("click");
-    expect(wrapper.find('#cred-desktop-directory[data-form-mode="export"]').exists()).toBe(false);
-    await wrapper.get('#cred-desktop-directory[data-form-mode="import"]').setValue("C:/new");
+    expect(
+      wrapper.find('#cred-desktop-directory[data-form-mode="export"]').exists(),
+    ).toBe(false);
+    await wrapper
+      .get('#cred-desktop-directory[data-form-mode="import"]')
+      .setValue("C:/new");
     await wrapper.get("#cred-import-key").setValue("fictional");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe("");
+    expect(
+      (wrapper.get('input[type="password"]').element as HTMLInputElement).value,
+    ).toBe("");
     await button("重新检查").trigger("click");
     await flushPromises();
     await button("确认导入").trigger("click");
@@ -229,7 +251,12 @@ describe("shared management pages", () => {
     let current: CredentialManagementStatus = {
       ...status,
       operation,
-      importPreview: { previewId: "p", storageVersion: "v", recordCount: 0, accounts: [] },
+      importPreview: {
+        previewId: "p",
+        storageVersion: "v",
+        recordCount: 0,
+        accounts: [],
+      },
     };
     service.getStatus = async () => ({ ok: true, value: current });
     const wrapper = page(service);
@@ -238,13 +265,15 @@ describe("shared management pages", () => {
     current = { ...current, importPreview: null };
     await wrapper
       .findAll("button")
-      .find((item) => item.text() === "重新检查")!
+      .find(item => item.text() === "重新检查")!
       .trigger("click");
     await flushPromises();
     expect(wrapper.find('[data-section="import-preview"]').exists()).toBe(false);
     expect(
-      (wrapper.get('#cred-desktop-directory[data-form-mode="import"]').element as HTMLInputElement)
-        .value,
+      (
+        wrapper.get('#cred-desktop-directory[data-form-mode="import"]')
+          .element as HTMLInputElement
+      ).value,
     ).toBe("C:/chosen");
     wrapper.unmount();
   });
@@ -271,7 +300,7 @@ describe("shared management pages", () => {
     };
     const wrapper = page(service);
     const button = (label: string) =>
-      wrapper.findAll("button").find((item) => item.text() === label)!;
+      wrapper.findAll("button").find(item => item.text() === label)!;
     await flushPromises();
     await button("恢复密钥交付").trigger("click");
     await flushPromises();
@@ -302,7 +331,7 @@ describe("shared management pages", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const wrapper = page(service);
     const button = (label: string) =>
-      wrapper.findAll("button").find((item) => item.text() === label)!;
+      wrapper.findAll("button").find(item => item.text() === label)!;
     await flushPromises();
     await button("准备返回内置存储").trigger("click");
     await flushPromises();
@@ -353,7 +382,7 @@ describe("shared management pages", () => {
     });
     const wrapper = page(service);
     const button = (label: string) =>
-      wrapper.findAll("button").find((item) => item.text() === label)!;
+      wrapper.findAll("button").find(item => item.text() === label)!;
     await flushPromises();
     expect(wrapper.text()).toContain("选择已授权的共享目录，或填写绝对路径。");
     expect(button("接入此共享库")).toBeDefined();
@@ -375,7 +404,9 @@ describe("shared management pages", () => {
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(adopt).toHaveBeenLastCalledWith("D:/shared/acme-vault", "graph-agent-demo");
-    expect((wrapper.get("#cred-web-client-id").element as HTMLInputElement).value).toBe("");
+    expect((wrapper.get("#cred-web-client-id").element as HTMLInputElement).value).toBe(
+      "",
+    );
     expect(button("更换共享目录")).toBeTruthy();
     wrapper.unmount();
 
@@ -383,7 +414,7 @@ describe("shared management pages", () => {
     const desktopPage = page(desktop);
     await flushPromises();
     const desktopButton = (label: string) =>
-      desktopPage.findAll("button").find((item) => item.text() === label);
+      desktopPage.findAll("button").find(item => item.text() === label);
     expect(desktopButton("导出凭据")).toBeDefined();
     expect(desktopButton("导入凭据")).toBeDefined();
     expect(desktopPage.text()).not.toContain("接入共享目录");
@@ -422,7 +453,10 @@ describe("shared management pages", () => {
     const save = vi
       .spyOn(service, "setReleaseAuth")
       .mockImplementation(async (enabled, accountId) => {
-        current = { ...current, releaseAuth: { ...current.releaseAuth!, enabled, accountId } };
+        current = {
+          ...current,
+          releaseAuth: { ...current.releaseAuth!, enabled, accountId },
+        };
         return { ok: true, value: undefined };
       });
     const wrapper = page(service);
@@ -471,7 +505,7 @@ describe("shared management pages", () => {
     });
     await flushPromises();
     expect(wrapper.text()).toContain("共享服务尚未连接");
-    const add = wrapper.findAll("button").find((button) => button.text() === "添加账号")!;
+    const add = wrapper.findAll("button").find(button => button.text() === "添加账号")!;
     expect(add.attributes("disabled")).toBeDefined();
     await add.trigger("click");
     expect(start).not.toHaveBeenCalled();
@@ -506,7 +540,9 @@ describe("shared management pages", () => {
       { offeringId: "test", method: "api-key", apiKey: "fictional-secret" },
       undefined,
     );
-    expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe("");
+    expect(
+      (wrapper.get('input[type="password"]').element as HTMLInputElement).value,
+    ).toBe("");
     expect(sessionStorage.getItem("graphagent.auth.test")).toBeNull();
     wrapper.unmount();
   });
@@ -561,13 +597,15 @@ describe("shared management pages", () => {
 
     await wrapper.findAll('[role="tablist"] button')[1]!.trigger("click");
     const options = wrapper.findAll(".auth-option");
-    expect(options.map((option) => option.get("strong").text())).toEqual(["兼容模式", "详细输出"]);
+    expect(options.map(option => option.get("strong").text())).toEqual([
+      "兼容模式",
+      "详细输出",
+    ]);
     expect(options[0]!.get("small").text()).toBe("以官方 CLI 身份请求");
     const checkboxes = wrapper.findAll('.auth-option input[type="checkbox"]');
-    expect(checkboxes.map((checkbox) => (checkbox.element as HTMLInputElement).checked)).toEqual([
-      false,
-      true,
-    ]);
+    expect(
+      checkboxes.map(checkbox => (checkbox.element as HTMLInputElement).checked),
+    ).toEqual([false, true]);
     await checkboxes[0]!.setValue(true);
     await checkboxes[1]!.setValue(false);
     await wrapper.get("footer .primary-action").trigger("click");
@@ -604,7 +642,12 @@ describe("shared management pages", () => {
                 method: "device-code",
                 interaction: "device-code",
                 options: [
-                  { key: "cli-identity", type: "boolean", label: "兼容模式", default: false },
+                  {
+                    key: "cli-identity",
+                    type: "boolean",
+                    label: "兼容模式",
+                    default: false,
+                  },
                 ],
               },
             ],
@@ -614,13 +657,15 @@ describe("shared management pages", () => {
       },
     ]);
     expect(rows[0]?.name).toBe("Kimi Code 国内版");
-    expect(rows[0]?.authMethods.map((method) => method.options)).toEqual([
+    expect(rows[0]?.authMethods.map(method => method.options)).toEqual([
       undefined,
       [{ key: "cli-identity", type: "boolean", label: "兼容模式", default: false }],
     ]);
   });
 
-  const connectionResult = (overrides: Partial<PublicConnection> = {}): PublicConnection => ({
+  const connectionResult = (
+    overrides: Partial<PublicConnection> = {},
+  ): PublicConnection => ({
     instanceId: "inst-1",
     contextId: "ctx-1",
     accountId: "acc-1",
@@ -711,9 +756,9 @@ describe("shared management pages", () => {
     expect((wrapper.get("#route-family-openai").element as HTMLInputElement).value).toBe(
       "https://api.vendor.example",
     );
-    expect((wrapper.get("#route-family-anthropic").element as HTMLInputElement).value).toBe(
-      "https://api.vendor.example/anthropic/v1",
-    );
+    expect(
+      (wrapper.get("#route-family-anthropic").element as HTMLInputElement).value,
+    ).toBe("https://api.vendor.example/anthropic/v1");
     expect((wrapper.get("#anthropic-version").element as HTMLInputElement).value).toBe(
       "2023-06-01",
     );

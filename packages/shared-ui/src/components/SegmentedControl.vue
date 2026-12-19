@@ -30,9 +30,12 @@ const emit = defineEmits<{ "update:modelValue": [value: string] }>();
       :class="{ 'is-selected': modelValue === option.value }"
       :aria-checked="modelValue === option.value"
       :disabled="disabled || option.disabled"
-      @click="emit('update:modelValue', option.value)"
-    >
-      <AppIcon v-if="option.icon" :name="option.icon" :size="14" class="segmented-option-icon" />
+      @click="emit('update:modelValue', option.value)">
+      <AppIcon
+        v-if="option.icon"
+        :name="option.icon"
+        :size="14"
+        class="segmented-option-icon" />
       <span>{{ option.label }}</span>
     </button>
   </div>

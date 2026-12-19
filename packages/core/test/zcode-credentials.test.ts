@@ -16,7 +16,7 @@ async function temporaryDirectory(): Promise<string> {
 }
 afterEach(async () => {
   await Promise.all(
-    directories.splice(0).map(async (directory) => {
+    directories.splice(0).map(async directory => {
       if (
         path.dirname(path.resolve(directory)) !== path.resolve(tmpdir()) ||
         !path.basename(directory).startsWith("polyquota-zcode-")
@@ -29,7 +29,11 @@ afterEach(async () => {
 
 function encryptCredential(value: string, secret: string): string {
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", createHash("sha256").update(secret).digest(), iv);
+  const cipher = createCipheriv(
+    "aes-256-gcm",
+    createHash("sha256").update(secret).digest(),
+    iv,
+  );
   const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
   return [
     "enc:v1:",
@@ -90,15 +94,16 @@ describe("ZCode credential import", () => {
       "utf8",
     );
 
-    await expect(readZCodeCodingPlanApiKey("zai-coding-plan", { credentialsPath })).resolves.toBe(
-      "legacy-zai-api-key",
-    );
+    await expect(
+      readZCodeCodingPlanApiKey("zai-coding-plan", { credentialsPath }),
+    ).resolves.toBe("legacy-zai-api-key");
   });
 
   it("does not guess when a pre-index store contains multiple accounts", async () => {
     const directory = await temporaryDirectory();
     const credentialsPath = path.join(directory, "credentials.json");
-    const prefix = "account-provider:coding-plan:account:bigmodel-individual-coding-plan:account:";
+    const prefix =
+      "account-provider:coding-plan:account:bigmodel-individual-coding-plan:account:";
     await writeFile(
       credentialsPath,
       JSON.stringify({

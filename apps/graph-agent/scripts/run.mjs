@@ -7,4 +7,4 @@ const child = spawn(electron, [".", ...process.argv.slice(2)], {
   stdio: "inherit",
   windowsHide: true,
 });
-child.on("exit", (code) => process.exit(code ?? 1));
+child.on("exit", code => process.exit(code ?? 1));

@@ -26,13 +26,16 @@ export class ApiDecimal {
     }
     if (scale > 28n || digits.length > 29) throw new RangeError("invalid-api-level");
     const coefficient = BigInt(digits);
-    if (coefficient > 79228162514264337593543950335n) throw new RangeError("invalid-api-level");
+    if (coefficient > 79228162514264337593543950335n)
+      throw new RangeError("invalid-api-level");
     return new ApiDecimal(coefficient, Number(scale));
   }
 
   toString(): string {
     const digits = this.coefficient.toString().padStart(this.scale + 1, "0");
-    return this.scale ? `${digits.slice(0, -this.scale)}.${digits.slice(-this.scale)}` : digits;
+    return this.scale
+      ? `${digits.slice(0, -this.scale)}.${digits.slice(-this.scale)}`
+      : digits;
   }
 
   compare(other: ApiDecimal): -1 | 0 | 1 {
@@ -45,6 +48,7 @@ export class ApiDecimal {
 
 export function asApiDecimal(value: unknown): ApiDecimal {
   if (value instanceof ApiDecimal) return value;
-  if (typeof value === "number" && Number.isFinite(value)) return ApiDecimal.parse(String(value));
+  if (typeof value === "number" && Number.isFinite(value))
+    return ApiDecimal.parse(String(value));
   throw new RangeError("invalid-api-level");
 }

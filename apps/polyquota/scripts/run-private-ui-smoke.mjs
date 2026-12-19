@@ -30,7 +30,7 @@ try {
   try {
     process.exitCode = await new Promise((resolve, reject) => {
       child.once("error", reject);
-      child.once("exit", (code) => resolve(code ?? 1));
+      child.once("exit", code => resolve(code ?? 1));
     });
   } finally {
     clearTimeout(timeout);

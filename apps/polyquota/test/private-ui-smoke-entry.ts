@@ -5,7 +5,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { app, BrowserWindow, protocol, safeStorage, session } from "electron";
 import { silentLogger } from "@astra-conductor/core/internal";
-import { startRuntime, type PolyQuotaRuntime } from "../src/server/runtime/start-runtime.js";
+import {
+  startRuntime,
+  type PolyQuotaRuntime,
+} from "../src/server/runtime/start-runtime.js";
 import { registerElectronServices } from "../src/platform/electron/register-electron-services.js";
 import { createHonoApp } from "../src/server/http/create-hono-app.js";
 import { ElectronProtocolAdapter } from "../src/platform/electron/protocol-adapter.js";
@@ -41,8 +44,14 @@ void app.whenReady().then(async () => {
       if (property === "fetch")
         return async (input: string | Request, init?: RequestInit): Promise<Response> => {
           const url = typeof input === "string" ? input : input.url;
-          assert(url.startsWith("https://open.bigmodel.cn/"), "Unexpected provider network access");
-          assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${secret}`);
+          assert(
+            url.startsWith("https://open.bigmodel.cn/"),
+            "Unexpected provider network access",
+          );
+          assert.equal(
+            new Headers(init?.headers).get("authorization"),
+            `Bearer ${secret}`,
+          );
           upstream.push(url);
           return url.includes("customer-package-reset")
             ? Response.json({
@@ -77,7 +86,7 @@ void app.whenReady().then(async () => {
   const createRuntime = (profile: string) => {
     const outgoing = new AbortController();
     return startRuntime(
-      (registry) =>
+      registry =>
         registerElectronServices(registry, {
           dataDirectory: path.join(directory, profile),
           nativeBinding: path.join(root, "lib/better-sqlite3/better_sqlite3.node"),
@@ -99,15 +108,22 @@ void app.whenReady().then(async () => {
     new Map([["product-icon", "polyquota.png"]]),
   );
   const useRuntime = (current: PolyQuotaRuntime) => {
-    adapter = new ElectronProtocolAdapter(createHonoApp(current), resources, new Set(["null"]));
+    adapter = new ElectronProtocolAdapter(
+      createHonoApp(current),
+      resources,
+      new Set(["null"]),
+    );
   };
   try {
-    assert(safeStorage.isEncryptionAvailable(), "OS credential protection must be available");
+    assert(
+      safeStorage.isEncryptionAvailable(),
+      "OS credential protection must be available",
+    );
     await partition.setProxy({ mode: "direct" });
     isolated = await createRuntime("isolated");
     runtime = await createRuntime("private");
     useRuntime(runtime);
-    partition.protocol.handle("polyquota-app", (request) => adapter.handle(request));
+    partition.protocol.handle("polyquota-app", request => adapter.handle(request));
     installPageCsp(partition);
     window = new BrowserWindow({
       show: false,
@@ -162,16 +178,25 @@ void app.whenReady().then(async () => {
       "Account validation and initial quota refresh must use controlled upstream",
     );
     const disk = await readFile(path.join(directory, "private/polyquota.db"));
-    assert(!disk.includes(Buffer.from(secret)), "SQLite must not contain plaintext credentials");
+    assert(
+      !disk.includes(Buffer.from(secret)),
+      "SQLite must not contain plaintext credentials",
+    );
     const artifacts =
       process.env.POLYQUOTA_SMOKE_ARTIFACTS ?? path.join(tmpdir(), "astra-stage1-ui");
     await mkdir(artifacts, { recursive: true });
-    await window.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true });
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await window.webContents.capturePage(undefined, {
+      stayHidden: true,
+      stayAwake: true,
+    });
+    await new Promise(resolve => setTimeout(resolve, 150));
     await writeFile(
       path.join(artifacts, "polyquota-providers-private.png"),
       (
-        await window.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true })
+        await window.webContents.capturePage(undefined, {
+          stayHidden: true,
+          stayAwake: true,
+        })
       ).toPNG(),
     );
     adapter.abortRequests();

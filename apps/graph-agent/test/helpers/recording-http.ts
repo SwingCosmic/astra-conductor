@@ -29,7 +29,10 @@ export function recordingHttp(
       const recorded: Record<string, string> = {};
       const hidden: string[] = [];
       headers.forEach((value, name) => {
-        if (credentialHeaders.has(name) || secrets.some((secret) => value.includes(secret))) {
+        if (
+          credentialHeaders.has(name) ||
+          secrets.some(secret => value.includes(secret))
+        ) {
           hidden.push(name);
         } else recorded[name] = value;
       });

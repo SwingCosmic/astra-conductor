@@ -27,7 +27,10 @@ export interface GraphApi {
   selectDirectory(): Promise<string | null>;
   install(): Promise<void>;
   uninstall(): Promise<void>;
-  verifyImport(input: { vaultDirectory: string; migrationKey: string }): Promise<ImportPreview>;
+  verifyImport(input: {
+    vaultDirectory: string;
+    migrationKey: string;
+  }): Promise<ImportPreview>;
   confirmImport(previewId: string): Promise<void>;
   cancelPreview(): Promise<void>;
   retry(): Promise<void>;

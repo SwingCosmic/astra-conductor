@@ -50,8 +50,7 @@ const isUnknown = computed(() => props.unknown || resolvedItems.value.length ===
       class="model-type-badge is-unknown"
       title="待核实"
       role="img"
-      aria-label="待核实"
-    >
+      aria-label="待核实">
       <AppIcon name="question" :size="iconSize" :stroke-width="1.9" />
     </span>
     <span
@@ -62,8 +61,7 @@ const isUnknown = computed(() => props.unknown || resolvedItems.value.length ===
       :class="'is-' + item.tone"
       :title="item.label"
       role="img"
-      :aria-label="item.label"
-    >
+      :aria-label="item.label">
       <AppIcon :name="item.icon" :size="iconSize" :stroke-width="1.9" />
     </span>
   </span>

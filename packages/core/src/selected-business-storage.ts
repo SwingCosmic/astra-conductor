@@ -25,7 +25,8 @@ export class SelectedBusinessStorage implements StoragePort {
   }
 
   selectShared(binding: BusinessBinding): StoragePort {
-    const vault = binding.version?.vaultId ?? path.resolve(binding.vaultDirectory).toLowerCase();
+    const vault =
+      binding.version?.vaultId ?? path.resolve(binding.vaultDirectory).toLowerCase();
     const identity = createHash("sha256")
       .update(vault)
       .update("\0")

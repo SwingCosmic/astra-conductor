@@ -20,5 +20,10 @@ export const polyQuotaChangeReasons = [
 ] as const;
 export type PolyQuotaChangeReason = (typeof polyQuotaChangeReasons)[number];
 
-export const polyQuotaProxyModes = ["direct", "system", "environment", "unknown"] as const;
+export const polyQuotaProxyModes = [
+  "direct",
+  "system",
+  "environment",
+  "unknown",
+] as const;
 export type PolyQuotaProxyMode = (typeof polyQuotaProxyModes)[number];

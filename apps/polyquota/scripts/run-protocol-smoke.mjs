@@ -12,7 +12,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ui = path.resolve(root, "../../apps/polyquota/ui");
 const require = createRequire(path.join(root, "package.json"));
 const viteRoot = path.dirname(require.resolve("vite/package.json"));
-const { createServer } = await import(pathToFileURL(path.join(viteRoot, "dist/node/index.js")));
+const { createServer } = await import(
+  pathToFileURL(path.join(viteRoot, "dist/node/index.js"))
+);
 const bundles = [
   path.join(root, "dist/protocol-smoke.mjs"),
   path.join(root, "dist/protocol-client.js"),
@@ -70,12 +72,13 @@ try {
       POLYQUOTA_PROTOCOL_BACKEND: backend.url,
     },
   });
-  child.on("message", (message) => {
+  child.on("message", message => {
     if (message?.type !== "polyquota:test-notification") return;
     void backend.runtime.browserNotifications
       .deliver({ title: "Quota test", body: "Controlled delivery" })
-      .then((delivered) => {
-        if (child.connected) child.send({ type: "polyquota:test-notification-result", delivered });
+      .then(delivered => {
+        if (child.connected)
+          child.send({ type: "polyquota:test-notification-result", delivered });
       });
   });
   const timeout = setTimeout(() => {
@@ -85,18 +88,18 @@ try {
   try {
     process.exitCode = await new Promise((resolve, reject) => {
       child.once("error", reject);
-      child.once("exit", (code) => resolve(code ?? 1));
+      child.once("exit", code => resolve(code ?? 1));
     });
   } finally {
     clearTimeout(timeout);
   }
 } finally {
   const stopped = await Promise.allSettled([vite?.close(), backend?.stop()]);
-  await Promise.all(bundles.map((filename) => rm(filename, { force: true })));
-  const failures = stopped.filter((result) => result.status === "rejected");
+  await Promise.all(bundles.map(filename => rm(filename, { force: true })));
+  const failures = stopped.filter(result => result.status === "rejected");
   if (failures.length)
     throw new AggregateError(
-      failures.map((result) => result.reason),
+      failures.map(result => result.reason),
       "Protocol smoke shutdown failed; temporary data retained",
     );
   if (!path.resolve(temporary).startsWith(path.resolve(tmpdir()) + path.sep))

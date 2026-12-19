@@ -26,7 +26,9 @@ describe("upstream refusals", () => {
       code: "upstream",
     });
     expect(status.message).not.toContain(secret);
-    expect((await readUpstreamStatus(response(), [secret], undefined)).nativeType).toBeUndefined();
+    expect(
+      (await readUpstreamStatus(response(), [secret], undefined)).nativeType,
+    ).toBeUndefined();
     const httpDate = Response.json(
       {},
       { status: 503, headers: { "retry-after": "Wed, 21 Oct 2026 07:28:00 GMT" } },
@@ -39,13 +41,17 @@ describe("upstream refusals", () => {
   it("drops a type or hint that is unknown, malformed or carries a credential", async () => {
     const read = (body: unknown, headers: Record<string, string> = {}) =>
       readUpstreamStatus(Response.json(body, { status: 400, headers }), [secret], openai);
-    expect(await read({ error: { type: "fictional_type", message: "x" } })).toMatchObject({
-      nativeType: undefined,
-    });
+    expect(await read({ error: { type: "fictional_type", message: "x" } })).toMatchObject(
+      {
+        nativeType: undefined,
+      },
+    );
     expect(await read({ error: { type: "api_" + secret, message: "x" } })).toMatchObject({
       nativeType: undefined,
     });
-    expect(await read({ error: { type: "api_error" } }, { "retry-after": "17" })).toMatchObject({
+    expect(
+      await read({ error: { type: "api_error" } }, { "retry-after": "17" }),
+    ).toMatchObject({
       nativeType: "api_error",
       retryAfter: "17",
     });
@@ -57,7 +63,10 @@ describe("upstream refusals", () => {
       secret,
       "Wed, 21 Oct 2026 07:28:00 GMT extra",
     ]) {
-      expect((await read({}, { "retry-after": retryAfter })).retryAfter, retryAfter).toBeNull();
+      expect(
+        (await read({}, { "retry-after": retryAfter })).retryAfter,
+        retryAfter,
+      ).toBeNull();
     }
   });
 
@@ -108,7 +117,10 @@ describe("upstream refusals", () => {
 
 describe("native error responses", () => {
   it("takes the shell of the entry family and the status of the public projection", async () => {
-    const validation = formatNativeError(anthropic, new AppError("validation", "请求无效"));
+    const validation = formatNativeError(
+      anthropic,
+      new AppError("validation", "请求无效"),
+    );
     expect(validation.status).toBe(400);
     expect(validation.headers.get("cache-control")).toBe("no-store");
     expect(await validation.json()).toEqual({
@@ -133,7 +145,10 @@ describe("native error responses", () => {
   });
 
   it("keeps the status, type and retry hint of a controlled upstream refusal", async () => {
-    const limited = formatNativeError(anthropic, new UpstreamStatus(429, "17", "rate_limit_error"));
+    const limited = formatNativeError(
+      anthropic,
+      new UpstreamStatus(429, "17", "rate_limit_error"),
+    );
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBe("17");
     expect(await limited.json()).toEqual({
@@ -160,6 +175,8 @@ describe("native error responses", () => {
     expect(response.status).toBe(500);
     const text = await response.text();
     expect(text).not.toContain(secret);
-    expect(JSON.parse(text)).toEqual({ error: { type: "api_error", message: "操作未能完成" } });
+    expect(JSON.parse(text)).toEqual({
+      error: { type: "api_error", message: "操作未能完成" },
+    });
   });
 });

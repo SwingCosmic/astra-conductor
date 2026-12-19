@@ -2,7 +2,10 @@ import {
   polyQuotaOperations,
   type ResetCreditRedemption,
 } from "@astra-conductor/contract/polyquota";
-import { defineServiceSlice, ServiceClientBase } from "@astra-conductor/shared-ui/services";
+import {
+  defineServiceSlice,
+  ServiceClientBase,
+} from "@astra-conductor/shared-ui/services";
 export const withUsage = defineServiceSlice(
   ["refreshAccount", "refreshAll", "redeemResetCredit", "getUsagePlanDetail"],
   (Base: typeof ServiceClientBase) =>
@@ -20,7 +23,9 @@ export const withUsage = defineServiceSlice(
         });
       }
       getUsagePlanDetail(accountId: string) {
-        return this.transport.request(polyQuotaOperations.getUsagePlanDetail, { accountId });
+        return this.transport.request(polyQuotaOperations.getUsagePlanDetail, {
+          accountId,
+        });
       }
     },
 );

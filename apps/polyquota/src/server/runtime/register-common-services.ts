@@ -19,7 +19,10 @@ import {
   type CredentialCipherPort,
   type DirectoryPicker,
 } from "@astra-conductor/core/internal";
-import type { HostCapabilities, PublicSystemStatus } from "@astra-conductor/contract/polyquota";
+import type {
+  HostCapabilities,
+  PublicSystemStatus,
+} from "@astra-conductor/contract/polyquota";
 import { PollingService, type SystemNotificationPort } from "../polling-service.js";
 import { PolyQuotaApplicationService } from "../polyquota-application-service.js";
 import { RefreshScheduler } from "../refresh-scheduler.js";
@@ -44,7 +47,9 @@ export const Services = {
   host: serviceId<HostService>("polyquota.host"),
   proxyStatus: serviceId<() => Promise<PublicSystemStatus>>("polyquota.proxy-status"),
   events: serviceId<ApplicationEvents>("polyquota.events"),
-  browserNotifications: serviceId<BrowserNotificationService>("polyquota.browser-notifications"),
+  browserNotifications: serviceId<BrowserNotificationService>(
+    "polyquota.browser-notifications",
+  ),
   notifications: serviceId<SystemNotificationPort>("polyquota.notifications"),
   providers: serviceId<ProviderRegistry>("polyquota.providers"),
   refresh: serviceId<RefreshCoordinator>("polyquota.refresh"),
@@ -60,16 +65,16 @@ export function registerCommonServices(registry: ServiceRegistry): void {
       Services.events,
       [],
       () => new ApplicationEvents(),
-      (events) => events.dispose(),
+      events => events.dispose(),
     )
-    .register(CoreServices.storage, [Services.businessStorage], (services) =>
+    .register(CoreServices.storage, [Services.businessStorage], services =>
       services.get(Services.businessStorage),
     )
     .register(Services.mutations, [], () => new CredentialMutationGate())
     .register(
       CoreServices.vault,
       [Services.businessStorage, Services.cipher, Services.mutations],
-      (services) =>
+      services =>
         new SwitchingCredentialService(
           new CredentialVault(
             services.get(Services.businessStorage).profile,
@@ -90,7 +95,7 @@ export function registerCommonServices(registry: ServiceRegistry): void {
         CoreServices.environment,
         CoreServices.callbackServer,
       ],
-      (services) => new ProviderRegistry(createProviderContributions(services)),
+      services => new ProviderRegistry(createProviderContributions(services)),
     )
     .register(
       Services.refresh,
@@ -101,7 +106,7 @@ export function registerCommonServices(registry: ServiceRegistry): void {
         CoreServices.logger,
         Services.mutations,
       ],
-      (services) =>
+      services =>
         new RefreshCoordinator(
           services.get(CoreServices.storage),
           services.get(CoreServices.vault),
@@ -120,7 +125,7 @@ export function registerCommonServices(registry: ServiceRegistry): void {
         CoreServices.clock,
         Services.events,
       ],
-      (services) => {
+      services => {
         const events = services.get(Services.events);
         const clock = services.get(CoreServices.clock);
         return new AuthCoordinator(
@@ -129,7 +134,7 @@ export function registerCommonServices(registry: ServiceRegistry): void {
           {
             authorization: services.get(CoreServices.authorization),
             now: () => clock.now(),
-            changed: (sessionId) => events.publish({ type: "auth", data: { sessionId } }),
+            changed: sessionId => events.publish({ type: "auth", data: { sessionId } }),
           },
         );
       },
@@ -137,7 +142,7 @@ export function registerCommonServices(registry: ServiceRegistry): void {
     .register(
       Services.polling,
       [CoreServices.storage, Services.refresh, Services.notifications],
-      (services) =>
+      services =>
         new PollingService(
           services.get(CoreServices.storage),
           services.get(Services.refresh),
@@ -156,10 +161,11 @@ export function registerCommonServices(registry: ServiceRegistry): void {
         Services.sharingPaths,
         CoreServices.environment,
       ],
-      (services) => {
+      services => {
         const env = services.get(CoreServices.environment);
         const auth = services.get(Services.auth);
-        const local = env.env("LOCALAPPDATA") ?? path.join(env.homeDirectory(), "AppData", "Local");
+        const local =
+          env.env("LOCALAPPDATA") ?? path.join(env.homeDirectory(), "AppData", "Local");
         const cacheDirectory = path.join(
           services.get(Services.sharingPaths).dataDirectory,
           "credential-sharing",
@@ -193,7 +199,7 @@ export function registerCommonServices(registry: ServiceRegistry): void {
           hasActiveAuth: () => auth.hasActiveSessions(),
         });
       },
-      (sharing) => sharing.stop(),
+      sharing => sharing.stop(),
     )
     .register(
       Services.application,
@@ -208,7 +214,7 @@ export function registerCommonServices(registry: ServiceRegistry): void {
         Services.events,
         Services.sharing,
       ],
-      (services) => {
+      services => {
         const events = services.get(Services.events);
         const sharing = services.get(Services.sharing);
         return new PolyQuotaApplicationService(
@@ -222,22 +228,22 @@ export function registerCommonServices(registry: ServiceRegistry): void {
             isShared: () => sharing.isSharedSelected(),
             visibleAccountIds: () => sharing.visibleUsageAccountIds(),
             detectProxyStatus: services.get(Services.proxyStatus),
-            publishChanged: (event) => events.publish({ type: "changed", data: event }),
+            publishChanged: event => events.publish({ type: "changed", data: event }),
           },
         );
       },
     )
-    .register(Services.scheduler, [Services.application], (services) => {
+    .register(Services.scheduler, [Services.application], services => {
       const application = services.get(Services.application);
       return new RefreshScheduler(
-        (source) => application.executeRefreshBatch(source),
+        source => application.executeRefreshBatch(source),
         () => application.schedulerChanged(),
       );
     })
     .register(
       Services.browserNotifications,
       [Services.events],
-      (services) => new BrowserNotificationService(services.get(Services.events)),
-      (notifications) => notifications.dispose(),
+      services => new BrowserNotificationService(services.get(Services.events)),
+      notifications => notifications.dispose(),
     );
 }

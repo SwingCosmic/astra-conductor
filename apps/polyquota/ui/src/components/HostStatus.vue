@@ -18,9 +18,12 @@ const requesting = ref(false);
 let disposed = false;
 const permissionLabel = computed(
   () =>
-    ({ granted: "已允许", default: "尚未允许", denied: "已阻止", unsupported: "当前浏览器不支持" })[
-      permission.value
-    ],
+    ({
+      granted: "已允许",
+      default: "尚未允许",
+      denied: "已阻止",
+      unsupported: "当前浏览器不支持",
+    })[permission.value],
 );
 
 async function load(): Promise<void> {
@@ -58,14 +61,21 @@ onBeforeUnmount(() => {
         <span>{{ capabilities.desktop ? "可用" : "当前运行环境不提供" }}</span>
       </div>
       <div class="setting-row">
-        <span><strong>凭据存储</strong><small>保存账号与解密已有凭据所需的安全存储</small></span>
-        <span>{{ capabilities.credentials ? "可用" : "未配置，账号保存与解密暂不可用" }}</span>
+        <span
+          ><strong>凭据存储</strong
+          ><small>保存账号与解密已有凭据所需的安全存储</small></span
+        >
+        <span>{{
+          capabilities.credentials ? "可用" : "未配置，账号保存与解密暂不可用"
+        }}</span>
       </div>
       <div class="setting-row">
         <span
           ><strong>用量通知</strong
           ><small>{{
-            capabilities.notifications === "host" ? "由桌面应用交付" : "仅在此页面连接时交付"
+            capabilities.notifications === "host"
+              ? "由桌面应用交付"
+              : "仅在此页面连接时交付"
           }}</small></span
         >
         <span v-if="capabilities.notifications === 'host'">系统通知</span>
@@ -75,14 +85,12 @@ onBeforeUnmount(() => {
         v-if="capabilities.notifications === 'browser' && permission === 'default'"
         variant="outline"
         :loading="requesting"
-        @click="allowNotifications"
-      >
+        @click="allowNotifications">
         允许浏览器通知
       </ActionButton>
       <p
         v-if="capabilities.notifications === 'browser' && permission === 'denied'"
-        class="setting-hint"
-      >
+        class="setting-hint">
         可在浏览器站点设置中允许通知。
       </p>
     </template>

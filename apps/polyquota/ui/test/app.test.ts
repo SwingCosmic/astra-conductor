@@ -12,7 +12,10 @@ import type {
 } from "../src/models";
 import { ProvidersPage as ProvidersView } from "@astra-conductor/shared-ui";
 import UsageView from "../src/pages/UsageView.vue";
-import { EmptyPolyQuotaService, type IPolyQuotaService } from "../src/services/polyquota-service";
+import {
+  EmptyPolyQuotaService,
+  type IPolyQuotaService,
+} from "../src/services/polyquota-service";
 import { polyQuotaServiceKey } from "../src/services/polyquota-service-vue";
 import {
   accountPresentation,
@@ -244,7 +247,7 @@ function mountApp(service: IPolyQuotaService) {
 function snapshot(
   accounts: PublicAccount[],
   usageByAccountId: Record<string, PublicUsage | null> = Object.fromEntries(
-    accounts.map((item) => [item.id, null]),
+    accounts.map(item => [item.id, null]),
   ),
   revision = 1,
 ): PolyQuotaSnapshot {
@@ -258,7 +261,11 @@ function snapshot(
     usageByAccountId,
     compositeRemaining: emptyCompositeRemaining(),
     operations: [],
-    settings: { pollingEnabled: true, pollingIntervalMinutes: 15, taskbarProgressEnabled: true },
+    settings: {
+      pollingEnabled: true,
+      pollingIntervalMinutes: 15,
+      taskbarProgressEnabled: true,
+    },
     scheduler: {
       status: "waiting",
       intervalMinutes: 15,
@@ -280,7 +287,9 @@ function serviceWithSnapshot(
 }
 
 function catalogRow(offeringId: string) {
-  const row = catalogPresentations(providerCatalogFixture).find((item) => item.id === offeringId);
+  const row = catalogPresentations(providerCatalogFixture).find(
+    item => item.id === offeringId,
+  );
   if (!row) throw new Error(`missing presentation: ${offeringId}`);
   return row;
 }
@@ -288,14 +297,18 @@ function catalogRow(offeringId: string) {
 describe("desktop account UI", () => {
   it.each(["antigravity", "codex"])(
     "opens only the first quota group and preserves manual toggles on refresh for %s",
-    async (provider) => {
+    async provider => {
       const usage: PublicUsage = {
         accountId: account.id,
         plan: "Pro",
         planKey: "pro",
         planLabel: "Pro",
         overallRemainingPercentage: null,
-        groups: ["first", "second", "third"].map((key) => ({ key, displayName: key, quotas: [] })),
+        groups: ["first", "second", "third"].map(key => ({
+          key,
+          displayName: key,
+          quotas: [],
+        })),
         extras: [],
         resetCredits: null,
         fetchedAt: "2026-11-28T00:00:00Z",
@@ -309,7 +322,9 @@ describe("desktop account UI", () => {
       });
       await wrapper.setProps({ usage });
       const expanded = () =>
-        wrapper.findAll(".group-toggle").map((toggle) => toggle.attributes("aria-expanded"));
+        wrapper
+          .findAll(".group-toggle")
+          .map(toggle => toggle.attributes("aria-expanded"));
       expect(expanded()).toEqual(["true", "false", "false"]);
 
       const [first, second] = wrapper.findAll(".group-toggle");
@@ -318,7 +333,7 @@ describe("desktop account UI", () => {
       await wrapper.setProps({ usage: { ...usage, fetchedAt: "2026-11-28T00:05:00Z" } });
       expect(expanded()).toEqual(["false", "true", "false"]);
       expect(
-        wrapper.findAll(".collapsible-panel").map((panel) => panel.attributes("data-open")),
+        wrapper.findAll(".collapsible-panel").map(panel => panel.attributes("data-open")),
       ).toEqual(["false", "true", "false"]);
     },
   );
@@ -359,14 +374,18 @@ describe("desktop account UI", () => {
     expect(codex.mark).toBe("O");
     expect(codex.icon).toMatch(/openai\.svg$/);
     expect(codex.cliImportPath).toBe("~/.codex/auth.json");
-    expect(codex.authMethods.map((method) => method.label)).toEqual([
+    expect(codex.authMethods.map(method => method.label)).toEqual([
       "浏览器 OAuth",
       "设备码",
       "Codex CLI",
     ]);
     // 套餐标签直接消费主进程解析结果（planLabel），前端不做任何匹配；
     // 未识别档位以 planKey: null 显式暴露，展示回退原文并带可见提示。
-    const resolvedUsage = (plan: string, planKey: string | null, planLabel: string | null) =>
+    const resolvedUsage = (
+      plan: string,
+      planKey: string | null,
+      planLabel: string | null,
+    ) =>
       ({
         accountId: account.id,
         plan,
@@ -379,10 +398,16 @@ describe("desktop account UI", () => {
         fetchedAt: "2026-09-27T00:00:00.000Z",
       }) satisfies PublicUsage;
     expect(planTagLabel(resolvedUsage("prolite", "pro-100", "Pro 100"))).toBe("Pro 100");
-    expect(planTagLabel(resolvedUsage("mystery-tier", null, "mystery-tier"))).toBe("mystery-tier");
+    expect(planTagLabel(resolvedUsage("mystery-tier", null, "mystery-tier"))).toBe(
+      "mystery-tier",
+    );
     expect(planTagLabel(null)).toBeNull();
-    expect(isUnrecognizedPlan(resolvedUsage("mystery-tier", null, "mystery-tier"))).toBe(true);
-    expect(isUnrecognizedPlan(resolvedUsage("prolite", "pro-100", "Pro 100"))).toBe(false);
+    expect(isUnrecognizedPlan(resolvedUsage("mystery-tier", null, "mystery-tier"))).toBe(
+      true,
+    );
+    expect(isUnrecognizedPlan(resolvedUsage("prolite", "pro-100", "Pro 100"))).toBe(
+      false,
+    );
     expect(isUnrecognizedPlan(resolvedUsage("", null, null))).toBe(false);
     // 档位缺失（有窗口但上游停报等级，如 2026-12-17 的 Kimi 旧档观测）必须
     // 可见；无窗口的空 plan 是 Free / Go 的正常形态，不算缺失。
@@ -566,7 +591,9 @@ describe("desktop account UI", () => {
   it("renders the CLI import hint from the catalog source path", async () => {
     const catalogCodex = catalogRow("codex");
     expect(catalogCodex.cliImportPath).toBe("~/.codex/auth.json");
-    expect(catalogRow("bigmodel-coding-plan").cliImportPath).toBe("~/.zcode/v2/credentials.json");
+    expect(catalogRow("bigmodel-coding-plan").cliImportPath).toBe(
+      "~/.zcode/v2/credentials.json",
+    );
 
     const service = Object.assign(new EmptyPolyQuotaService(), {
       startAuth: vi.fn().mockResolvedValue({
@@ -585,7 +612,7 @@ describe("desktop account UI", () => {
     });
     const cliTab = wrapper
       .findAll(".auth-tabs button")
-      .find((button) => button.text() === "Codex CLI");
+      .find(button => button.text() === "Codex CLI");
     await cliTab!.trigger("click");
 
     expect(wrapper.text()).toContain("检测本地 Codex CLI 凭据文件");
@@ -761,15 +788,17 @@ describe("desktop account UI", () => {
     await wrapper.get(".plan-tag").trigger("click");
     await flushPromises();
     const popover = document.querySelector(".plan-popover");
-    expect(popover?.querySelector(".plan-popover-mask")?.textContent).toContain("获取失败");
+    expect(popover?.querySelector(".plan-popover-mask")?.textContent).toContain(
+      "获取失败",
+    );
     // 失败态点击遮罩重试：仍无服务，保持失败提示。
     await document
       .querySelector(".plan-popover-mask")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await flushPromises();
-    expect(document.querySelector(".plan-popover-mask")?.classList.contains("is-failed")).toBe(
-      true,
-    );
+    expect(
+      document.querySelector(".plan-popover-mask")?.classList.contains("is-failed"),
+    ).toBe(true);
     await document
       .querySelector(".plan-popover-backdrop")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -811,7 +840,9 @@ describe("desktop account UI", () => {
       props: { account, busy: false, usage: null, providers: providerCatalogFixture },
     });
     expect(wrapper.text()).toContain("尚无用量数据");
-    const refresh = wrapper.findAll("button").find((button) => button.text().includes("刷新"));
+    const refresh = wrapper
+      .findAll("button")
+      .find(button => button.text().includes("刷新"));
     expect(refresh).toBeDefined();
     await refresh!.trigger("click");
     expect(wrapper.emitted("refresh")).toHaveLength(1);
@@ -853,7 +884,7 @@ describe("desktop account UI", () => {
     await flushPromises();
     const row = wrapper
       .findAll(".provider-row")
-      .find((item) => item.text().includes("Z.ai Coding Plan"))!;
+      .find(item => item.text().includes("Z.ai Coding Plan"))!;
     expect(row.get(".provider-name-row h2").text()).toBe("Z.ai Coding Plan");
     expect(row.get(".provider-status").text()).toContain("尚未接入");
     await row.get(".accent-action").trigger("click");
@@ -912,7 +943,11 @@ describe("desktop account UI", () => {
           resetCredits: {
             kind: "itemized",
             items: [
-              { id: "record-1", type: "five-hour", expiresAt: "2099-09-25T13:00:00.000Z" },
+              {
+                id: "record-1",
+                type: "five-hour",
+                expiresAt: "2099-09-25T13:00:00.000Z",
+              },
               { id: "record-2", type: "weekly", expiresAt: "2099-09-26T13:00:00.000Z" },
             ],
           },
@@ -934,7 +969,9 @@ describe("desktop account UI", () => {
     confirm.mockReturnValue(true);
     await wrapper.get(".credit-redeem-action").trigger("click");
     expect(confirm).toHaveBeenCalledTimes(2);
-    expect(wrapper.emitted("redeem")?.[0]).toEqual([{ kind: "item", itemId: "record-1" }]);
+    expect(wrapper.emitted("redeem")?.[0]).toEqual([
+      { kind: "item", itemId: "record-1" },
+    ]);
   });
 
   it("renders aggregate reset credits as per-type buckets", async () => {
@@ -973,7 +1010,9 @@ describe("desktop account UI", () => {
     expect(rows[1]?.text()).toContain("1 次");
     vi.spyOn(window, "confirm").mockReturnValue(true);
     await rows[1]!.get(".credit-redeem-action").trigger("click");
-    expect(wrapper.emitted("redeem")?.[0]).toEqual([{ kind: "aggregate", type: "five-hour" }]);
+    expect(wrapper.emitted("redeem")?.[0]).toEqual([
+      { kind: "aggregate", type: "five-hour" },
+    ]);
   });
 
   it("shows a persistent success notice after using a reset credit", async () => {
@@ -1006,9 +1045,12 @@ describe("desktop account UI", () => {
         remainingResetCredits: 0,
       },
     });
-    const service = serviceWithSnapshot(snapshot([glmAccount], { [glmAccount.id]: usage }), {
-      redeemResetCredit,
-    });
+    const service = serviceWithSnapshot(
+      snapshot([glmAccount], { [glmAccount.id]: usage }),
+      {
+        redeemResetCredit,
+      },
+    );
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const wrapper = mountApp(service);
     await flushPromises();
@@ -1093,7 +1135,7 @@ describe("desktop account UI", () => {
     expect(wrapper.findAll(".quota-column")).toHaveLength(0);
     const cards = wrapper.findAll(".quota-grid .quota-card");
     expect(cards).toHaveLength(4);
-    expect(cards.map((card) => card.get(".provider-identity h2").text())).toEqual([
+    expect(cards.map(card => card.get(".provider-identity h2").text())).toEqual([
       "OpenAI Codex",
       "BigModel Coding Plan",
       "Grok Build",
@@ -1132,17 +1174,21 @@ describe("desktop account UI", () => {
     const cardIds = (wrapper: ReturnType<typeof mountView>) =>
       wrapper
         .findAll(".quota-card")
-        .map((card) => `${card.get("h2").text()}|${card.get(".switch-label").text()}`);
+        .map(card => `${card.get("h2").text()}|${card.get(".switch-label").text()}`);
 
     it("summarizes accounts and filters by enabled state", async () => {
       const wrapper = mountView();
-      const labels = wrapper.findAll(".usage-stat dt").map((item) => item.text());
-      const stats = wrapper.findAll(".usage-stat dd").map((item) => item.text());
+      const labels = wrapper.findAll(".usage-stat dt").map(item => item.text());
+      const stats = wrapper.findAll(".usage-stat dd").map(item => item.text());
       // 已接入 4、已启用 3、需关注（黄色 20<p≤50）0、告警（红色 p≤20）1（停用账号不计入）。
       expect(labels).toEqual(["已接入账号", "已启用", "需关注", "告警"]);
       expect(stats).toEqual(["4", "3", "0", "1"]);
       const segments = wrapper.findAll(".usage-status-filter [role='radio']");
-      expect(segments.map((item) => item.text())).toEqual(["全部 4", "已启用 3", "已停用 1"]);
+      expect(segments.map(item => item.text())).toEqual([
+        "全部 4",
+        "已启用 3",
+        "已停用 1",
+      ]);
 
       await segments[2]!.trigger("click");
       expect(cardIds(wrapper)).toEqual(["OpenAI Codex|已停用"]);
@@ -1156,7 +1202,7 @@ describe("desktop account UI", () => {
       const wrapper = mountView();
       const chips = () => wrapper.findAll(".usage-provider-filter button");
       // 只列出已接入的供应商（按 offering 聚合并计数），首项为“全部供应商”。
-      expect(chips().map((chip) => chip.text())).toEqual([
+      expect(chips().map(chip => chip.text())).toEqual([
         "全部供应商",
         "OpenAI Codex2",
         "Grok Build1",
@@ -1167,7 +1213,7 @@ describe("desktop account UI", () => {
       await chips()[2]!.trigger("click");
       expect(cardIds(wrapper)).toEqual(["Grok Build|已启用"]);
       await chips()[3]!.trigger("click");
-      expect(wrapper.findAll(".quota-card").map((card) => card.get("h2").text())).toEqual([
+      expect(wrapper.findAll(".quota-card").map(card => card.get("h2").text())).toEqual([
         "Grok Build",
         "Antigravity",
       ]);
@@ -1197,7 +1243,7 @@ describe("desktop account UI", () => {
         },
       });
       // 已删除供应商的残留选择被忽略，不会留下无法取消的隐形条件。
-      expect(wrapper.findAll(".quota-card").map((card) => card.get("h2").text())).toEqual([
+      expect(wrapper.findAll(".quota-card").map(card => card.get("h2").text())).toEqual([
         "Antigravity",
       ]);
       await wrapper.findAll(".usage-provider-filter button")[0]!.trigger("click");
@@ -1226,9 +1272,12 @@ describe("desktop account UI", () => {
       e: usageFor("e", 50),
       f: usageFor("f", 35),
     };
-    const sorted = visibleAccounts(accounts, usage, { ...defaultUsageFilter(), sort: "remaining" });
-    expect(sorted.map((item) => item.id)).toEqual(["d", "e", "a", "c", "b", "f"]);
-    expect(accounts.map((item) => item.id)).toEqual(["a", "b", "c", "d", "e", "f"]);
+    const sorted = visibleAccounts(accounts, usage, {
+      ...defaultUsageFilter(),
+      sort: "remaining",
+    });
+    expect(sorted.map(item => item.id)).toEqual(["d", "e", "a", "c", "b", "f"]);
+    expect(accounts.map(item => item.id)).toEqual(["a", "b", "c", "d", "e", "f"]);
     expect(attentionCount(accounts, usage)).toBe(1);
     expect(alertCount(accounts, usage)).toBe(1);
   });
@@ -1245,7 +1294,7 @@ describe("desktop account UI", () => {
     expect(wrapper.text()).not.toMatch(/accessToken|refreshToken|idToken/);
     const settingsButton = wrapper
       .findAll("button")
-      .find((button) => button.text().includes("设置"));
+      .find(button => button.text().includes("设置"));
     expect(settingsButton).toBeDefined();
     await settingsButton!.trigger("click");
     await vi.waitFor(() => expect(wrapper.text()).toContain("系统代理：127.0.0.1:7890"));
@@ -1264,7 +1313,7 @@ describe("desktop account UI", () => {
       .mockResolvedValue({ ok: true, value: snapshot([account], undefined, 2) });
     const service = serviceWithSnapshot(snapshot([], {}, 1), {
       getSnapshot,
-      subscribe: vi.fn((nextListener) => {
+      subscribe: vi.fn(nextListener => {
         order.push("subscribe");
         listener = nextListener;
         return dispose;
@@ -1299,7 +1348,7 @@ describe("desktop account UI", () => {
       .mockResolvedValueOnce({ ok: true, value: first })
       .mockImplementationOnce(
         () =>
-          new Promise((resolve) => {
+          new Promise(resolve => {
             finishOld = resolve;
           }),
       )
@@ -1307,7 +1356,7 @@ describe("desktop account UI", () => {
     const wrapper = mountApp(
       serviceWithSnapshot(first, {
         getSnapshot,
-        subscribe: (next) => {
+        subscribe: next => {
           listener = next;
           return () => undefined;
         },
@@ -1347,7 +1396,9 @@ describe("desktop account UI", () => {
   });
 
   it("refreshes a newly connected account before loading its first snapshot", async () => {
-    const getSnapshot = vi.fn().mockResolvedValue({ ok: true, value: snapshot([account]) });
+    const getSnapshot = vi
+      .fn()
+      .mockResolvedValue({ ok: true, value: snapshot([account]) });
     const refreshAccount = vi.fn().mockResolvedValue({
       ok: true,
       value: {
@@ -1375,14 +1426,16 @@ describe("desktop account UI", () => {
     await flushPromises();
     const providersButton = wrapper
       .findAll("button")
-      .find((button) => button.text().includes("供应商"));
+      .find(button => button.text().includes("供应商"));
     expect(providersButton).toBeDefined();
     await providersButton!.trigger("click");
 
     wrapper.findComponent(ProvidersView).vm.$emit("connected", account);
 
     await vi.waitFor(() => expect(refreshAccount).toHaveBeenCalledWith(account.id));
-    await vi.waitFor(() => expect(getSnapshot.mock.calls.length).toBeGreaterThanOrEqual(3));
+    await vi.waitFor(() =>
+      expect(getSnapshot.mock.calls.length).toBeGreaterThanOrEqual(3),
+    );
     await vi.waitFor(() => expect(wrapper.text()).toContain("账号已接入并刷新用量"));
   });
 
@@ -1392,7 +1445,9 @@ describe("desktop account UI", () => {
       authMethod: "browser-oauth",
       tokenExpiresAt: "2099-09-25T13:00:00.000Z",
     };
-    const getSnapshot = vi.fn().mockResolvedValue({ ok: true, value: snapshot([oauthAccount]) });
+    const getSnapshot = vi
+      .fn()
+      .mockResolvedValue({ ok: true, value: snapshot([oauthAccount]) });
     const refreshCredentials = vi.fn().mockResolvedValue({
       ok: true,
       value: {
@@ -1409,7 +1464,7 @@ describe("desktop account UI", () => {
     await vi.waitFor(() => expect(getSnapshot).toHaveBeenCalledOnce());
     const providersButton = wrapper
       .findAll("button")
-      .find((button) => button.text().includes("供应商"));
+      .find(button => button.text().includes("供应商"));
     await providersButton!.trigger("click");
     await flushPromises();
     const refreshButton = wrapper.find('button[data-action="refresh-credentials"]');
@@ -1417,7 +1472,9 @@ describe("desktop account UI", () => {
     expect(refreshButton.attributes("disabled")).toBeUndefined();
     await refreshButton.trigger("click");
 
-    await vi.waitFor(() => expect(refreshCredentials).toHaveBeenCalledWith(oauthAccount.id));
+    await vi.waitFor(() =>
+      expect(refreshCredentials).toHaveBeenCalledWith(oauthAccount.id),
+    );
     await vi.waitFor(() => expect(wrapper.text()).toContain("令牌已刷新"));
   });
 

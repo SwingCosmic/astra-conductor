@@ -24,7 +24,7 @@ const account: Account = {
 };
 
 function createCoordinator(start: () => Promise<AuthFlowStart>, retention = 1000) {
-  const descriptor = providerCatalog.find((item) => item.provider === "openai")!;
+  const descriptor = providerCatalog.find(item => item.provider === "openai")!;
   const contribution: ProviderContribution = {
     descriptor: { ...descriptor, capabilities: ["account"] },
     account: {
@@ -34,10 +34,14 @@ function createCoordinator(start: () => Promise<AuthFlowStart>, retention = 1000
     },
   };
   const present = vi.fn(async () => "awaiting-user" as const);
-  const coordinator = new AuthCoordinator(new ProviderRegistry([contribution]), undefined, {
-    authorization: { present },
-    terminalRetentionMs: retention,
-  });
+  const coordinator = new AuthCoordinator(
+    new ProviderRegistry([contribution]),
+    undefined,
+    {
+      authorization: { present },
+      terminalRetentionMs: retention,
+    },
+  );
   return { coordinator, present };
 }
 
@@ -87,7 +91,7 @@ describe("retained auth sessions", () => {
 
   it("observes a callback completion before finish and preserves a committed result across cancellation", async () => {
     let complete!: (value: Account) => void;
-    const completion = new Promise<Account>((resolve) => {
+    const completion = new Promise<Account>(resolve => {
       complete = resolve;
     });
     const finish = vi.fn(() => completion);

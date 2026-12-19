@@ -71,7 +71,9 @@ export class ModelRequestPreviewService {
           ...input.parameters,
           thinkingEnabled:
             entry.fields.reasoningMode.value !== "none" &&
-            (input.parameters.thinkingEnabled ?? entry.parameters.thinkingEnabled ?? true),
+            (input.parameters.thinkingEnabled ??
+              entry.parameters.thinkingEnabled ??
+              true),
         };
     if (!parameters.thinkingEnabled) parameters.effort = null;
     if (input.operation !== "chat")

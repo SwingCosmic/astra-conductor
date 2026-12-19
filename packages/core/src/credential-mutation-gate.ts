@@ -10,10 +10,12 @@ export class CredentialMutationGate {
     this.frozen = frozen;
   }
   assertAvailable(): void {
-    if (!this.accepting) throw new AppError("conflict", "凭据已冻结，请先完成共享切换或取消切换");
+    if (!this.accepting)
+      throw new AppError("conflict", "凭据已冻结，请先完成共享切换或取消切换");
   }
   assertWritable(): void {
-    if (this.frozen) throw new AppError("conflict", "凭据已冻结，请先完成共享切换或取消切换");
+    if (this.frozen)
+      throw new AppError("conflict", "凭据已冻结，请先完成共享切换或取消切换");
   }
   get isFrozen(): boolean {
     return this.frozen;

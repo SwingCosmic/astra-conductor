@@ -24,9 +24,11 @@ import {
   type ProviderOfferingModelPolicy,
 } from "./model-policy.js";
 
-export const routeRevisionKey = (protocol: EndpointProtocol) => `modelBinding.${protocol}`;
+export const routeRevisionKey = (protocol: EndpointProtocol) =>
+  `modelBinding.${protocol}`;
 export const familyRevisionKey = (family: ProtocolFamily) => `familyBinding.${family}`;
-export const accountRoutesSettingKey = (accountId: string) => `account.routes.${accountId}`;
+export const accountRoutesSettingKey = (accountId: string) =>
+  `account.routes.${accountId}`;
 
 export function computeRouteBindingRevision(input: {
   accountId: string;
@@ -83,7 +85,7 @@ export function defaultRoutesFromConfig(
   offeringId: string,
   revisionPrefix?: string,
 ): ModelRoute[] {
-  return routeConfig.defaults.map((route) => ({
+  return routeConfig.defaults.map(route => ({
     protocol: route.protocol,
     baseUrl: route.baseUrl,
     protocolVersion:
@@ -102,13 +104,13 @@ export function familyRoutes(
   credentialRevision: string,
   policy?: ProviderOfferingModelPolicy | null,
 ): ModelRoute[] {
-  return routes.map((route) => {
+  return routes.map(route => {
     const protocolFamily = modelEndpointDescriptor(route.protocol).protocolFamily;
     const peers = routes.filter(
-      (r) => modelEndpointDescriptor(r.protocol).protocolFamily === protocolFamily,
+      r => modelEndpointDescriptor(r.protocol).protocolFamily === protocolFamily,
     );
     const consistent = peers.every(
-      (r) => r.baseUrl === route.baseUrl && familyVersion(r) === familyVersion(route),
+      r => r.baseUrl === route.baseUrl && familyVersion(r) === familyVersion(route),
     );
     const familyBindingRevision = consistent
       ? computeFamilyBindingRevision({
@@ -118,7 +120,8 @@ export function familyRoutes(
           protocolFamily,
           baseUrl: route.baseUrl,
           protocolVersion: familyVersion(route),
-          endpointRevisions: route.familyBindingRevision ?? peers.map((r) => r.bindingRevision),
+          endpointRevisions:
+            route.familyBindingRevision ?? peers.map(r => r.bindingRevision),
           credentialRevision,
         })
       : undefined;
@@ -228,7 +231,10 @@ export function resolveModelRoutes(
   if (isLocalKeyRouteAccount(account, activePolicy)) {
     const revision = account.publicMetadata.credentialBindingRevision;
     if (!revision || typeof revision !== "string") return [];
-    if (envelope && (envelope.credentialBindingRevision !== revision || !envelope.secrets.apiKey)) {
+    if (
+      envelope &&
+      (envelope.credentialBindingRevision !== revision || !envelope.secrets.apiKey)
+    ) {
       throw new AppError("stale-binding", "凭据绑定已变更");
     }
     let endpoints: ModelRoute[];
@@ -253,18 +259,21 @@ export function resolveModelRoutes(
     } else {
       endpoints = [];
     }
-    if (envelope && endpoints.length) validateEncryptedRoutes(endpoints, envelope.secrets.apiKey);
-    const routes = familyRoutes(endpoints, account, revision, activePolicy).map((endpoint) => ({
-      ...endpoint,
-      bindingRevision: computeRouteBindingRevision({
-        accountId: account.id,
-        providerId: account.provider,
-        offeringId: account.offeringId,
-        protocol: endpoint.protocol,
-        endpointRevision: endpoint.bindingRevision,
-        credentialRevision: revision,
+    if (envelope && endpoints.length)
+      validateEncryptedRoutes(endpoints, envelope.secrets.apiKey);
+    const routes = familyRoutes(endpoints, account, revision, activePolicy).map(
+      endpoint => ({
+        ...endpoint,
+        bindingRevision: computeRouteBindingRevision({
+          accountId: account.id,
+          providerId: account.provider,
+          offeringId: account.offeringId,
+          protocol: endpoint.protocol,
+          endpointRevision: endpoint.bindingRevision,
+          credentialRevision: revision,
+        }),
       }),
-    }));
+    );
     return envelope ? routes : routes.map(routeSummary);
   }
 
@@ -274,7 +283,7 @@ export function resolveModelRoutes(
     if (
       !policy &&
       (owner?.provider !== account.provider ||
-        !owner.offering.authMethods.some((method) => method.method === account.authMethod))
+        !owner.offering.authMethods.some(method => method.method === account.authMethod))
     ) {
       return [];
     }
@@ -293,7 +302,7 @@ export function resolveModelRoutes(
     return [];
   }
 
-  const summaries = endpointProtocols.flatMap((protocol) => {
+  const summaries = endpointProtocols.flatMap(protocol => {
     const bindingRevision = account.publicMetadata[routeRevisionKey(protocol)];
     const protocolFamily = modelEndpointDescriptor(protocol).protocolFamily;
     const family = account.publicMetadata[familyRevisionKey(protocolFamily)];
@@ -316,13 +325,13 @@ export function resolveModelRoutes(
   // family marker for their public view, then verify actual URL equivalence on decryption.
   for (const summary of summaries) {
     if (summary.familyBindingRevision) continue;
-    const peers = summaries.filter((r) => r.protocolFamily === summary.protocolFamily);
+    const peers = summaries.filter(r => r.protocolFamily === summary.protocolFamily);
     summary.familyBindingRevision = createHash("sha256")
       .update(
         JSON.stringify([
           account.id,
           summary.protocolFamily,
-          peers.map((r) => r.bindingRevision).sort(),
+          peers.map(r => r.bindingRevision).sort(),
         ]),
       )
       .digest("hex");
@@ -332,9 +341,9 @@ export function resolveModelRoutes(
   if (
     summaries.length !== routes.length ||
     summaries.some(
-      (summary) =>
+      summary =>
         !routes.some(
-          (route) =>
+          route =>
             route.protocol === summary.protocol &&
             route.bindingRevision === summary.bindingRevision,
         ),
@@ -342,13 +351,13 @@ export function resolveModelRoutes(
   ) {
     throw new AppError("stale-binding", "协议绑定已更新，请重新读取连接");
   }
-  return routes.map((route) => {
-    const summary = summaries.find((s) => s.protocol === route.protocol)!;
+  return routes.map(route => {
+    const summary = summaries.find(s => s.protocol === route.protocol)!;
     const peers = routes.filter(
-      (r) => modelEndpointDescriptor(r.protocol).protocolFamily === summary.protocolFamily,
+      r => modelEndpointDescriptor(r.protocol).protocolFamily === summary.protocolFamily,
     );
     const consistent = peers.every(
-      (r) => r.baseUrl === route.baseUrl && familyVersion(r) === familyVersion(route),
+      r => r.baseUrl === route.baseUrl && familyVersion(r) === familyVersion(route),
     );
     return {
       ...route,
@@ -359,7 +368,10 @@ export function resolveModelRoutes(
   });
 }
 
-export function validateEncryptedRoutes(value: unknown, apiKey: string | undefined): ModelRoute[] {
+export function validateEncryptedRoutes(
+  value: unknown,
+  apiKey: string | undefined,
+): ModelRoute[] {
   if (
     !apiKey ||
     !Array.isArray(value) ||
@@ -369,7 +381,8 @@ export function validateEncryptedRoutes(value: unknown, apiKey: string | undefin
     throw new AppError("validation", "连接协议配置无效");
   }
   const routes = value.map((route: Record<string, unknown>) => {
-    if (!route || typeof route !== "object") throw new AppError("validation", "连接协议配置无效");
+    if (!route || typeof route !== "object")
+      throw new AppError("validation", "连接协议配置无效");
     const {
       bindingRevision,
       familyBindingRevision: _,
@@ -388,11 +401,15 @@ export function validateEncryptedRoutes(value: unknown, apiKey: string | undefin
         ? { protocolFamily: protocolFamilyId }
         : {}),
     };
-    if (typeof bindingRevision !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(bindingRevision)) {
+    if (
+      typeof bindingRevision !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(bindingRevision)
+    ) {
       throw new AppError("validation", "连接协议修订无效");
     }
     const parsed = parseModelRouteInput(input);
-    const policy = familyPolicy === undefined ? undefined : parseFamilyPolicy(familyPolicy);
+    const policy =
+      familyPolicy === undefined ? undefined : parseFamilyPolicy(familyPolicy);
     let path: string;
     try {
       path = decodeURIComponent(parsed.baseUrl);
@@ -417,7 +434,7 @@ export function validateEncryptedRoutes(value: unknown, apiKey: string | undefin
       ...(policy && { familyPolicy: policy }),
     };
   });
-  if (new Set(routes.map((route) => route.protocol)).size !== routes.length) {
+  if (new Set(routes.map(route => route.protocol)).size !== routes.length) {
     throw new AppError("validation", "连接协议重复");
   }
   return routes;
@@ -429,10 +446,10 @@ export function bindModelRoutes(
   previous?: CredentialEnvelope,
 ): ModelRoute[] {
   const routes = validateEncryptedRoutes(
-    inputs.map((input) => {
+    inputs.map(input => {
       const route = parseModelRouteInput(input);
       const prior = previous?.modelRoutes?.find(
-        (item) =>
+        item =>
           item.protocol === route.protocol &&
           item.baseUrl === route.baseUrl &&
           item.protocolVersion === route.protocolVersion &&
@@ -479,7 +496,7 @@ export function modelAuthorization(
   if (
     envelope &&
     !resolveModelRoutes(account, envelope, source, activePolicy ?? undefined).some(
-      (r) =>
+      r =>
         r.protocol === route.protocol &&
         r.bindingRevision === route.bindingRevision &&
         r.baseUrl === route.baseUrl &&
@@ -503,14 +520,17 @@ export function modelAuthorization(
   );
   if (family) Object.assign(baseHeaders, family.versionHeaders(route));
   const authentication =
-    route.familyPolicy?.authentication ?? modelEndpointDescriptor(route.protocol).authentication;
+    route.familyPolicy?.authentication ??
+    modelEndpointDescriptor(route.protocol).authentication;
   if (authentication === "bearer") {
     baseHeaders.Authorization = envelope ? `Bearer ${secret}` : "<redacted>";
   } else {
     baseHeaders[authentication] = secret;
   }
 
-  return applyPolicyChain(baseHeaders, { account, envelope, route, operation, modelId, secret }, [
-    activePolicy?.transformAuthHeaders,
-  ]);
+  return applyPolicyChain(
+    baseHeaders,
+    { account, envelope, route, operation, modelId, secret },
+    [activePolicy?.transformAuthHeaders],
+  );
 }

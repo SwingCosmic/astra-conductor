@@ -104,11 +104,20 @@ describe("New API site listings and selected-key model discovery", () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(priceResponse());
     const { models: rows } = await readNewApiCatalog({ fetch }, site + "/");
     expect(String(fetch.mock.calls[0][0])).toBe(site + "/api/pricing");
-    expect(fetch.mock.calls[0][1]).toMatchObject({ credentials: "omit", redirect: "error" });
+    expect(fetch.mock.calls[0][1]).toMatchObject({
+      credentials: "omit",
+      redirect: "error",
+    });
     expect([...new Headers(fetch.mock.calls[0][1]?.headers).keys()]).toEqual(["accept"]);
-    expect(rows.map((r) => r.modelId)).toEqual(["both", "chat-only", "site-only"]);
+    expect(rows.map(r => r.modelId)).toEqual(["both", "chat-only", "site-only"]);
     expect(rows[0].prices).toMatchObject([
-      { kind: "input", amount: "0.16", tier: "standard", currency: "USD", unit: "million-tokens" },
+      {
+        kind: "input",
+        amount: "0.16",
+        tier: "standard",
+        currency: "USD",
+        unit: "million-tokens",
+      },
       { kind: "output", amount: "0.48", tier: "standard" },
       { kind: "cache-read", amount: "0", tier: "standard" },
     ]);
@@ -132,7 +141,7 @@ describe("New API site listings and selected-key model discovery", () => {
       )
       .mockResolvedValueOnce(priceResponse());
     const rows = await run();
-    expect(rows.map((r) => [r.modelId, r.routeSupport])).toEqual([
+    expect(rows.map(r => [r.modelId, r.routeSupport])).toEqual([
       ["both", "confirmed"],
       // The key only declared OpenAI Chat: kept with its declarations, not attached here.
       ["chat-only", "unsupported"],
@@ -168,26 +177,28 @@ describe("New API site listings and selected-key model discovery", () => {
         }),
       )
       .mockResolvedValueOnce(priceResponse());
-    expect((await run()).map((r) => [r.modelId, r.routeSupport])).toEqual([
+    expect((await run()).map(r => [r.modelId, r.routeSupport])).toEqual([
       ["both", "confirmed"],
       ["key-chat", "unsupported"],
     ]);
-    expect(new Headers(fetch.mock.calls[0][1]?.headers).get("authorization")).toBe("Bearer " + key);
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).get("authorization")).toBe(
+      "Bearer " + key,
+    );
   });
   it.each([401, 403, 429, 503])(
     "preserves the selected key list on pricing HTTP %s",
-    async (status) => {
+    async status => {
       const { run, fetch } = fixture("openai-chat");
       fetch
         .mockResolvedValueOnce(Response.json({ data: [{ id: "allowed" }] }))
         .mockResolvedValueOnce(new Response("private", { status }));
-      expect((await run()).map((r) => r.modelId)).toEqual(["allowed"]);
+      expect((await run()).map(r => r.modelId)).toEqual(["allowed"]);
     },
   );
   it.each([
     Response.json({ success: false, data: [{ id: "unknown" }] }),
     new Response("error", { status: 403 }),
-  ])("does not fall back to pricing when authorization fails", async (response) => {
+  ])("does not fall back to pricing when authorization fails", async response => {
     const { run, fetch } = fixture("openai-chat");
     fetch.mockResolvedValueOnce(response);
     await expect(run()).rejects.toThrow();
@@ -206,14 +217,14 @@ describe("New API site listings and selected-key model discovery", () => {
         }),
       )
       .mockResolvedValueOnce(new Response("invalid JSON"));
-    expect((await media.run()).map((r) => [r.modelId, r.routeSupport, r.facts.operations])).toEqual(
-      [
-        ["confirmed", "confirmed", ["image-generation"]],
-        // Without endpoint evidence a non-chat endpoint stays unattached.
-        ["unknown", "unsupported", undefined],
-        ["embeddings", "unsupported", undefined],
-      ],
-    );
+    expect(
+      (await media.run()).map(r => [r.modelId, r.routeSupport, r.facts.operations]),
+    ).toEqual([
+      ["confirmed", "confirmed", ["image-generation"]],
+      // Without endpoint evidence a non-chat endpoint stays unattached.
+      ["unknown", "unsupported", undefined],
+      ["embeddings", "unsupported", undefined],
+    ]);
     // Generic OpenAI family media endpoints now discover via the shared family /models endpoint.
     const generic = fixture("openai-images-generations", false);
     generic.fetch.mockResolvedValueOnce(
@@ -227,7 +238,7 @@ describe("New API site listings and selected-key model discovery", () => {
   });
   it.each(["https://other.example", "https://relay.example/another-tenant"])(
     "keeps a separately configured relay isolated from site metadata (%s)",
-    async (root) => {
+    async root => {
       const { run, fetch } = fixture("openai-chat", true, root);
       fetch.mockResolvedValueOnce(Response.json({ data: [{ id: "key-only" }] }));
       expect((await run())[0].modelId).toBe("key-only");
@@ -270,11 +281,13 @@ describe("New API site listings and selected-key model discovery", () => {
   });
   it.each([null, [], [7], [""]])(
     "keeps models visible but unconfirmed when key endpoint evidence is invalid (%j)",
-    async (supported_endpoint_types) => {
+    async supported_endpoint_types => {
       const { run, fetch } = fixture("openai-chat");
       fetch
         .mockResolvedValueOnce(
-          Response.json({ data: [{ id: "key-id", object: "model", supported_endpoint_types }] }),
+          Response.json({
+            data: [{ id: "key-id", object: "model", supported_endpoint_types }],
+          }),
         )
         .mockResolvedValueOnce(new Response("", { status: 403 }));
       expect(await run()).toMatchObject([
@@ -289,8 +302,15 @@ describe("New API site listings and selected-key model discovery", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
   it("keeps large group tables browsable without exceeding the remote entry price limit", async () => {
-    const quote = { kind: "input", amount: "0.19", currency: "USD", unit: "million-tokens" };
-    const groups = Object.fromEntries(Array.from({ length: 33 }, (_, i) => ["group-" + i, 0.5]));
+    const quote = {
+      kind: "input",
+      amount: "0.19",
+      currency: "USD",
+      unit: "million-tokens",
+    };
+    const groups = Object.fromEntries(
+      Array.from({ length: 33 }, (_, i) => ["group-" + i, 0.5]),
+    );
     const listing = {
       success: true,
       group_ratio: groups,
@@ -307,7 +327,9 @@ describe("New API site listings and selected-key model discovery", () => {
     };
     const { run, fetch } = fixture("openai-chat");
     fetch
-      .mockResolvedValueOnce(Response.json({ data: [{ id: "many-groups", prices: [quote] }] }))
+      .mockResolvedValueOnce(
+        Response.json({ data: [{ id: "many-groups", prices: [quote] }] }),
+      )
       .mockResolvedValueOnce(Response.json(listing))
       .mockResolvedValueOnce(Response.json(listing));
     expect((await run())[0].prices).toMatchObject([quote]);
@@ -331,14 +353,15 @@ describe("New API site listings and selected-key model discovery", () => {
       }),
     );
     const { models: rows } = await readNewApiCatalog({ fetch }, site);
-    expect(rows.map((r) => r.prices)).toEqual([[], [], []]);
-    expect(rows.map((r) => r.billing.kind)).toEqual(["token-ratio", "unknown", "dynamic"]);
+    expect(rows.map(r => r.prices)).toEqual([[], [], []]);
+    expect(rows.map(r => r.billing.kind)).toEqual(["token-ratio", "unknown", "dynamic"]);
     expect(rows[2].billing.modelPrice).toBeNull();
   });
 });
 
 describe("New API endpoint declarations", () => {
-  const keysOf = (count: number) => Array.from({ length: count }, (_, i) => "protocol-" + i);
+  const keysOf = (count: number) =>
+    Array.from({ length: count }, (_, i) => "protocol-" + i);
 
   it("resolves the top-level endpoint path table against the site root and keeps raw protocol keys", async () => {
     const supported_endpoint = {
@@ -371,7 +394,10 @@ describe("New API endpoint declarations", () => {
       path: "/v1/images/generations",
       method: "POST",
     });
-    expect(catalog.endpointPaths.get("example-async-speech")).toEqual({ path: null, method: null });
+    expect(catalog.endpointPaths.get("example-async-speech")).toEqual({
+      path: null,
+      method: null,
+    });
 
     const [model] = catalog.models;
     expect(model.endpointDeclarations[0]).toEqual({
@@ -442,21 +468,26 @@ describe("New API endpoint declarations", () => {
     "https://root-install.example",
     "https://root-install.example/tenant",
     "https://root-install.example/tenant/",
-  ])("resolves versioned endpoint paths from the deployment root %s", async (root) => {
+  ])("resolves versioned endpoint paths from the deployment root %s", async root => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
       pricing(
         {
           openai: { path: "/v1/chat/completions", method: "POST" },
           anthropic: { path: "messages", method: "POST" },
         },
-        [{ model_name: "example-model", supported_endpoint_types: ["openai", "anthropic"] }],
+        [
+          {
+            model_name: "example-model",
+            supported_endpoint_types: ["openai", "anthropic"],
+          },
+        ],
       ),
     );
     const { models, endpointDeclaration } = await readNewApiCatalog({ fetch }, root);
     const base = root.replace(/\/+$/, "");
     expect(String(fetch.mock.calls[0][0])).toBe(base + "/api/pricing");
     expect(endpointDeclaration).toBe("returned");
-    expect(models[0].endpointDeclarations.map((item) => item.address)).toEqual([
+    expect(models[0].endpointDeclarations.map(item => item.address)).toEqual([
       // The tenant prefix is kept and the version segment is not repeated.
       base + "/v1/chat/completions",
       // A path without a version segment is resolved as declared.
@@ -464,14 +495,16 @@ describe("New API endpoint declarations", () => {
     ]);
   });
   it("keeps a full upstream address as declared without the credentials it carries", async () => {
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(
-        pricing(
-          { openai: { path: "https://user:fixture-password@cdn.example/v1/chat/completions" } },
-          [{ model_name: "example-model", supported_endpoint_types: ["openai"] }],
-        ),
-      );
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
+      pricing(
+        {
+          openai: {
+            path: "https://user:fixture-password@cdn.example/v1/chat/completions",
+          },
+        },
+        [{ model_name: "example-model", supported_endpoint_types: ["openai"] }],
+      ),
+    );
     const catalog = await readNewApiCatalog({ fetch }, site);
     expect(catalog.models[0].endpointDeclarations[0]).toMatchObject({
       path: "https://cdn.example/v1/chat/completions",
@@ -485,13 +518,16 @@ describe("New API endpoint declarations", () => {
   });
   it.each([undefined, null, []])(
     "marks declarations as not returned when the response has no endpoint path table (%j)",
-    async (supported_endpoint) => {
+    async supported_endpoint => {
       const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
         Response.json({
           success: true,
           ...(supported_endpoint !== undefined && { supported_endpoint }),
           data: [
-            { model_name: "example-model", supported_endpoint_types: ["openai", "example-video"] },
+            {
+              model_name: "example-model",
+              supported_endpoint_types: ["openai", "example-video"],
+            },
           ],
         }),
       );
@@ -541,7 +577,9 @@ describe("New API endpoint declarations", () => {
     const overLimit = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(
-        pricing({}, [{ model_name: "wide-model", supported_endpoint_types: keysOf(257) }]),
+        pricing({}, [
+          { model_name: "wide-model", supported_endpoint_types: keysOf(257) },
+        ]),
       );
     await expect(readNewApiCatalog({ fetch: overLimit }, site)).rejects.toMatchObject({
       code: "upstream",
@@ -569,15 +607,19 @@ describe("New API endpoint declarations", () => {
           { id: "chat-model", supported_endpoint_types: ["openai"] },
           {
             id: "media-only",
-            supported_endpoint_types: ["example-video", "example-async-speech", "example-video"],
+            supported_endpoint_types: [
+              "example-video",
+              "example-async-speech",
+              "example-video",
+            ],
           },
         ],
       });
     const privatePricing = () => new Response("private", { status: 403 });
     fetch.mockResolvedValueOnce(keyList()).mockResolvedValueOnce(privatePricing());
     const family = await run(undefined, "family");
-    expect(family.map((model) => model.modelId)).toEqual(["chat-model", "media-only"]);
-    expect(family.map((model) => model.endpointDeclarationState)).toEqual([
+    expect(family.map(model => model.modelId)).toEqual(["chat-model", "media-only"]);
+    expect(family.map(model => model.endpointDeclarationState)).toEqual([
       "not-returned",
       "not-returned",
     ]);
@@ -622,7 +664,7 @@ describe("New API endpoint declarations", () => {
 
     fetch.mockResolvedValueOnce(keyList()).mockResolvedValueOnce(privatePricing());
     const projected = await run();
-    expect(projected.map((model) => [model.modelId, model.routeSupport])).toEqual([
+    expect(projected.map(model => [model.modelId, model.routeSupport])).toEqual([
       ["chat-model", "confirmed"],
       ["media-only", "unsupported"],
     ]);
@@ -633,7 +675,10 @@ describe("New API endpoint declarations", () => {
     const keyList = {
       data: [
         { id: "generate-only", supported_endpoint_types: ["image-generation"] },
-        { id: "generate-and-edit", supported_endpoint_types: ["image-generation", "example-edit"] },
+        {
+          id: "generate-and-edit",
+          supported_endpoint_types: ["image-generation", "example-edit"],
+        },
         { id: "edit-path-only", supported_endpoint_types: ["example-edit"] },
       ],
     };
@@ -648,11 +693,10 @@ describe("New API endpoint declarations", () => {
       .mockResolvedValueOnce(Response.json(keyList))
       .mockResolvedValueOnce(new Response("private", { status: 403 }));
     const support = (models: ReturnType<typeof projectNewApiFamilyModels>) => ({
-      generate: projectNewApiFamilyModels(models, "openai-images-generations").map((model) => [
-        model.modelId,
-        model.routeSupport,
-      ]),
-      edit: projectNewApiFamilyModels(models, "openai-images-edits").map((model) => [
+      generate: projectNewApiFamilyModels(models, "openai-images-generations").map(
+        model => [model.modelId, model.routeSupport],
+      ),
+      edit: projectNewApiFamilyModels(models, "openai-images-edits").map(model => [
         model.modelId,
         model.routeSupport,
       ]),
@@ -660,7 +704,7 @@ describe("New API endpoint declarations", () => {
 
     const withPaths = await run(undefined, "family");
     const declarations = (models: typeof withPaths, modelId: string) =>
-      models.find((model) => model.modelId === modelId)!.endpointDeclarations;
+      models.find(model => model.modelId === modelId)!.endpointDeclarations;
     expect(declarations(withPaths, "generate-only")).toMatchObject([
       {
         key: "image-generation",
@@ -703,7 +747,12 @@ describe("New API endpoint declarations", () => {
         protocols: ["openai-images-generations"],
         addressSource: "adapter",
       },
-      { key: "example-edit", protocols: [], adaptation: "unadapted", addressSource: "unknown" },
+      {
+        key: "example-edit",
+        protocols: [],
+        adaptation: "unadapted",
+        addressSource: "unknown",
+      },
     ]);
     expect(support(withoutPaths).edit).toEqual([
       ["generate-only", "unsupported"],
@@ -736,7 +785,9 @@ describe("New API endpoint declarations", () => {
   it("takes membership from key declarations and only falls back to the public catalog of the same id", async () => {
     const { run, fetch, route } = fixture("openai-chat");
     fetch
-      .mockResolvedValueOnce(Response.json({ data: [{ id: "key-visible" }, { id: "shared" }] }))
+      .mockResolvedValueOnce(
+        Response.json({ data: [{ id: "key-visible" }, { id: "shared" }] }),
+      )
       .mockResolvedValueOnce(
         pricing({ openai: { path: "/v1/chat/completions", method: "POST" } }, [
           { model_name: "shared", supported_endpoint_types: ["openai"] },
@@ -784,7 +835,7 @@ describe("New API endpoint declarations", () => {
       { modelId: "ancient", displayName: "ancient", facts: {}, prices: [] },
     ];
     const projected = projectNewApiFamilyModels(legacy, "openai-responses");
-    expect(projected.map((model) => [model.modelId, model.routeSupport])).toEqual([
+    expect(projected.map(model => [model.modelId, model.routeSupport])).toEqual([
       ["legacy-chat", "unsupported"],
       ["legacy-none", "unconfirmed"],
       ["ancient", undefined],
@@ -801,7 +852,7 @@ describe("New API endpoint declarations", () => {
         address: null,
       },
     ]);
-    expect(projected.every((model) => !("endpointTypes" in model))).toBe(true);
+    expect(projected.every(model => !("endpointTypes" in model))).toBe(true);
   });
 
   it("maps New API gemini endpoint declarations including {model} templates, TTS hints, and /v1beta roots", async () => {

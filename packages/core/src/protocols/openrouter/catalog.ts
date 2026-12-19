@@ -77,17 +77,22 @@ function parseRouterModel(value: unknown, revision: string, observedAt: string) 
     defaults = catalogRecord(m.default_parameters);
   const parameters: Partial<ModelParameters> = {};
   const supported = uniqueLabels(m.supported_parameters) ?? [];
-  const endpoints = m.endpoints == null ? undefined : (uniqueLabels(m.endpoints) ?? invalid());
-  const endpointDeclarations = (endpoints ?? []).map((path) => declaration(path.split(/[?#]/)[0]));
+  const endpoints =
+    m.endpoints == null ? undefined : (uniqueLabels(m.endpoints) ?? invalid());
+  const endpointDeclarations = (endpoints ?? []).map(path =>
+    declaration(path.split(/[?#]/)[0]),
+  );
   const input = uniqueLabels(architecture.input_modalities),
     output = uniqueLabels(architecture.output_modalities);
-  const rawOperations = [...new Set(output?.flatMap((k) => outputs.get(k) ?? []) ?? [])];
+  const rawOperations = [...new Set(output?.flatMap(k => outputs.get(k) ?? []) ?? [])];
   // OpenRouter 多输出模态且同时含 text 与非文本模态时，默认选用非文本操作
   // （如图像生成、语音合成），完整输出模态仍保留在 outputModalities 中。
-  const nonTextOperations = rawOperations.filter((op) => op !== "chat");
+  const nonTextOperations = rawOperations.filter(op => op !== "chat");
   const operations: ProviderOperation[] =
-    rawOperations.length > 1 && nonTextOperations.length > 0 ? nonTextOperations : rawOperations;
-  if (!operations.length && endpointDeclarations.some((d) => d.protocols.length))
+    rawOperations.length > 1 && nonTextOperations.length > 0
+      ? nonTextOperations
+      : rawOperations;
+  if (!operations.length && endpointDeclarations.some(d => d.protocols.length))
     operations.push("chat");
   const facts: Partial<ModelFacts> = {};
   if (operations.length) facts.operations = operations;
@@ -102,8 +107,8 @@ function parseRouterModel(value: unknown, revision: string, observedAt: string) 
     ["outputModalities", output],
   ] as const) {
     if (!list) continue;
-    const mapped = list.map((k) => modalities.get(k) ?? k);
-    if (mapped.every((v) => modelModalities.some((mod) => mod === v)))
+    const mapped = list.map(k => modalities.get(k) ?? k);
+    if (mapped.every(v => modelModalities.some(mod => mod === v)))
       facts[field] = [...new Set(mapped)];
     else
       skipped.push({
@@ -124,7 +129,12 @@ function parseRouterModel(value: unknown, revision: string, observedAt: string) 
   ] as const) {
     const n = defaults[key];
     if (n == null) continue;
-    if (typeof n === "number" && n >= 0 && n <= limit && (field !== "topK" || capacity(n)))
+    if (
+      typeof n === "number" &&
+      n >= 0 &&
+      n <= limit &&
+      (field !== "topK" || capacity(n))
+    )
       parameters[field] = n;
     else
       skipped.push({
@@ -141,7 +151,11 @@ function parseRouterModel(value: unknown, revision: string, observedAt: string) 
   const pricing = routerPrices(
     modelId,
     catalogRecord(m.pricing),
-    { kind: "openrouter-catalog", referenceUrl: openRouterCatalogUrl, checkedAt: observedAt },
+    {
+      kind: "openrouter-catalog",
+      referenceUrl: openRouterCatalogUrl,
+      checkedAt: observedAt,
+    },
     revision,
     operations,
   );
@@ -170,7 +184,7 @@ function parseRouterModel(value: unknown, revision: string, observedAt: string) 
     observedAt,
     canonicalSlug,
     topContext,
-    types: operations.map((op) => modelTypeForOperation(op)),
+    types: operations.map(op => modelTypeForOperation(op)),
     supported,
     originals: pricing.originals,
     skipped: [...skipped, ...pricing.skipped],

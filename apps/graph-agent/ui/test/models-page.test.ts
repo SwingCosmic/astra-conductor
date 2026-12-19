@@ -121,7 +121,13 @@ function createEntry(params: {
     ],
     parameters: isChat
       ? { maxOutputTokens: null, contextWindow: null, effort: null, temperature: null }
-      : { maxOutputTokens: null, contextWindow: null, effort: null, size: null, quality: null },
+      : {
+          maxOutputTokens: null,
+          contextWindow: null,
+          effort: null,
+          size: null,
+          quality: null,
+        },
     accountOverrides: {
       facts: params.configured ? { maxOutputTokens: 8192 } : {},
       prices: [],
@@ -156,7 +162,9 @@ function createEntry(params: {
         ? { state: "enabled" }
         : { state: "disabled", reason: "仅对话端点支持测试对话" },
       edit: { state: "enabled" },
-      preview: isChat ? { state: "enabled" } : { state: "disabled", reason: "媒体端点不支持预览" },
+      preview: isChat
+        ? { state: "enabled" }
+        : { state: "disabled", reason: "媒体端点不支持预览" },
     },
   };
 }
@@ -175,7 +183,7 @@ function createAccountCatalog(params: {
   register?: AccountCatalogSummary["register"];
   configuredModels?: AccountCatalogSummary["configuredModels"];
 }): AccountCatalogSummary {
-  const endpoints = params.protocols.map((protocol) => {
+  const endpoints = params.protocols.map(protocol => {
     const ep = modelEndpointDescriptor(protocol);
     return {
       protocol,
@@ -187,14 +195,15 @@ function createAccountCatalog(params: {
       register: params.register ?? { state: "enabled" as const },
     };
   });
-  const families = [...new Set(endpoints.map((ep) => ep.protocolFamily))];
+  const families = [...new Set(endpoints.map(ep => ep.protocolFamily))];
   const sources: AccountCatalogSummary["sources"] =
     params.sources ??
-    families.map((family) => ({
+    families.map(family => ({
       source: family as ModelCatalogSourceKind,
       state: params.state.state === "ready" ? "ready" : "not-loaded",
       fetchedAt: params.state.state === "ready" ? params.state.fetchedAt : null,
-      catalogRevision: params.state.state === "ready" ? params.state.catalogRevision : null,
+      catalogRevision:
+        params.state.state === "ready" ? params.state.catalogRevision : null,
       modelCount: 0,
       error: null,
     }));
@@ -220,7 +229,7 @@ function createEndpointSupport(
   protocols: EndpointProtocol[],
   overrides: Partial<ModelEndpointSupport> = {},
 ): ModelEndpointSupport {
-  const items = protocols.map((protocol) => ({
+  const items = protocols.map(protocol => ({
     protocol,
     protocolFamily: modelEndpointDescriptor(protocol).protocolFamily,
     bindingRevision: `brev-${protocol}`,
@@ -277,11 +286,12 @@ function createListPage(
   items: ModelListItem[],
   req: Partial<ListModelsRequest> = {},
 ): ModelListPage {
-  const filtered = items.filter((item) => {
+  const filtered = items.filter(item => {
     if (
       req.protocolFamily &&
       !item.effectiveProtocols.some(
-        (protocol) => modelEndpointDescriptor(protocol).protocolFamily === req.protocolFamily,
+        protocol =>
+          modelEndpointDescriptor(protocol).protocolFamily === req.protocolFamily,
       )
     ) {
       return false;
@@ -294,7 +304,10 @@ function createListPage(
     if (req.status === "unadapted" && item.unadaptedProtocolCount === 0) return false;
     if (req.search) {
       const q = req.search.toLowerCase();
-      if (!item.modelId.toLowerCase().includes(q) && !item.displayName.toLowerCase().includes(q)) {
+      if (
+        !item.modelId.toLowerCase().includes(q) &&
+        !item.displayName.toLowerCase().includes(q)
+      ) {
         return false;
       }
     }
@@ -315,10 +328,10 @@ function createListPage(
     pageSize: req.pageSize ?? 200,
     counts: {
       all: items.length,
-      configured: items.filter((i) => i.configured).length,
-      executable: items.filter((i) => i.executable).length,
-      anomaly: items.filter((i) => Boolean(i.catalogAnomaly)).length,
-      unadapted: items.filter((i) => i.unadaptedProtocolCount > 0).length,
+      configured: items.filter(i => i.configured).length,
+      executable: items.filter(i => i.executable).length,
+      anomaly: items.filter(i => Boolean(i.catalogAnomaly)).length,
+      unadapted: items.filter(i => i.unadaptedProtocolCount > 0).length,
     },
     items: filtered,
   };
@@ -401,7 +414,10 @@ describe("ModelsPage preset model pack modal (Phase 6)", () => {
       changeModelPack,
       customProviders: { list: vi.fn(async () => ({ ok: true as const, value: [] })) },
       providers: {
-        getSnapshot: vi.fn(async () => ({ ok: true as const, value: createProviderSnapshot([]) })),
+        getSnapshot: vi.fn(async () => ({
+          ok: true as const,
+          value: createProviderSnapshot([]),
+        })),
         subscribe: () => () => {},
       },
     } as unknown as IGraphAgentService;
@@ -412,7 +428,9 @@ describe("ModelsPage preset model pack modal (Phase 6)", () => {
     await flushPromises();
 
     // 打开顶栏「预置模型数据」模态框
-    const trigger = wrapper.findAll("button").find((b) => b.text().trim() === "预置模型数据")!;
+    const trigger = wrapper
+      .findAll("button")
+      .find(b => b.text().trim() === "预置模型数据")!;
     await trigger.trigger("click");
     const dialog = wrapper.get("dialog");
     expect(dialog.text()).toContain("预置模型数据");
@@ -432,7 +450,10 @@ describe("ModelsPage preset model pack modal (Phase 6)", () => {
       name: "pack.json",
       text: async () => JSON.stringify(packPayload),
     } as unknown as File;
-    Object.defineProperty(fileInput.element, "files", { value: [mockFile], configurable: true });
+    Object.defineProperty(fileInput.element, "files", {
+      value: [mockFile],
+      configurable: true,
+    });
     await fileInput.trigger("change");
     await flushPromises();
     expect(changeModelPack).toHaveBeenCalledWith({
@@ -444,7 +465,9 @@ describe("ModelsPage preset model pack modal (Phase 6)", () => {
     });
 
     // 2. 在线检查并启用更新
-    const updateBtn = dialog.findAll("button").find((b) => b.text().trim() === "检查并启用更新")!;
+    const updateBtn = dialog
+      .findAll("button")
+      .find(b => b.text().trim() === "检查并启用更新")!;
     await updateBtn.trigger("click");
     await flushPromises();
     expect(changeModelPack).toHaveBeenCalledWith({
@@ -457,7 +480,7 @@ describe("ModelsPage preset model pack modal (Phase 6)", () => {
     // 3. 回滚至历史修订并刷新弹窗状态
     const rollbackBtn = dialog
       .findAll("button")
-      .find((b) => b.text().includes("回滚至 pack-2026.11"))!;
+      .find(b => b.text().includes("回滚至 pack-2026.11"))!;
     await rollbackBtn.trigger("click");
     await flushPromises();
     expect(changeModelPack).toHaveBeenCalledWith({
@@ -472,20 +495,20 @@ describe("ModelsPage preset model pack modal (Phase 6)", () => {
     expect(
       dialog
         .findAll("button")
-        .find((b) => b.text().trim() === "检查并启用更新")!
+        .find(b => b.text().trim() === "检查并启用更新")!
         .attributes("disabled"),
     ).toBeDefined();
     expect(
       dialog
         .findAll("button")
-        .find((b) => b.text().trim() === "回滚")!
+        .find(b => b.text().trim() === "回滚")!
         .attributes("disabled"),
     ).toBeDefined();
 
     // 4. 关闭弹窗
     await dialog
       .findAll("button")
-      .find((b) => b.text().trim() === "关闭")!
+      .find(b => b.text().trim() === "关闭")!
       .trigger("click");
     expect(wrapper.find("dialog").exists()).toBe(false);
     wrapper.unmount();
@@ -515,15 +538,22 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     }),
   };
   const chatEntry = (modelId = "gpt-4.1-mini") =>
-    createEntry({ providerId: "openai", accountId: "acc-1", protocol: "openai-chat", modelId });
+    createEntry({
+      providerId: "openai",
+      accountId: "acc-1",
+      protocol: "openai-chat",
+      modelId,
+    });
   const clickButton = async (wrapper: ReturnType<typeof mount>, text: string) => {
-    const button = wrapper.findAll("button").find((b) => b.text().trim() === text);
+    const button = wrapper.findAll("button").find(b => b.text().trim() === text);
     expect(button, `button "${text}"`).toBeDefined();
     await button!.trigger("click");
     await flushPromises();
   };
   const openPanel = async (wrapper: ReturnType<typeof mount>, title: string) => {
-    const trigger = wrapper.findAll(".collapsible-trigger").find((b) => b.text().includes(title));
+    const trigger = wrapper
+      .findAll(".collapsible-trigger")
+      .find(b => b.text().includes(title));
     expect(trigger, `panel "${title}"`).toBeDefined();
     await trigger!.trigger("click");
   };
@@ -620,11 +650,13 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     changes: [{ field: "contextWindow", operation: "set", value: 128000 }],
     parameterChanges: [{ field: "temperature", operation: "set", value: 0 }],
     priceChanges: [],
-    skipped: [{ field: "batchSupported", label: "批处理支持", reason: "来源未提供此字段" }],
+    skipped: [
+      { field: "batchSupported", label: "批处理支持", reason: "来源未提供此字段" },
+    ],
   };
   it("imports equal values as explicit changes without changing the selection or other edits", async () => {
     const { wrapper, saveModelDraft, matchOpenRouter } = mountEditor(chatEntry());
-    matchOpenRouter.mockImplementation(async (req) => ({
+    matchOpenRouter.mockImplementation(async req => ({
       ok: true,
       value: { draftRevision: req.draftRevision, candidates: [candidate] },
     }));
@@ -653,18 +685,23 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
   it("requires a choice, rejects incompatible types and leaves the draft intact on errors and misses", async () => {
     const { wrapper, matchOpenRouter } = mountEditor(chatEntry());
     matchOpenRouter
-      .mockImplementationOnce(async (req) => ({
+      .mockImplementationOnce(async req => ({
         ok: true,
         value: { draftRevision: req.draftRevision, candidates: [] },
       }))
       .mockImplementationOnce(fail)
-      .mockImplementationOnce(async (req) => ({
+      .mockImplementationOnce(async req => ({
         ok: true,
         value: {
           draftRevision: req.draftRevision,
           candidates: [
             candidate,
-            { ...candidate, modelId: "fixture/video", matchId: "other", modelTypes: ["video"] },
+            {
+              ...candidate,
+              modelId: "fixture/video",
+              matchId: "other",
+              modelTypes: ["video"],
+            },
           ],
         },
       }));
@@ -683,12 +720,15 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
   it("ignores late responses after an edit and discards imported changes", async () => {
     const { wrapper, matchOpenRouter } = mountEditor(chatEntry());
     let release!: () => void;
-    const wait = new Promise<void>((resolve) => {
+    const wait = new Promise<void>(resolve => {
       release = resolve;
     });
-    matchOpenRouter.mockImplementation(async (req) => {
+    matchOpenRouter.mockImplementation(async req => {
       await wait;
-      return { ok: true, value: { draftRevision: req.draftRevision, candidates: [candidate] } };
+      return {
+        ok: true,
+        value: { draftRevision: req.draftRevision, candidates: [candidate] },
+      };
     });
     await wrapper.get(".match-router").trigger("click");
     expect(wrapper.get(".match-router").attributes("disabled")).toBeDefined();
@@ -696,7 +736,8 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     release();
     await flushPromises();
     expect(
-      (wrapper.get('[data-field="contextWindow"] input').element as HTMLInputElement).value,
+      (wrapper.get('[data-field="contextWindow"] input').element as HTMLInputElement)
+        .value,
     ).toBe("512");
     await clickButton(wrapper, "从 OpenRouter 匹配");
     await clickButton(wrapper, "放弃草稿");
@@ -713,9 +754,11 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     const { wrapper } = mountEditor(chatEntry("glm-5.3-flashx-legal"), { presets });
     await wrapper.get(".preset-bar .rich-select-trigger").trigger("click");
     expect(
-      wrapper.findAll(".preset-bar [data-value]").map((row) => row.attributes("data-value")),
+      wrapper
+        .findAll(".preset-bar [data-value]")
+        .map(row => row.attributes("data-value")),
     ).toEqual(["", "preset-1", "preset-3", "preset-0", "preset-2"]);
-    expect(presets.map((item) => item.key)).toEqual([
+    expect(presets.map(item => item.key)).toEqual([
       "preset-0",
       "preset-1",
       "preset-2",
@@ -723,7 +766,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     ]);
     await wrapper.get('.preset-bar input[type="search"]').setValue("glm-3");
     expect(
-      wrapper.findAll(".preset-bar [data-value]").map((row) => row.attributes("data-value")),
+      wrapper
+        .findAll(".preset-bar [data-value]")
+        .map(row => row.attributes("data-value")),
     ).toEqual(["preset-3"]);
     wrapper.unmount();
   });
@@ -738,7 +783,10 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     await clickButton(wrapper, "保存配置");
     expect(saveModelDraft.mock.calls[0]![0].presetKey).toBe(entry.presetKey);
     wrapper.unmount();
-    const saved = mountEditor({ ...entry, presetPrefixMatch: false }, { presets: reference });
+    const saved = mountEditor(
+      { ...entry, presetPrefixMatch: false },
+      { presets: reference },
+    );
     expect(saved.wrapper.find(".preset-bar .config-dirty").exists()).toBe(false);
     saved.wrapper.unmount();
   });
@@ -773,7 +821,8 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
       ],
     };
     previewModelDraft.mockResolvedValueOnce({ ok: true, value: projected });
-    const input = (field: string) => wrapper.get<HTMLInputElement>(`[data-field="${field}"] input`);
+    const input = (field: string) =>
+      wrapper.get<HTMLInputElement>(`[data-field="${field}"] input`);
     const checkEdit = (key: string) => {
       const row = wrapper.get(`[data-field="${key}"]`);
       expect(row.get(".config-source-badge.is-local").text()).toBe("用户覆盖");
@@ -787,9 +836,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     await chooseReference(wrapper, key);
     expect(input("contextWindow").element.value).toBe("1047576");
     expect(input("maxInputTokens").element.value).toBe("4096");
-    expect(wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label")).toContain(
-      "图像（可选）",
-    );
+    expect(
+      wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label"),
+    ).toContain("图像（可选）");
     expect(wrapper.get('[data-field="contextWindow"] .config-source-badge').text()).toBe(
       "型号预置",
     );
@@ -817,9 +866,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     entry.accountOverrides.facts.contextWindow = 2048;
     entry.fields.contextWindow = { value: 2048, source: source.user("account") };
     const { wrapper, previewModelDraft } = mountEditor(entry, { presets: reference });
-    previewModelDraft.mockImplementation(async (request) => {
+    previewModelDraft.mockImplementation(async request => {
       const cleared = request.changes.some(
-        (c) => c.field === "contextWindow" && c.operation === "clear",
+        c => c.field === "contextWindow" && c.operation === "clear",
       );
       return {
         ok: true,
@@ -865,7 +914,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
         value: {
           ...entry,
           presetKey: key,
-          fields: createFieldValues({ contextWindow: { value: 999, source: source.preset() } }),
+          fields: createFieldValues({
+            contextWindow: { value: 999, source: source.preset() },
+          }),
         },
       })
       .mockResolvedValueOnce({
@@ -877,7 +928,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     await chooseReference(wrapper, "");
     expect(wrapper.get('[role="alert"]').text()).toContain("预览失败");
     expect(context()).toBe("999");
-    expect(wrapper.get(".preset-bar .rich-select-trigger").text()).toContain("gpt-4.1-mini");
+    expect(wrapper.get(".preset-bar .rich-select-trigger").text()).toContain(
+      "gpt-4.1-mini",
+    );
     await clickButton(wrapper, "放弃草稿");
     expect(context()).toBe("128000");
     wrapper.unmount();
@@ -914,12 +967,19 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     });
     entry.fields.outputModalities.value = ["audio"];
     const { wrapper, saveModelDraft } = mountEditor(entry);
-    for (const key of ["toolCalling", "structuredOutput", "reasoningMode", "promptCacheRead"])
+    for (const key of [
+      "toolCalling",
+      "structuredOutput",
+      "reasoningMode",
+      "promptCacheRead",
+    ])
       expect(wrapper.find(`[data-field="${key}"]`).exists()).toBe(false);
-    expect(wrapper.get('[data-field="primaryOutput"] input').attributes("disabled")).toBeDefined();
     expect(
-      wrapper.get('.modality-badge[data-direction="output"][data-modality="audio"]').element
-        .tagName,
+      wrapper.get('[data-field="primaryOutput"] input').attributes("disabled"),
+    ).toBeDefined();
+    expect(
+      wrapper.get('.modality-badge[data-direction="output"][data-modality="audio"]')
+        .element.tagName,
     ).toBe("SPAN");
     const group = wrapper.get('[data-field="inputModalities"]');
     await group
@@ -934,9 +994,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     await group
       .get('.modality-badge[data-direction="input"][data-modality="audio"]')
       .trigger("click");
-    expect(wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label")).toContain(
-      "音频（可选）",
-    );
+    expect(
+      wrapper.get(".editor-subtitle-row .modality-icons").attributes("aria-label"),
+    ).toContain("音频（可选）");
     await clickButton(wrapper, "保存配置");
     expect(saveModelDraft.mock.calls[0]![0].changes).toEqual([
       { field: "inputModalities", operation: "set", value: ["text", "audio"] },
@@ -947,7 +1007,10 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     const base = chatEntry("gpt-image-1");
     const entry: ModelEntryView = {
       ...base,
-      accountOverrides: { ...base.accountOverrides, facts: { operations: ["image-generation"] } },
+      accountOverrides: {
+        ...base.accountOverrides,
+        facts: { operations: ["image-generation"] },
+      },
       fields: createFieldValues({
         operations: { value: ["image-generation"], source: source.user("account") },
       }),
@@ -955,7 +1018,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     const { wrapper, saveModelDraft } = mountEditor(entry);
     await openPanel(wrapper, "高级限制与参数约束");
     const row = wrapper.get('[data-field="operations"]');
-    expect((row.get(".readonly-value").element as HTMLInputElement).value).toBe("图像生成与编辑");
+    expect((row.get(".readonly-value").element as HTMLInputElement).value).toBe(
+      "图像生成与编辑",
+    );
     expect(row.get(".config-source-badge").text()).toBe("用户覆盖");
     expect(row.text()).toContain("旧版本在此保存过「支持的操作」");
     await row.get(".dropdown-text-trigger").trigger("click");
@@ -978,7 +1043,10 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
       ...chatEntry(),
       presetKey: "openai/gpt-4.1-mini",
       routeFacts: { contextWindow: 1200, inputModalities: ["text"] },
-      presetOverRemoteOptions: { contextWindow: 1047576, inputModalities: ["text", "image"] },
+      presetOverRemoteOptions: {
+        contextWindow: 1047576,
+        inputModalities: ["text", "image"],
+      },
       fields: createFieldValues({
         contextWindow: { value: 1200, source: source.remote("cat-1") },
         inputModalities: { value: ["text"], source: source.remote("cat-1") },
@@ -992,8 +1060,8 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     expect(dialog.text()).toContain("参考型号 gpt-4.1-mini");
     const rows = dialog
       .findAll("tbody tr")
-      .map((row) => row.findAll("td").map((cell) => cell.text()));
-    expect(rows.map((row) => row[0])).toEqual(["上下文窗口", "输入模态"]);
+      .map(row => row.findAll("td").map(cell => cell.text()));
+    expect(rows.map(row => row[0])).toEqual(["上下文窗口", "输入模态"]);
     expect(digits(rows[0]![1]!)).toBe("1200");
     expect(digits(rows[0]![2]!)).toBe("1047576");
     expect(rows[1]!.slice(1)).toEqual(["文本", "文本、图像"]);
@@ -1021,7 +1089,10 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
       ...chatEntry(),
       presetKey: "openai/gpt-4.1-mini",
       routeFacts: { contextWindow: 1200 },
-      presetOverRemoteOptions: { contextWindow: 1047576, inputModalities: ["text", "image"] },
+      presetOverRemoteOptions: {
+        contextWindow: 1047576,
+        inputModalities: ["text", "image"],
+      },
       // contextWindow 已取预置值，inputModalities 已被本层覆盖，没有可改用的字段。
       presetOverRemote: ["contextWindow"],
       accountOverrides: {
@@ -1045,11 +1116,15 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
       presetKey: "openai/gpt-4.1-mini",
       routeFacts: { contextWindow: 1200 },
       presetOverRemoteOptions: { contextWindow: 1047576 },
-      fields: createFieldValues({ contextWindow: { value: 1200, source: source.remote("cat-1") } }),
+      fields: createFieldValues({
+        contextWindow: { value: 1200, source: source.remote("cat-1") },
+      }),
     };
     const editable = mountEditor(fresh, { presets: reference });
     await editable.wrapper.get('[data-field="maxOutputTokens"] input').setValue("4096");
-    expect(editable.wrapper.get(".preset-over-remote").attributes("disabled")).toBeDefined();
+    expect(
+      editable.wrapper.get(".preset-over-remote").attributes("disabled"),
+    ).toBeDefined();
     expect(editable.wrapper.get(".preset-over-remote").attributes("title")).toBe(
       "请先保存或放弃未保存的修改",
     );
@@ -1073,9 +1148,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     const { wrapper, saveModelDraft } = mountEditor(entry, { presets: reference });
     const contextWindow = wrapper.get('[data-field="contextWindow"]');
     expect(contextWindow.get(".config-source-badge").text()).toBe("型号预置");
-    expect(wrapper.find('[data-field="maxOutputTokens"] .dropdown-text-trigger').exists()).toBe(
-      true,
-    );
+    expect(
+      wrapper.find('[data-field="maxOutputTokens"] .dropdown-text-trigger').exists(),
+    ).toBe(true);
     expect(wrapper.find('[data-field="toolCalling"] .link-action').exists()).toBe(false);
     await contextWindow.get(".dropdown-text-trigger").trigger("click");
     await clickButton(wrapper, "重置");
@@ -1107,11 +1182,14 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     // 没有已保存的覆盖：重置直接放弃本次修改，回到保存前的取值。
     await wrapper.get('[data-field="maxOutputTokens"] input').setValue("4096");
     expect(wrapper.get(".footer-status").text()).toContain("已更改 1 项");
-    await wrapper.get('[data-field="maxOutputTokens"] .dropdown-text-trigger').trigger("click");
+    await wrapper
+      .get('[data-field="maxOutputTokens"] .dropdown-text-trigger')
+      .trigger("click");
     await clickButton(wrapper, "重置");
     expect(wrapper.get(".footer-status").text()).toContain("当前无未保存更改");
     expect(
-      (wrapper.get('[data-field="maxOutputTokens"] input').element as HTMLInputElement).value,
+      (wrapper.get('[data-field="maxOutputTokens"] input').element as HTMLInputElement)
+        .value,
     ).toBe("16384");
     expect(saveModelDraft).not.toHaveBeenCalled();
     // 有已保存的覆盖：重置生成待保存的清除，保存后覆盖消失。
@@ -1222,7 +1300,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     expect(previewModelDraft).toHaveBeenCalledWith(
       expect.objectContaining({ modelType: "text-llm" }),
     );
-    await wrapper.get('[data-field="toolCalling"] .dropdown-text-trigger').trigger("click");
+    await wrapper
+      .get('[data-field="toolCalling"] .dropdown-text-trigger')
+      .trigger("click");
     await clickButton(wrapper, "设为未知");
     await clickButton(wrapper, "保存配置");
     expect(saveModelDraft).toHaveBeenCalledWith(
@@ -1244,7 +1324,8 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
       protocols: ["openai-chat", "openai-responses"],
     });
     const chips = () => wrapper.get(".editor-endpoint-bar").findAll(".endpoint-chip");
-    const responses = () => chips().find((chip) => chip.text().includes("OpenAI Responses"))!;
+    const responses = () =>
+      chips().find(chip => chip.text().includes("OpenAI Responses"))!;
     const maxOutputTokens = () =>
       wrapper.get<HTMLInputElement>('[data-field="maxOutputTokens"] input').element.value;
 
@@ -1255,7 +1336,7 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     // 继续编辑：留在公共配置，草稿保留。
     await clickButton(wrapper, "继续编辑");
     expect(wrapper.find("dialog").exists()).toBe(false);
-    expect(chips().map((chip) => chip.attributes("aria-pressed"))).toEqual([
+    expect(chips().map(chip => chip.attributes("aria-pressed"))).toEqual([
       "true",
       "false",
       "false",
@@ -1371,7 +1452,7 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     // 3. 统一「当前编辑范围」切换器：公共配置保存 target="shared"，切到单端点保存 target={ protocol }
     await clickButton(wrapper, "能力与限制");
     const scopeBar = wrapper.get(".editor-endpoint-bar");
-    expect(scopeBar.findAll(".endpoint-chip").map((b) => b.text().trim())).toEqual([
+    expect(scopeBar.findAll(".endpoint-chip").map(b => b.text().trim())).toEqual([
       "全部已选端点（公共配置）",
       "OpenAI Chat Completions",
       "OpenAI Responses",
@@ -1386,9 +1467,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
     await scopeBar.findAll(".endpoint-chip")[1]!.trigger("click");
     expect(wrapper.get(".target-scope-hint").text()).toContain("OpenAI Chat Completions");
     await wrapper.get('[data-field="maxOutputTokens"] input').setValue("2048");
-    expect(wrapper.get('[data-field="maxOutputTokens"] .config-source-badge').text()).toBe(
-      "端点覆盖",
-    );
+    expect(
+      wrapper.get('[data-field="maxOutputTokens"] .config-source-badge').text(),
+    ).toBe("端点覆盖");
     await clickButton(wrapper, "保存配置");
     expect(saveModelDraft.mock.calls[1]![0]).toMatchObject({
       target: { protocol: "openai-chat" },
@@ -1531,7 +1612,9 @@ describe("ModelFactsPanel read-only operations and remote catalog override (Phas
 
     // Switch reference presetKey -> does NOT alter selected manual family override
     await wrapper.get('[data-field="presetKey"] .rich-select-trigger').trigger("click");
-    await wrapper.get('[data-field="presetKey"] [data-value="openai/gpt-6-sol"]').trigger("click");
+    await wrapper
+      .get('[data-field="presetKey"] [data-value="openai/gpt-6-sol"]')
+      .trigger("click");
     await flushPromises();
     expect(wrapper.get(".editor-title-row img").attributes("src")).toBe(
       ICON_ASSET_META.claude?.light,

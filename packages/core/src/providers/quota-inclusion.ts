@@ -11,6 +11,6 @@ import type { UsageQuota } from "../models.js";
  */
 export function includedQuotas(quotas: readonly UsageQuota[]): UsageQuota[] {
   return quotas.filter(
-    (quota) => quota.unlimited || quota.total > 0 || quota.remainingPercentage === null,
+    quota => quota.unlimited || quota.total > 0 || quota.remainingPercentage === null,
   );
 }

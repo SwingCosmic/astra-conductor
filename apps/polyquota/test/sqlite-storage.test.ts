@@ -44,7 +44,10 @@ function snapshot(accountId: string, plan: string): UsageSnapshot {
   };
 }
 
-function createLegacyDatabase(filename: string, appliedVersions: number): Database.Database {
+function createLegacyDatabase(
+  filename: string,
+  appliedVersions: number,
+): Database.Database {
   const legacy = new Database(filename);
   legacy.exec(`
     CREATE TABLE schema_migrations (
@@ -56,7 +59,9 @@ function createLegacyDatabase(filename: string, appliedVersions: number): Databa
   for (const migration of migrations.slice(0, appliedVersions)) {
     legacy.exec(migration.sql);
     legacy
-      .prepare("INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (?, ?, ?)")
+      .prepare(
+        "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (?, ?, ?)",
+      )
       .run(migration.version, migration.checksum, "2026-09-24T00:00:00.000Z");
   }
   return legacy;
@@ -139,7 +144,9 @@ describe("SqliteStorage", () => {
     second.close();
 
     const check = new Database(filename, { readonly: true });
-    const count = check.prepare("SELECT COUNT(*) AS count FROM schema_migrations").get() as {
+    const count = check
+      .prepare("SELECT COUNT(*) AS count FROM schema_migrations")
+      .get() as {
       count: number;
     };
     expect(count.count).toBe(currentSchemaVersion);
@@ -186,8 +193,8 @@ describe("SqliteStorage", () => {
     const applied = check
       .prepare("SELECT version FROM schema_migrations ORDER BY version")
       .all() as Array<{ version: number }>;
-    expect(applied.map((row) => row.version)).toEqual(
-      migrations.map((migration) => migration.version),
+    expect(applied.map(row => row.version)).toEqual(
+      migrations.map(migration => migration.version),
     );
     check.close();
   });
@@ -271,7 +278,9 @@ describe("SqliteStorage", () => {
 
     const afterClear = new SqliteStorage(filename);
     expect(afterClear.accounts.get(saved.id)?.displayName).toBe(saved.maskedIdentifier);
-    expect(afterClear.accounts.get(saved.id)?.publicMetadata.customDisplayName).toBeUndefined();
+    expect(
+      afterClear.accounts.get(saved.id)?.publicMetadata.customDisplayName,
+    ).toBeUndefined();
     afterClear.close();
   });
 });

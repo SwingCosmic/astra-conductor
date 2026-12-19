@@ -57,9 +57,15 @@ export function verifyTransferKey(
       ),
     );
     keyCheck.setAuthTag(unb64(check.tag, 16));
-    const verified = Buffer.concat([keyCheck.update(unb64(check.ciphertext)), keyCheck.final()]);
+    const verified = Buffer.concat([
+      keyCheck.update(unb64(check.ciphertext)),
+      keyCheck.final(),
+    ]);
     try {
-      requireValue(verified.toString("utf8") === "astra-key-check-v1", "invalid-master-key");
+      requireValue(
+        verified.toString("utf8") === "astra-key-check-v1",
+        "invalid-master-key",
+      );
     } finally {
       verified.fill(0);
     }
@@ -85,7 +91,8 @@ export function unpackTransfer(
     "keyCheck",
   ]);
   requireValue(
-    version.formatVersion === 1 && Object.entries(expected).every(([k, v]) => version[k] === v),
+    version.formatVersion === 1 &&
+      Object.entries(expected).every(([k, v]) => version[k] === v),
     "version-mismatch",
   );
   requireValue(
@@ -111,7 +118,8 @@ export function unpackTransfer(
       header.payloadSchemaVersion === 1,
     "unsupported-crypto",
   );
-  for (const [k, v] of Object.entries(expected)) requireValue(header[k] === v, "version-mismatch");
+  for (const [k, v] of Object.entries(expected))
+    requireValue(header[k] === v, "version-mismatch");
   id(header.transferId);
   const cipher = object(header.cipher, ["name", "nonce", "tagLength"]);
   const kdf = object(header.kdf, ["name", "salt", "info", "outputLength"]);

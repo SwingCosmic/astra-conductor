@@ -27,14 +27,21 @@ describe("core boundary", () => {
   });
 
   it("keeps Electron and the OmniRoute reference checkout out of runtime code", () => {
-    for (const packageDir of ["packages/core", "packages/shared-ui", "packages/contract"]) {
+    for (const packageDir of [
+      "packages/core",
+      "packages/shared-ui",
+      "packages/contract",
+    ]) {
       const manifest = JSON.parse(
         readFileSync(path.join(repoRoot, packageDir, "package.json"), "utf8"),
-      ) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+      ) as {
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+      };
       const declared = { ...manifest.dependencies, ...manifest.devDependencies };
       expect(declared.electron, packageDir).toBeUndefined();
       expect(
-        Object.keys(declared).filter((name) => name.startsWith("@omniroute/")),
+        Object.keys(declared).filter(name => name.startsWith("@omniroute/")),
         packageDir,
       ).toEqual([]);
 
@@ -44,7 +51,9 @@ describe("core boundary", () => {
         expect(text, file).not.toMatch(/references\/omniroute/);
         if (packageDir !== "packages/core") {
           expect(text, file).not.toMatch(/@omniroute\//);
-          expect(text, file).not.toMatch(/@astra-conductor\/(?:core|credentials)(?:\/|["'])/);
+          expect(text, file).not.toMatch(
+            /@astra-conductor\/(?:core|credentials)(?:\/|["'])/,
+          );
         }
       }
     }
@@ -64,7 +73,8 @@ describe("core boundary", () => {
   it("keeps protocol and native proxy modules free of host, product and vendor code", () => {
     const forbidden =
       /from\s+["'](?:hono(?:\/[^"']*)?|@astra-conductor\/contract\/(?:graph-agent|polyquota)(?:\/[^"']*)?|@omniroute\/[^"']*)["']/;
-    const providerImport = /import\s+(type\s+)?[^;]*?from\s+["'][^"']*\/providers\/[^"']*["']/g;
+    const providerImport =
+      /import\s+(type\s+)?[^;]*?from\s+["'][^"']*\/providers\/[^"']*["']/g;
     const scan = (directory: string, check: (text: string, file: string) => void) => {
       const root = path.join(repoRoot, "packages", "core", "src", directory);
       if (!existsSync(root)) return;

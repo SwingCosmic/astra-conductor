@@ -67,7 +67,11 @@ export interface CatalogReader<TRow = unknown, TData = undefined> {
 function rowModelId(row: unknown): string | undefined {
   if (!isPlainObject(row)) return undefined;
   if (typeof row.modelId === "string" && row.modelId) return row.modelId;
-  if (isPlainObject(row.model) && typeof row.model.modelId === "string" && row.model.modelId) {
+  if (
+    isPlainObject(row.model) &&
+    typeof row.model.modelId === "string" &&
+    row.model.modelId
+  ) {
     return row.model.modelId;
   }
   return undefined;
@@ -107,11 +111,11 @@ function waitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T
     };
     signal.addEventListener("abort", onAbort, { once: true });
     promise.then(
-      (value) => {
+      value => {
         signal.removeEventListener("abort", onAbort);
         resolve(value);
       },
-      (error) => {
+      error => {
         signal.removeEventListener("abort", onAbort);
         reject(error);
       },
@@ -133,7 +137,8 @@ function buildTargetUrl(
 
 /** Creates a typed, deduplicating, stale-capable anonymous reader for any CatalogProtocol. */
 export function createCatalogReader<TRow, TData>(protocol: CatalogProtocol<TRow, TData>) {
-  if (protocol.auth !== "anonymous") throw new AppError("validation", "账号目录不能使用公共缓存");
+  if (protocol.auth !== "anonymous")
+    throw new AppError("validation", "账号目录不能使用公共缓存");
   return makeReader(protocol);
 }
 
@@ -263,7 +268,12 @@ function makeReader<TRow, TData>(
       if (!task) {
         // When inside a refresh window, keep the shared read isolated from one caller's abort.
         const fetchSignal = readers > 0 ? undefined : signal;
-        const created = fetchSnapshot(http, effectiveRoot, timeoutMs, fetchSignal).finally(() => {
+        const created = fetchSnapshot(
+          http,
+          effectiveRoot,
+          timeoutMs,
+          fetchSignal,
+        ).finally(() => {
           if (!readers && pending.get(effectiveRoot) === created) {
             pending.delete(effectiveRoot);
           }
@@ -287,10 +297,13 @@ function makeReader<TRow, TData>(
   };
 }
 
-function containsCredential(value: unknown, secrets: CredentialEnvelope["secrets"]): boolean {
+function containsCredential(
+  value: unknown,
+  secrets: CredentialEnvelope["secrets"],
+): boolean {
   const serialized = JSON.stringify(value);
   return Object.values(secrets).some(
-    (secret) =>
+    secret =>
       typeof secret === "string" &&
       !!secret &&
       serialized.includes(JSON.stringify(secret).slice(1, -1)),
@@ -339,7 +352,7 @@ export function projectDiscoveredModels(
   const descriptor = modelEndpointDescriptor(protocol);
   if (!protocolFamilyDescriptors[descriptor.protocolFamily].supportsCatalog) return [];
   return models
-    .filter((entry) => {
+    .filter(entry => {
       const ops = entry.facts.operations;
       if (ops?.length && !ops.includes(descriptor.operation)) return false;
       return true;
@@ -356,9 +369,10 @@ export function resolveCatalogDiscoveryMode(
   const activePolicy = resolveDiscoveryPolicy(account, source, policy);
   const spec = activePolicy?.discovery;
   if (spec?.kind === "manual-only") return "manual-only";
-  if (spec?.kind === "relay") return spec.siteKeyCatalog ? "vendor-full" : "vendor-filtered";
+  if (spec?.kind === "relay")
+    return spec.siteKeyCatalog ? "vendor-full" : "vendor-filtered";
   if (activePolicy?.catalogMode === "none") return "manual-only";
-  const hasCatalogRoute = routes.some((route) => {
+  const hasCatalogRoute = routes.some(route => {
     if (route.familyCatalog === "none") return false;
     const family = modelEndpointDescriptor(route.protocol).protocolFamily;
     if (spec?.skipCatalogFamilies?.includes(family)) return false;
@@ -371,7 +385,10 @@ export function resolveCatalogDiscoveryMode(
 }
 
 export class CatalogReaderPool {
-  private readonly readers = new Map<CatalogProtocolId, CatalogReader<unknown, unknown>>();
+  private readonly readers = new Map<
+    CatalogProtocolId,
+    CatalogReader<unknown, unknown>
+  >();
   constructor(readonly registry: ProtocolRegistry = protocolRegistry) {}
   get(id: "openrouter"): CatalogReader<RouterModel>;
   get(
@@ -410,14 +427,17 @@ export function catalogRoutesForRefresh(
   const spec = policy?.discovery;
   if (spec?.kind === "manual-only" || policy?.catalogMode === "none") return selected;
   for (const route of routes) {
-    const family = route.protocolFamily ?? modelEndpointDescriptor(route.protocol).protocolFamily;
-    if (!route.familyBindingRevision || spec?.skipCatalogFamilies?.includes(family)) continue;
+    const family =
+      route.protocolFamily ?? modelEndpointDescriptor(route.protocol).protocolFamily;
+    if (!route.familyBindingRevision || spec?.skipCatalogFamilies?.includes(family))
+      continue;
     if (!spec?.siteKeyCatalog) {
       if (route.familyCatalog === "none" || !registry.findFamilyCatalog(family)) continue;
       if (
         target &&
         target !== family &&
-        (!spec?.publicCatalog || registry.resolve("catalog", spec.publicCatalog).source !== target)
+        (!spec?.publicCatalog ||
+          registry.resolve("catalog", spec.publicCatalog).source !== target)
       )
         continue;
     }
@@ -437,9 +457,12 @@ export function resolveExpectedCatalogSources(
   const spec = active?.discovery;
   const sources: ModelCatalogSourceKind[] = [];
   if (spec?.kind === "manual-only" || active?.catalogMode === "none") return sources;
-  if (spec?.publicCatalog) sources.push(registry.resolve("catalog", spec.publicCatalog).source);
-  if (spec?.siteKeyCatalog) sources.push(registry.resolve("catalog", spec.siteKeyCatalog).source);
-  else sources.push(...catalogRoutesForRefresh(routes, active, undefined, registry).keys());
+  if (spec?.publicCatalog)
+    sources.push(registry.resolve("catalog", spec.publicCatalog).source);
+  if (spec?.siteKeyCatalog)
+    sources.push(registry.resolve("catalog", spec.siteKeyCatalog).source);
+  else
+    sources.push(...catalogRoutesForRefresh(routes, active, undefined, registry).keys());
   return sources;
 }
 
@@ -490,7 +513,15 @@ async function siteBatches(
     (key.root !== undefined && key.root !== route.baseUrl)
   )
     throw new AppError("stale-binding", "站点目录与授权地址不匹配");
-  const headers = modelAuthorization(account, envelope, route, undefined, "models", source, policy);
+  const headers = modelAuthorization(
+    account,
+    envelope,
+    route,
+    undefined,
+    "models",
+    source,
+    policy,
+  );
   const pub = readers.registry.resolve("catalog", spec.publicCatalog);
   const [members, metadata] = await Promise.all([
     makeReader(key, headers).read(http, route.baseUrl, signal, { allowStale: false }),
@@ -500,8 +531,9 @@ async function siteBatches(
       .catch(() => undefined),
   ]);
   signal?.throwIfAborted();
-  const ids = new Set(members.models.map((m) => m.modelId));
-  if (members.models.some((m) => containsCredential(m, envelope.secrets))) return invalidCatalog();
+  const ids = new Set(members.models.map(m => m.modelId));
+  if (members.models.some(m => containsCredential(m, envelope.secrets)))
+    return invalidCatalog();
   const incomplete = !metadata || metadata.stale;
   const batches: SourceRefreshBatch[] = [
     {
@@ -510,7 +542,7 @@ async function siteBatches(
       fetchedAt: members.observedAt,
       catalogRevision: members.revision,
       incomplete,
-      entries: members.models.map((m) => ({
+      entries: members.models.map(m => ({
         ...m,
         source: key.source,
         metadataUnavailable: incomplete,
@@ -543,7 +575,7 @@ export async function discoverAccountCatalog(
     : undefined;
   const end = publicReader?.beginRefresh();
   try {
-    return await withCredential(async (envelope) => {
+    return await withCredential(async envelope => {
       const full = resolveModelRoutes(account, envelope, source, active);
       const batches: SourceRefreshBatch[] = [];
       const sourceErrors: Partial<
@@ -556,7 +588,7 @@ export async function discoverAccountCatalog(
             : family;
           try {
             const route = full.find(
-              (r) =>
+              r =>
                 r.protocol === summary.protocol &&
                 r.familyBindingRevision === summary.familyBindingRevision,
             );
@@ -591,7 +623,7 @@ export async function discoverAccountCatalog(
                 bindingRevision: summary.familyBindingRevision ?? null,
                 fetchedAt: new Date().toISOString(),
                 catalogRevision: crypto.randomUUID(),
-                incomplete: entries.some((e) => e.metadataUnavailable),
+                incomplete: entries.some(e => e.metadataUnavailable),
                 entries,
               },
             ];
@@ -614,13 +646,15 @@ export async function discoverAccountCatalog(
         const metadata = await publicReader
           .read(
             http,
-            pub.root ?? source?.newApiSite?.(account.provider, account.offeringId) ?? null,
+            pub.root ??
+              source?.newApiSite?.(account.provider, account.offeringId) ??
+              null,
             signal,
             { allowStale: true },
           )
           .catch(() => undefined);
         signal?.throwIfAborted();
-        const ids = new Set(batches.flatMap((b) => b.entries.map((e) => e.modelId)));
+        const ids = new Set(batches.flatMap(b => b.entries.map(e => e.modelId)));
         if (!metadata || metadata.stale)
           for (const batch of batches) {
             batch.incomplete = true;
@@ -659,7 +693,10 @@ export async function discoverRouteModels(
     (route.protocolFamily && !route.familyBindingRevision) ||
     activePolicy?.catalogMode === "none"
   ) {
-    throw new AppError("capability-unavailable", "该协议族没有可用目录，请检查族配置或手工登记");
+    throw new AppError(
+      "capability-unavailable",
+      "该协议族没有可用目录，请检查族配置或手工登记",
+    );
   }
   const canDiscover =
     familyDescriptor.supportsCatalog ||
@@ -680,15 +717,15 @@ export async function discoverRouteModels(
       signal,
       source,
     );
-    const rows = new Map(metadata?.entries.map((m) => [m.modelId, m]));
-    const models = keys.entries.map((k) => ({
+    const rows = new Map(metadata?.entries.map(m => [m.modelId, m]));
+    const models = keys.entries.map(k => ({
       ...(rows.get(k.modelId) ?? k),
       metadataUnavailable: k.metadataUnavailable,
     }));
     return scope === "family"
       ? models
-      : models.filter((m) =>
-          m.endpointDeclarations?.some((d) => d.protocols.includes(route.protocol)),
+      : models.filter(m =>
+          m.endpointDeclarations?.some(d => d.protocols.includes(route.protocol)),
         );
   }
 
@@ -792,7 +829,7 @@ export async function discoverRouteModels(
             siteReader,
             signal: boundSignal,
             rawEntriesByModelId,
-            containsCredential: (value) => containsCredential(value, envelope.secrets),
+            containsCredential: value => containsCredential(value, envelope.secrets),
           },
           [activePolicy.transformCatalogCandidates],
         );

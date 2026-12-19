@@ -33,7 +33,13 @@ export const xAiDescriptor: ProviderDescriptor = {
         {
           key: "plus",
           displayName: "Plus",
-          match: ["plus", "superGrokLite", /^grok\s*plus$/, /^super\s*grok\s*lite$/, /\bplus\b/],
+          match: [
+            "plus",
+            "superGrokLite",
+            /^grok\s*plus$/,
+            /^super\s*grok\s*lite$/,
+            /\bplus\b/,
+          ],
           multiplier: 1,
           source: "published",
           sourceUrl: "https://x.ai/pricing",

@@ -40,7 +40,12 @@ const envelope: CredentialEnvelope = {
 const root = "https://site.invalid/v1";
 const source: ConnectionProviderSource = {
   routes: () => [
-    { protocol: "openai-chat", baseUrl: root, protocolVersion: null, bindingRevision: "b1" },
+    {
+      protocol: "openai-chat",
+      baseUrl: root,
+      protocolVersion: null,
+      bindingRevision: "b1",
+    },
   ],
   templateKind: () => "generic",
 };
@@ -58,7 +63,11 @@ const readers = new CatalogReaderPool(
         root,
         page: () => ({ relativePath: "public", query: {} }),
       },
-      { ...protocolRegistry.resolve("catalog", "openrouter-key"), protocol: "fictional-key", root },
+      {
+        ...protocolRegistry.resolve("catalog", "openrouter-key"),
+        protocol: "fictional-key",
+        root,
+      },
     ],
   ),
 );
@@ -74,7 +83,7 @@ function refresh(siteKeyCatalog?: string) {
     routes,
     policy,
     readers,
-    (fn) => fn(envelope),
+    fn => fn(envelope),
     undefined,
     source,
   );
@@ -108,12 +117,15 @@ describe("account discovery", () => {
       const isPublic = String(url).endsWith("/public");
       expect(new Headers(init?.headers).has("authorization")).toBe(!isPublic);
       if (isPublic)
-        return Response.json({ data: [{ id: "visible" }, { id: "private" }] }, { status });
-      return Response.json({ data: ids.map((id) => ({ id })) });
+        return Response.json(
+          { data: [{ id: "visible" }, { id: "private" }] },
+          { status },
+        );
+      return Response.json({ data: ids.map(id => ({ id })) });
     });
     for (const key of [undefined, "fictional-key"]) {
       const { batches } = await refresh(key);
-      expect(batches.map((b) => b.entries.map((m) => m.modelId))).toEqual([ids, ["visible"]]);
+      expect(batches.map(b => b.entries.map(m => m.modelId))).toEqual([ids, ["visible"]]);
     }
     ids = ["key-only"];
     status = 503;

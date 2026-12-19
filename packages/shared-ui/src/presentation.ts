@@ -146,7 +146,8 @@ export const ICON_ASSET_META: Readonly<Record<string, IconAssetMeta>> = {
     dark: kimiDarkIcon,
     kind: "self-backed",
     plate: "none",
-    source: "OmniRoute kimi-logomark-light.svg & kimi-logomark-dark.svg (MIT); unmodified",
+    source:
+      "OmniRoute kimi-logomark-light.svg & kimi-logomark-dark.svg (MIT); unmodified",
   },
   openrouter: {
     light: openrouterIcon,
@@ -164,7 +165,8 @@ export const ICON_ASSET_META: Readonly<Record<string, IconAssetMeta>> = {
     light: githubIcon,
     kind: "monochrome",
     plate: "theme",
-    source: "Primer Octicons mark-github-24.svg (MIT); monochrome fill set to currentColor",
+    source:
+      "Primer Octicons mark-github-24.svg (MIT); monochrome fill set to currentColor",
   },
   copilot: {
     light: copilotIcon,
@@ -177,7 +179,8 @@ export const ICON_ASSET_META: Readonly<Record<string, IconAssetMeta>> = {
     dark: opencodeDarkIcon,
     kind: "color",
     plate: "theme",
-    source: "opencode.ai/brand via ZCode model-provider-opencode-light/dark.svg; unmodified",
+    source:
+      "opencode.ai/brand via ZCode model-provider-opencode-light/dark.svg; unmodified",
   },
   newapi: {
     light: newapiIcon,
@@ -235,12 +238,17 @@ for (const meta of Object.values(ICON_ASSET_META)) {
   if (meta.dark && !assetUrlToMeta.has(meta.dark)) assetUrlToMeta.set(meta.dark, meta);
 }
 
-export function getIconAssetMeta(iconKey: string | null | undefined): IconAssetMeta | undefined {
+export function getIconAssetMeta(
+  iconKey: string | null | undefined,
+): IconAssetMeta | undefined {
   if (!iconKey || !Object.hasOwn(ICON_ASSET_META, iconKey)) return undefined;
   return ICON_ASSET_META[iconKey];
 }
 
-function resolveMetaSrc(meta: IconAssetMeta, scheme: ResolvedColorScheme = "light"): string {
+function resolveMetaSrc(
+  meta: IconAssetMeta,
+  scheme: ResolvedColorScheme = "light",
+): string {
   return scheme === "dark" && meta.dark ? meta.dark : meta.light;
 }
 
@@ -427,13 +435,13 @@ function toPresentation(
     mark: fallbackMark(name),
     icon,
     websiteUrl: offering.websiteUrl,
-    authMethods: offering.authMethods.map((method) => ({
+    authMethods: offering.authMethods.map(method => ({
       id: method.method,
       label: method.sourceLabel ?? authMethodLabel(method.method),
       interaction: method.interaction,
       ...(method.options?.length ? { options: method.options } : {}),
     })),
-    cliImportPath: offering.authMethods.find((method) => method.method === "cli-import")
+    cliImportPath: offering.authMethods.find(method => method.method === "cli-import")
       ?.sourcePathHint,
   };
 }
@@ -478,7 +486,9 @@ export function resolveAccountDisplay(
   const display = account.displayName.trim();
   const hasName = isConnection
     ? Boolean(display) && display !== masked && display !== LEGACY_API_KEY_PLACEHOLDER
-    : account.publicMetadata?.customDisplayName === true && Boolean(display) && display !== masked;
+    : account.publicMetadata?.customDisplayName === true &&
+      Boolean(display) &&
+      display !== masked;
   if (hasName) {
     return {
       primary: display,
@@ -493,7 +503,10 @@ export function resolveAccountDisplay(
 }
 
 /** 未知 offering 在展示层显式显示占位，不回退到第一个展示条目（§12.3）。 */
-const unknownPresentation = (offeringId: string, provider: string): ProviderPresentation => ({
+const unknownPresentation = (
+  offeringId: string,
+  provider: string,
+): ProviderPresentation => ({
   id: offeringId,
   provider,
   name: offeringId,
@@ -507,7 +520,7 @@ export function accountPresentation(
   catalog: readonly PublicProviderDescriptor[] | null | undefined,
 ): ProviderPresentation {
   for (const descriptor of catalog ?? []) {
-    const offering = descriptor.offerings.find((item) => item.id === account.offeringId);
+    const offering = descriptor.offerings.find(item => item.id === account.offeringId);
     if (offering) return toPresentation(offering, descriptor);
   }
   return unknownPresentation(account.offeringId, account.provider);

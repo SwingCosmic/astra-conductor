@@ -5,7 +5,10 @@ import type { ServiceResolver } from "../../services/registry.js";
 import { zaiDescriptor } from "./descriptor.js";
 import { GlmAccountProvisioner, GlmAdapter } from "./adapter.js";
 import { createGlmAuthFlow } from "./auth-flow.js";
-import { bigmodelCodingPlanModelPolicy, zaiCodingPlanModelPolicy } from "./model-policy.js";
+import {
+  bigmodelCodingPlanModelPolicy,
+  zaiCodingPlanModelPolicy,
+} from "./model-policy.js";
 
 /**
  * 智谱 / Z.ai 组合工厂：BigModel 与 Z.ai 共享同一实现，接入点差异（端点选择等）
@@ -23,7 +26,7 @@ export function createZaiProvider(services: ServiceResolver): ProviderContributi
   const authFlow = createGlmAuthFlow({
     adapter,
     provisioner,
-    readZCodeCredentials: (offeringId) =>
+    readZCodeCredentials: offeringId =>
       readZCodeCodingPlanApiKey(offeringId, {
         readText: files.readText,
         homeDirectory: environment.homeDirectory(),
@@ -38,7 +41,8 @@ export function createZaiProvider(services: ServiceResolver): ProviderContributi
     account: {
       providerId: "zai",
       supportedMethods: authFlow.supportedMethods,
-      startAuth: (offeringId, method, options) => authFlow.start(offeringId, method, options),
+      startAuth: (offeringId, method, options) =>
+        authFlow.start(offeringId, method, options),
     },
     usage: {
       providerId: "zai",

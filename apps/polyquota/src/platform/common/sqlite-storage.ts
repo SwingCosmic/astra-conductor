@@ -55,7 +55,9 @@ function parseJson<T>(value: string, label: string): T {
   try {
     return JSON.parse(value) as T;
   } catch (error) {
-    throw new AppError("storage", `${label} contains invalid JSON`, false, { cause: error });
+    throw new AppError("storage", `${label} contains invalid JSON`, false, {
+      cause: error,
+    });
   }
 }
 
@@ -96,7 +98,9 @@ export class SqliteStorage implements StoragePort {
       if (filename !== ":memory:") this.database.pragma("journal_mode = WAL");
       this.applyMigrations();
     } catch (error) {
-      throw new AppError("storage", "Unable to open the local database", false, { cause: error });
+      throw new AppError("storage", "Unable to open the local database", false, {
+        cause: error,
+      });
     }
   }
 
@@ -154,7 +158,8 @@ export class SqliteStorage implements StoragePort {
       const result = this.database
         .prepare("UPDATE accounts SET enabled = ?, updated_at = ? WHERE id = ?")
         .run(enabled ? 1 : 0, updatedAt, id);
-      if (result.changes !== 1) throw new AppError("validation", "Account does not exist");
+      if (result.changes !== 1)
+        throw new AppError("validation", "Account does not exist");
     },
     setDisplayName: (
       id: string,
@@ -176,7 +181,8 @@ export class SqliteStorage implements StoragePort {
           "UPDATE accounts SET display_name = ?, public_metadata = ?, updated_at = ? WHERE id = ?",
         )
         .run(displayName, JSON.stringify(nextMetadata), updatedAt, id);
-      if (result.changes !== 1) throw new AppError("validation", "Account does not exist");
+      if (result.changes !== 1)
+        throw new AppError("validation", "Account does not exist");
     },
     setCredentialState: (
       id: string,
@@ -186,7 +192,8 @@ export class SqliteStorage implements StoragePort {
       const result = this.database
         .prepare("UPDATE accounts SET credential_state = ?, updated_at = ? WHERE id = ?")
         .run(state, updatedAt, id);
-      if (result.changes !== 1) throw new AppError("validation", "Account does not exist");
+      if (result.changes !== 1)
+        throw new AppError("validation", "Account does not exist");
     },
     delete: (id: string): void => {
       this.database.prepare("DELETE FROM accounts WHERE id = ?").run(id);
@@ -250,9 +257,11 @@ export class SqliteStorage implements StoragePort {
     list: (accountId: string): NotificationState[] =>
       (
         this.database
-          .prepare("SELECT * FROM notification_states WHERE account_id = ? ORDER BY quota_key")
+          .prepare(
+            "SELECT * FROM notification_states WHERE account_id = ? ORDER BY quota_key",
+          )
           .all(accountId) as NotificationRow[]
-      ).map((row) => ({
+      ).map(row => ({
         accountId: row.account_id,
         quotaKey: row.quota_key,
         resetAt: row.reset_at,
@@ -307,7 +316,9 @@ export class SqliteStorage implements StoragePort {
       return this.database.transaction(operation)();
     } catch (error) {
       if (error instanceof AppError) throw error;
-      throw new AppError("storage", "Database transaction failed", false, { cause: error });
+      throw new AppError("storage", "Database transaction failed", false, {
+        cause: error,
+      });
     }
   }
 
@@ -331,7 +342,7 @@ export class SqliteStorage implements StoragePort {
         this.database
           .prepare("SELECT version, checksum FROM schema_migrations ORDER BY version")
           .all() as Array<{ version: number; checksum: string }>
-      ).map((entry) => [entry.version, entry.checksum]),
+      ).map(entry => [entry.version, entry.checksum]),
     );
     for (const migration of migrations) {
       const checksum = applied.get(migration.version);
@@ -342,7 +353,9 @@ export class SqliteStorage implements StoragePort {
       this.database.transaction(() => {
         this.database.exec(migration.sql);
         this.database
-          .prepare("INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (?, ?, ?)")
+          .prepare(
+            "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (?, ?, ?)",
+          )
           .run(migration.version, migration.checksum, new Date().toISOString());
       })();
     }

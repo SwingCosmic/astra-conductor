@@ -21,7 +21,7 @@ import {
 const sessions: AuthCoordinator[] = [];
 afterEach(async () => {
   await Promise.all(
-    sessions.splice(0).map(async (auth) => {
+    sessions.splice(0).map(async auth => {
       auth.cancelAll();
       await auth.drain();
     }),
@@ -33,7 +33,7 @@ function fixture(
   mutations?: CredentialMutationGate,
 ) {
   const storage = new MemoryStorage();
-  const descriptor = providerCatalog.find((item) => item.provider === "zai")!;
+  const descriptor = providerCatalog.find(item => item.provider === "zai")!;
   const account: Account = {
     id: "account-1",
     provider: "zai",
@@ -136,7 +136,9 @@ describe("common provider application and HTTP composition", () => {
       expect(await added.text()).not.toContain("fictional-secret");
       const list = await product.service.getSnapshot();
       expect(list.accounts).toHaveLength(1);
-      expect(list.connections[0]?.actions.refreshCredentials).toEqual({ state: "hidden" });
+      expect(list.connections[0]?.actions.refreshCredentials).toEqual({
+        state: "hidden",
+      });
       expect(product.vault.load).not.toHaveBeenCalled();
       expect(
         (
@@ -179,7 +181,9 @@ describe("common provider application and HTTP composition", () => {
       contextId: snapshot.backend.contextId,
     });
     expect(otherInstance.status).toBe(409);
-    expect(await otherInstance.json()).toMatchObject({ error: { code: "stale-context" } });
+    expect(await otherInstance.json()).toMatchObject({
+      error: { code: "stale-context" },
+    });
     product.switchBackend();
     expect(
       (
@@ -209,14 +213,19 @@ describe("common provider application and HTTP composition", () => {
     product.storage.accounts.save(product.account);
     product.switchBackend();
     const snapshot = await product.service.getSnapshot();
-    const context = { instanceId: snapshot.instanceId, contextId: snapshot.backend.contextId };
+    const context = {
+      instanceId: snapshot.instanceId,
+      contextId: snapshot.backend.contextId,
+    };
     for (const [path, request] of [
       ["/api/v1/accounts/account-1/set-enabled", { enabled: false }],
       ["/api/v1/accounts/account-1/refresh-credentials", {}],
     ] as const) {
       const response = await product.post(path, { ...context, ...request });
       expect(response.status).toBe(503);
-      expect(await response.json()).toMatchObject({ error: { code: "service-unavailable" } });
+      expect(await response.json()).toMatchObject({
+        error: { code: "service-unavailable" },
+      });
     }
     expect(product.vault.load).not.toHaveBeenCalled();
     expect(product.storage.accounts.get("account-1")?.enabled).toBe(true);
@@ -225,19 +234,27 @@ describe("common provider application and HTTP composition", () => {
       vaultDirectory: "C:/fictional-shared",
     });
     expect(unsupported.status).toBe(409);
-    expect(await unsupported.json()).toMatchObject({ error: { code: "capability-unavailable" } });
+    expect(await unsupported.json()).toMatchObject({
+      error: { code: "capability-unavailable" },
+    });
   });
 
   it("requires the deletion baseline and rejects a record changed after confirmation", async () => {
     const product = fixture();
     product.storage.accounts.save(product.account);
     const snapshot = await product.service.getSnapshot();
-    const context = { instanceId: snapshot.instanceId, contextId: snapshot.backend.contextId };
+    const context = {
+      instanceId: snapshot.instanceId,
+      contextId: snapshot.backend.contextId,
+    };
     const revision = snapshot.connections[0]!.recordRevision;
     const endpoint = "/api/v1/accounts/account-1/delete";
     expect((await product.post(endpoint, context)).status).toBe(400);
     await product.service.setAccountEnabled("account-1", false);
-    const stale = await product.post(endpoint, { ...context, expectedRecordRevision: revision });
+    const stale = await product.post(endpoint, {
+      ...context,
+      expectedRecordRevision: revision,
+    });
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ error: { code: "conflict" } });
     expect(product.storage.accounts.get("account-1")?.enabled).toBe(false);
@@ -259,7 +276,12 @@ describe("common provider application and HTTP composition", () => {
     product.storage.accounts.save(product.account);
     await mutations.freeze();
     const snapshot = await product.service.getSnapshot();
-    for (const action of ["startAuth", "deleteAccount", "setAccountEnabled", "refreshCredentials"])
+    for (const action of [
+      "startAuth",
+      "deleteAccount",
+      "setAccountEnabled",
+      "refreshCredentials",
+    ])
       expect(snapshot.actions[action]?.state).toBe("disabled");
     const response = await product.post("/api/v1/accounts/account-1/set-enabled", {
       instanceId: snapshot.instanceId,
@@ -273,7 +295,7 @@ describe("common provider application and HTTP composition", () => {
   it("serializes enable and deletion with credential refresh so late saves cannot overwrite account edits", async () => {
     const releases: (() => void)[] = [];
     const product = fixture(async (_account, envelope) => {
-      await new Promise<void>((resolve) => releases.push(resolve));
+      await new Promise<void>(resolve => releases.push(resolve));
       return { changed: true, envelope };
     });
     product.storage.accounts.save(product.account);
@@ -285,7 +307,7 @@ describe("common provider application and HTTP composition", () => {
       expiresAt: null,
       secrets: { apiKey: "fictional-secret" },
     });
-    product.vault.saveAccount = async (account) => {
+    product.vault.saveAccount = async account => {
       product.storage.accounts.save(account);
     };
     const refreshing = product.service.refreshCredentials("account-1");
@@ -305,7 +327,10 @@ describe("common provider application and HTTP composition", () => {
   it("uses the same strict validation and null response for credential routes", async () => {
     const product = fixture();
     const snapshot = await product.service.getSnapshot();
-    const context = { instanceId: snapshot.instanceId, contextId: snapshot.backend.contextId };
+    const context = {
+      instanceId: snapshot.instanceId,
+      contextId: snapshot.backend.contextId,
+    };
     const stale = await product.post("/api/v1/credential-sharing/install", {
       ...context,
       operationId: "retired-export",
@@ -341,7 +366,10 @@ describe("common provider application and HTTP composition", () => {
     product.storage.accounts.save(product.account);
     const snapshot = await product.service.getSnapshot();
     expect(snapshot.actions.renameAccount?.state).toBe("enabled");
-    const context = { instanceId: snapshot.instanceId, contextId: snapshot.backend.contextId };
+    const context = {
+      instanceId: snapshot.instanceId,
+      contextId: snapshot.backend.contextId,
+    };
 
     const renamed = await product.post("/api/v1/accounts/account-1/rename", {
       ...context,
@@ -365,7 +393,7 @@ describe("common provider application and HTTP composition", () => {
 
   it("recomputes masked API key and persists to credentials when editing a legacy Gemini connection", async () => {
     const storage = new MemoryStorage();
-    const googleDescriptor = providerCatalog.find((item) => item.provider === "google")!;
+    const googleDescriptor = providerCatalog.find(item => item.provider === "google")!;
     const registry = new ProviderRegistry([
       { descriptor: { ...googleDescriptor, capabilities: ["multiple-accounts"] } },
     ]);
@@ -446,8 +474,10 @@ describe("common provider application and HTTP composition", () => {
 
   it("syncs subscription account renames and clears through shared credentials", async () => {
     const storage = new MemoryStorage();
-    const descriptor = providerCatalog.find((item) => item.provider === "openai")!;
-    const registry = new ProviderRegistry([{ descriptor: { ...descriptor, capabilities: [] } }]);
+    const descriptor = providerCatalog.find(item => item.provider === "openai")!;
+    const registry = new ProviderRegistry([
+      { descriptor: { ...descriptor, capabilities: [] } },
+    ]);
     const auth = new AuthCoordinator(registry);
     sessions.push(auth);
     const setSharedDisplayName = vi.fn(async () => undefined);
@@ -492,13 +522,17 @@ describe("common provider application and HTTP composition", () => {
     await service.renameAccount(subAccount.id, "");
     expect(setSharedDisplayName).toHaveBeenNthCalledWith(2, subAccount.id, null);
     expect(storage.accounts.get(subAccount.id)?.displayName).toBe("sw***@gmail.com");
-    expect(storage.accounts.get(subAccount.id)?.publicMetadata.customDisplayName).toBeUndefined();
+    expect(
+      storage.accounts.get(subAccount.id)?.publicMetadata.customDisplayName,
+    ).toBeUndefined();
   });
 
   it("recomputes maskedIdentifier unconditionally when renaming an API-key subscription account", async () => {
     const storage = new MemoryStorage();
-    const descriptor = providerCatalog.find((item) => item.provider === "opencode")!;
-    const registry = new ProviderRegistry([{ descriptor: { ...descriptor, capabilities: [] } }]);
+    const descriptor = providerCatalog.find(item => item.provider === "opencode")!;
+    const registry = new ProviderRegistry([
+      { descriptor: { ...descriptor, capabilities: [] } },
+    ]);
     const auth = new AuthCoordinator(registry);
     sessions.push(auth);
     const envelope = {
@@ -512,7 +546,7 @@ describe("common provider application and HTTP composition", () => {
     const vault: CredentialService = {
       load: vi.fn(async () => envelope),
       save: vi.fn(async () => undefined),
-      saveAccount: vi.fn(async (acc) => {
+      saveAccount: vi.fn(async acc => {
         storage.accounts.save(acc);
       }),
     };

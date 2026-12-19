@@ -15,10 +15,13 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
   await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
+    directories
+      .splice(0)
+      .map(directory => rm(directory, { recursive: true, force: true })),
   );
 });
-const suite = process.platform === "win32" && process.arch === "x64" ? describe : describe.skip;
+const suite =
+  process.platform === "win32" && process.arch === "x64" ? describe : describe.skip;
 
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), "credential-host-compatibility-"));
@@ -47,7 +50,7 @@ async function fixture() {
     protocolMax: 1,
     storageMin: 1,
     storageMax: 1,
-    files: required.map((name) => ({
+    files: required.map(name => ({
       path: name,
       size: bytes.length,
       sha256: createHash("sha256").update(bytes).digest("hex"),
@@ -55,7 +58,7 @@ async function fixture() {
   };
   for (const directory of [installed, candidate]) {
     await mkdir(directory, { recursive: true });
-    await Promise.all(required.map((name) => writeFile(path.join(directory, name), bytes)));
+    await Promise.all(required.map(name => writeFile(path.join(directory, name), bytes)));
     await writeFile(path.join(directory, "component.json"), JSON.stringify(manifest));
   }
   async function saveInstalled(
@@ -99,7 +102,10 @@ suite("component compatibility preflight", () => {
     ]);
     const endpointFile = path.join(vault, "runtime", "endpoint.json");
     const running = () =>
-      writeFile(endpointFile, JSON.stringify({ generation: "generation-1", state: "READY" }));
+      writeFile(
+        endpointFile,
+        JSON.stringify({ generation: "generation-1", state: "READY" }),
+      );
     await Promise.all([
       writeFile(
         path.join(vault, "manifest.json"),
@@ -121,7 +127,9 @@ suite("component compatibility preflight", () => {
         stdin: new PassThrough(),
         kill: vi.fn(),
       });
-      const cmd = String(exe).endsWith("powershell.exe") ? "unprotect" : String(args?.[0]);
+      const cmd = String(exe).endsWith("powershell.exe")
+        ? "unprotect"
+        : String(args?.[0]);
       commands.push(cmd);
       child.stdin.on("finish", async () => {
         if (cmd === "ensure-running") await running();
@@ -158,7 +166,17 @@ suite("component compatibility preflight", () => {
         },
       } as unknown as BrokerClient;
     });
-    return { ...c, vault, file, endpointFile, clientId, vaultId, commands, pipe, clientDirectory };
+    return {
+      ...c,
+      vault,
+      file,
+      endpointFile,
+      clientId,
+      vaultId,
+      commands,
+      pipe,
+      clientDirectory,
+    };
   }
 
   it("authenticates a registered running vault without management calls and reuses its verifier only while a pipe is alive", async () => {
@@ -189,7 +207,9 @@ suite("component compatibility preflight", () => {
     const connection = await c.host.connect(c.vault, c.clientId, "desktop");
     try {
       c.pipe.mockRejectedValueOnce(new BrokerError("broker-disconnected"));
-      await expect(connection.call("createCredential", {})).rejects.toThrow("broker-disconnected");
+      await expect(connection.call("createCredential", {})).rejects.toThrow(
+        "broker-disconnected",
+      );
       await connection.call("createCredential", {});
       expect(c.commands).toEqual(["unprotect", "rpc", "rpc"]);
     } finally {
@@ -217,18 +237,20 @@ suite("component compatibility preflight", () => {
     const connect = c.pipe.getMockImplementation()!;
     let entered!: () => void;
     let release!: () => void;
-    const waiting = new Promise<void>((resolve) => {
+    const waiting = new Promise<void>(resolve => {
       entered = resolve;
     });
-    const pending = new Promise<void>((resolve) => {
+    const pending = new Promise<void>(resolve => {
       release = resolve;
     });
-    c.pipe.mockImplementationOnce(async (identity) => {
+    c.pipe.mockImplementationOnce(async identity => {
       entered();
       await pending;
       return connect(identity);
     });
-    const opening = c.host.connect(c.vault, c.clientId, "instance", { existingGrantOnly: true });
+    const opening = c.host.connect(c.vault, c.clientId, "instance", {
+      existingGrantOnly: true,
+    });
     await waiting;
     await c.host.forgetGrant(c.vaultId, c.clientId);
     release();
@@ -240,9 +262,9 @@ suite("component compatibility preflight", () => {
     const c = await runningVault();
     const first = await c.host.connect(c.vault, c.clientId, "instance");
     await c.host.forgetGrant(c.vaultId, c.clientId);
-    await expect(first.call("getCredential", { credentialId: "account" })).rejects.toThrow(
-      "access-denied",
-    );
+    await expect(
+      first.call("getCredential", { credentialId: "account" }),
+    ).rejects.toThrow("access-denied");
     expect(c.commands).toEqual(["unprotect"]);
   });
   it("reports old registered components as incompatible with version and location, without starting processes", async () => {
@@ -254,9 +276,9 @@ suite("component compatibility preflight", () => {
       installationDirectory: c.installed,
       installedApiLevel: null,
     });
-    await expect(c.host.connect(path.join(c.root, "vault"), "client", "instance")).rejects.toThrow(
-      "component-incompatible",
-    );
+    await expect(
+      c.host.connect(path.join(c.root, "vault"), "client", "instance"),
+    ).rejects.toThrow("component-incompatible");
     expect(spawn).not.toHaveBeenCalled();
   });
 
@@ -367,7 +389,7 @@ suite("component compatibility preflight", () => {
     let active = 0;
     let maxActive = 0;
     let releaseStatus!: () => void;
-    const statusGate = new Promise<void>((resolve) => {
+    const statusGate = new Promise<void>(resolve => {
       releaseStatus = resolve;
     });
     vi.mocked(spawn).mockImplementation((_exe, args) => {
@@ -396,10 +418,10 @@ suite("component compatibility preflight", () => {
     });
     const status = c.host.status(path.join(c.root, "vault"));
     while (vi.mocked(spawn).mock.calls.length < 1)
-      await new Promise((resolve) => setTimeout(resolve, 1));
+      await new Promise(resolve => setTimeout(resolve, 1));
     expect(spawn).toHaveBeenCalledOnce();
     const installing = c.host.install();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise(resolve => setTimeout(resolve, 50));
     expect(spawn).toHaveBeenCalledOnce();
     releaseStatus();
     await expect(status).resolves.toEqual({

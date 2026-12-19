@@ -22,7 +22,7 @@ function run(args) {
       windowsHide: true,
     });
     child.once("error", reject);
-    child.once("exit", (code) => resolve(code ?? 1));
+    child.once("exit", code => resolve(code ?? 1));
   });
 }
 

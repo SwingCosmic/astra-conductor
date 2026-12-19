@@ -5,7 +5,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Hono } from "hono";
 import type { BrokerHost } from "@astra-conductor/credentials/host/windows";
-import { StartupGateController, StartupUpgradeRunner } from "@astra-conductor/core/internal";
+import {
+  StartupGateController,
+  StartupUpgradeRunner,
+} from "@astra-conductor/core/internal";
 import { createGraphServices, type GraphServices } from "../../server/services.js";
 import { createGraphHonoApp } from "../../server/create-hono-app.js";
 import { createGraphAgentUpgradePlan } from "../../server/startup/graph-agent-upgrader.js";
@@ -31,7 +34,10 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
   const port = options.port ?? Number(env.GRAPH_AGENT_PORT ?? 4878);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new Error("Invalid GraphAgent port");
-  const directory = graphProfileDirectory(options.directory ?? env.GRAPH_AGENT_DATA_DIR, env);
+  const directory = graphProfileDirectory(
+    options.directory ?? env.GRAPH_AGENT_DATA_DIR,
+    env,
+  );
   const release = claimGraphProfile(directory);
   let resolved: ReturnType<typeof resolveWebBrokerBinding>;
   try {
@@ -47,7 +53,7 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
   let stopped = false;
 
   const startupGate = new StartupGateController({
-    execute: async (emitter) => {
+    execute: async emitter => {
       const host = options.host ?? createGraphBrokerHost(directory, true);
       const runner = new StartupUpgradeRunner(
         createGraphAgentUpgradePlan({
@@ -66,17 +72,22 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
                 fetch: (input, init) => {
                   const request = new Request(input, init);
                   const modelCall =
-                    request.method === "POST" && isNativeChatPath(new URL(request.url).pathname);
+                    request.method === "POST" &&
+                    isNativeChatPath(new URL(request.url).pathname);
                   return fetch(request, {
                     signal: AbortSignal.any(
                       modelCall
                         ? [request.signal, controller.signal]
-                        : [request.signal, controller.signal, AbortSignal.timeout(30_000)],
+                        : [
+                            request.signal,
+                            controller.signal,
+                            AbortSignal.timeout(30_000),
+                          ],
                     ),
                   });
                 },
               },
-              files: { readText: (filename) => readFile(filename, "utf8") },
+              files: { readText: filename => readFile(filename, "utf8") },
               callbackServer: { start: startOAuthCallbackServer },
               authorization: { present: async () => "awaiting-user" },
               brokerBinding: resolved.binding,
@@ -105,7 +116,7 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
           overrideGlobalObjects: false,
           hostname: "127.0.0.1",
           port,
-          fetch: (request) => {
+          fetch: request => {
             const url = new URL(request.url);
             const origin = request.headers.get("origin");
             if (
@@ -161,7 +172,7 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
       stopping ??= (async () => {
         stopped = true;
         const closed = new Promise<void>((resolve, reject) =>
-          server.close((error) => (error ? reject(error) : resolve())),
+          server.close(error => (error ? reject(error) : resolve())),
         );
         controller.abort();
         startupGate.dispose();

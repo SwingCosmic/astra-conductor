@@ -4,7 +4,12 @@ import type { JsonValue } from "./model.js";
 /** A local, declarative chat rule for one offering endpoint. */
 export interface ModelRequestRule {
   operation: "chat";
-  defaults?: { temperature?: number; topP?: number; maxOutputTokens?: number; effort?: string };
+  defaults?: {
+    temperature?: number;
+    topP?: number;
+    maxOutputTokens?: number;
+    effort?: string;
+  };
   byModel?: Record<string, Omit<ModelRequestRule, "byModel" | "operation" | "models">>;
   models?: string[];
   aliases?: Record<string, string>;
@@ -52,7 +57,7 @@ function cleanBody(value: unknown, depth: number): JsonValue {
   )
     return value;
   if (Array.isArray(value) && value.length <= 64)
-    return value.map((item) => cleanBody(item, depth + 1));
+    return value.map(item => cleanBody(item, depth + 1));
   const row = object(value, "requestRule.body");
   return Object.fromEntries(
     Object.entries(row).map(([name, item]) => {
@@ -89,7 +94,10 @@ function strings(value: unknown): string[] {
 }
 function map(value: unknown) {
   return Object.fromEntries(
-    Object.entries(object(value, "requestRule")).map(([k, v]) => [identifier(k), identifier(v)]),
+    Object.entries(object(value, "requestRule")).map(([k, v]) => [
+      identifier(k),
+      identifier(v),
+    ]),
   );
 }
 export function parseModelRequestRule(
@@ -115,11 +123,16 @@ export function parseModelRequestRule(
     ],
     "requestRule",
   );
-  if (row.operation !== "chat" || JSON.stringify(row).length > 32768) return fail("requestRule");
+  if (row.operation !== "chat" || JSON.stringify(row).length > 32768)
+    return fail("requestRule");
   const rule: ModelRequestRule = { operation: "chat" };
   if (row.defaults !== undefined) {
     const defaults = object(row.defaults, "requestRule.defaults");
-    exact(defaults, ["temperature", "topP", "maxOutputTokens", "effort"], "requestRule.defaults");
+    exact(
+      defaults,
+      ["temperature", "topP", "maxOutputTokens", "effort"],
+      "requestRule.defaults",
+    );
     rule.defaults = {};
     for (const field of ["temperature", "topP", "maxOutputTokens"] as const) {
       const v = defaults[field];
@@ -142,7 +155,8 @@ export function parseModelRequestRule(
     rule.byModel = Object.fromEntries(
       Object.entries(object(row.byModel, "requestRule.byModel")).map(([model, raw]) => {
         const specific = object(raw, "requestRule.byModel");
-        if ("operation" in specific || "models" in specific) return fail("requestRule.byModel");
+        if ("operation" in specific || "models" in specific)
+          return fail("requestRule.byModel");
         const { operation: _, ...values } = parseModelRequestRule(
           { ...specific, operation: "chat" },
           parseHeaders,
@@ -163,7 +177,7 @@ export function parseModelRequestRule(
     rule.modelTemplate = row.modelTemplate;
   }
   if (row.consume !== undefined)
-    rule.consume = strings(row.consume).map((k) => {
+    rule.consume = strings(row.consume).map(k => {
       if (
         (k !== "effort" && k !== "window") ||
         !rule.modelTemplate?.includes(k === "effort" ? "{effort}" : "{windowLabel}")
@@ -171,7 +185,8 @@ export function parseModelRequestRule(
         return fail("requestRule.consume");
       return k;
     });
-  if (!nested && rule.modelTemplate && !rule.targets?.length) return fail("requestRule.targets");
+  if (!nested && rule.modelTemplate && !rule.targets?.length)
+    return fail("requestRule.targets");
   for (const key of Object.keys(rule.aliases ?? {})) {
     const seen = new Set<string>();
     let id = key;
@@ -180,7 +195,12 @@ export function parseModelRequestRule(
       seen.add(id);
       id = rule.aliases[id]!;
     }
-    if (!nested && !rule.modelTemplate && rule.targets?.length && !rule.targets.includes(id))
+    if (
+      !nested &&
+      !rule.modelTemplate &&
+      rule.targets?.length &&
+      !rule.targets.includes(id)
+    )
       return fail("requestRule.targets");
   }
   if (row.body !== undefined) rule.body = parseModelExtensionBody(row.body);

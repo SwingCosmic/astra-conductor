@@ -19,7 +19,7 @@ export interface SystemNotificationPort {
 function shouldNotify(storage: StoragePort, candidate: NotificationCandidate): boolean {
   const previous = storage.notifications
     .list(candidate.accountId)
-    .find((item) => item.quotaKey === candidate.quotaKey);
+    .find(item => item.quotaKey === candidate.quotaKey);
   return (
     !previous ||
     !previous.deliveryConfirmed ||
@@ -48,7 +48,8 @@ export class PollingService {
   }
 
   refresh(accountId: string): Promise<RefreshOutcome> {
-    if (!this.accepting) return Promise.reject(new AppError("service-unavailable", "轮询已停止"));
+    if (!this.accepting)
+      return Promise.reject(new AppError("service-unavailable", "轮询已停止"));
     return this.track(this.performRefresh(accountId));
   }
 
@@ -59,18 +60,20 @@ export class PollingService {
   }
 
   refreshCredentials(accountId: string): Promise<CredentialRefreshOutcome> {
-    if (!this.accepting) return Promise.reject(new AppError("service-unavailable", "轮询已停止"));
+    if (!this.accepting)
+      return Promise.reject(new AppError("service-unavailable", "轮询已停止"));
     return this.track(this.coordinator.refreshCredentials(accountId));
   }
 
   refreshAll(): Promise<RefreshOutcome[]> {
-    if (!this.accepting) return Promise.reject(new AppError("service-unavailable", "轮询已停止"));
+    if (!this.accepting)
+      return Promise.reject(new AppError("service-unavailable", "轮询已停止"));
     return this.track(this.performRefreshAll());
   }
 
   private async performRefreshAll(): Promise<RefreshOutcome[]> {
     const outcomes = await this.coordinator.refreshAll();
-    await Promise.all(outcomes.map((outcome) => this.notify(outcome)));
+    await Promise.all(outcomes.map(outcome => this.notify(outcome)));
     return outcomes;
   }
 
@@ -107,7 +110,7 @@ export class PollingService {
               : display.primary,
             body: `剩余额度 ${candidate.remainingPercentage.toFixed(0)}%`,
           })
-          .then((delivered) => {
+          .then(delivered => {
             if (!delivered) return;
             this.storage.notifications.save({
               accountId: candidate.accountId,

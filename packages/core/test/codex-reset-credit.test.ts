@@ -80,7 +80,7 @@ describe("codex reset credit redemption", () => {
       adapterWith(fetchImpl).redeemResetCard(account, envelope, { kind: "aggregate" }),
     ).resolves.toBeUndefined();
 
-    const consume = calls.find((call) => call.url.endsWith("/consume"));
+    const consume = calls.find(call => call.url.endsWith("/consume"));
     expect(consume).toBeDefined();
     const body = JSON.parse(String(consume!.init?.body)) as Record<string, string>;
     expect(body.credit_id).toBe("c-sooner");
@@ -108,7 +108,7 @@ describe("codex reset credit redemption", () => {
     ).resolves.toBeUndefined();
 
     const body = JSON.parse(
-      String(calls.find((call) => call.url.endsWith("/consume"))!.init?.body),
+      String(calls.find(call => call.url.endsWith("/consume"))!.init?.body),
     ) as Record<string, string>;
     expect(body.credit_id).toBe("c-later");
   });
@@ -135,10 +135,12 @@ describe("codex reset credit redemption", () => {
       },
     });
 
-    await adapterWith(fetchImpl).redeemResetCard(account, envelope, { kind: "aggregate" });
+    await adapterWith(fetchImpl).redeemResetCard(account, envelope, {
+      kind: "aggregate",
+    });
 
     const body = JSON.parse(
-      String(calls.find((call) => call.url.endsWith("/consume"))!.init?.body),
+      String(calls.find(call => call.url.endsWith("/consume"))!.init?.body),
     ) as Record<string, string>;
     expect(body.credit_id).toBe("c-valid");
   });
@@ -159,7 +161,7 @@ describe("codex reset credit redemption", () => {
       fetchImpl: chosen.fetchImpl,
     });
     const chosenBody = JSON.parse(
-      String(chosen.calls.find((call) => call.url.endsWith("/consume"))!.init?.body),
+      String(chosen.calls.find(call => call.url.endsWith("/consume"))!.init?.body),
     ) as Record<string, string>;
     expect(chosenBody.credit_id).toBe("c-later");
 
@@ -208,11 +210,17 @@ describe("codex reset credit redemption", () => {
     const { fetchImpl } = resetCreditFetch({});
     const foreign = { ...account, provider: "glm" as const };
     await expect(
-      adapterWith(fetchImpl).redeemResetCard(foreign, envelope, { kind: "item", itemId: "x" }),
+      adapterWith(fetchImpl).redeemResetCard(foreign, envelope, {
+        kind: "item",
+        itemId: "x",
+      }),
     ).rejects.toThrow("只有 Codex 账号支持使用重置额度");
     const secretless = { ...envelope, secrets: {} };
     await expect(
-      adapterWith(fetchImpl).redeemResetCard(account, secretless, { kind: "item", itemId: "x" }),
+      adapterWith(fetchImpl).redeemResetCard(account, secretless, {
+        kind: "item",
+        itemId: "x",
+      }),
     ).rejects.toThrow("Codex 访问令牌不可用");
   });
 
@@ -291,11 +299,13 @@ describe("codex reset credit redemption", () => {
     const snapshot = await adapterWith(fetchImpl).fetchUsage(account, envelope);
 
     expect(snapshot.resetCredits).toEqual({ kind: "itemized", items: [] });
-    expect(urls.some((url) => url.endsWith("/rate-limit-reset-credits"))).toBe(false);
+    expect(urls.some(url => url.endsWith("/rate-limit-reset-credits"))).toBe(false);
   });
 
   it("rejects aggregate redemptions for unknown credit types", async () => {
-    const { fetchImpl } = resetCreditFetch({ credits: { credits: [{ credit_id: "c-1" }] } });
+    const { fetchImpl } = resetCreditFetch({
+      credits: { credits: [{ credit_id: "c-1" }] },
+    });
 
     await expect(
       adapterWith(fetchImpl).redeemResetCard(account, envelope, {

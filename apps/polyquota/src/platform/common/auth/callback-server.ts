@@ -21,7 +21,7 @@ export const startOAuthCallbackServer: StartOAuthCallbackServer = ({
       response.writeHead(result.status, { "Content-Type": "text/html; charset=utf-8" });
       response.end(result.body);
     });
-    server.once("error", (error) => {
+    server.once("error", error => {
       if (!server.listening) {
         reject(error);
         return;

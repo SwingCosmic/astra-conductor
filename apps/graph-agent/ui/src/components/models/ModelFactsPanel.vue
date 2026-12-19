@@ -125,8 +125,8 @@ const support = computed(() => props.detail.endpointSupport);
 const compatibleEndpoints = computed(() => {
   if (props.typeDraft && props.candidateEntry) {
     return props.accountCatalog.endpoints
-      .filter((ep) => ep.modelType === modelType.value && !ep.hidden)
-      .map((ep) => ({
+      .filter(ep => ep.modelType === modelType.value && !ep.hidden)
+      .map(ep => ({
         protocol: ep.protocol,
         protocolFamily: ep.protocolFamily,
         bindingRevision: ep.bindingRevision,
@@ -136,21 +136,21 @@ const compatibleEndpoints = computed(() => {
 });
 
 const endpointGroups = computed(() => [
-  ...new Set(compatibleEndpoints.value.map((e) => e.protocolFamily)),
+  ...new Set(compatibleEndpoints.value.map(e => e.protocolFamily)),
 ]);
 
 const chosen = computed<EndpointProtocol[]>(() => {
   if (Array.isArray(selection.value)) return selection.value;
   if (selection.value === null) {
     return (support.value.inheritedEndpoints ?? support.value.autoAvailableEndpoints).map(
-      (e) => e.protocol,
+      e => e.protocol,
     );
   }
   if (props.typeDraft) {
-    const compat = compatibleEndpoints.value.map((e) => e.protocol);
+    const compat = compatibleEndpoints.value.map(e => e.protocol);
     return compat.length ? compat : [activeProtocol.value];
   }
-  return support.value.effectiveEndpoints.map((e) => e.protocol);
+  return support.value.effectiveEndpoints.map(e => e.protocol);
 });
 
 const selectionMode = computed(() => {
@@ -192,7 +192,7 @@ const targetBarEndpoints = computed(() => {
       ordered.push(p);
     }
   }
-  return ordered.map((protocol) => ({
+  return ordered.map(protocol => ({
     protocol,
     label: endpointLabel(protocol),
     overridden: props.detail.overriddenProtocols.includes(protocol),
@@ -202,11 +202,11 @@ const targetBarEndpoints = computed(() => {
 
 watch(
   targetBarEndpoints,
-  (list) => {
+  list => {
     if (
       editTarget.value !== "shared" &&
       !dirty.value &&
-      !list.some((ep) => ep.protocol === editTarget.value)
+      !list.some(ep => ep.protocol === editTarget.value)
     ) {
       editTarget.value = "shared";
     }
@@ -221,7 +221,8 @@ async function switchEditTarget(next: "shared" | EndpointProtocol) {
 }
 
 const editorBreadcrumb = computed(() => {
-  const targetText = editTarget.value === "shared" ? "公共配置" : endpointLabel(editTarget.value);
+  const targetText =
+    editTarget.value === "shared" ? "公共配置" : endpointLabel(editTarget.value);
   return [props.breadcrumb, targetText].filter(Boolean).join(" / ");
 });
 
@@ -266,7 +267,7 @@ const factsDirtyCount = computed(
     (familyDraft.value !== undefined ? 1 : 0) +
     (preset.value !== undefined ? 1 : 0) +
     (overRemote.value !== undefined
-      ? defaults.value.presetOverRemote.filter((k) => !overRemote.value?.includes(k)).length
+      ? defaults.value.presetOverRemote.filter(k => !overRemote.value?.includes(k)).length
       : 0),
 );
 const paramsDirtyCount = computed(() => Object.keys(params.value).length);
@@ -292,7 +293,9 @@ function tabDirtyCount(id: "facts" | "parameters" | "prices") {
 }
 
 const ownFamilyOverride = computed<string | null>(() =>
-  props.detail.familySource === props.scope ? (props.detail.familyOverride ?? null) : null,
+  props.detail.familySource === props.scope
+    ? (props.detail.familyOverride ?? null)
+    : null,
 );
 
 const effectiveSharedFamilyPayload = computed<string | null>(() =>
@@ -302,7 +305,7 @@ const effectiveSharedFamilyPayload = computed<string | null>(() =>
 const previewAutoFamily = computed<string | null>(() => {
   if (preset.value === undefined) return props.detail.autoFamily ?? null;
   if (preset.value) {
-    const matched = props.snapshot.presets.find((item) => item.key === preset.value);
+    const matched = props.snapshot.presets.find(item => item.key === preset.value);
     if (matched) return matched.family ?? null;
     return props.detail.autoFamily ?? null;
   }
@@ -320,7 +323,7 @@ const effectiveFamilyIconKey = computed<string | null>(() => {
   const name = effectiveFamilyName.value;
   if (!name) return null;
   const found = (props.snapshot.families ?? []).find(
-    (item) => item.name.toLowerCase() === name.toLowerCase(),
+    item => item.name.toLowerCase() === name.toLowerCase(),
   );
   if (found) return found.iconKey;
   return name === props.detail.family ? (props.detail.familyIconKey ?? null) : null;
@@ -346,7 +349,10 @@ const familySelectOptions = computed<RichSelectOption[]>(() => {
     });
   }
   const current = familySelectValue.value;
-  if (current && !families.some((item) => item.name.toLowerCase() === current.toLowerCase())) {
+  if (
+    current &&
+    !families.some(item => item.name.toLowerCase() === current.toLowerCase())
+  ) {
     options.push({ value: current, label: current, showMark: true });
   }
   return options;
@@ -354,7 +360,11 @@ const familySelectOptions = computed<RichSelectOption[]>(() => {
 
 const familyFieldSource = computed(() => {
   if (familyDraft.value !== undefined) {
-    return familyDraft.value ? "用户覆盖" : previewAutoFamily.value ? "自动匹配" : "未匹配";
+    return familyDraft.value
+      ? "用户覆盖"
+      : previewAutoFamily.value
+        ? "自动匹配"
+        : "未匹配";
   }
   if (props.detail.familySource === "account") {
     return props.scope === "account" ? "用户覆盖" : "账号覆盖";
@@ -392,20 +402,21 @@ const presetOptions = computed<RichSelectOption[]>(() => {
   const family =
     modelFamily(cur.selection.modelId, presets) ??
     (cur.presetPrefixMatch
-      ? presets.find((item) => item.key === cur.presetKey)?.family
+      ? presets.find(item => item.key === cur.presetKey)?.family
       : undefined);
-  const candidates = presets.filter((item) => item.operations.includes(cur.operation));
-  if (family) candidates.sort((a, b) => Number(b.family === family) - Number(a.family === family));
+  const candidates = presets.filter(item => item.operations.includes(cur.operation));
+  if (family)
+    candidates.sort((a, b) => Number(b.family === family) - Number(a.family === family));
   const options: RichSelectOption[] = [{ value: "", label: "自动匹配" }];
   if (
     cur.presetKey &&
     cur.presetDisplayName &&
-    !presets.some((item) => item.key === cur.presetKey)
+    !presets.some(item => item.key === cur.presetKey)
   ) {
     options.push({ value: cur.presetKey, label: cur.presetDisplayName });
   }
   return options.concat(
-    candidates.map((item) => ({
+    candidates.map(item => ({
       value: item.key,
       label: item.displayName,
       searchText: item.modelId,
@@ -415,22 +426,28 @@ const presetOptions = computed<RichSelectOption[]>(() => {
 });
 
 function factChoiceOptions(field: keyof ModelFacts): RichSelectOption[] {
-  return choices(field).map((v) => ({ value: v, label: valueLabels[v] ?? v }));
+  return choices(field).map(v => ({ value: v, label: valueLabels[v] ?? v }));
 }
 const defaultEffortOptions = computed<RichSelectOption[]>(() => [
   { value: "", label: "未知" },
-  ...choices("defaultEffort").map((v) => ({ value: v, label: formatEffortLabel(v) })),
+  ...choices("defaultEffort").map(v => ({ value: v, label: formatEffortLabel(v) })),
 ]);
 
 const effortChoiceOptions = computed<RichSelectOption[]>(() => [
   { value: "", label: "协议默认" },
-  ...effortChoices.value.map((choice) => ({ value: choice, label: formatEffortLabel(choice) })),
+  ...effortChoices.value.map(choice => ({
+    value: choice,
+    label: formatEffortLabel(choice),
+  })),
 ]);
 
 function paramChoiceOptions(k: keyof ModelParameters): RichSelectOption[] {
   return [
     { value: "", label: "协议默认" },
-    ...paramChoices(k).map((choice) => ({ value: choice, label: valueLabels[choice] ?? choice })),
+    ...paramChoices(k).map(choice => ({
+      value: choice,
+      label: valueLabels[choice] ?? choice,
+    })),
   ];
 }
 
@@ -440,13 +457,17 @@ const stale = computed(
     packRevision.value !== props.snapshot.pack.active,
 );
 const own = computed(() =>
-  props.scope === "account" ? entry.value.accountOverrides : entry.value.offeringOverrides,
+  props.scope === "account"
+    ? entry.value.accountOverrides
+    : entry.value.offeringOverrides,
 );
-const locked = computed(() => props.readonly || entry.value.actions.edit.state !== "enabled");
+const locked = computed(
+  () => props.readonly || entry.value.actions.edit.state !== "enabled",
+);
 
 watch(
   () => (!locked.value && entry.value.presetPrefixMatch ? entry.value.presetKey : null),
-  (key) => {
+  key => {
     if (key && preset.value === undefined) preset.value = key;
   },
   { immediate: true },
@@ -501,7 +522,8 @@ function overrideSource(scope: "account" | "offering") {
 
 function parameterSource(k: keyof ModelParameters) {
   const change = params.value[k];
-  if (change?.operation === "set") return editTarget.value === "shared" ? "用户覆盖" : "端点覆盖";
+  if (change?.operation === "set")
+    return editTarget.value === "shared" ? "用户覆盖" : "端点覆盖";
   const src = (change ? inherited.value : defaults.value)?.parameterSources[k];
   if (src === "account" || src === "offering") return overrideSource(src);
   if (isCall(k) && !src) return "未设置";
@@ -526,7 +548,9 @@ function choices(k: keyof ModelFacts): string[] {
       return [
         ...new Set(
           [
-            ...(Array.isArray(fact("effortLevels")) ? (fact("effortLevels") as string[]) : []),
+            ...(Array.isArray(fact("effortLevels"))
+              ? (fact("effortLevels") as string[])
+              : []),
             String(fact(k) ?? ""),
           ].filter(Boolean),
         ),
@@ -539,24 +563,31 @@ function choices(k: keyof ModelFacts): string[] {
 type Fact = keyof ModelFacts;
 type Param = keyof ModelParameters;
 
-const inputs = computed(() => listValue("inputModalities") ?? [primary.value.primaryInput]);
+const inputs = computed(
+  () => listValue("inputModalities") ?? [primary.value.primaryInput],
+);
 const outputs = computed(() => [
   primary.value.primaryOutput,
-  ...(listValue("outputModalities") ?? []).filter((x) => x !== primary.value.primaryOutput),
+  ...(listValue("outputModalities") ?? []).filter(x => x !== primary.value.primaryOutput),
 ]);
 
 function fact(k: Fact): ModelFacts[Fact] {
-  if (k === "vision" && edits.value.inputModalities?.operation === "clear" && inherited.value)
+  if (
+    k === "vision" &&
+    edits.value.inputModalities?.operation === "clear" &&
+    inherited.value
+  )
     return inherited.value.fields.vision.value;
   if (k === "vision" && pending("inputModalities")) {
     return !inputs.value.length
       ? "unknown"
-      : inputs.value.some((v) => v === "image" || v === "video")
+      : inputs.value.some(v => v === "image" || v === "video")
         ? "supported"
         : "unsupported";
   }
   const v = edits.value[k];
-  if (v) return v.operation === "set" ? v.value : (inherited.value?.fields[k].value ?? null);
+  if (v)
+    return v.operation === "set" ? v.value : (inherited.value?.fields[k].value ?? null);
   if (pending(k)) return entry.value.routeFacts[k] ?? null;
   return defaults.value.fields[k].value;
 }
@@ -569,7 +600,8 @@ function fieldSource(k: Fact): string {
   }
   if (!edits.value[k] && pending(k)) return factSourceLabels.remote;
   const src = factOrigin(k);
-  if (src?.scope === "offering" || src?.scope === "account") return overrideSource(src.scope);
+  if (src?.scope === "offering" || src?.scope === "account")
+    return overrideSource(src.scope);
   if (src?.kind === "type" && (k === "inputModalities" || k === "outputModalities"))
     return "类型默认";
   if (k === "asyncMode" && !src) return "协议默认";
@@ -591,12 +623,15 @@ const typeSource = computed(() => {
 });
 
 function tone(source: string) {
-  if (source === "用户覆盖" || source === "端点覆盖" || source === "手工确认") return "local";
+  if (source === "用户覆盖" || source === "端点覆盖" || source === "手工确认")
+    return "local";
   if (["型号预置", "系列参考", "型号建议", "预置报价"].includes(source)) return "preset";
   return "neutral";
 }
 
-const fixedTask = computed(() => modelEndpointDescriptor(activeProtocol.value).result === "task");
+const fixedTask = computed(
+  () => modelEndpointDescriptor(activeProtocol.value).result === "task",
+);
 
 function disabled(k: Fact) {
   return locked.value || busy.value || readonlyFact(k);
@@ -661,8 +696,11 @@ const groups = computed(() => {
     },
   ];
   return all
-    .map((g) => ({ ...g, keys: g.keys.filter((k) => factRole(modelType.value, k) !== "hidden") }))
-    .filter((g) => g.keys.length);
+    .map(g => ({
+      ...g,
+      keys: g.keys.filter(k => factRole(modelType.value, k) !== "hidden"),
+    }))
+    .filter(g => g.keys.length);
 });
 
 function unknownValue(k: Fact) {
@@ -683,7 +721,7 @@ function toggleModality(side: "input" | "output", v: string) {
   const k = side === "input" ? "inputModalities" : "outputModalities";
   if (disabled(k) || (side === "output" && v === primary.value.primaryOutput)) return;
   const a = side === "input" ? inputs.value : outputs.value;
-  setFact(k, a.includes(v) ? a.filter((x) => x !== v) : [...a, v]);
+  setFact(k, a.includes(v) ? a.filter(x => x !== v) : [...a, v]);
 }
 function factOrigin(k: keyof ModelFacts) {
   if (edits.value[k]?.operation === "clear") return inherited.value?.fields[k].source;
@@ -692,10 +730,14 @@ function factOrigin(k: keyof ModelFacts) {
 }
 function factDetails(k: keyof ModelFacts) {
   const s = factOrigin(k === "vision" ? "inputModalities" : k);
-  return s ? [s.revision, s.checkedAt, s.referenceUrl].filter(Boolean).join(" · ") : undefined;
+  return s
+    ? [s.revision, s.checkedAt, s.referenceUrl].filter(Boolean).join(" · ")
+    : undefined;
 }
 
-const overRemoteActive = computed(() => overRemote.value ?? defaults.value.presetOverRemote);
+const overRemoteActive = computed(
+  () => overRemote.value ?? defaults.value.presetOverRemote,
+);
 
 function overRemoteResettable(k: keyof ModelFacts) {
   return (
@@ -728,12 +770,13 @@ function reset(k: keyof ModelFacts) {
   }
   if (pending(k)) {
     const next = [...overRemoteActive.value, k];
-    overRemote.value = next.length === defaults.value.presetOverRemote.length ? undefined : next;
+    overRemote.value =
+      next.length === defaults.value.presetOverRemote.length ? undefined : next;
   } else if (Object.hasOwn(own.value.facts, k)) {
     edits.value[k] = { field: k, operation: "clear" };
     void previewInheritance();
   } else if (overRemoteResettable(k)) {
-    overRemote.value = overRemoteActive.value.filter((x) => x !== k);
+    overRemote.value = overRemoteActive.value.filter(x => x !== k);
   }
 }
 
@@ -753,19 +796,24 @@ async function previewInheritance(nextPreset?: string | null) {
       rateCard: undefined,
     };
     const clears = {
-      changes: request.changes.filter((c) => c.operation === "clear"),
-      parameterChanges: request.parameterChanges.filter((c) => c.operation === "clear"),
-      priceChanges: request.priceChanges.filter((c) => c.operation === "clear"),
+      changes: request.changes.filter(c => c.operation === "clear"),
+      parameterChanges: request.parameterChanges.filter(c => c.operation === "clear"),
+      priceChanges: request.priceChanges.filter(c => c.operation === "clear"),
     };
     const hasClears =
-      clears.changes.length + clears.parameterChanges.length + clears.priceChanges.length > 0;
+      clears.changes.length +
+        clears.parameterChanges.length +
+        clears.priceChanges.length >
+      0;
     const matched = switchingPreset ? await service.previewModelDraft(base) : undefined;
     if (!alive || locked.value) return;
     if (matched && !matched.ok) {
       report(matched.error);
       return;
     }
-    const cleared = hasClears ? await service.previewModelDraft({ ...base, ...clears }) : undefined;
+    const cleared = hasClears
+      ? await service.previewModelDraft({ ...base, ...clears })
+      : undefined;
     if (!alive || locked.value) return;
     if (cleared && !cleared.ok) {
       report(cleared.error);
@@ -791,7 +839,7 @@ async function previewInheritance(nextPreset?: string | null) {
 
 const overRemoteOptions = computed(() =>
   (Object.keys(defaults.value.presetOverRemoteOptions) as (keyof ModelFacts)[]).filter(
-    (k) =>
+    k =>
       factRole(modelType.value, k) === "editable" &&
       !defaults.value.presetOverRemote.includes(k) &&
       !Object.hasOwn(entry.value.accountOverrides.facts, k) &&
@@ -811,23 +859,29 @@ const overRemoteDisabled = computed(() => {
 const presetLabel = computed(
   () =>
     entry.value.presetDisplayName ??
-    props.snapshot.presets.find((item) => item.key === entry.value.presetKey)?.displayName ??
+    props.snapshot.presets.find(item => item.key === entry.value.presetKey)
+      ?.displayName ??
     entry.value.presetKey,
 );
 
-function formatFact(k: keyof ModelFacts, value: ModelFacts[keyof ModelFacts] | undefined) {
+function formatFact(
+  k: keyof ModelFacts,
+  value: ModelFacts[keyof ModelFacts] | undefined,
+) {
   if (value === undefined || value === null) return "未知";
   if (Array.isArray(value))
     return (
       value
-        .map((item) =>
+        .map(item =>
           k === "effortLevels"
             ? formatEffortLabel(String(item))
             : (valueLabels[item] ?? String(item)),
         )
         .join("、") || "无"
     );
-  return typeof value === "number" ? value.toLocaleString() : (valueLabels[value] ?? String(value));
+  return typeof value === "number"
+    ? value.toLocaleString()
+    : (valueLabels[value] ?? String(value));
 }
 
 function setFact(k: keyof ModelFacts, value: ModelFacts[keyof ModelFacts]) {
@@ -837,7 +891,7 @@ function setFact(k: keyof ModelFacts, value: ModelFacts[keyof ModelFacts]) {
 function pickList(k: keyof ModelFacts, v: string) {
   const a = fact(k);
   const xs = Array.isArray(a) ? (a as string[]) : [];
-  setFact(k, xs.includes(v) ? xs.filter((i) => i !== v) : [...xs, v]);
+  setFact(k, xs.includes(v) ? xs.filter(i => i !== v) : [...xs, v]);
 }
 
 function listOptions(k: keyof ModelFacts) {
@@ -846,7 +900,7 @@ function listOptions(k: keyof ModelFacts) {
     k === "unsupportedParameters"
       ? choices(k)
       : [...new Set([...choices(k), ...(Array.isArray(a) ? (a as string[]) : [])])];
-  return all.map((v) => ({
+  return all.map(v => ({
     value: v,
     label:
       k === "effortLevels"
@@ -889,10 +943,11 @@ const parameterKeys = computed(() => {
   const keys = defaults.value.parameterTemplate
     ? (Object.keys(defaults.value.parameterTemplate.fields) as (keyof ModelParameters)[])
     : (paramKeys[entry.value.operation] ?? []);
-  return keys.filter((k) => parameterApplies(modelType.value, k) && !isCall(k));
+  return keys.filter(k => parameterApplies(modelType.value, k) && !isCall(k));
 });
 
-const parameterSpec = (k: keyof ModelParameters) => defaults.value.parameterTemplate?.fields[k];
+const parameterSpec = (k: keyof ModelParameters) =>
+  defaults.value.parameterTemplate?.fields[k];
 
 function numeric(k: keyof ModelParameters) {
   const spec = parameterSpec(k);
@@ -903,7 +958,9 @@ const effortChoices = computed<string[]>(() => {
   const spec = parameterSpec("effort")?.choices;
   if (spec?.length) return spec.map(String);
   const levels = defaults.value.fields.effortLevels.value;
-  return levels?.length ? levels : ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+  return levels?.length
+    ? levels
+    : ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 });
 function paramChoices(k: keyof ModelParameters): string[] {
   if (k === "effort") return effortChoices.value;
@@ -911,16 +968,16 @@ function paramChoices(k: keyof ModelParameters): string[] {
 }
 
 function isCall(k: Param) {
-  return callLevelParameters.some((v) => v === k);
+  return callLevelParameters.some(v => v === k);
 }
 const parameterGroups = computed(() =>
   [
     { title: "调用参数", keys: parameterKeys.value },
     {
       title: "调用级参数",
-      keys: callLevelParameters.filter((k) => parameterApplies(modelType.value, k)),
+      keys: callLevelParameters.filter(k => parameterApplies(modelType.value, k)),
     },
-  ].filter((g) => g.keys.length),
+  ].filter(g => g.keys.length),
 );
 function paramDisabled(k: Param) {
   return (
@@ -988,12 +1045,14 @@ function priceLabel(k: BasicPriceKind) {
   const unit = meter.value.unit;
   return unit === "token"
     ? priceFieldLabels[k]
-    : priceKindLabels[k] + "单价 / " + (unit === "second" ? "秒" : unit === "image" ? "张" : "次");
+    : priceKindLabels[k] +
+        "单价 / " +
+        (unit === "second" ? "秒" : unit === "image" ? "张" : "次");
 }
 function priceKey(kind: BasicPriceKind): ModelPriceKey {
   return (
     defaults.value.prices.find(
-      (x) =>
+      x =>
         x.key.kind === kind &&
         x.key.currency === currency.value &&
         x.key.tier === null &&
@@ -1024,8 +1083,8 @@ function priceRow(kind: BasicPriceKind) {
     id = priceId(key),
     change = prices.value[id],
     view = change?.operation === "clear" ? inherited.value : defaults.value,
-    amount = view?.prices.find((x) => priceId(x.key) === id)?.amount;
-  const isResettable = own.value.prices.some((p) => priceId(p) === id);
+    amount = view?.prices.find(x => priceId(x.key) === id)?.amount;
+  const isResettable = own.value.prices.some(p => priceId(p) === id);
   const scope = amount?.source?.scope;
   return {
     key,
@@ -1061,15 +1120,15 @@ function resetPrice(kind: BasicPriceKind) {
 }
 const referencePrices = computed(() =>
   defaults.value.referencePrices.filter(
-    (p) => modelType.value === "text-llm" || !p.kind.startsWith("cache-"),
+    p => modelType.value === "text-llm" || !p.kind.startsWith("cache-"),
   ),
 );
 const remainingPrices = computed(() =>
   defaults.value.prices.filter(
-    (p) =>
+    p =>
       (modelType.value === "text-llm" || !p.key.kind.startsWith("cache-")) &&
       !(p.amount.source?.kind === "remote" && p.key.tier !== null) &&
-      !priceKinds.value.some((k) => priceId(priceKey(k)) === priceId(p.key)),
+      !priceKinds.value.some(k => priceId(priceKey(k)) === priceId(p.key)),
   ),
 );
 
@@ -1087,7 +1146,7 @@ const matching = ref(false),
   imported = ref<OpenRouterCandidate>();
 
 const savedMatches = computed(() => [
-  ...new Set(Object.values(own.value.importSources ?? {}).map((s) => s.modelId)),
+  ...new Set(Object.values(own.value.importSources ?? {}).map(s => s.modelId)),
 ]);
 
 let version = 0;
@@ -1134,7 +1193,7 @@ function applyMatch(candidate: OpenRouterCandidate) {
       "类型不一致，当前为" +
       typeLabels[modelType.value] +
       "，来源为" +
-      (candidate.modelTypes.map((t) => typeLabels[t]).join("、") || "待核实") +
+      (candidate.modelTypes.map(t => typeLabels[t]).join("、") || "待核实") +
       "。请先确认模型类型。";
     return;
   }
@@ -1190,7 +1249,7 @@ function applyMatch(candidate: OpenRouterCandidate) {
 const pendingTypeMatch = ref<OpenRouterCandidate>();
 watch(
   () => props.typeDraft,
-  (isDraft) => {
+  isDraft => {
     if (isDraft && pendingTypeMatch.value) {
       const candidate = pendingTypeMatch.value;
       pendingTypeMatch.value = undefined;
@@ -1206,7 +1265,8 @@ async function matchCatalog() {
   const draftRevision = String(started);
   matching.value = true;
   const vendor = props.snapshot.presets.find(
-    (p) => p.modelId === entry.value.selection.modelId && p.key === defaults.value.presetKey,
+    p =>
+      p.modelId === entry.value.selection.modelId && p.key === defaults.value.presetKey,
   )?.vendor;
   try {
     const result = await service.matchOpenRouter({
@@ -1262,7 +1322,7 @@ watch(
     if (!dirty.value) discard();
   },
 );
-watch(locked, (v) => {
+watch(locked, v => {
   if (v) discard();
 });
 watch(
@@ -1316,7 +1376,9 @@ function draft(): SaveModelDraftRequest {
     priceChanges: Object.values(prices.value),
     ...(planKey.value !== undefined ? { ratePlanKey: planKey.value } : {}),
     ...(card.value !== undefined ? { rateCard: boundRateCard() } : {}),
-    ...(activeTarget.value === "shared" ? { family: effectiveSharedFamilyPayload.value } : {}),
+    ...(activeTarget.value === "shared"
+      ? { family: effectiveSharedFamilyPayload.value }
+      : {}),
     ...(preset.value !== undefined ? { presetKey: preset.value } : {}),
     ...(overRemote.value !== undefined ? { presetOverRemote: overRemote.value } : {}),
   };
@@ -1344,7 +1406,7 @@ function report(e: PublicError) {
         : (Object.values(edits.value)[index]?.field ?? path.split(".").at(-1));
     const targetEl = key
       ? Array.from(form.value?.querySelectorAll<HTMLElement>("[data-field]") ?? []).find(
-          (el) => el.dataset.field === key,
+          el => el.dataset.field === key,
         )
       : undefined;
     if (targetEl) {
@@ -1369,7 +1431,11 @@ async function save() {
   if (Array.isArray(selection.value) && !chosen.value.length) return false;
   if (!inputs.value.length || !outputs.value.length) {
     tab.value = "facts";
-    report({ code: "validation", message: "输入与输出模态各至少保留一项", retryable: false });
+    report({
+      code: "validation",
+      message: "输入与输出模态各至少保留一项",
+      retryable: false,
+    });
     return false;
   }
   pendingAction.value = "save";
@@ -1421,7 +1487,9 @@ async function applyOverRemote() {
       changes: [],
       priceChanges: [],
       parameterChanges: [],
-      ...(activeTarget.value === "shared" ? { family: effectiveSharedFamilyPayload.value } : {}),
+      ...(activeTarget.value === "shared"
+        ? { family: effectiveSharedFamilyPayload.value }
+        : {}),
       applyPresetOverRemote: true,
     });
     if (!alive) return;
@@ -1452,13 +1520,14 @@ function mayLeave(): Promise<boolean> {
   if (!dirty.value) return Promise.resolve(true);
   if (leaveOpen.value || busy.value) return Promise.resolve(false);
   leaveOpen.value = true;
-  return new Promise((resolve) => (decide = resolve));
+  return new Promise(resolve => (decide = resolve));
 }
 async function cancelTypeDraft() {
   if (await maySwitchType()) emit("cancelType");
 }
 function maySwitchType() {
-  return dirtyCount.value === Number(!!props.typeDraft) + Number(selection.value !== undefined)
+  return dirtyCount.value ===
+    Number(!!props.typeDraft) + Number(selection.value !== undefined)
     ? Promise.resolve(!busy.value)
     : mayLeave();
 }
@@ -1471,9 +1540,9 @@ onBeforeUnmount(() => {
 async function previewDraft() {
   if (busy.value) return;
   const rev =
-    support.value.compatibleEndpoints.find((e) => e.protocol === activeProtocol.value)
+    support.value.compatibleEndpoints.find(e => e.protocol === activeProtocol.value)
       ?.bindingRevision ??
-    props.accountCatalog.endpoints.find((e) => e.protocol === activeProtocol.value)
+    props.accountCatalog.endpoints.find(e => e.protocol === activeProtocol.value)
       ?.bindingRevision;
   if (!rev) return;
   pendingAction.value = "preview";
@@ -1513,16 +1582,22 @@ async function previewDraft() {
         <div class="editor-title-row">
           <ProviderMark
             :name="effectiveFamilyName || providerName || detail.providerId"
-            :icon="resolveModelIconMeta({ familyIconKey: effectiveFamilyIconKey }, providerIcon)"
-            size="sm"
-          />
+            :icon="
+              resolveModelIconMeta(
+                { familyIconKey: effectiveFamilyIconKey },
+                providerIcon,
+              )
+            "
+            size="sm" />
           <h2>{{ detail.displayName }}</h2>
         </div>
         <div class="editor-subtitle-row">
           <code v-if="detail.displayName !== detail.modelId" class="model-id-code">{{
             detail.modelId
           }}</code>
-          <span class="subtle-tag">{{ unverified ? "待核实" : typeLabels[modelType] }}</span>
+          <span class="subtle-tag">{{
+            unverified ? "待核实" : typeLabels[modelType]
+          }}</span>
           <ModalityIcons :inputs="inputs" :outputs="outputs" :unknown="unverified" />
           <span v-if="!unverified && fact('asyncMode') !== 'sync'" class="subtle-tag"
             >异步 · {{ valueLabels[String(fact("asyncMode"))] }}</span
@@ -1538,8 +1613,7 @@ async function previewDraft() {
           :loading="removeBusy"
           loading-label="移除中…"
           :disabled="busy"
-          @click="emit('removeManual')"
-        >
+          @click="emit('removeManual')">
           移除手工登记
         </ActionButton>
       </div>
@@ -1548,12 +1622,14 @@ async function previewDraft() {
     <div
       v-if="detail.catalogAnomaly && !typeDraft"
       class="catalog-warning anomaly-banner"
-      role="alert"
-    >
+      role="alert">
       <strong>目录模型类型冲突：</strong>
       多个目录源对当前模型返回了不同的类型（{{
         detail.catalogAnomaly.conflicts
-          .map((c) => `${catalogSourceLabel(c.source)}：${typeLabels[c.modelType] ?? c.modelType}`)
+          .map(
+            c =>
+              `${catalogSourceLabel(c.source)}：${typeLabels[c.modelType] ?? c.modelType}`,
+          )
           .join("；")
       }}）。请手动确认唯一的模型类型并重新选择支持的协议端点。
     </div>
@@ -1566,16 +1642,14 @@ async function previewDraft() {
       :source="typeSource"
       :tone="tone(typeSource)"
       :resettable="typeDraft && !busy && !locked"
-      @reset="cancelTypeDraft"
-    >
+      @reset="cancelTypeDraft">
       <RichSelect
         required
         :model-value="unverified ? '' : modelType"
         :options="typeOptions ?? [{ value: modelType, label: typeLabels[modelType] }]"
         placeholder="请先选择模型类型"
         :disabled="locked || busy"
-        @select="emit('selectType', $event as ModelType)"
-      />
+        @select="emit('selectType', $event as ModelType)" />
     </ConfigField>
 
     <div v-if="unverified" class="match-prompt">
@@ -1591,22 +1665,32 @@ async function previewDraft() {
       <span v-if="matchNote" role="status">{{ matchNote }}</span>
     </div>
 
-    <FormDialog v-if="candidates.length" title="选择 OpenRouter 型号" @close="candidates = []">
+    <FormDialog
+      v-if="candidates.length"
+      title="选择 OpenRouter 型号"
+      @close="candidates = []">
       <p>
-        {{ unverified ? "确认来源类型后预览模型配置。" : "请选择完整 ID 与当前模型一致的记录。" }}
+        {{
+          unverified
+            ? "确认来源类型后预览模型配置。"
+            : "请选择完整 ID 与当前模型一致的记录。"
+        }}
       </p>
       <button
         v-for="candidate in candidates"
         :key="candidate.matchId"
         class="match-choice"
         type="button"
-        @click="applyMatch(candidate)"
-      >
+        @click="applyMatch(candidate)">
         <strong>{{ candidate.displayName }}</strong>
         <code>{{ candidate.modelId }}</code>
-        <span>{{ candidate.modelTypes.map((t) => typeLabels[t]).join("、") || "待核实" }}</span>
+        <span>{{
+          candidate.modelTypes.map(t => typeLabels[t]).join("、") || "待核实"
+        }}</span>
       </button>
-      <footer><button class="outline-action" @click="candidates = []">取消</button></footer>
+      <footer>
+        <button class="outline-action" @click="candidates = []">取消</button>
+      </footer>
     </FormDialog>
 
     <template v-if="!unverified">
@@ -1614,8 +1698,7 @@ async function previewDraft() {
         v-if="compatibleEndpoints.length"
         class="endpoint-choices"
         variant="subtle"
-        title="支持的协议端点"
-      >
+        title="支持的协议端点">
         <template #summary>
           {{ selectionMode }} · 已选 {{ chosen.length }} 项
           <span v-if="!chosen.length" role="alert">至少选择一个协议端点</span>
@@ -1625,26 +1708,28 @@ async function previewDraft() {
         </template>
         <fieldset aria-label="支持的协议端点" :disabled="locked || busy || stale">
           <button
-            v-if="selection !== null && (selection !== undefined || support.mode === 'custom')"
+            v-if="
+              selection !== null && (selection !== undefined || support.mode === 'custom')
+            "
             type="button"
             class="link-action"
-            @click="selection = null"
-          >
+            @click="selection = null">
             恢复目录默认
           </button>
           <div v-for="group in endpointGroups" :key="group" class="choice-row">
             <strong>{{ protocolFamilyLabel(group) }}</strong>
             <label
-              v-for="ep in compatibleEndpoints.filter((e) => e.protocolFamily === group)"
-              :key="ep.protocol"
-            >
+              v-for="ep in compatibleEndpoints.filter(e => e.protocolFamily === group)"
+              :key="ep.protocol">
               <input
                 type="checkbox"
                 :checked="chosen.includes(ep.protocol)"
-                @change="toggleEndpoint(ep.protocol)"
-              />
+                @change="toggleEndpoint(ep.protocol)" />
               {{ endpointLabel(ep.protocol) }}
-              <small v-if="support.autoAvailableEndpoints.some((e) => e.protocol === ep.protocol)">
+              <small
+                v-if="
+                  support.autoAvailableEndpoints.some(e => e.protocol === ep.protocol)
+                ">
                 目录默认
               </small>
               <small v-else>手动可选</small>
@@ -1657,8 +1742,7 @@ async function previewDraft() {
         v-if="targetBarEndpoints.length"
         class="editor-endpoint-bar"
         role="group"
-        aria-label="当前编辑范围"
-      >
+        aria-label="当前编辑范围">
         <span class="endpoint-bar-label">当前编辑范围</span>
         <div class="endpoint-switcher">
           <button
@@ -1666,8 +1750,7 @@ async function previewDraft() {
             class="endpoint-chip"
             :aria-pressed="editTarget === 'shared'"
             :disabled="busy"
-            @click="switchEditTarget('shared')"
-          >
+            @click="switchEditTarget('shared')">
             <span>全部已选端点（公共配置）</span>
           </button>
           <button
@@ -1677,18 +1760,18 @@ async function previewDraft() {
             class="endpoint-chip"
             :aria-pressed="editTarget === ep.protocol"
             :disabled="busy"
-            @click="switchEditTarget(ep.protocol)"
-          >
+            @click="switchEditTarget(ep.protocol)">
             <span>{{ ep.label }}</span>
             <span
               v-if="ep.overridden"
               class="endpoint-dot is-configured"
-              title="存在端点专属覆盖"
-            />
+              title="存在端点专属覆盖" />
           </button>
         </div>
         <p v-if="editTarget !== 'shared'" class="setting-hint target-scope-hint">
-          当前仅修改「{{ endpointLabel(editTarget) }}」的端点专属覆盖；未覆盖字段自动继承公共配置。
+          当前仅修改「{{
+            endpointLabel(editTarget)
+          }}」的端点专属覆盖；未覆盖字段自动继承公共配置。
         </p>
       </div>
 
@@ -1698,14 +1781,12 @@ async function previewDraft() {
           :key="t.id"
           type="button"
           :aria-pressed="tab === t.id"
-          @click="tab = t.id"
-        >
+          @click="tab = t.id">
           <span>{{ t.label }}</span>
           <span
             v-if="tabDirtyCount(t.id)"
             class="tab-dirty-dot"
-            :title="`已改 ${tabDirtyCount(t.id)} 项`"
-          />
+            :title="`已改 ${tabDirtyCount(t.id)} 项`" />
         </button>
       </nav>
 
@@ -1723,17 +1804,17 @@ async function previewDraft() {
                   : entry.presetPrefixMatch && preset === entry.presetKey
                     ? '按模型 ID 前缀匹配，请确认参考型号并保存。'
                     : '未手工覆盖的字段将继承所选参考型号的预置能力。'
-              "
-            >
+              ">
               <RichSelect
-                :model-value="preset === undefined ? (entry.presetKey ?? '') : (preset ?? '')"
+                :model-value="
+                  preset === undefined ? (entry.presetKey ?? '') : (preset ?? '')
+                "
                 :options="presetOptions"
                 placeholder="自动匹配"
                 search-placeholder="搜索参考型号"
                 searchable
                 :disabled="locked || busy"
-                @select="previewInheritance($event || null)"
-              />
+                @select="previewInheritance($event || null)" />
               <ActionButton
                 class="match-router"
                 variant="outline"
@@ -1750,8 +1831,7 @@ async function previewDraft() {
                 size="sm"
                 :disabled="!!overRemoteDisabled"
                 :title="overRemoteDisabled"
-                @click="overRemoteOpen = true"
-              >
+                @click="overRemoteOpen = true">
                 覆盖远端目录
               </ActionButton>
             </ConfigField>
@@ -1769,8 +1849,7 @@ async function previewDraft() {
                   ? '模型家族为模型级属性，请切换至公共配置修改。'
                   : '仅用于手动覆盖模型家族与图标展示；切换参考型号不会修改已指定的家族。'
               "
-              @reset="resetFamily"
-            >
+              @reset="resetFamily">
               <RichSelect
                 :model-value="familySelectValue"
                 :options="familySelectOptions"
@@ -1778,8 +1857,7 @@ async function previewDraft() {
                 search-placeholder="搜索模型家族"
                 searchable
                 :disabled="editTarget !== 'shared' || locked || busy"
-                @select="selectFamily"
-              />
+                @select="selectFamily" />
             </ConfigField>
 
             <div v-if="matchFeedback" class="match-feedback-card" role="status">
@@ -1813,24 +1891,21 @@ async function previewDraft() {
             v-for="group in groups"
             :key="group.title"
             :class="{ 'editor-section': !group.fold }"
-            :title="group.fold ? group.title : undefined"
-          >
+            :title="group.fold ? group.title : undefined">
             <h3 v-if="!group.fold">{{ group.title }}</h3>
             <div
               class="editor-two-col"
               :class="{
                 'editor-collapsible-body': group.fold,
                 'editor-modalities': group.keys.includes('inputModalities'),
-              }"
-            >
+              }">
               <ConfigField
                 v-if="group.keys.includes('outputModalities')"
                 label="主输出"
                 source="类型固定"
                 tone="neutral"
                 disabled
-                data-field="primaryOutput"
-              >
+                data-field="primaryOutput">
                 <input disabled :value="modalityLabels[primary.primaryOutput]" />
               </ConfigField>
               <div
@@ -1838,11 +1913,12 @@ async function previewDraft() {
                 :key="k"
                 :data-field="k"
                 :class="{
-                  'editor-wide': ['effortLevels', 'unsupportedParameters', 'operations'].includes(
-                    k,
-                  ),
-                }"
-              >
+                  'editor-wide': [
+                    'effortLevels',
+                    'unsupportedParameters',
+                    'operations',
+                  ].includes(k),
+                }">
                 <ConfigField
                   :label="factLabels[k]"
                   :required="modalityFields.includes(k)"
@@ -1870,8 +1946,7 @@ async function previewDraft() {
                       : undefined
                   "
                   @unknown="setFact(k, unknownValue(k))"
-                  @reset="reset(k)"
-                >
+                  @reset="reset(k)">
                   <ModalityIcons
                     v-if="k === 'inputModalities' || k === 'outputModalities'"
                     :inputs="inputs"
@@ -1879,8 +1954,7 @@ async function previewDraft() {
                     :side="k === 'inputModalities' ? 'input' : 'output'"
                     editable
                     :disabled="disabled(k)"
-                    @toggle="toggleModality"
-                  />
+                    @toggle="toggleModality" />
                   <template v-else-if="supportFields.includes(k)">
                     <input
                       type="checkbox"
@@ -1890,18 +1964,18 @@ async function previewDraft() {
                       @change="
                         setFact(
                           k,
-                          ($event.target as HTMLInputElement).checked ? 'supported' : 'unsupported',
+                          ($event.target as HTMLInputElement).checked
+                            ? 'supported'
+                            : 'unsupported',
                         )
-                      "
-                    />
+                      " />
                     <span>{{ formatFact(k, fact(k)) }}</span>
                   </template>
                   <input
                     v-else-if="readonlyFact(k)"
                     class="readonly-value"
                     disabled
-                    :value="formatFact(k, fact(k))"
-                  />
+                    :value="formatFact(k, fact(k))" />
                   <input
                     v-else-if="capacity.includes(k)"
                     type="number"
@@ -1910,22 +1984,21 @@ async function previewDraft() {
                     :disabled="disabled(k)"
                     :value="fact(k) ?? ''"
                     placeholder="未知"
-                    @input="setFact(k, val($event) ? Number(val($event)) : null)"
-                  />
+                    @input="setFact(k, val($event) ? Number(val($event)) : null)" />
                   <TagToggleGroup
                     v-else-if="k === 'effortLevels' || k === 'unsupportedParameters'"
                     :values="listValue(k)"
                     :options="listOptions(k)"
                     :disabled="disabled(k)"
-                    @toggle="pickList(k, $event)"
-                  />
+                    @toggle="pickList(k, $event)" />
                   <RichSelect
                     v-else
                     :model-value="String(fact(k) ?? '')"
-                    :options="k === 'defaultEffort' ? defaultEffortOptions : factChoiceOptions(k)"
+                    :options="
+                      k === 'defaultEffort' ? defaultEffortOptions : factChoiceOptions(k)
+                    "
                     :disabled="disabled(k)"
-                    @select="setFact(k, $event || null)"
-                  />
+                    @select="setFact(k, $event || null)" />
                 </ConfigField>
               </div>
             </div>
@@ -1936,13 +2009,18 @@ async function previewDraft() {
 
         <!-- ── 页签 2：调用参数 ────────────────────────────────────────────── -->
         <template v-if="tab === 'parameters'">
-          <section v-for="group in parameterGroups" :key="group.title" class="editor-section">
+          <section
+            v-for="group in parameterGroups"
+            :key="group.title"
+            class="editor-section">
             <h3>{{ group.title }}</h3>
             <div class="editor-two-col">
               <div v-for="k in group.keys" :key="k" :data-field="k">
                 <ConfigField
                   :label="
-                    k === 'format' ? formatParameterLabel(modelType) : (parameterLabels[k] ?? k)
+                    k === 'format'
+                      ? formatParameterLabel(modelType)
+                      : (parameterLabels[k] ?? k)
                   "
                   :source="parameterSource(k)"
                   :tone="tone(parameterSource(k))"
@@ -1954,8 +2032,7 @@ async function previewDraft() {
                   :unknownable="k !== 'thinkingEnabled' && parameter(k) != null"
                   :hint="paramHint(k)"
                   @reset="resetParam(k)"
-                  @unknown="setParam(k, '')"
-                >
+                  @unknown="setParam(k, '')">
                   <input
                     v-if="paramDisabled(k) && !locked && !busy"
                     disabled
@@ -1965,8 +2042,7 @@ async function previewDraft() {
                           ? '开启'
                           : '关闭'
                         : (parameter(k) ?? '协议默认')
-                    "
-                  />
+                    " />
                   <RichSelect
                     v-else-if="k === 'thinkingEnabled'"
                     :model-value="String(thinkingChecked)"
@@ -1981,15 +2057,15 @@ async function previewDraft() {
                         operation: 'set',
                         value: $event === 'true',
                       }
-                    "
-                  />
+                    " />
                   <RichSelect
                     v-else-if="paramChoices(k).length"
                     :model-value="String(parameter(k) ?? '')"
-                    :options="k === 'effort' ? effortChoiceOptions : paramChoiceOptions(k)"
+                    :options="
+                      k === 'effort' ? effortChoiceOptions : paramChoiceOptions(k)
+                    "
                     :disabled="paramDisabled(k)"
-                    @select="setParam(k, $event)"
-                  />
+                    @select="setParam(k, $event)" />
                   <input
                     v-else
                     :type="numeric(k) ? 'number' : 'text'"
@@ -1999,8 +2075,7 @@ async function previewDraft() {
                     :value="parameter(k) ?? ''"
                     :disabled="paramDisabled(k)"
                     :placeholder="isCall(k) ? '未设置' : paramPlaceholder(k)"
-                    @input="setParam(k, val($event))"
-                  />
+                    @input="setParam(k, val($event))" />
                 </ConfigField>
               </div>
             </div>
@@ -2021,8 +2096,7 @@ async function previewDraft() {
                   list="model-rate-plans"
                   :value="planKey ?? entry.ratePlanKey ?? 'default'"
                   placeholder="default"
-                  @change="switchPlan($event)"
-                />
+                  @change="switchPlan($event)" />
               </ConfigField>
               <ConfigField label="基础报价币种">
                 <input
@@ -2030,13 +2104,15 @@ async function previewDraft() {
                   maxlength="3"
                   :disabled="locked || busy"
                   list="price-currencies"
-                  placeholder="USD"
-                />
+                  placeholder="USD" />
               </ConfigField>
             </div>
             <datalist id="model-rate-plans">
               <option value="default" />
-              <option v-for="id in Object.keys(defaults.rateCards ?? {})" :key="id" :value="id" />
+              <option
+                v-for="id in Object.keys(defaults.rateCards ?? {})"
+                :key="id"
+                :value="id" />
             </datalist>
             <datalist id="price-currencies">
               <option>USD</option>
@@ -2053,17 +2129,17 @@ async function previewDraft() {
                   :unit="currency || 'USD'"
                   :source="priceRow(k).source"
                   :dirty="!!priceRow(k).change"
-                  :resettable="!locked && !busy && (priceRow(k).resettable || !!priceRow(k).change)"
+                  :resettable="
+                    !locked && !busy && (priceRow(k).resettable || !!priceRow(k).change)
+                  "
                   @unknown="setPrice(k, '')"
-                  @reset="resetPrice(k)"
-                >
+                  @reset="resetPrice(k)">
                   <input
                     :disabled="locked || busy"
                     inputmode="decimal"
                     :value="priceRow(k).value ?? ''"
                     placeholder="未知"
-                    @input="setPrice(k, val($event))"
-                  />
+                    @input="setPrice(k, val($event))" />
                 </ConfigField>
               </div>
             </div>
@@ -2072,8 +2148,7 @@ async function previewDraft() {
               v-if="referencePrices.length"
               variant="subtle"
               title="型号原厂参考价"
-              :summary="referencePrices.length + ' 项'"
-            >
+              :summary="referencePrices.length + ' 项'">
               <table class="mini-price-table">
                 <thead>
                   <tr>
@@ -2098,8 +2173,9 @@ async function previewDraft() {
               v-if="remainingPrices.length"
               variant="subtle"
               title="其他已保存报价"
-              :summary="remainingPrices.length + ' 项（带时长缓存 / 分档 / 其他币种按原样保留）'"
-            >
+              :summary="
+                remainingPrices.length + ' 项（带时长缓存 / 分档 / 其他币种按原样保留）'
+              ">
               <table class="mini-price-table">
                 <thead>
                   <tr>
@@ -2116,7 +2192,10 @@ async function previewDraft() {
                     <td>{{ p.key.unit }}</td>
                     <td>
                       {{
-                        [p.key.tier, p.key.durationSeconds ? p.key.durationSeconds + " 秒" : null]
+                        [
+                          p.key.tier,
+                          p.key.durationSeconds ? p.key.durationSeconds + " 秒" : null,
+                        ]
                           .filter(Boolean)
                           .join(" · ") || "默认"
                       }}
@@ -2144,8 +2223,7 @@ async function previewDraft() {
         }"
         :readonly="locked || busy"
         :resettable="!!own.rateCard || card !== undefined"
-        @change="card = $event"
-      />
+        @change="card = $event" />
 
       <CatalogEvidence v-if="tab === 'prices'" :detail="detail" mode="prices" />
     </template>
@@ -2154,7 +2232,9 @@ async function previewDraft() {
 
     <p v-if="error" role="alert" tabindex="-1" class="form-message">
       {{ error.message }}
-      <span v-for="(f, fi) in error.fields" :key="fi"> {{ f.path }} · {{ f.message }}</span>
+      <span v-for="(f, fi) in error.fields" :key="fi">
+        {{ f.path }} · {{ f.message }}</span
+      >
     </p>
 
     <p v-if="stale && dirty" role="status" class="stale-banner">
@@ -2165,17 +2245,22 @@ async function previewDraft() {
         @click="
           baseline = snapshot.settingsRevision;
           packRevision = snapshot.pack.active;
-        "
-      >
+        ">
         核对最新值并保留草稿
       </button>
     </p>
 
     <p v-if="locked" class="setting-hint">
-      {{ entry.actions.edit.state === "disabled" ? entry.actions.edit.reason : "当前范围只读" }}
+      {{
+        entry.actions.edit.state === "disabled"
+          ? entry.actions.edit.reason
+          : "当前范围只读"
+      }}
     </p>
 
-    <pre v-if="preview" class="request-preview-box">{{ JSON.stringify(preview, null, 2) }}</pre>
+    <pre v-if="preview" class="request-preview-box">{{
+      JSON.stringify(preview, null, 2)
+    }}</pre>
 
     <footer class="editor-sticky-footer">
       <div class="footer-status">
@@ -2190,8 +2275,7 @@ async function previewDraft() {
           :loading="pendingAction === 'preview'"
           loading-label="预览中…"
           :disabled="busy || stale || entry.actions.preview.state !== 'enabled'"
-          @click="previewDraft"
-        >
+          @click="previewDraft">
           预览请求
         </ActionButton>
         <button
@@ -2201,8 +2285,7 @@ async function previewDraft() {
           @click="
             discard();
             if (typeDraft) emit('cancelType');
-          "
-        >
+          ">
           放弃草稿
         </button>
         <ActionButton
@@ -2210,14 +2293,16 @@ async function previewDraft() {
           :loading="pendingAction === 'save'"
           loading-label="保存中…"
           :disabled="!dirty || busy || stale || locked"
-          @click="save"
-        >
+          @click="save">
           保存配置
         </ActionButton>
       </div>
     </footer>
 
-    <FormDialog v-if="leaveOpen" title="离开前保存模型配置？" @close="closeDecision(false)">
+    <FormDialog
+      v-if="leaveOpen"
+      title="离开前保存模型配置？"
+      @close="closeDecision(false)">
       <p>{{ detail.displayName }} 有 {{ dirtyCount }} 项未保存的修改。</p>
       <footer>
         <button @click="closeDecision(false)">继续编辑</button>
@@ -2225,8 +2310,7 @@ async function previewDraft() {
           @click="
             discard();
             closeDecision(true);
-          "
-        >
+          ">
           放弃修改
         </button>
         <button
@@ -2237,15 +2321,19 @@ async function previewDraft() {
               const ok = await save();
               closeDecision(ok);
             }
-          "
-        >
+          ">
           保存并离开
         </button>
       </footer>
     </FormDialog>
 
-    <FormDialog v-if="overRemoteOpen" title="覆盖远端目录" @close="overRemoteOpen = false">
-      <p>参考型号 {{ presetLabel }} 的以下字段将改用型号预置的取值，替换远端目录的取值。</p>
+    <FormDialog
+      v-if="overRemoteOpen"
+      title="覆盖远端目录"
+      @close="overRemoteOpen = false">
+      <p>
+        参考型号 {{ presetLabel }} 的以下字段将改用型号预置的取值，替换远端目录的取值。
+      </p>
       <table class="mini-price-table over-remote-table">
         <thead>
           <tr>
@@ -2258,7 +2346,9 @@ async function previewDraft() {
           <tr v-for="k in overRemoteOptions" :key="k">
             <td>{{ factLabels[k] }}</td>
             <td>{{ formatFact(k, entry.fields[k].value) }}</td>
-            <td class="is-target">{{ formatFact(k, entry.presetOverRemoteOptions[k]) }}</td>
+            <td class="is-target">
+              {{ formatFact(k, entry.presetOverRemoteOptions[k]) }}
+            </td>
           </tr>
         </tbody>
       </table>
@@ -2273,8 +2363,7 @@ async function previewDraft() {
         <button
           class="primary-action"
           :disabled="busy || locked || stale || dirty || !overRemoteOptions.length"
-          @click="applyOverRemote"
-        >
+          @click="applyOverRemote">
           确认覆盖
         </button>
       </footer>

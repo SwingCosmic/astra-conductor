@@ -34,14 +34,23 @@ export function createNodeDirectoryPicker(run?: RunPicker): DirectoryPicker {
       if (!stdout.length) return null;
       // The helper writes the Shell's UTF-16 path verbatim (no BOM or line terminator).
       const directory = stdout.toString("utf16le");
-      if (stdout.length % 2 || !win32.isAbsolute(directory) || /[\x00-\x1f]/.test(directory))
+      if (
+        stdout.length % 2 ||
+        !win32.isAbsolute(directory) ||
+        /[\x00-\x1f]/.test(directory)
+      )
         throw new Error("Invalid directory-picker output");
       return directory;
     } catch (cause) {
       // execFile's message contains all arguments. Log only the exit code and native operation.
-      const failure = cause as { code?: string | number; killed?: boolean; stderr?: Buffer };
+      const failure = cause as {
+        code?: string | number;
+        killed?: boolean;
+        stderr?: Buffer;
+      };
       const diagnostic = failure.stderr?.toString().trim();
-      const detail = diagnostic && /^[A-Za-z]+: 0x[0-9A-F]{8}$/.test(diagnostic) ? diagnostic : "";
+      const detail =
+        diagnostic && /^[A-Za-z]+: 0x[0-9A-F]{8}$/.test(diagnostic) ? diagnostic : "";
       console.warn(
         "Windows directory picker failed",
         failure.killed ? "terminated" : (failure.code ?? "invalid-output"),

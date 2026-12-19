@@ -32,7 +32,7 @@ function formatLocalTime(now: Date): { localTime: string; timeZone: string } {
     second: "2-digit",
     hour12: false,
   }).formatToParts(now);
-  const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  const pick = (type: string) => parts.find(p => p.type === type)?.value ?? "00";
   return {
     localTime: `${pick("year")}-${pick("month")}-${pick("day")} ${pick("hour")}:${pick("minute")}:${pick("second")}`,
     timeZone,

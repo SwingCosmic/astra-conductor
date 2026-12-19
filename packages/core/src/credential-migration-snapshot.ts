@@ -21,7 +21,10 @@ import {
   sharedCredentialMetadata,
   sharedAccountIdentityKey,
 } from "./shared-credential-service.js";
-import type { MigrationBinding, PrivateSnapshot } from "./credential-migration-profile.js";
+import type {
+  MigrationBinding,
+  PrivateSnapshot,
+} from "./credential-migration-profile.js";
 
 export function previewRecord(
   record: BrokerCredential,
@@ -34,13 +37,14 @@ export function previewRecord(
     id: d.credentialId,
     provider,
     maskedIdentifier: decoded?.account.maskedIdentifier ?? "—",
-    canRefresh: !!decoded && !!providers.getRefreshAccount(decoded.account)?.refreshCredentials,
+    canRefresh:
+      !!decoded && !!providers.getRefreshAccount(decoded.account)?.refreshCredentials,
     revision: d.revision,
   };
 }
 export function privateBaseline(storage: StoragePort): Record<string, string> {
   return Object.fromEntries(
-    storage.accounts.list().map((account) => {
+    storage.accounts.list().map(account => {
       const secret = storage.credentials.get(account.id);
       return [
         account.id,
@@ -68,8 +72,15 @@ export function recordDigest(records: InitialRecord[]): string {
   );
 }
 export function recordInput(record: BrokerCredential): InitialRecord {
-  const { credentialId, contentType, payloadFormatVersion, metadata } = record.description;
-  return { credentialId, contentType, payloadFormatVersion, metadata, payload: record.payload };
+  const { credentialId, contentType, payloadFormatVersion, metadata } =
+    record.description;
+  return {
+    credentialId,
+    contentType,
+    payloadFormatVersion,
+    metadata,
+    payload: record.payload,
+  };
 }
 export async function exportSnapshot(
   storage: StoragePort,
@@ -78,7 +89,10 @@ export async function exportSnapshot(
 ) {
   const vault = new CredentialVault(storage, cipher);
   const accounts = storage.accounts.list();
-  requireValue(accounts.length > 0 && accounts.length <= 1000, "invalid-export-record-count");
+  requireValue(
+    accounts.length > 0 && accounts.length <= 1000,
+    "invalid-export-record-count",
+  );
   const records: InitialRecord[] = [];
   for (const account of accounts) {
     const payload = encodeSharedCredential(account, await vault.load(account.id));
@@ -180,8 +194,13 @@ export async function verifyManifest(
   snapshot: PrivateSnapshot,
   cipher: CredentialCipherPort,
 ) {
-  const { plaintext } = await cipher.decrypt(Buffer.from(snapshot.protectedManifest, "base64url"));
-  requireValue(plaintext === manifestDigest(binding, snapshot), "private-snapshot-readback-failed");
+  const { plaintext } = await cipher.decrypt(
+    Buffer.from(snapshot.protectedManifest, "base64url"),
+  );
+  requireValue(
+    plaintext === manifestDigest(binding, snapshot),
+    "private-snapshot-readback-failed",
+  );
 }
 function receiptKey(binding: MigrationBinding): string {
   return "credentialSharing.privateSnapshot." + binding.version.vaultId;
@@ -201,7 +220,11 @@ export async function privateSnapshotReceipt(
     snapshot: PrivateSnapshot;
     operationId: string;
   };
-  await verifyManifest({ ...binding, clientId: receipt.clientId }, receipt.snapshot, cipher);
+  await verifyManifest(
+    { ...binding, clientId: receipt.clientId },
+    receipt.snapshot,
+    cipher,
+  );
   return receipt;
 }
 export async function preparePrivateSnapshot(
@@ -214,7 +237,8 @@ export async function preparePrivateSnapshot(
   const watermark = await snapshotWatermark(broker, binding);
   const current = await readCurrentRecords(broker, await broker.listCredentials());
   const vault = new CredentialVault(storage, cipher);
-  const staged: { account: Account; encrypted: EncryptedCredential; digest: string }[] = [];
+  const staged: { account: Account; encrypted: EncryptedCredential; digest: string }[] =
+    [];
   const previous = await privateSnapshotReceipt(binding, storage, cipher);
   for (const record of current) {
     // A private copy cannot silently discard an authorized payload it cannot round-trip.
@@ -257,21 +281,24 @@ export async function preparePrivateSnapshot(
       ),
     });
   }
-  requireValue((await snapshotWatermark(broker, binding)) === watermark, "shared-snapshot-changed");
-  const ids = new Set(staged.map((item) => item.account.id));
+  requireValue(
+    (await snapshotWatermark(broker, binding)) === watermark,
+    "shared-snapshot-changed",
+  );
+  const ids = new Set(staged.map(item => item.account.id));
   const snapshot = await protectManifest(
     binding,
     {
       at: new Date().toISOString(),
       watermark,
-      records: staged.map((item) => ({ id: item.account.id, digest: item.digest })),
+      records: staged.map(item => ({ id: item.account.id, digest: item.digest })),
     },
     cipher,
   );
   storage.transaction(() => {
     const managed = new Set([
       ...(binding.managedIds ?? []),
-      ...(previous?.snapshot.records.map((record) => record.id) ?? []),
+      ...(previous?.snapshot.records.map(record => record.id) ?? []),
     ]);
     for (const id of managed) {
       if (!ids.has(id)) storage.accounts.delete(id);
@@ -281,7 +308,8 @@ export async function preparePrivateSnapshot(
       storage.credentials.save(encrypted);
       const persisted = storage.credentials.get(account.id);
       requireValue(
-        persisted && Buffer.from(persisted.ciphertext).equals(Buffer.from(encrypted.ciphertext)),
+        persisted &&
+          Buffer.from(persisted.ciphertext).equals(Buffer.from(encrypted.ciphertext)),
         "private-snapshot-readback-failed",
       );
     }
@@ -291,6 +319,6 @@ export async function preparePrivateSnapshot(
       snapshot.at,
     );
   });
-  await verifyPrivateSnapshot(snapshot, storage, (id) => vault.load(id));
+  await verifyPrivateSnapshot(snapshot, storage, id => vault.load(id));
   return snapshot;
 }

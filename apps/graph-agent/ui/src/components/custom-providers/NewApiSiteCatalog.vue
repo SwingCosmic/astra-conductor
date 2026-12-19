@@ -25,8 +25,8 @@ const meterLabels = {
 };
 const filtered = computed(() => {
   const term = search.value.trim().toLowerCase();
-  return rows.value.filter((row) =>
-    [row.modelId, row.displayName, ...row.endpointTypes].some((v) =>
+  return rows.value.filter(row =>
+    [row.modelId, row.displayName, ...row.endpointTypes].some(v =>
       v.toLowerCase().includes(term),
     ),
   );
@@ -46,7 +46,10 @@ async function read() {
   busy.value = true;
   error.value = "";
   try {
-    const result = await service.customProviders.listSiteModels(props.query, request.signal);
+    const result = await service.customProviders.listSiteModels(
+      props.query,
+      request.signal,
+    );
     if (request.signal.aborted) return;
     if (!result.ok) throw Error(result.error.message);
     rows.value = result.value;
@@ -65,7 +68,8 @@ function price({ billing }: NewApiSiteModel) {
   if (billing.kind === "token-ratio") {
     const values = [];
     if (billing.modelRatio !== null) values.push("模型倍率 " + billing.modelRatio);
-    if (billing.completionRatio !== null) values.push("输出倍率 " + billing.completionRatio);
+    if (billing.completionRatio !== null)
+      values.push("输出倍率 " + billing.completionRatio);
     return values.join(" · ");
   }
   return "";
@@ -84,7 +88,9 @@ onBeforeUnmount(() => controller?.abort());
       <button class="outline-action" @click="read">重试</button>
     </template>
     <template v-else>
-      <label class="graph-field">搜索模型或端点<input v-model="search" type="search" /></label>
+      <label class="graph-field"
+        >搜索模型或端点<input v-model="search" type="search"
+      /></label>
       <p class="setting-hint" role="status">{{ filtered.length }} 个模型</p>
       <ul v-if="visible.length" class="site-models">
         <li v-for="row in visible" :key="row.modelId">
@@ -96,8 +102,7 @@ onBeforeUnmount(() => controller?.abort());
             <button
               class="outline-action group-prices"
               :aria-expanded="showPrices === row.modelId"
-              @click="showPrices = showPrices === row.modelId ? '' : row.modelId"
-            >
+              @click="showPrices = showPrices === row.modelId ? '' : row.modelId">
               分组报价
             </button>
             <table v-if="showPrices === row.modelId">
@@ -109,7 +114,9 @@ onBeforeUnmount(() => controller?.abort());
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="quote in row.prices" :key="JSON.stringify([quote.tier, quote.kind])">
+                <tr
+                  v-for="quote in row.prices"
+                  :key="JSON.stringify([quote.tier, quote.kind])">
                   <td>{{ quote.tier }}</td>
                   <td>{{ meterLabels[quote.kind] }}</td>
                   <td>{{ quote.amount }}</td>

@@ -39,7 +39,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; saved: [] }>();
 const service = inject(graphServiceKey)!;
 const uid = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) =>
+  Array.from(crypto.getRandomValues(new Uint8Array(8)), n =>
     n.toString(16).padStart(2, "0"),
   ).join("");
 
@@ -54,18 +54,22 @@ function makeRoute(protocol: EndpointProtocol, baseUrl = ""): ModelRouteInput {
     protocol,
     baseUrl,
     protocolVersion: protocol === "anthropic-messages" ? "2023-06-01" : null,
-    ...(protocol === "openai-chat" ? { chatOutputLimitField: "max_completion_tokens" } : {}),
+    ...(protocol === "openai-chat"
+      ? { chatOutputLimitField: "max_completion_tokens" }
+      : {}),
   };
 }
 
-function newOffering(templateKind: CustomProviderTemplateKind = "generic"): CustomOffering {
+function newOffering(
+  templateKind: CustomProviderTemplateKind = "generic",
+): CustomOffering {
   const ids: readonly EndpointProtocol[] =
     templateKind === "new-api" ? newApiRoutes : ["openai-chat"];
   return {
     offeringId: "o-" + uid(),
     name: "默认接入点",
     ...(templateKind === "new-api" && { siteBaseUrl: "" }),
-    routes: ids.map((protocol) => makeRoute(protocol)),
+    routes: ids.map(protocol => makeRoute(protocol)),
   };
 }
 
@@ -77,9 +81,9 @@ const draft = ref<CustomProviderDraft>(
         templateKind: original.templateKind,
         name: original.name,
         icon: original.icon,
-        offerings: original.offerings.map((o) => ({
+        offerings: original.offerings.map(o => ({
           ...o,
-          routes: o.routes.map((r) => ({ ...r })),
+          routes: o.routes.map(r => ({ ...r })),
         })),
       }
     : { templateKind: "generic", name: "", icon: null, offerings: [newOffering()] },
@@ -88,13 +92,13 @@ const busy = ref(false),
   error = ref("");
 
 function info(route: ModelRouteInput): ModelEndpointDescriptor | undefined {
-  return modelEndpointDescriptors.find((d) => d.protocol === route.protocol);
+  return modelEndpointDescriptors.find(d => d.protocol === route.protocol);
 }
 
 const families = computed(() => [
   ...new Set(
-    draft.value.offerings.flatMap((offering) =>
-      offering.routes.flatMap((r) => {
+    draft.value.offerings.flatMap(offering =>
+      offering.routes.flatMap(r => {
         const family = info(r)?.protocolFamily;
         return family ? [family] : [];
       }),
@@ -168,26 +172,29 @@ function offeringFamilies(offering: CustomOffering): ProtocolFamily[] {
 
 function availableFamilies(offering: CustomOffering): ProtocolFamily[] {
   const current = new Set(offeringFamilies(offering));
-  return protocolFamilies.filter((family) => !current.has(family));
+  return protocolFamilies.filter(family => !current.has(family));
 }
 
 function unknownRoutes(offering: CustomOffering): ModelRouteInput[] {
-  return offering.routes.filter((route) => !info(route));
+  return offering.routes.filter(route => !info(route));
 }
 
 function familyDescriptors(family: ProtocolFamily): ModelEndpointDescriptor[] {
-  return modelEndpointDescriptors.filter((d) => d.protocolFamily === family);
+  return modelEndpointDescriptors.filter(d => d.protocolFamily === family);
 }
 
-function familyRoutes(offering: CustomOffering, family: ProtocolFamily): ModelRouteInput[] {
-  return offering.routes.filter((route) => info(route)?.protocolFamily === family);
+function familyRoutes(
+  offering: CustomOffering,
+  family: ProtocolFamily,
+): ModelRouteInput[] {
+  return offering.routes.filter(route => info(route)?.protocolFamily === family);
 }
 
 function findRoute(
   offering: CustomOffering,
   protocol: EndpointProtocol,
 ): ModelRouteInput | undefined {
-  return offering.routes.find((route) => route.protocol === protocol);
+  return offering.routes.find(route => route.protocol === protocol);
 }
 
 function familyBaseUrl(offering: CustomOffering, family: ProtocolFamily): string {
@@ -198,10 +205,14 @@ function hasFamilyDrift(offering: CustomOffering, family: ProtocolFamily): boole
   const routes = familyRoutes(offering, family);
   if (routes.length < 2) return false;
   const first = routes[0]!;
-  return routes.some((r) => r.baseUrl !== first.baseUrl);
+  return routes.some(r => r.baseUrl !== first.baseUrl);
 }
 
-function setFamilyBaseUrl(offering: CustomOffering, family: ProtocolFamily, value: string) {
+function setFamilyBaseUrl(
+  offering: CustomOffering,
+  family: ProtocolFamily,
+  value: string,
+) {
   for (const member of familyRoutes(offering, family)) {
     member.baseUrl = value;
   }
@@ -226,12 +237,14 @@ function defaultFamilyProtocol(family: ProtocolFamily): EndpointProtocol {
 function addFamily(offering: CustomOffering, family: ProtocolFamily) {
   const protocol = defaultFamilyProtocol(family);
   const baseUrl =
-    draft.value.templateKind === "new-api" ? defaultEndpoint(offering.siteBaseUrl, family) : "";
+    draft.value.templateKind === "new-api"
+      ? defaultEndpoint(offering.siteBaseUrl, family)
+      : "";
   offering.routes.push(makeRoute(protocol, baseUrl));
 }
 
 function removeFamily(offering: CustomOffering, family: ProtocolFamily) {
-  const remaining = offering.routes.filter((r) => info(r)?.protocolFamily !== family);
+  const remaining = offering.routes.filter(r => info(r)?.protocolFamily !== family);
   if (!remaining.length) return;
   offering.routes = remaining;
 }
@@ -242,12 +255,14 @@ function toggleProtocol(
   protocol: EndpointProtocol,
   enabled: boolean,
 ) {
-  const existingIndex = offering.routes.findIndex((r) => r.protocol === protocol);
+  const existingIndex = offering.routes.findIndex(r => r.protocol === protocol);
   if (enabled) {
     if (existingIndex >= 0) return;
     const baseUrl =
       familyBaseUrl(offering, family) ||
-      (draft.value.templateKind === "new-api" ? defaultEndpoint(offering.siteBaseUrl, family) : "");
+      (draft.value.templateKind === "new-api"
+        ? defaultEndpoint(offering.siteBaseUrl, family)
+        : "");
     offering.routes.push(makeRoute(protocol, baseUrl));
   } else {
     if (existingIndex < 0) return;
@@ -305,7 +320,8 @@ function setRelativePath(route: ModelRouteInput, value: string) {
 
 /** 路径后缀不合要求时的提示；未填写或合法时为空串。 */
 function relativePathProblem(route: ModelRouteInput): string {
-  if (route.relativePath === undefined || isEndpointRelativePath(route.relativePath)) return "";
+  if (route.relativePath === undefined || isEndpointRelativePath(route.relativePath))
+    return "";
   return "路径后缀由斜杠分隔的路径段组成，不以斜杠开头或结尾，也不能包含密钥";
 }
 
@@ -345,7 +361,7 @@ function selectTemplate() {
       offering.routes[0]!.protocol === "openai-chat" &&
       !offering.routes[0]!.baseUrl
     ) {
-      offering.routes = newApiRoutes.map((protocol) => makeRoute(protocol));
+      offering.routes = newApiRoutes.map(protocol => makeRoute(protocol));
     }
     if (!offering.name) offering.name = "默认接入点";
   }
@@ -369,7 +385,7 @@ async function save() {
   error.value = "";
   try {
     const problem = draft.value.offerings
-      .flatMap((o) => o.routes)
+      .flatMap(o => o.routes)
       .map(relativePathProblem)
       .find(Boolean);
     if (problem) throw Error(problem);
@@ -378,11 +394,13 @@ async function save() {
       templateKind: draft.value.templateKind,
       name: draft.value.name.trim(),
       icon: draft.value.icon?.trim() || null,
-      offerings: draft.value.offerings.map((o) => ({
+      offerings: draft.value.offerings.map(o => ({
         offeringId: o.offeringId,
         name: o.name.trim(),
-        ...(draft.value.templateKind === "new-api" && { siteBaseUrl: o.siteBaseUrl?.trim() }),
-        routes: o.routes.map((r) => {
+        ...(draft.value.templateKind === "new-api" && {
+          siteBaseUrl: o.siteBaseUrl?.trim(),
+        }),
+        routes: o.routes.map(r => {
           const { requestRule, ...rest } = r;
           return {
             ...rest,
@@ -400,7 +418,10 @@ async function save() {
           expectedRevision: original.revision,
         })
       : props.account
-        ? await service.customProviders.configureForAccount({ ...input, ...props.account })
+        ? await service.customProviders.configureForAccount({
+            ...input,
+            ...props.account,
+          })
         : await service.customProviders.create({ ...input, operationId });
     if (!result.ok) throw Error(result.error.message);
     emit("saved");
@@ -416,9 +437,10 @@ async function save() {
   <FormDialog
     class="custom-provider-dialog"
     :class="{ 'new-api-editor': draft.templateKind === 'new-api' }"
-    :title="original ? '编辑自定义供应商' : account ? '配置此账号的供应商' : '创建自定义供应商'"
-    @close="!busy && emit('close')"
-  >
+    :title="
+      original ? '编辑自定义供应商' : account ? '配置此账号的供应商' : '创建自定义供应商'
+    "
+    @close="!busy && emit('close')">
     <form class="provider-editor-form" @submit.prevent="save">
       <fieldset class="plain-fields" :disabled="busy">
         <div class="editor-two-col">
@@ -430,8 +452,7 @@ async function save() {
               @select="
                 draft.templateKind = $event as CustomProviderTemplateKind;
                 selectTemplate();
-              "
-            />
+              " />
           </ConfigField>
           <ConfigField label="供应商名称">
             <input
@@ -439,16 +460,14 @@ async function save() {
               required
               maxlength="128"
               placeholder="例如：公司中转站"
-              autofocus
-            />
+              autofocus />
           </ConfigField>
         </div>
 
         <fieldset
           v-for="(offering, oi) in draft.offerings"
           :key="offering.offeringId"
-          class="offering-form"
-        >
+          class="offering-form">
           <div class="offering-form-head">
             <legend>{{ offering.name || "接入点" }}</legend>
             <button
@@ -457,8 +476,7 @@ async function save() {
               class="icon-action-btn danger-text"
               aria-label="移除接入点"
               title="移除接入点"
-              @click="draft.offerings.splice(oi, 1)"
-            >
+              @click="draft.offerings.splice(oi, 1)">
               <AppIcon name="trash" :size="14" />
             </button>
           </div>
@@ -469,21 +487,20 @@ async function save() {
                 v-model="offering.name"
                 required
                 maxlength="128"
-                placeholder="例如：默认接入点"
-              />
+                placeholder="例如：默认接入点" />
             </ConfigField>
             <ConfigField
               v-if="draft.templateKind === 'new-api'"
               label="New API 站点地址"
-              hint="可包含子路径，省略 /api 和 /v1，自动填充下方协议族根地址。"
-            >
+              hint="可包含子路径，省略 /api 和 /v1，自动填充下方协议族根地址。">
               <input
                 :value="offering.siteBaseUrl"
                 type="url"
                 required
                 placeholder="https://relay.example"
-                @input="updateSite(offering, ($event.target as HTMLInputElement).value)"
-              />
+                @input="
+                  updateSite(offering, ($event.target as HTMLInputElement).value)
+                " />
             </ConfigField>
           </div>
 
@@ -492,8 +509,7 @@ async function save() {
               v-for="family in offeringFamilies(offering)"
               :key="family"
               class="family-card"
-              :data-family="family"
-            >
+              :data-family="family">
               <header class="family-card-head">
                 <div class="family-card-title">
                   <h4>{{ protocolFamilyDescriptors[family].label }}</h4>
@@ -512,25 +528,26 @@ async function save() {
                       : '移除 ' + protocolFamilyDescriptors[family].label
                   "
                   :disabled="offeringFamilies(offering).length <= 1"
-                  @click="removeFamily(offering, family)"
-                >
+                  @click="removeFamily(offering, family)">
                   <AppIcon name="trash" :size="14" />
                 </button>
               </header>
 
               <ConfigField
                 :label="protocolFamilyDescriptors[family].label + ' API 根地址'"
-                :source="'该族下所有已勾选端点共用'"
-              >
+                :source="'该族下所有已勾选端点共用'">
                 <input
                   :value="familyBaseUrl(offering, family)"
                   type="url"
                   required
                   :placeholder="familyPlaceholder(family)"
                   @input="
-                    setFamilyBaseUrl(offering, family, ($event.target as HTMLInputElement).value)
-                  "
-                />
+                    setFamilyBaseUrl(
+                      offering,
+                      family,
+                      ($event.target as HTMLInputElement).value,
+                    )
+                  " />
               </ConfigField>
 
               <p v-if="hasFamilyDrift(offering, family)" class="form-message">
@@ -538,8 +555,9 @@ async function save() {
                 <button
                   type="button"
                   class="link-action"
-                  @click="setFamilyBaseUrl(offering, family, familyBaseUrl(offering, family))"
-                >
+                  @click="
+                    setFamilyBaseUrl(offering, family, familyBaseUrl(offering, family))
+                  ">
                   整族统一为此地址
                 </button>
               </p>
@@ -562,8 +580,7 @@ async function save() {
                       familyRoutes(offering, family).length <= 1
                         ? '协议族内至少保留一个端点；如需移除整族请点右上角删除'
                         : chipPath(offering, desc.protocol)
-                    "
-                  >
+                    ">
                     <input
                       type="checkbox"
                       :checked="!!findRoute(offering, desc.protocol)"
@@ -578,8 +595,7 @@ async function save() {
                           desc.protocol,
                           ($event.target as HTMLInputElement).checked,
                         )
-                      "
-                    />
+                      " />
                     <span class="endpoint-chip-copy">
                       <span class="endpoint-chip-name">{{ desc.label }}</span>
                       <code class="endpoint-chip-path">{{
@@ -592,8 +608,7 @@ async function save() {
 
               <div
                 v-if="advancedRoutesForFamily(offering, family).length"
-                class="endpoint-advanced"
-              >
+                class="endpoint-advanced">
                 <CollapsiblePanel
                   v-for="route in advancedRoutesForFamily(offering, family)"
                   :key="route.protocol"
@@ -601,44 +616,52 @@ async function save() {
                   variant="inline"
                   :title="(info(route)?.label ?? route.protocol) + ' 专属参数'"
                   :default-open="!!route.requestRule || !!route.relativePath"
-                  :summary="routeAdvancedSummary(route)"
-                >
+                  :summary="routeAdvancedSummary(route)">
                   <div class="advanced-panel-body">
                     <ConfigField
                       v-if="info(route)?.pathOverridable"
                       label="路径后缀"
                       :hint="
                         relativePathProblem(route) ||
-                        '接在 API 根地址之后；留空使用协议默认的 ' + info(route)?.relativePath
-                      "
-                    >
+                        '接在 API 根地址之后；留空使用协议默认的 ' +
+                          info(route)?.relativePath
+                      ">
                       <input
                         :value="route.relativePath ?? ''"
                         :placeholder="info(route)?.relativePath"
                         maxlength="128"
                         spellcheck="false"
                         :aria-invalid="!!relativePathProblem(route)"
-                        @input="setRelativePath(route, ($event.target as HTMLInputElement).value)"
-                      />
+                        @input="
+                          setRelativePath(
+                            route,
+                            ($event.target as HTMLInputElement).value,
+                          )
+                        " />
                     </ConfigField>
                     <div
                       v-if="
-                        route.protocol === 'openai-chat' || route.protocol === 'anthropic-messages'
+                        route.protocol === 'openai-chat' ||
+                        route.protocol === 'anthropic-messages'
                       "
-                      class="editor-two-col"
-                    >
-                      <ConfigField v-if="route.protocol === 'openai-chat'" label="输出上限字段">
+                      class="editor-two-col">
+                      <ConfigField
+                        v-if="route.protocol === 'openai-chat'"
+                        label="输出上限字段">
                         <RichSelect
-                          :model-value="route.chatOutputLimitField ?? 'max_completion_tokens'"
+                          :model-value="
+                            route.chatOutputLimitField ?? 'max_completion_tokens'
+                          "
                           :options="chatOutputLimitOptions"
                           @select="
                             route.chatOutputLimitField = $event as
                               | 'max_completion_tokens'
                               | 'max_tokens'
-                          "
-                        />
+                          " />
                       </ConfigField>
-                      <ConfigField v-if="route.protocol === 'anthropic-messages'" label="协议版本">
+                      <ConfigField
+                        v-if="route.protocol === 'anthropic-messages'"
+                        label="协议版本">
                         <input v-model="route.protocolVersion" placeholder="2023-06-01" />
                       </ConfigField>
                     </div>
@@ -646,8 +669,7 @@ async function save() {
                       v-if="info(route)?.chatExecutable"
                       :key="offering.offeringId + route.protocol"
                       :route="route"
-                      @change="setRequestRule(route, $event)"
-                    />
+                      @change="setRequestRule(route, $event)" />
                   </div>
                 </CollapsiblePanel>
               </div>
@@ -656,26 +678,32 @@ async function save() {
                 class="nested-advanced"
                 variant="inline"
                 title="协议族认证与公共参数"
-                :summary="familyPolicySummary(family)"
-              >
+                :summary="familyPolicySummary(family)">
                 <div class="advanced-panel-body">
                   <p v-if="draft.offerings.length > 1" class="setting-hint">
-                    同供应商下各接入点的 {{ protocolFamilyDescriptors[family].label }} 共用此策略。
+                    同供应商下各接入点的
+                    {{ protocolFamilyDescriptors[family].label }} 共用此策略。
                   </p>
                   <ConfigField label="认证机制">
-                    <RichSelect v-model="policy(family).authentication" :options="authOptions" />
+                    <RichSelect
+                      v-model="policy(family).authentication"
+                      :options="authOptions" />
                   </ConfigField>
                   <label class="inline-check">
                     <input v-model="policy(family).disabledCatalog" type="checkbox" />
                     <span>该站点未提供此族的模型列表（跳过自动拉取）</span>
                   </label>
-                  <ConfigField label="公共请求头（JSON）" hint="填写非秘密参数，例如 x-tenant。">
+                  <ConfigField
+                    label="公共请求头（JSON）"
+                    hint="填写非秘密参数，例如 x-tenant。">
                     <textarea v-model="policy(family).headers" rows="2" />
                   </ConfigField>
                   <ConfigField label="公共查询参数（JSON）">
                     <textarea v-model="policy(family).query" rows="2" />
                   </ConfigField>
-                  <ConfigField label="公共请求体扩展（JSON）" hint="应用于该协议族的试聊请求。">
+                  <ConfigField
+                    label="公共请求体扩展（JSON）"
+                    hint="应用于该协议族的试聊请求。">
                     <textarea v-model="policy(family).body" rows="2" />
                   </ConfigField>
                 </div>
@@ -685,8 +713,7 @@ async function save() {
             <section
               v-for="(route, ui) in unknownRoutes(offering)"
               :key="'unknown-' + ui + '-' + route.protocol"
-              class="family-card family-card--unknown"
-            >
+              class="family-card family-card--unknown">
               <header class="family-card-head">
                 <div class="family-card-title">
                   <h4>未注册协议 · {{ route.protocol }}</h4>
@@ -696,8 +723,7 @@ async function save() {
                   class="icon-action-btn danger-text"
                   aria-label="移除未注册协议"
                   :disabled="offering.routes.length <= 1"
-                  @click="removeUnknownRoute(offering, route)"
-                >
+                  @click="removeUnknownRoute(offering, route)">
                   <AppIcon name="trash" :size="14" />
                 </button>
               </header>
@@ -714,8 +740,7 @@ async function save() {
               :key="family"
               type="button"
               class="outline-action compact-btn"
-              @click="addFamily(offering, family)"
-            >
+              @click="addFamily(offering, family)">
               <AppIcon name="plus" :size="13" />
               {{ protocolFamilyDescriptors[family].label }}
             </button>
@@ -726,8 +751,7 @@ async function save() {
           <button
             type="button"
             class="outline-action"
-            @click="draft.offerings.push(newOffering(draft.templateKind))"
-          >
+            @click="draft.offerings.push(newOffering(draft.templateKind))">
             <AppIcon name="plus" :size="14" /> 添加接入点
           </button>
         </div>
@@ -743,8 +767,7 @@ async function save() {
               : draft.templateKind === 'new-api'
                 ? '默认 New API 图标'
                 : '默认首字母'
-          "
-        >
+          ">
           <div class="advanced-panel-body">
             <ConfigField
               label="图标 URL"
@@ -752,8 +775,7 @@ async function save() {
                 draft.templateKind === 'new-api'
                   ? '可填写图片 URL，留空默认使用 New API 图标。'
                   : '可填写图片 URL，留空自动使用名称首字母。'
-              "
-            >
+              ">
               <input v-model="draft.icon" placeholder="https://example.com/icon.svg" />
             </ConfigField>
           </div>
@@ -763,7 +785,11 @@ async function save() {
       <p v-if="error" role="alert" class="form-message">{{ error }}</p>
       <footer>
         <button type="button" :disabled="busy" @click="emit('close')">取消</button>
-        <ActionButton variant="primary" type="submit" :loading="busy" loading-label="保存中…">
+        <ActionButton
+          variant="primary"
+          type="submit"
+          :loading="busy"
+          loading-label="保存中…">
           保存供应商
         </ActionButton>
       </footer>

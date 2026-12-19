@@ -19,7 +19,10 @@ describe("model tariff overrides", () => {
       protocol: "openai-chat",
       modelId: "m",
     };
-    const binding = { selection, expectedBindingRevision: connection.routes[0].bindingRevision };
+    const binding = {
+      selection,
+      expectedBindingRevision: connection.routes[0].bindingRevision,
+    };
     const revision = async () =>
       (await (await graph.app.request(root + "snapshot")).json()).value.settingsRevision;
     await graph.command(root + "entries/edit", {
@@ -94,7 +97,10 @@ describe("model tariff overrides", () => {
     expect(entry.rateCard?.revision).not.toBe("r1");
     entry = await save({ ratePlanKey: "other", rateCard: card("other", "7") });
     expect(await estimate(entry, 1_000_000)).toBe("7");
-    entry = await save({ ratePlanKey: "default", priceChanges: [{ key, operation: "clear" }] });
+    entry = await save({
+      ratePlanKey: "default",
+      priceChanges: [{ key, operation: "clear" }],
+    });
     expect(await estimate(entry, 1_000_000)).toBe("2");
     expect(entry.rateCard?.revision).toBe("r1");
     entry = await save({ priceChanges: [{ operation: "set", key, amount: null }] });

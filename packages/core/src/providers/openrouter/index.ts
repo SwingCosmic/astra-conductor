@@ -25,7 +25,9 @@ export const openRouterDescriptor: ProviderDescriptor = {
       supportsSubscriptionUsage: false,
       connectionKind: "fixed-routes",
       routeConfig: routes,
-      authMethods: [{ method: "api-key", interaction: "secret-form", sourceLabel: "API Key" }],
+      authMethods: [
+        { method: "api-key", interaction: "secret-form", sourceLabel: "API Key" },
+      ],
       plans: [],
     },
   ],
@@ -33,7 +35,11 @@ export const openRouterDescriptor: ProviderDescriptor = {
 export const openRouterModelPolicy: ProviderOfferingModelPolicy = {
   offeringId: "openrouter-api-key",
   routeConfig: routes,
-  discovery: { kind: "relay", publicCatalog: "openrouter", siteKeyCatalog: "openrouter-key" },
+  discovery: {
+    kind: "relay",
+    publicCatalog: "openrouter",
+    siteKeyCatalog: "openrouter-key",
+  },
   catalogMode: "vendor",
   requiresEndpointDeclaration: true,
 };

@@ -22,7 +22,7 @@ import type {
 // Gemini's thinkingLevel is an uppercase enum, not the local effort name.
 const effort: EffortField = {
   path: "generationConfig.thinkingConfig.thinkingLevel",
-  encode: (value) => value.toUpperCase(),
+  encode: value => value.toUpperCase(),
 };
 const template = modelEndpointDescriptor("gemini-generate-content").relativePath;
 
@@ -74,19 +74,26 @@ export const geminiGenerateContent: ChatProtocol = {
     );
   },
   parse({ params, query, body }: NativeRequestParts) {
-    const match = /^(.+):(generateContent|streamGenerateContent)$/.exec(params.modelAction ?? "");
+    const match = /^(.+):(generateContent|streamGenerateContent)$/.exec(
+      params.modelAction ?? "",
+    );
     if (!match) {
-      throw invalidNative("Gemini 原生路径需要 {model}:generateContent 或 :streamGenerateContent");
+      throw invalidNative(
+        "Gemini 原生路径需要 {model}:generateContent 或 :streamGenerateContent",
+      );
     }
     const stream = match[2] === "streamGenerateContent";
     // Only the SSE form of streaming is proxied; any other query stays client-side.
     const sse = query.size === 1 && query.get("alt") === "sse";
     if (stream ? !sse : query.size !== 0) {
       throw invalidNative(
-        stream ? "Gemini 流式对话需要且只接受 alt=sse" : "非流式 Gemini 对话不接受查询参数",
+        stream
+          ? "Gemini 流式对话需要且只接受 alt=sse"
+          : "非流式 Gemini 对话不接受查询参数",
       );
     }
-    if (!Array.isArray(body.contents)) throw invalidNative("缺少所选协议要求的型号或输入");
+    if (!Array.isArray(body.contents))
+      throw invalidNative("缺少所选协议要求的型号或输入");
     if (body.stream !== undefined) {
       throw invalidNative("Gemini 流式由路径动作表达，请求体不接受 stream 字段");
     }
@@ -100,9 +107,13 @@ export const geminiGenerateContent: ChatProtocol = {
     validateNative(body, plan, effort, {
       model: false,
       thinkingOff() {
-        const config = isPlainObject(body.generationConfig) ? body.generationConfig : undefined;
+        const config = isPlainObject(body.generationConfig)
+          ? body.generationConfig
+          : undefined;
         const thinking =
-          config && isPlainObject(config.thinkingConfig) ? config.thinkingConfig : undefined;
+          config && isPlainObject(config.thinkingConfig)
+            ? config.thinkingConfig
+            : undefined;
         if (!thinking) return;
         if (thinking.includeThoughts === true) rejectNative();
         if (typeof thinking.thinkingBudget === "number" && thinking.thinkingBudget > 0)

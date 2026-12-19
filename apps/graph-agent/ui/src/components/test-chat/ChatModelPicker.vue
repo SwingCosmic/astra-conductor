@@ -52,7 +52,7 @@ watch([() => props.open, () => props.accounts], ([isOpen]) => {
   // 被筛选的供应商在刷新后可能消失，此时不保留一个看不到的筛选条件。
   if (
     providerFilter.value !== "all" &&
-    !props.accounts.some((acc) => acc.providerId === providerFilter.value)
+    !props.accounts.some(acc => acc.providerId === providerFilter.value)
   ) {
     providerFilter.value = "all";
   }
@@ -65,7 +65,9 @@ function refreshLabel(account: ChatCandidateAccount) {
 
 function groupEmptyReason(account: ChatCandidateAccount) {
   if (account.access.state !== "enabled") {
-    return account.access.state === "disabled" ? account.access.reason : "当前账号不可调用";
+    return account.access.state === "disabled"
+      ? account.access.reason
+      : "当前账号不可调用";
   }
   return account.catalog.state === "not-loaded"
     ? "尚未读取此账号的模型目录"
@@ -73,7 +75,10 @@ function groupEmptyReason(account: ChatCandidateAccount) {
 }
 
 function resolveAccountProviderIcon(
-  account: Pick<ChatCandidateAccount, "providerIconKey" | "providerIcon" | "providerTemplateKind">,
+  account: Pick<
+    ChatCandidateAccount,
+    "providerIconKey" | "providerIcon" | "providerTemplateKind"
+  >,
 ): IconAssetMeta | undefined {
   return (
     getIconAssetMeta(account.providerIconKey) ??
@@ -109,23 +114,27 @@ const totalModelCount = computed(() =>
 const activeProviderFilterOption = computed(() =>
   providerFilter.value === "all"
     ? null
-    : (providersList.value.find((p) => p.providerId === providerFilter.value) ?? null),
+    : (providersList.value.find(p => p.providerId === providerFilter.value) ?? null),
 );
 
 const filteredAccounts = computed(() => {
   const q = modelSearch.value.trim().toLowerCase();
   return props.accounts
-    .filter((acc) => providerFilter.value === "all" || acc.providerId === providerFilter.value)
-    .map((acc) => ({
+    .filter(
+      acc => providerFilter.value === "all" || acc.providerId === providerFilter.value,
+    )
+    .map(acc => ({
       account: acc,
       icon: resolveAccountProviderIcon(acc),
       models: q
         ? acc.models.filter(
-            (m) => m.displayName.toLowerCase().includes(q) || m.modelId.toLowerCase().includes(q),
+            m =>
+              m.displayName.toLowerCase().includes(q) ||
+              m.modelId.toLowerCase().includes(q),
           )
         : acc.models,
     }))
-    .filter((group) => !q || group.models.length > 0);
+    .filter(group => !q || group.models.length > 0);
 });
 
 function selectProvider(providerId: string) {
@@ -141,14 +150,14 @@ function selectProvider(providerId: string) {
       class="composer-pill model-picker-trigger"
       :disabled="disabled"
       :aria-expanded="open"
-      @click.stop="emit('toggle')"
-    >
+      @click.stop="emit('toggle')">
       <ProviderMark
         v-if="activeAccount"
         :name="activeModel?.family || activeAccount.providerDisplayName"
-        :icon="resolveModelIconMeta(activeModel, resolveAccountProviderIcon(activeAccount))"
-        size="sm"
-      />
+        :icon="
+          resolveModelIconMeta(activeModel, resolveAccountProviderIcon(activeAccount))
+        "
+        size="sm" />
       <span class="pill-label">
         {{ activeModel?.displayName ?? "选择模型" }}
       </span>
@@ -160,23 +169,20 @@ function selectProvider(providerId: string) {
       class="composer-popover model-popover"
       role="dialog"
       aria-label="模型选择器"
-      @click.stop
-    >
+      @click.stop>
       <!-- Top provider switcher (ZCode style) -->
       <div class="provider-top-bar">
         <button
           type="button"
           class="provider-switch-btn"
           :aria-expanded="providerMenuOpen"
-          @click="providerMenuOpen = !providerMenuOpen"
-        >
+          @click="providerMenuOpen = !providerMenuOpen">
           <span class="provider-switch-copy">
             <ProviderMark
               v-if="activeProviderFilterOption"
               :name="activeProviderFilterOption.displayName"
               :icon="activeProviderFilterOption.icon"
-              size="sm"
-            />
+              size="sm" />
             <span class="provider-switch-label">
               {{ activeProviderFilterOption?.displayName ?? "全部供应商" }}
             </span>
@@ -184,13 +190,16 @@ function selectProvider(providerId: string) {
           <AppIcon name="chevron-right" :size="14" />
         </button>
 
-        <div v-if="providerMenuOpen" class="provider-submenu" role="menu" aria-label="筛选供应商">
+        <div
+          v-if="providerMenuOpen"
+          class="provider-submenu"
+          role="menu"
+          aria-label="筛选供应商">
           <button
             type="button"
             class="provider-option"
             :class="{ 'is-active': providerFilter === 'all' }"
-            @click="selectProvider('all')"
-          >
+            @click="selectProvider('all')">
             <span class="provider-option-copy">
               <span class="provider-option-name">全部供应商</span>
             </span>
@@ -202,8 +211,7 @@ function selectProvider(providerId: string) {
             type="button"
             class="provider-option"
             :class="{ 'is-active': providerFilter === p.providerId }"
-            @click="selectProvider(p.providerId)"
-          >
+            @click="selectProvider(p.providerId)">
             <span class="provider-option-copy">
               <ProviderMark :name="p.displayName" :icon="p.icon" size="sm" />
               <span class="provider-option-name">{{ p.displayName }}</span>
@@ -220,8 +228,7 @@ function selectProvider(providerId: string) {
           type="search"
           class="model-search-input"
           placeholder="搜索模型名称或 ID…"
-          aria-label="搜索模型"
-        />
+          aria-label="搜索模型" />
       </div>
 
       <!-- Account-grouped clean single-line model list (AGY style, no thinking bundling) -->
@@ -229,8 +236,7 @@ function selectProvider(providerId: string) {
         <div
           v-for="group in filteredAccounts"
           :key="group.account.accountId"
-          class="model-account-group"
-        >
+          class="model-account-group">
           <div class="model-account-header">
             <span class="account-group-title">
               {{ group.account.accountDisplayName }}
@@ -246,11 +252,13 @@ function selectProvider(providerId: string) {
               <template
                 v-else-if="
                   group.account.discoveryMode !== 'manual-only' &&
-                  (group.account.catalog.state === 'not-loaded' || group.account.incomplete)
-                "
-              >
+                  (group.account.catalog.state === 'not-loaded' ||
+                    group.account.incomplete)
+                ">
                 <span class="group-status is-warning">
-                  {{ group.account.catalog.state === "not-loaded" ? "未读取" : "目录不完整" }}
+                  {{
+                    group.account.catalog.state === "not-loaded" ? "未读取" : "目录不完整"
+                  }}
                 </span>
                 <button
                   type="button"
@@ -260,8 +268,7 @@ function selectProvider(providerId: string) {
                     group.account.refreshing ||
                     group.account.refresh.state !== 'enabled'
                   "
-                  @click="emit('refresh', group.account)"
-                >
+                  @click="emit('refresh', group.account)">
                   {{ refreshLabel(group.account) }}
                 </button>
               </template>
@@ -278,13 +285,11 @@ function selectProvider(providerId: string) {
                     selected?.accountId === group.account.accountId &&
                     selected?.modelId === m.modelId,
                 }"
-                @click="emit('select', group.account, m)"
-              >
+                @click="emit('select', group.account, m)">
                 <ProviderMark
                   :name="m.family || group.account.providerDisplayName"
                   :icon="resolveModelIconMeta(m, group.icon)"
-                  size="sm"
-                />
+                  size="sm" />
                 <span class="model-row-name">{{ m.displayName }}</span>
                 <AppIcon
                   v-if="
@@ -293,8 +298,7 @@ function selectProvider(providerId: string) {
                   "
                   name="check"
                   :size="14"
-                  class="row-check"
-                />
+                  class="row-check" />
               </button>
             </li>
           </ul>

@@ -23,7 +23,7 @@ function creationId(tokenId: number, name: string) {
   const intent = JSON.stringify([tokenId, name]);
   let id = creationAttempts.get(intent);
   if (!id) {
-    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) =>
+    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), v =>
       v.toString(16).padStart(2, "0"),
     ).join("");
     creationAttempts.set(intent, id);
@@ -88,7 +88,12 @@ function selectKey(key: NewApiKeyPage["items"][number]) {
     const result = account.value
       ? await service.selectKey({ ...account.value, ...args }, lifetime.signal)
       : await service.createAccountWithKey(
-          { ...props.target, ...args, displayName: name, operationId: creationId(key.id, name) },
+          {
+            ...props.target,
+            ...args,
+            displayName: name,
+            operationId: creationId(key.id, name),
+          },
           lifetime.signal,
         );
     if (lifetime.signal.aborted) return;
@@ -115,8 +120,7 @@ onBeforeUnmount(() => {
 <template>
   <FormDialog
     :title="(account ? 'Key 与用量 · ' : '从站点 Key 添加账号 · ') + label"
-    @close="$emit('close')"
-  >
+    @close="$emit('close')">
     <p class="setting-hint site-address">{{ site }}</p>
     <template v-if="account">
       <h3>当前 Key 用量</h3>
@@ -157,10 +161,11 @@ onBeforeUnmount(() => {
             autocomplete="off"
             spellcheck="false"
             :disabled="busy"
-            @input="tokenChanged"
-          />
+            @input="tokenChanged" />
         </label>
-        <button class="outline-action" :disabled="busy || !hasAccess">列出我的 Key</button>
+        <button class="outline-action" :disabled="busy || !hasAccess">
+          列出我的 Key
+        </button>
       </form>
       <template v-if="keys">
         <label v-if="!account && keys.items.length" class="graph-field"
@@ -169,22 +174,21 @@ onBeforeUnmount(() => {
             v-model="displayName"
             maxlength="128"
             :disabled="busy"
-            placeholder="留空则自动使用所选 Key 的名称"
-          />
+            placeholder="留空则自动使用所选 Key 的名称" />
         </label>
         <ul v-if="keys.items.length" class="site-keys">
           <li v-for="key in keys.items" :key="key.id">
             <span
               ><strong>{{ key.name || "Key #" + key.id }}</strong>
               <small
-                >#{{ key.id }} · {{ key.group || "默认分组" }} · {{ expiry(key.expiresAt) }}</small
+                >#{{ key.id }} · {{ key.group || "默认分组" }} ·
+                {{ expiry(key.expiresAt) }}</small
               ></span
             >
             <button
               class="outline-action"
               :disabled="busy || (key.status !== null && key.status !== 1)"
-              @click="selectKey(key)"
-            >
+              @click="selectKey(key)">
               <AppIcon v-if="!account" name="plus" :size="14" />
               {{ account ? "使用此 Key" : "用此 Key 添加账号" }}
             </button>
@@ -198,8 +202,7 @@ onBeforeUnmount(() => {
           <span>第 {{ keys.page }} 页</span>
           <button
             :disabled="busy || keys.page * keys.pageSize >= keys.total"
-            @click="listKeys(keys.page + 1)"
-          >
+            @click="listKeys(keys.page + 1)">
             下一页
           </button>
         </footer>

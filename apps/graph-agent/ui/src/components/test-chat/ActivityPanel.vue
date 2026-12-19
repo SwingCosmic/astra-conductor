@@ -3,7 +3,12 @@ import { AppIcon, ChevronIcon, CollapsiblePanel } from "@astra-conductor/shared-
 import type { Activity } from "./chat-content";
 defineProps<{ activity: Activity; expanded: boolean }>();
 defineEmits<{ toggle: [] }>();
-const labels = { running: "进行中", completed: "已完成", failed: "失败", cancelled: "已中止" };
+const labels = {
+  running: "进行中",
+  completed: "已完成",
+  failed: "失败",
+  cancelled: "已中止",
+};
 </script>
 <template>
   <CollapsiblePanel
@@ -11,16 +16,14 @@ const labels = { running: "进行中", completed: "已完成", failed: "失败",
     :open="expanded"
     class="ai-activity"
     :class="'ai-activity--' + activity.state"
-    :data-kind="activity.kind"
-  >
+    :data-kind="activity.kind">
     <template #header="{ panelId }">
       <button
         type="button"
         class="ai-activity__summary"
         :aria-expanded="expanded"
         :aria-controls="panelId"
-        @click="$emit('toggle')"
-      >
+        @click="$emit('toggle')">
         <AppIcon name="sparkles" :size="15" />
         <span>思考过程</span>
         <small>{{ labels[activity.state] }}</small>

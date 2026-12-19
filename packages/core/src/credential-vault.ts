@@ -37,10 +37,13 @@ function validateEnvelope(account: Account, envelope: CredentialEnvelope): void 
     throw new AppError("validation", "Credential envelope has invalid dataVersion");
   }
   const keys = Object.keys(envelope.secrets);
-  const invalid = keys.filter((key) => !secretKeys.has(key));
+  const invalid = keys.filter(key => !secretKeys.has(key));
   if (keys.length === 0 || invalid.length) {
     const detail = invalid.length ? `: ${invalid.join(", ")}` : "";
-    throw new AppError("validation", `Credential envelope contains invalid fields${detail}`);
+    throw new AppError(
+      "validation",
+      `Credential envelope contains invalid fields${detail}`,
+    );
   }
   for (const value of Object.values(envelope.secrets)) {
     if (value !== undefined && (typeof value !== "string" || value.length === 0)) {
@@ -57,7 +60,9 @@ function parseEnvelope(plaintext: string): CredentialEnvelope {
     }
     return parsed;
   } catch (error) {
-    throw new AppError("secure-storage", "Credential data is damaged", false, { cause: error });
+    throw new AppError("secure-storage", "Credential data is damaged", false, {
+      cause: error,
+    });
   }
 }
 
@@ -69,7 +74,10 @@ export class CredentialVault implements CredentialService {
     private readonly mutations?: CredentialMutationGate,
   ) {}
 
-  async seal(account: Account, envelope: CredentialEnvelope): Promise<EncryptedCredential> {
+  async seal(
+    account: Account,
+    envelope: CredentialEnvelope,
+  ): Promise<EncryptedCredential> {
     this.mutations?.assertWritable();
     validateEnvelope(account, envelope);
     if (!(await this.cipher.isAvailable())) {
@@ -135,7 +143,8 @@ export class CredentialVault implements CredentialService {
       validateEnvelope(account, envelope);
       const dataVersion = parseCredentialDataVersion(envelope.dataVersion);
       const needsUpgrade =
-        dataVersion < CURRENT_CREDENTIAL_DATA_VERSION || envelope.provider !== account.provider;
+        dataVersion < CURRENT_CREDENTIAL_DATA_VERSION ||
+        envelope.provider !== account.provider;
       const resultEnvelope: CredentialEnvelope = needsUpgrade
         ? {
             ...envelope,

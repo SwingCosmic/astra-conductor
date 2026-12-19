@@ -54,11 +54,16 @@ function expandHome(input: string, homeDirectory: string): string {
   return input;
 }
 
-export function resolveZCodeCredentialsPath(options: ZCodeCredentialImportOptions = {}): string {
+export function resolveZCodeCredentialsPath(
+  options: ZCodeCredentialImportOptions = {},
+): string {
   if (options.credentialsPath) return path.resolve(options.credentialsPath);
   const env = options.env ?? process.env;
   const homeDirectory = options.homeDirectory ?? homedir();
-  const baseDirectory = expandHome(env[dataBaseDirEnvKey]?.trim() || homeDirectory, homeDirectory);
+  const baseDirectory = expandHome(
+    env[dataBaseDirEnvKey]?.trim() || homeDirectory,
+    homeDirectory,
+  );
   return path.join(path.resolve(baseDirectory), ".zcode", "v2", "credentials.json");
 }
 
@@ -87,7 +92,7 @@ function credentialKey(options: ZCodeCredentialImportOptions): Buffer {
 function decryptCredential(value: string, options: ZCodeCredentialImportOptions): string {
   if (!value.startsWith(encryptedValuePrefix)) return value;
   const parts = value.slice(encryptedValuePrefix.length).split(".");
-  if (parts.length !== 3 || parts.some((part) => !part)) {
+  if (parts.length !== 3 || parts.some(part => !part)) {
     throw new Error("invalid ciphertext format");
   }
   const [ivRaw, authTagRaw, cipherRaw] = parts as [string, string, string];
@@ -139,7 +144,7 @@ function findApiKeyCredentialKey(
   const prefix = `account-provider:coding-plan:${providerId}:account:`;
   const suffix = ":api-key";
   const candidates = Object.keys(record).filter(
-    (key) => key.startsWith(prefix) && key.endsWith(suffix),
+    key => key.startsWith(prefix) && key.endsWith(suffix),
   );
   if (candidates.length === 1) return candidates[0]!;
   if (candidates.length > 1) {
@@ -161,7 +166,9 @@ export async function readZCodeCodingPlanApiKey(
   try {
     record = parseCredentialRecord(
       JSON.parse(
-        await (options.readText ?? ((file: string) => readFile(file, "utf8")))(credentialsPath),
+        await (options.readText ?? ((file: string) => readFile(file, "utf8")))(
+          credentialsPath,
+        ),
       ),
     );
   } catch (error) {
@@ -175,7 +182,11 @@ export async function readZCodeCodingPlanApiKey(
 
   try {
     const providerId = codingPlanProviderIds[region];
-    const identity = readCredential(record, `account-provider:${providerId}:identity`, options);
+    const identity = readCredential(
+      record,
+      `account-provider:${providerId}:identity`,
+      options,
+    );
     const apiKeyKey = findApiKeyCredentialKey(record, providerId, identity);
     const apiKey = apiKeyKey ? readCredential(record, apiKeyKey, options) : null;
     if (!apiKey) {

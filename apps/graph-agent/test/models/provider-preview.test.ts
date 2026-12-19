@@ -99,7 +99,10 @@ describe("provider request policy, preview and proxy boundaries", () => {
     expect(previewRes.status, JSON.stringify(previewBody.error)).toBe(200);
     expect(previewBody.value).not.toHaveProperty("ruleHeaders");
     expect(previewBody.value.upstreamModelId).toBe("upstream/work-v1");
-    expect(previewBody.value.body.metadata).toEqual({ store_id: "store-42", include_meta: true });
+    expect(previewBody.value.body.metadata).toEqual({
+      store_id: "store-42",
+      include_meta: true,
+    });
     expect(previewBody.value.headers["x-idempotency-key"]).toBe("idem-route");
     expect(previewBody.value.headers["x-cache-key"]).toBe("cache-1");
     expect(previewBody.value.headers["http-referer"]).toBe("https://app.example");
@@ -117,7 +120,7 @@ describe("provider request policy, preview and proxy boundaries", () => {
         })
       ).json()
     ).value;
-    const dsChat = builtin.routes.find((r) => r.protocol === "openai-chat")!;
+    const dsChat = builtin.routes.find(r => r.protocol === "openai-chat")!;
     const dsSelection = {
       providerId: "deepseek",
       accountId: builtin.accountId,
@@ -130,7 +133,11 @@ describe("provider request policy, preview and proxy boundaries", () => {
           selection: dsSelection,
           expectedBindingRevision: dsChat.bindingRevision,
           expectedSettingsRevision: registered.settingsRevision,
-          change: { operation: "upsert", displayName: "DeepSeek Chat", modelType: "text-llm" },
+          change: {
+            operation: "upsert",
+            displayName: "DeepSeek Chat",
+            modelType: "text-llm",
+          },
         })
       ).json()
     ).value as GraphModelSnapshot;
@@ -175,7 +182,7 @@ describe("provider request policy, preview and proxy boundaries", () => {
         })
       ).json()
     ).value;
-    expect(official.routes.map((r) => r.protocol).sort()).toEqual([
+    expect(official.routes.map(r => r.protocol).sort()).toEqual([
       "anthropic-messages",
       "openai-chat",
       "openai-responses",
@@ -190,7 +197,7 @@ describe("provider request policy, preview and proxy boundaries", () => {
       parameters: Record<string, unknown>,
       factsChanges: Record<string, unknown>[] = [],
     ) => {
-      const route = conn.routes.find((r) => r.protocol === protocol)!;
+      const route = conn.routes.find(r => r.protocol === protocol)!;
       const selection = {
         providerId: conn.providerId,
         accountId: conn.accountId,
@@ -257,7 +264,10 @@ describe("provider request policy, preview and proxy boundaries", () => {
       "deepseek-flash",
       disabledParams,
     );
-    expect(chatOff.body).toMatchObject({ max_tokens: 512, thinking: { type: "disabled" } });
+    expect(chatOff.body).toMatchObject({
+      max_tokens: 512,
+      thinking: { type: "disabled" },
+    });
     expect(chatOff.body).not.toHaveProperty("reasoning_effort");
     const chatNone = await registerAndPreview(
       official,
@@ -321,7 +331,10 @@ describe("provider request policy, preview and proxy boundaries", () => {
       "deepseek-flash",
       disabledParams,
     );
-    expect(anthOff.body).toMatchObject({ max_tokens: 512, thinking: { type: "disabled" } });
+    expect(anthOff.body).toMatchObject({
+      max_tokens: 512,
+      thinking: { type: "disabled" },
+    });
     expect(anthOff.body).not.toHaveProperty("output_config");
     const anthNone = await registerAndPreview(
       official,

@@ -89,7 +89,12 @@ describe("appearance preference persistence and HTTP routes", () => {
       { mode: "auto", lightTheme: "default-light", darkTheme: "default-dark" },
       { mode: "light", lightTheme: "Invalid_Theme", darkTheme: "default-dark" },
       { mode: "dark", lightTheme: "default-light", darkTheme: "" },
-      { mode: "dark", lightTheme: "default-light", darkTheme: "default-dark", extra: true },
+      {
+        mode: "dark",
+        lightTheme: "default-light",
+        darkTheme: "default-dark",
+        extra: true,
+      },
     ]) {
       const response = await app.request("/api/v1/appearance", {
         method: "POST",

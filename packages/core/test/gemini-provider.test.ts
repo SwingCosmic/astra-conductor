@@ -29,8 +29,8 @@ function setup(
   const storage = new MemoryStorage();
   const vault = new CredentialVault(storage, {
     isAvailable: async () => true,
-    encrypt: async (text) => Buffer.from(text),
-    decrypt: async (bytes) => ({
+    encrypt: async text => Buffer.from(text),
+    decrypt: async bytes => ({
       plaintext: Buffer.from(bytes).toString(),
       shouldReEncrypt: false,
     }),
@@ -88,7 +88,7 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
       routes: [],
     });
 
-    expect(created.routes.map((r) => r.protocol)).toEqual([
+    expect(created.routes.map(r => r.protocol)).toEqual([
       "gemini-generate-content",
       "gemini-tts",
     ]);
@@ -110,7 +110,7 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
     });
 
     const routes = resolveModelRoutes(account, envelope, service.routeSource);
-    const chatRoute = routes.find((r) => r.protocol === "gemini-generate-content")!;
+    const chatRoute = routes.find(r => r.protocol === "gemini-generate-content")!;
     expect(chatRoute.baseUrl).toBe("https://generativelanguage.googleapis.com/v1beta");
     expect(chatRoute.familyCatalog).toBe("native");
 
@@ -175,7 +175,7 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
       "https://generativelanguage.googleapis.com/v1beta/models?pageToken=page-2-token",
     );
     expect(new Headers(fetch.mock.calls[0][1]?.headers).get("x-goog-api-key")).toBe(key);
-    expect(familyModels.map((m) => m.modelId)).toEqual([
+    expect(familyModels.map(m => m.modelId)).toEqual([
       "gemini-2.5-pro",
       "gemini-2.5-flash-preview-tts",
       "gemini-3.1-flash-image-preview",
@@ -196,11 +196,13 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
       },
     });
     expect(
-      projectDiscoveredModels(familyModels, "gemini-generate-content").map((m) => m.modelId),
+      projectDiscoveredModels(familyModels, "gemini-generate-content").map(
+        m => m.modelId,
+      ),
     ).toEqual(["gemini-2.5-pro"]);
-    expect(projectDiscoveredModels(familyModels, "gemini-tts").map((m) => m.modelId)).toEqual([
-      "gemini-2.5-flash-preview-tts",
-    ]);
+    expect(
+      projectDiscoveredModels(familyModels, "gemini-tts").map(m => m.modelId),
+    ).toEqual(["gemini-2.5-flash-preview-tts"]);
 
     const preview = previewModelChat(
       account,
@@ -255,7 +257,12 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
       envelope,
       chatRoute,
       "gemini-2.5-pro",
-      { contextWindow: null, maxOutputTokens: 1024, effort: "low", thinkingEnabled: true },
+      {
+        contextWindow: null,
+        maxOutputTokens: 1024,
+        effort: "low",
+        thinkingEnabled: true,
+      },
       "Hi",
       new AbortController().signal,
       service.routeSource,
@@ -296,18 +303,22 @@ describe("Gemini API protocol, catalog discovery, and provider offering", () => 
       auth: new AuthCoordinator(unfiltered.registry),
       allowLegacyConnections: false,
       offeringFilter: (offering, provider) =>
-        offering.supportsSubscriptionUsage !== false && provider.capabilities.includes("usage"),
+        offering.supportsSubscriptionUsage !== false &&
+        provider.capabilities.includes("usage"),
     });
 
     const snapshot = await filtered.getSnapshot();
-    expect(snapshot.providers.map((p) => p.provider)).not.toContain("deepseek");
-    expect(snapshot.providers.map((p) => p.provider)).not.toContain("compatible-api-key");
-    const google = snapshot.providers.find((p) => p.provider === "google");
-    expect(google?.offerings.map((o) => o.id)).toEqual(["antigravity"]);
-    const openai = snapshot.providers.find((p) => p.provider === "openai");
-    expect(openai?.offerings.map((o) => o.id)).toEqual(["codex"]);
-    const moonshot = snapshot.providers.find((p) => p.provider === "moonshot");
-    expect(moonshot?.offerings.map((o) => o.id)).toEqual(["kimi-code-cn", "kimi-code-global"]);
+    expect(snapshot.providers.map(p => p.provider)).not.toContain("deepseek");
+    expect(snapshot.providers.map(p => p.provider)).not.toContain("compatible-api-key");
+    const google = snapshot.providers.find(p => p.provider === "google");
+    expect(google?.offerings.map(o => o.id)).toEqual(["antigravity"]);
+    const openai = snapshot.providers.find(p => p.provider === "openai");
+    expect(openai?.offerings.map(o => o.id)).toEqual(["codex"]);
+    const moonshot = snapshot.providers.find(p => p.provider === "moonshot");
+    expect(moonshot?.offerings.map(o => o.id)).toEqual([
+      "kimi-code-cn",
+      "kimi-code-global",
+    ]);
     expect(snapshot.accounts).toEqual([]);
     expect(snapshot.connections).toEqual([]);
 

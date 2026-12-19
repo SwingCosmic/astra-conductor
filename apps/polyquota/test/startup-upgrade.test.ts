@@ -1,5 +1,12 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -34,7 +41,7 @@ function createMemoryCipher(available = true): CredentialCipherPort {
   const key = randomBytes(32);
   return {
     isAvailable: async () => available,
-    encrypt: async (plaintext) => {
+    encrypt: async plaintext => {
       const iv = randomBytes(12);
       const cipher = createCipheriv("aes-256-gcm", key, iv);
       return Buffer.concat([
@@ -44,7 +51,7 @@ function createMemoryCipher(available = true): CredentialCipherPort {
         cipher.getAuthTag(),
       ]);
     },
-    decrypt: async (ciphertext) => {
+    decrypt: async ciphertext => {
       const buf = Buffer.from(ciphertext);
       const decipher = createDecipheriv("aes-256-gcm", key, buf.subarray(0, 12));
       decipher.setAuthTag(buf.subarray(-16));
@@ -127,7 +134,11 @@ async function seedLegacyPolyQuotaProfile(
     "kimi-device-keep-me",
     "2026-01-01T00:00:00.000Z",
   );
-  mainStorage.settings.save("codex.routes.1", { custom: true }, "2026-01-01T00:00:00.000Z");
+  mainStorage.settings.save(
+    "codex.routes.1",
+    { custom: true },
+    "2026-01-01T00:00:00.000Z",
+  );
   mainStorage.settings.save(
     "credentialSharing.accountProjections.v1",
     { "acc-codex": "stale" },
@@ -236,7 +247,9 @@ describe("PolyQuota startup upgrader", () => {
 
     // Verify private credential ciphertext re-encrypted to v2
     const enc = mainDb.credentials.get("acc-codex")!;
-    const dec = JSON.parse((await cipher.decrypt(enc.ciphertext)).plaintext) as CredentialEnvelope;
+    const dec = JSON.parse(
+      (await cipher.decrypt(enc.ciphertext)).plaintext,
+    ) as CredentialEnvelope;
     expect(dec.provider).toBe("openai");
     expect(dec.dataVersion).toBe(2);
     mainDb.close();
@@ -347,7 +360,9 @@ describe("PolyQuota startup upgrader", () => {
     expect(existsSync(path.join(dir, "data-version.json"))).toBe(false);
     // Original rows preserved intact
     const raw = new Database(path.join(dir, "polyquota.db"), { readonly: true });
-    const rows = raw.prepare("SELECT id, provider FROM accounts ORDER BY id").all() as Array<{
+    const rows = raw
+      .prepare("SELECT id, provider FROM accounts ORDER BY id")
+      .all() as Array<{
       id: string;
       provider: string;
     }>;

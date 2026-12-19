@@ -64,9 +64,18 @@ function createDibIconImage(size, bitmap) {
         bitmap.copy(pixels, targetIndex, sourceIndex, sourceIndex + 4);
         continue;
       }
-      pixels[targetIndex] = Math.min(255, Math.round((bitmap[sourceIndex] * 255) / alpha));
-      pixels[targetIndex + 1] = Math.min(255, Math.round((bitmap[sourceIndex + 1] * 255) / alpha));
-      pixels[targetIndex + 2] = Math.min(255, Math.round((bitmap[sourceIndex + 2] * 255) / alpha));
+      pixels[targetIndex] = Math.min(
+        255,
+        Math.round((bitmap[sourceIndex] * 255) / alpha),
+      );
+      pixels[targetIndex + 1] = Math.min(
+        255,
+        Math.round((bitmap[sourceIndex + 1] * 255) / alpha),
+      );
+      pixels[targetIndex + 2] = Math.min(
+        255,
+        Math.round((bitmap[sourceIndex + 2] * 255) / alpha),
+      );
       pixels[targetIndex + 3] = alpha;
     }
   }
@@ -104,7 +113,9 @@ function resizeIcon(png, size) {
   const outPng = image.toPNG();
   const dimensions = pngDimensions(outPng);
   if (dimensions.width !== size || dimensions.height !== size) {
-    throw new Error(`Unexpected resized icon size: ${dimensions.width}x${dimensions.height}`);
+    throw new Error(
+      `Unexpected resized icon size: ${dimensions.width}x${dimensions.height}`,
+    );
   }
   const bitmap = image.toBitmap();
   if (bitmap.length !== size * size * 4) {
@@ -197,28 +208,26 @@ async function generate() {
       path.join(scriptDir, "small-icon.mjs"),
       path.join(sourceRoot, "polyquota-white.svg"),
     ]) {
-      manifest.sources[path.relative(repositoryRoot, source).replaceAll("\\", "/")] = createHash(
-        "sha256",
-      )
-        .update(await readFile(source))
-        .digest("hex");
+      manifest.sources[path.relative(repositoryRoot, source).replaceAll("\\", "/")] =
+        createHash("sha256")
+          .update(await readFile(source))
+          .digest("hex");
     }
 
     // 1. Static product app icons: polyquota.svg, polyquota.png (256px), polyquota.ico.
     const brandSource = path.join(sourceRoot, "polyquota.svg");
     const brandSourceContent = await readFile(brandSource);
-    manifest.sources[path.relative(repositoryRoot, brandSource).replaceAll("\\", "/")] = createHash(
-      "sha256",
-    )
-      .update(brandSourceContent)
-      .digest("hex");
+    manifest.sources[path.relative(repositoryRoot, brandSource).replaceAll("\\", "/")] =
+      createHash("sha256").update(brandSourceContent).digest("hex");
     await writeFile(path.join(outputRoot, "polyquota.svg"), brandSourceContent);
     manifest.outputs["polyquota.svg"] = createHash("sha256")
       .update(brandSourceContent)
       .digest("hex");
     const { png: brandMaster } = await renderSvg(window, brandSource, 256);
     await writeFile(path.join(outputRoot, "polyquota.png"), brandMaster);
-    manifest.outputs["polyquota.png"] = createHash("sha256").update(brandMaster).digest("hex");
+    manifest.outputs["polyquota.png"] = createHash("sha256")
+      .update(brandMaster)
+      .digest("hex");
 
     const appIcoImages = [];
     for (const size of icoSizes) {
@@ -234,7 +243,8 @@ async function generate() {
         });
       } else {
         // Large .ico frames (40-256px): pure upgraded vector directly without background or shadow.
-        const rendered = size === 256 ? { png: brandMaster } : resizeIcon(brandMaster, size);
+        const rendered =
+          size === 256 ? { png: brandMaster } : resizeIcon(brandMaster, size);
         appIcoImages.push({
           size,
           buffer: size === 256 ? rendered.png : createDibIconImage(size, rendered.bitmap),
@@ -252,11 +262,8 @@ async function generate() {
     for (const tone of trayTones) {
       const source = path.join(sourceRoot, `polyquota-${tone}.svg`);
       const sourceContent = await readFile(source);
-      manifest.sources[path.relative(repositoryRoot, source).replaceAll("\\", "/")] = createHash(
-        "sha256",
-      )
-        .update(sourceContent)
-        .digest("hex");
+      manifest.sources[path.relative(repositoryRoot, source).replaceAll("\\", "/")] =
+        createHash("sha256").update(sourceContent).digest("hex");
 
       for (const polarity of ["light", "dark"]) {
         const polaritySuffix = polarity === "dark" ? "-dark" : "";
@@ -305,7 +312,7 @@ async function generate() {
     }
 
     const formatArray = (key, values) => ({
-      expanded: `"${key}": [\n${values.map((size) => `    ${size}`).join(",\n")}\n  ]`,
+      expanded: `"${key}": [\n${values.map(size => `    ${size}`).join(",\n")}\n  ]`,
       compact: `"${key}": [${values.join(", ")}]`,
     });
     const appSizesFmt = formatArray("icoSizes", icoSizes);
@@ -332,7 +339,7 @@ app
     console.log(`Generated PolyQuota icons in ${outputRoot}`);
     app.quit();
   })
-  .catch((error) => {
+  .catch(error => {
     console.error(error instanceof Error ? (error.stack ?? error.message) : error);
     app.exit(1);
   });

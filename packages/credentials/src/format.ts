@@ -6,7 +6,10 @@ export class BrokerError extends Error {
     super(code);
   }
 }
-export function requireValue(condition: unknown, code = "invalid-broker-data"): asserts condition {
+export function requireValue(
+  condition: unknown,
+  code = "invalid-broker-data",
+): asserts condition {
   if (!condition) throw new BrokerError(code);
 }
 export function object(value: unknown, keys?: string[]): Record<string, unknown> {
@@ -14,14 +17,15 @@ export function object(value: unknown, keys?: string[]): Record<string, unknown>
   const record = value as Record<string, unknown>;
   if (keys)
     requireValue(
-      Object.keys(record).length === keys.length && keys.every((k) => Object.hasOwn(record, k)),
+      Object.keys(record).length === keys.length &&
+        keys.every(k => Object.hasOwn(record, k)),
     );
   return record;
 }
 export function text(value: unknown): string {
   requireValue(
     typeof value === "string" &&
-      ![...value].some((char) => {
+      ![...value].some(char => {
         const point = char.codePointAt(0)!;
         return point >= 0xd800 && point <= 0xdfff;
       }),
@@ -38,7 +42,8 @@ export function unb64(value: unknown, size?: number): Buffer {
   requireValue(/^[A-Za-z0-9_-]*$/.test(encoded) && encoded.length <= 2_796_203);
   const bytes = Buffer.from(encoded, "base64url");
   requireValue(
-    bytes.toString("base64url") === encoded && (size === undefined || bytes.length === size),
+    bytes.toString("base64url") === encoded &&
+      (size === undefined || bytes.length === size),
   );
   return bytes;
 }
@@ -53,7 +58,7 @@ export function canonical(value: unknown): string {
   const record = object(value);
   return `{${Object.keys(record)
     .sort()
-    .map((k) => `${canonical(k)}:${canonical(record[k])}`)
+    .map(k => `${canonical(k)}:${canonical(record[k])}`)
     .join(",")}}`;
 }
 export function hash(value: unknown): string {
@@ -79,7 +84,7 @@ export function canonicalCompatibilityJson(value: Record<string, unknown>): stri
   return `{${Object.keys(value)
     .sort()
     .map(
-      (key) =>
+      key =>
         `${canonical(key)}:${key === "apiRevision" ? asApiDecimal(value[key]).toString() : canonical(value[key])}`,
     )
     .join(",")}}`;
@@ -110,7 +115,10 @@ function parseJsonValue(bytes: Uint8Array, compatibility: boolean): unknown {
       whitespace();
       const end = char === "{" ? "}" : "]";
       const keys = new Set<string>();
-      const result: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+      const result: Record<string, unknown> = Object.create(null) as Record<
+        string,
+        unknown
+      >;
       const list: unknown[] = [];
       if (source[position] !== end)
         for (;;) {
@@ -121,7 +129,10 @@ function parseJsonValue(bytes: Uint8Array, compatibility: boolean): unknown {
             keys.add(key);
             whitespace();
             requireValue(source[position++] === ":", "invalid-json");
-            result[key] = read(depth + 1, compatibility && depth === 0 && key === "apiRevision");
+            result[key] = read(
+              depth + 1,
+              compatibility && depth === 0 && key === "apiRevision",
+            );
           } else list.push(read(depth + 1));
           whitespace();
           if (source[position] !== ",") break;

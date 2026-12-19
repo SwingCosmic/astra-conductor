@@ -36,7 +36,7 @@ export async function readUpstreamStatus(
         throw new Error();
       });
       const type = family?.readErrorType(data);
-      if (type && !secrets.some((secret) => type.includes(secret))) reported = type;
+      if (type && !secrets.some(secret => type.includes(secret))) reported = type;
     } catch {
       /* Use the HTTP status when an upstream has no bounded native error. */
     }
@@ -44,7 +44,9 @@ export async function readUpstreamStatus(
   const retry = response.headers.get("retry-after");
   return new UpstreamStatus(
     response.status,
-    retry && retryAfterPattern.test(retry) && !secrets.some((secret) => retry.includes(secret))
+    retry &&
+    retryAfterPattern.test(retry) &&
+    !secrets.some(secret => retry.includes(secret))
       ? retry
       : null,
     reported,
@@ -60,6 +62,9 @@ export function nativeAuthRecovery(
   state: { readonly published: boolean; readonly aborted: boolean },
 ): boolean {
   return (
-    !state.published && !state.aborted && error instanceof UpstreamStatus && error.status === 401
+    !state.published &&
+    !state.aborted &&
+    error instanceof UpstreamStatus &&
+    error.status === 401
   );
 }

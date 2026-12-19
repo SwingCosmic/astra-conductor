@@ -12,7 +12,10 @@ import type {
 export interface AccountRepository {
   list(): Account[];
   get(id: string): Account | null;
-  findByStableIdentity(provider: Account["provider"], stableIdentity: string): Account | null;
+  findByStableIdentity(
+    provider: Account["provider"],
+    stableIdentity: string,
+  ): Account | null;
   save(account: Account): void;
   setEnabled(id: string, enabled: boolean, updatedAt: string): void;
   setDisplayName?(
@@ -21,7 +24,11 @@ export interface AccountRepository {
     customDisplayName: boolean,
     updatedAt: string,
   ): void;
-  setCredentialState(id: string, state: Account["credentialState"], updatedAt: string): void;
+  setCredentialState(
+    id: string,
+    state: Account["credentialState"],
+    updatedAt: string,
+  ): void;
   delete(id: string): void;
 }
 

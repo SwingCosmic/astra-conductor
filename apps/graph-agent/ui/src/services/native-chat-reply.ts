@@ -57,7 +57,9 @@ export async function readNativeReply(
 ) {
   if (!response.ok) {
     const problem = row(await response.json().catch(() => null));
-    throw new Error(str(row(problem.error).message) || "模型服务返回 HTTP " + response.status);
+    throw new Error(
+      str(row(problem.error).message) || "模型服务返回 HTTP " + response.status,
+    );
   }
   const showText =
     display.thinkingEnabled && (display.mode === "full" || display.mode === "unknown");
@@ -97,7 +99,7 @@ export async function readNativeReply(
     part("choice-" + chatSequence, kind, value);
   }
   function chat(data: Row, snapshot: boolean) {
-    const choice = list(data.choices).find((c) => index(c.index) === 0);
+    const choice = list(data.choices).find(c => index(c.index) === 0);
     if (!choice) return;
     const m = row(snapshot ? choice.message : choice.delta);
     if (typeof m.reasoning_content === "string" && m.reasoning_content.length)
@@ -106,8 +108,8 @@ export async function readNativeReply(
       typeof m.content === "string"
         ? m.content
         : list(m.content)
-            .filter((c) => c.type === "text")
-            .map((c) => str(c.text))
+            .filter(c => c.type === "text")
+            .map(c => str(c.text))
             .join("");
     if (content || m.refusal) chatPart("text", content || m.refusal);
     notice = stopNotice(choice.finish_reason) || notice;
@@ -146,16 +148,17 @@ export async function readNativeReply(
   }
   // Every streamed chunk is a GenerateContentResponse carrying only the new parts.
   function gemini(data: Row) {
-    const candidate = list(data.candidates).find((c) => index(c.index) === 0);
+    const candidate = list(data.candidates).find(c => index(c.index) === 0);
     // An empty finishReason means the candidate is still generating; a set blockReason
     // means the prompt was blocked and no candidates are returned.
-    const reasons = [candidate?.finishReason, row(data.promptFeedback).blockReason].filter(
-      (reason) => str(reason),
-    );
+    const reasons = [
+      candidate?.finishReason,
+      row(data.promptFeedback).blockReason,
+    ].filter(reason => str(reason));
     for (const reason of reasons) notice = stopNotice(reason) || notice;
     const finished = reasons.length > 0;
     if (finished) ended = true;
-    list(row(candidate?.content).parts).forEach((item) => {
+    list(row(candidate?.content).parts).forEach(item => {
       const text = str(item.text);
       if (!text) return;
       // Thought parts are the summaries Gemini exposes, shown under the same rule as Anthropic.
@@ -173,9 +176,16 @@ export async function readNativeReply(
   // Match each terminal snapshot to its own streamed output item and content block.
   const itemIndices = new Map<string, number>();
   const firstReasoningPart = new Map<number, string>();
-  function thought(i: number, field: string, text: unknown, snapshot: boolean, done: boolean) {
+  function thought(
+    i: number,
+    field: string,
+    text: unknown,
+    snapshot: boolean,
+    done: boolean,
+  ) {
     if (field && !firstReasoningPart.has(i)) firstReasoningPart.set(i, field);
-    const key = !field || firstReasoningPart.get(i) === field ? i + "-reasoning" : i + "-" + field;
+    const key =
+      !field || firstReasoningPart.get(i) === field ? i + "-reasoning" : i + "-" + field;
     part(key, "reasoning", text, snapshot, done);
   }
   function responseItem(item: Row, i: number, done: boolean) {
@@ -227,7 +237,7 @@ export async function readNativeReply(
   if (response.headers.get("content-type")?.startsWith("text/event-stream")) {
     await readEventStream(
       response,
-      (event) => {
+      event => {
         if (signal.aborted) return;
         if (event.data === "[DONE]") {
           if (protocol === "openai-chat") ended = true;

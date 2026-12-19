@@ -87,7 +87,7 @@ export function createStartupRecoveryApp(
   app.route(
     "/",
     createCredentialRoutes(credentialService, {
-      assertContext: (context) => {
+      assertContext: context => {
         if (
           context.instanceId !== instanceId ||
           context.contextId !== migration.getBackendContext().contextId

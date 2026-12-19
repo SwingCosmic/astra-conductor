@@ -27,10 +27,12 @@ import { SqliteStorage } from "../src/platform/common/sqlite-storage.js";
 const directories: string[] = [];
 const services: CredentialMigrationService[] = [];
 afterEach(async () => {
-  await Promise.all(services.splice(0).map((service) => service.stop()));
+  await Promise.all(services.splice(0).map(service => service.stop()));
   vi.useRealTimers();
   await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
+    directories
+      .splice(0)
+      .map(directory => rm(directory, { recursive: true, force: true })),
   );
 });
 const account: Account = {
@@ -55,8 +57,8 @@ async function setup() {
   const storage = new MemoryStorage();
   const cipher: CredentialCipherPort = {
     isAvailable: async () => true,
-    encrypt: async (value) => Buffer.from(`encrypted:${value}`),
-    decrypt: async (value) => ({
+    encrypt: async value => Buffer.from(`encrypted:${value}`),
+    decrypt: async value => ({
       plaintext: Buffer.from(value).toString().slice(10),
       shouldReEncrypt: false,
     }),
@@ -126,7 +128,7 @@ async function setup() {
       },
       payloadSchemaVersion: 1,
     };
-    const records = request.records.map((record) => ({
+    const records = request.records.map(record => ({
       description: {
         credentialId: record.credentialId,
         revision: "1",
@@ -138,10 +140,24 @@ async function setup() {
       },
       payload: tamper ? "eA" : record.payload,
     }));
-    const snapshot = { ...version, masterKey: Buffer.alloc(32, 9).toString("base64url"), records };
+    const snapshot = {
+      ...version,
+      masterKey: Buffer.alloc(32, 9).toString("base64url"),
+      records,
+    };
     sharedRecords = structuredClone(records);
-    const transferKey = hkdfSync("sha256", Buffer.alloc(32, 7), Buffer.alloc(32, 2), info, 32);
-    const cipher = createCipheriv("aes-256-gcm", Buffer.from(transferKey), Buffer.alloc(12, 1));
+    const transferKey = hkdfSync(
+      "sha256",
+      Buffer.alloc(32, 7),
+      Buffer.alloc(32, 2),
+      info,
+      32,
+    );
+    const cipher = createCipheriv(
+      "aes-256-gcm",
+      Buffer.from(transferKey),
+      Buffer.alloc(12, 1),
+    );
     cipher.setAAD(Buffer.from(canonical(header)));
     const bytes = Buffer.from(
       JSON.stringify({
@@ -156,9 +172,15 @@ async function setup() {
     const versionPath = path.join(connectedVaultDirectory, "versions", "version");
     await mkdir(versionPath, { recursive: true });
     await writeFile(path.join(versionPath, "migration.json"), bytes);
-    const keyCheckCipher = createCipheriv("aes-256-gcm", Buffer.alloc(32, 9), Buffer.alloc(12, 4));
+    const keyCheckCipher = createCipheriv(
+      "aes-256-gcm",
+      Buffer.alloc(32, 9),
+      Buffer.alloc(12, 4),
+    );
     keyCheckCipher.setAAD(
-      Buffer.from(canonical(["astra.key-check.v1", "vault", "version", "attempt", "key"])),
+      Buffer.from(
+        canonical(["astra.key-check.v1", "vault", "version", "attempt", "key"]),
+      ),
     );
     const keyCheck = {
       nonce: Buffer.alloc(12, 4).toString("base64url"),
@@ -184,11 +206,18 @@ async function setup() {
       JSON.stringify({ vaultId: "vault" }),
     );
     if (loseResponse) throw new BrokerError("broker-disconnected");
-    return { ...initialized, migrationKey: `acm1_${Buffer.alloc(32, 7).toString("base64url")}` };
+    return {
+      ...initialized,
+      migrationKey: `acm1_${Buffer.alloc(32, 7).toString("base64url")}`,
+    };
   });
   const call = vi.fn(async (method: string, params?: unknown): Promise<unknown> => {
     if (method === "status")
-      return { vaultId: "vault", storageVersion: initialized ? "version" : null, ownership: owner };
+      return {
+        vaultId: "vault",
+        storageVersion: initialized ? "version" : null,
+        ownership: owner,
+      };
     if (method === "publish") return initialize(params);
     if (method === "getOperation") {
       const operationId = (params as { operationId: string }).operationId;
@@ -207,24 +236,30 @@ async function setup() {
         ownership: owner,
       };
     if (method === "getSnapshotWatermark")
-      return { vaultId: "vault", storageVersion: "version", watermark: String(eventSequence) };
+      return {
+        vaultId: "vault",
+        storageVersion: "version",
+        watermark: String(eventSequence),
+      };
     if (method === "listCredentials") {
-      const filter = (params as { metadataEquals?: Record<string, string> }).metadataEquals ?? {};
+      const filter =
+        (params as { metadataEquals?: Record<string, string> }).metadataEquals ?? {};
       return {
         items: sharedRecords
-          .filter((record) =>
+          .filter(record =>
             Object.entries(filter).every(
               ([key, value]) => record.description.metadata[key] === value,
             ),
           )
-          .map((record) => structuredClone(record.description)),
+          .map(record => structuredClone(record.description)),
         nextCursor: null,
       };
     }
     if (method === "getCredential") {
       const record = sharedRecords.find(
-        (record) =>
-          record.description.credentialId === (params as { credentialId: string }).credentialId,
+        record =>
+          record.description.credentialId ===
+          (params as { credentialId: string }).credentialId,
       );
       if (!record) throw new BrokerError("credential-not-found");
       return structuredClone(record);
@@ -234,7 +269,7 @@ async function setup() {
       return {
         items:
           cursor < eventSequence
-            ? sharedRecords.map((record) => ({
+            ? sharedRecords.map(record => ({
                 credentialId: record.description.credentialId,
                 revision: record.description.revision,
                 eventSequence: String(eventSequence),
@@ -268,7 +303,7 @@ async function setup() {
     }),
     install: async () => undefined,
     uninstall: async () => undefined,
-    setReleaseTokenProvider: (provider) => {
+    setReleaseTokenProvider: provider => {
       releaseTokenProvider = provider;
     },
     connect: async (selectedVault, clientId) => {
@@ -325,7 +360,9 @@ async function setup() {
     },
     updateShared: (apiKey: string) => {
       for (const record of sharedRecords) {
-        const payload = JSON.parse(Buffer.from(record.payload, "base64url").toString()) as {
+        const payload = JSON.parse(
+          Buffer.from(record.payload, "base64url").toString(),
+        ) as {
           credentials: { secrets: { apiKey: string } };
         };
         payload.credentials.secrets.apiKey = apiKey;
@@ -335,7 +372,8 @@ async function setup() {
       }
     },
     changeUsageSupport: (supportsUsage: string) => {
-      for (const record of sharedRecords) record.description.metadata.supportsUsage = supportsUsage;
+      for (const record of sharedRecords)
+        record.description.metadata.supportsUsage = supportsUsage;
       eventSequence++;
     },
     loseResponse: () => {
@@ -356,7 +394,9 @@ async function setup() {
 describe("profile-local credential migration", () => {
   it("verifies a returned SQLite snapshot against the existing local id and immutable creation time", async () => {
     const source = await setup();
-    const { migrationKey } = await source.service.exportCredentials(source.vaultDirectory);
+    const { migrationKey } = await source.service.exportCredentials(
+      source.vaultDirectory,
+    );
     const storage = new SqliteStorage(":memory:");
     const mutations = new CredentialMutationGate();
     const credentials = new CredentialVault(storage, source.cipher, undefined, mutations);
@@ -369,7 +409,11 @@ describe("profile-local credential migration", () => {
       switcher,
     });
     try {
-      const local = { ...account, id: "local-account", createdAt: "2026-01-01T00:00:00.000Z" };
+      const local = {
+        ...account,
+        id: "local-account",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      };
       await credentials.saveAccount(local, {
         ...(await source.credentials.load(account.id)),
         accountId: local.id,
@@ -379,7 +423,7 @@ describe("profile-local credential migration", () => {
         vaultDirectory: source.vaultDirectory,
         migrationKey,
       });
-      expect(preview.conflicts?.map((a) => a.id)).toEqual([account.id]);
+      expect(preview.conflicts?.map(a => a.id)).toEqual([account.id]);
       await receiver.confirmImport(preview.previewId);
       await receiver.enableShared();
       await receiver.returnToPrivate(true);
@@ -417,9 +461,11 @@ describe("profile-local credential migration", () => {
     });
     await f.service.acknowledgeDelivery();
     await expect(f.service.resumeExport()).resolves.toBeNull();
-    expect(JSON.stringify(await f.service.getStatus())).not.toContain(delivery.migrationKey);
+    expect(JSON.stringify(await f.service.getStatus())).not.toContain(
+      delivery.migrationKey,
+    );
     expect(f.initialize).toHaveBeenCalledOnce();
-    expect(f.call.mock.calls.map((c) => c[0])).not.toContain("handoff");
+    expect(f.call.mock.calls.map(c => c[0])).not.toContain("handoff");
   });
   it("recovers the published receipt after process restart and local changes, then explicitly reviews divergence", async () => {
     const f = await setup();
@@ -445,10 +491,16 @@ describe("profile-local credential migration", () => {
     const review = (await resumed.getStatus()).migrationReview!;
     expect(review.accounts[0]?.id).toBe(account.id);
     f.updateShared("FICTIONAL-REMOTE-CHANGED");
-    await expect(resumed.enableShared(review.id)).rejects.toThrow("migration-review-required");
+    await expect(resumed.enableShared(review.id)).rejects.toThrow(
+      "migration-review-required",
+    );
     await resumed.enableShared((await resumed.getStatus()).migrationReview!.id);
-    expect((await f.switcher.load(account.id)).secrets.apiKey).toBe("FICTIONAL-REMOTE-CHANGED");
-    expect((await f.credentials.load(account.id)).secrets.apiKey).toBe("FICTIONAL-LOCAL-CHANGED");
+    expect((await f.switcher.load(account.id)).secrets.apiKey).toBe(
+      "FICTIONAL-REMOTE-CHANGED",
+    );
+    expect((await f.credentials.load(account.id)).secrets.apiKey).toBe(
+      "FICTIONAL-LOCAL-CHANGED",
+    );
   });
   it("keeps an encrypted private-ready snapshot and key through restart, and refuses a stale snapshot", async () => {
     const f = await setup();
@@ -510,7 +562,7 @@ describe("profile-local credential migration", () => {
       recordCount: 0,
     });
     await f.service.switchToPrivate();
-    expect(f.storage.accounts.list().map((a) => a.id)).toEqual(["independent"]);
+    expect(f.storage.accounts.list().map(a => a.id)).toEqual(["independent"]);
   });
   it("does not commit an export binding if authenticated metadata or payload differs from the original snapshot", async () => {
     const f = await setup();
@@ -555,10 +607,14 @@ describe("profile-local credential migration", () => {
       .mockRejectedValue(new BrokerError("export-target-conflict"));
     const clear = vi.fn().mockResolvedValue(undefined);
     f.options.host.clearExportTarget = clear;
-    await expect(f.service.exportCredentials(f.vaultDirectory)).rejects.toThrow("已有共享库");
+    await expect(f.service.exportCredentials(f.vaultDirectory)).rejects.toThrow(
+      "已有共享库",
+    );
     expect(clear).not.toHaveBeenCalled();
     const op = (await f.service.getStatus()).operation!;
-    await expect(f.service.clearExportTarget("stale-operation", "old-vault")).rejects.toThrow();
+    await expect(
+      f.service.clearExportTarget("stale-operation", "old-vault"),
+    ).rejects.toThrow();
     await expect(f.service.clearExportTarget(op.id, "wrong-vault")).rejects.toThrow();
     expect(clear).not.toHaveBeenCalled();
     await f.service.clearExportTarget(op.id, "old-vault");
@@ -589,7 +645,9 @@ describe("profile-local credential migration", () => {
     await f.service.exportCredentials(f.vaultDirectory);
     await f.service.enableShared();
     await f.service.returnToPrivate(true);
-    vi.spyOn(f.switcher, "load").mockRejectedValueOnce(Error("private business read failed"));
+    vi.spyOn(f.switcher, "load").mockRejectedValueOnce(
+      Error("private business read failed"),
+    );
     await expect(f.service.switchToPrivate()).rejects.toThrow();
     expect(await f.service.getStatus()).toMatchObject({
       migrationState: "private-ready",
@@ -605,7 +663,10 @@ describe("profile-local credential migration", () => {
     await f.service.exportCredentials(f.vaultDirectory);
     await f.service.enableShared();
     await f.service.returnToPrivate(true);
-    const forget = vi.fn().mockRejectedValueOnce(Error("locked")).mockResolvedValue(undefined);
+    const forget = vi
+      .fn()
+      .mockRejectedValueOnce(Error("locked"))
+      .mockResolvedValue(undefined);
     f.options.host.forgetGrant = forget;
     await f.service.switchToPrivate();
     expect(await f.service.getStatus()).toMatchObject({
@@ -623,7 +684,9 @@ describe("profile-local credential migration", () => {
       keyCleanupPending: false,
       rememberedKey: false,
     });
-    expect((await f.switcher.load(account.id)).secrets.apiKey).toBe("FICTIONAL-AFTER-RETURN");
+    expect((await f.switcher.load(account.id)).secrets.apiKey).toBe(
+      "FICTIONAL-AFTER-RETURN",
+    );
   });
   it("accepts an explicitly selected verified offline copy and rejects damaged or incomplete snapshots", async () => {
     const f = await setup();
@@ -641,7 +704,9 @@ describe("profile-local credential migration", () => {
       rememberedKey: true,
     });
     f.storage.credentials.save(ciphertext);
-    await expect(f.service.returnToPrivate(true)).rejects.toThrow("confirm-offline-snapshot");
+    await expect(f.service.returnToPrivate(true)).rejects.toThrow(
+      "confirm-offline-snapshot",
+    );
     await f.service.returnToPrivate(true, snapshotAt);
     await f.service.switchToPrivate();
     expect((await f.service.getStatus()).migrationState).toBe("private");
@@ -665,7 +730,10 @@ describe("profile-local credential migration", () => {
     );
     const loaded = new CredentialMigrationService(f.options);
     services.push(loaded);
-    expect(await loaded.getStatus()).toMatchObject({ migrationState: "private", frozen: false });
+    expect(await loaded.getStatus()).toMatchObject({
+      migrationState: "private",
+      frozen: false,
+    });
   });
   it("does not register or initialize the missing old location during a bound reconnect or delivery", async () => {
     const f = await setup();
@@ -683,7 +751,9 @@ describe("profile-local credential migration", () => {
       activeBackend: "unavailable",
     });
     await expect(restored.resumeExport()).rejects.toThrow("vault-directory-missing");
-    await expect(restored.acknowledgeDelivery()).rejects.toThrow("vault-directory-missing");
+    await expect(restored.acknowledgeDelivery()).rejects.toThrow(
+      "vault-directory-missing",
+    );
     expect(connect).not.toHaveBeenCalled();
   });
   it("resumes an existing shared binding using only its registered grant", async () => {
@@ -770,7 +840,11 @@ describe("profile-local credential migration", () => {
     await f.credentials.saveAccount(github, envelope);
     await f.credentials.saveAccount(
       { ...github, id: "github-disabled", stableIdentity: "github:2", enabled: false },
-      { ...envelope, accountId: "github-disabled", secrets: { accessToken: "gho_disabled" } },
+      {
+        ...envelope,
+        accountId: "github-disabled",
+        secrets: { accessToken: "gho_disabled" },
+      },
     );
     expect((await f.service.getStatus()).releaseAuth).toMatchObject({
       enabled: false,

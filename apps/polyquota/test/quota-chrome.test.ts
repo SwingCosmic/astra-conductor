@@ -59,13 +59,21 @@ describe("quota chrome", () => {
   });
 
   it("maps tray color and taskbar progress from remaining even when some accounts are incomplete", () => {
-    const incomplete = remaining({ status: "incomplete", remaining: 18, band: "critical" });
-    expect(trayTone(incomplete)).toBe("red");
-    expect(trayTooltip(incomplete)).toBe("PolyQuota · 综合剩余 18% · 紧张 · 部分数据待刷新");
-    expect(taskbarProgress(incomplete, { enabled: true, windowOnTaskbar: true })).toEqual({
-      progress: 0.18,
-      mode: "error",
+    const incomplete = remaining({
+      status: "incomplete",
+      remaining: 18,
+      band: "critical",
     });
+    expect(trayTone(incomplete)).toBe("red");
+    expect(trayTooltip(incomplete)).toBe(
+      "PolyQuota · 综合剩余 18% · 紧张 · 部分数据待刷新",
+    );
+    expect(taskbarProgress(incomplete, { enabled: true, windowOnTaskbar: true })).toEqual(
+      {
+        progress: 0.18,
+        mode: "error",
+      },
+    );
 
     const healthyIncomplete = remaining({
       status: "incomplete",
@@ -73,8 +81,12 @@ describe("quota chrome", () => {
       band: "healthy",
     });
     expect(trayTone(healthyIncomplete)).toBe("green");
-    expect(trayTooltip(healthyIncomplete)).toBe("PolyQuota · 综合剩余 90% · 充足 · 部分数据待刷新");
-    expect(taskbarProgress(healthyIncomplete, { enabled: true, windowOnTaskbar: true })).toEqual({
+    expect(trayTooltip(healthyIncomplete)).toBe(
+      "PolyQuota · 综合剩余 90% · 充足 · 部分数据待刷新",
+    );
+    expect(
+      taskbarProgress(healthyIncomplete, { enabled: true, windowOnTaskbar: true }),
+    ).toEqual({
       progress: 0.9,
       mode: "normal",
     });
@@ -109,12 +121,19 @@ describe("quota chrome", () => {
 
   it("clears progress when the setting is off, the window is hidden, or no accounts are enabled", () => {
     const complete = remaining({ status: "complete", remaining: 40, band: "attention" });
-    expect(taskbarProgress(complete, { enabled: false, windowOnTaskbar: true })).toBeNull();
-    expect(taskbarProgress(complete, { enabled: true, windowOnTaskbar: false })).toBeNull();
+    expect(
+      taskbarProgress(complete, { enabled: false, windowOnTaskbar: true }),
+    ).toBeNull();
+    expect(
+      taskbarProgress(complete, { enabled: true, windowOnTaskbar: false }),
+    ).toBeNull();
     expect(trayTone(emptyCompositeRemaining())).toBe("unknown");
     expect(trayTooltip(emptyCompositeRemaining())).toBe("PolyQuota · 暂无启用账号");
     expect(
-      taskbarProgress(emptyCompositeRemaining(), { enabled: true, windowOnTaskbar: true }),
+      taskbarProgress(emptyCompositeRemaining(), {
+        enabled: true,
+        windowOnTaskbar: true,
+      }),
     ).toBeNull();
   });
 });

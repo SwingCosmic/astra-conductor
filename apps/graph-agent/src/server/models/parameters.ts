@@ -54,7 +54,10 @@ export function checkParameterValues(
       invalid(field);
   }
 }
-function validType(v: unknown, type: ModelParameterRule["type"]): v is number | string | boolean {
+function validType(
+  v: unknown,
+  type: ModelParameterRule["type"],
+): v is number | string | boolean {
   if (type === "boolean") return typeof v === "boolean";
   return type === "string"
     ? typeof v === "string" && v.length > 0 && v.length <= 128
@@ -68,7 +71,7 @@ export function readTemplate(
 ): ModelParameterTemplate {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return invalid("template");
   const d = raw as Record<string, unknown>;
-  if (Object.keys(d).some((k) => !["id", "operation", "fields"].includes(k)))
+  if (Object.keys(d).some(k => !["id", "operation", "fields"].includes(k)))
     return invalid("template");
   if (
     typeof d.id !== "string" ||
@@ -93,7 +96,9 @@ export function readTemplate(
     const v = raw as Record<string, unknown>,
       type = parameterTypes[field];
     if (
-      Object.keys(v).some((k) => !["type", "minimum", "maximum", "choices", "unit"].includes(k)) ||
+      Object.keys(v).some(
+        k => !["type", "minimum", "maximum", "choices", "unit"].includes(k),
+      ) ||
       v.type !== type
     )
       return invalid(key);
@@ -104,14 +109,18 @@ export function readTemplate(
           return invalid(key);
         rule[k] = v[k] as number;
       }
-    if (rule.minimum !== undefined && rule.maximum !== undefined && rule.minimum > rule.maximum)
+    if (
+      rule.minimum !== undefined &&
+      rule.maximum !== undefined &&
+      rule.minimum > rule.maximum
+    )
       return invalid(key);
     if (v.choices !== undefined) {
       if (
         !Array.isArray(v.choices) ||
         !v.choices.length ||
         v.choices.length > 128 ||
-        !v.choices.every((c) => validType(c, type))
+        !v.choices.every(c => validType(c, type))
       )
         return invalid(key);
       rule.choices = v.choices;
@@ -176,7 +185,7 @@ function sortEffortLevels(levels: readonly string[]): string[] {
       const rb = b.rank === -1 ? EFFORT_ORDER.length : b.rank;
       return ra - rb || a.index - b.index;
     })
-    .map((item) => item.level);
+    .map(item => item.level);
 }
 
 export function resolveEffortLevels(entry: ModelEntryView): string[] {
@@ -190,7 +199,9 @@ export function resolveEffortLevels(entry: ModelEntryView): string[] {
   }
   const modelLevels = entry.fields.effortLevels.value;
   if (Array.isArray(modelLevels) && modelLevels.length > 0) {
-    return sortEffortLevels(modelLevels.filter((c) => typeof c === "string" && c.length > 0));
+    return sortEffortLevels(
+      modelLevels.filter(c => typeof c === "string" && c.length > 0),
+    );
   }
   return ["low", "medium", "high"];
 }
@@ -202,12 +213,16 @@ export function resolveEffectiveThinking(
   override?: ChatThinkingOverride,
 ) {
   const effective = mergeChatThinking(reasoningMode, parameters, override);
-  if (reasoningMode === "none" && (override?.thinkingEnabled === true || override?.effort != null))
+  if (
+    reasoningMode === "none" &&
+    (override?.thinkingEnabled === true || override?.effort != null)
+  )
     throw new AppError("validation", "该模型不支持思考控制");
   if (override?.effort != null) {
     if (!effective.thinkingEnabled)
       throw new AppError("validation", "关闭思考时不能同时指定思考强度");
-    if (reasoningMode !== "effort") throw new AppError("validation", "该模型不支持思考强度档位");
+    if (reasoningMode !== "effort")
+      throw new AppError("validation", "该模型不支持思考强度档位");
     if (effortLevels.length && !effortLevels.includes(override.effort))
       throw new AppError("validation", "所选思考强度超出模型支持范围");
   }

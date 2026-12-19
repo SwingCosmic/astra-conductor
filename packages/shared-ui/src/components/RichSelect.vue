@@ -44,7 +44,10 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{ select: [value: string]; "update:modelValue": [value: string] }>();
+const emit = defineEmits<{
+  select: [value: string];
+  "update:modelValue": [value: string];
+}>();
 
 const root = ref<HTMLElement>();
 const trigger = ref<HTMLButtonElement>();
@@ -64,7 +67,7 @@ function updatePlacement() {
   const spaceAbove = rect.top;
   const hasRichMeta =
     props.searchable ||
-    props.options.some((item) => Boolean(item.subtitle || item.tag || item.showMark));
+    props.options.some(item => Boolean(item.subtitle || item.tag || item.showMark));
   const estimatedHeight = Math.min(
     280,
     (props.searchable ? 46 : 0) + Math.max(1, filtered.value.length) * 34 + 12,
@@ -75,7 +78,10 @@ function updatePlacement() {
     return;
   }
   const minPopoverWidth = hasRichMeta ? 220 : 140;
-  const popoverWidth = Math.min(Math.max(rect.width, minPopoverWidth), window.innerWidth - 16);
+  const popoverWidth = Math.min(
+    Math.max(rect.width, minPopoverWidth),
+    window.innerWidth - 16,
+  );
   const left = Math.min(Math.max(8, rect.left), window.innerWidth - popoverWidth - 8);
   const availableHeight = openAbove.value ? spaceAbove - 12 : spaceBelow - 12;
   popoverStyle.value = {
@@ -95,12 +101,14 @@ function isControlDisabled() {
   return props.disabled || Boolean(trigger.value?.disabled);
 }
 
-const selected = computed(() => props.options.find((item) => item.value === props.modelValue));
+const selected = computed(() =>
+  props.options.find(item => item.value === props.modelValue),
+);
 const filtered = computed(() => {
   const term = query.value.trim().toLowerCase();
   if (!term) return props.options;
   return props.options.filter(
-    (item) =>
+    item =>
       item.label.toLowerCase().includes(term) ||
       item.subtitle?.toLowerCase().includes(term) ||
       item.searchText?.toLowerCase().includes(term) ||
@@ -120,7 +128,7 @@ function detachPositionListeners() {
   window.removeEventListener("resize", updatePlacement);
 }
 
-watch(open, async (isOpen) => {
+watch(open, async isOpen => {
   if (!isOpen) {
     detachPositionListeners();
     query.value = "";
@@ -128,20 +136,22 @@ watch(open, async (isOpen) => {
   }
   updatePlacement();
   attachPositionListeners();
-  const idx = filtered.value.findIndex((item) => item.value === props.modelValue && !item.disabled);
-  activeIndex.value = idx >= 0 ? idx : filtered.value.findIndex((item) => !item.disabled);
+  const idx = filtered.value.findIndex(
+    item => item.value === props.modelValue && !item.disabled,
+  );
+  activeIndex.value = idx >= 0 ? idx : filtered.value.findIndex(item => !item.disabled);
   await nextTick();
   updatePlacement();
   if (props.searchable) searchInput.value?.focus();
 });
 
 watch(query, () => {
-  activeIndex.value = filtered.value.findIndex((item) => !item.disabled);
+  activeIndex.value = filtered.value.findIndex(item => !item.disabled);
 });
 
 watch(
   () => props.disabled,
-  (isDisabled) => {
+  isDisabled => {
     if (isDisabled) open.value = false;
   },
 );
@@ -205,7 +215,7 @@ function onKeydown(event: KeyboardEvent) {
     move(-1);
   } else if (event.key === "Home") {
     event.preventDefault();
-    activeIndex.value = filtered.value.findIndex((item) => !item.disabled);
+    activeIndex.value = filtered.value.findIndex(item => !item.disabled);
   } else if (event.key === "End") {
     event.preventDefault();
     for (let i = filtered.value.length - 1; i >= 0; i--) {
@@ -224,7 +234,8 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 function onDocumentPointerDown(event: PointerEvent) {
-  if (open.value && root.value && !root.value.contains(event.target as Node)) close(false);
+  if (open.value && root.value && !root.value.contains(event.target as Node))
+    close(false);
 }
 
 onMounted(() => document.addEventListener("pointerdown", onDocumentPointerDown));
@@ -238,10 +249,10 @@ onBeforeUnmount(() => {
   <div
     ref="root"
     class="rich-select"
-    :class="[`rich-select--${size}`, { 'is-open': open, 'is-disabled': disabled }]"
-  >
+    :class="[`rich-select--${size}`, { 'is-open': open, 'is-disabled': disabled }]">
     <span v-if="label" :id="labelId" class="rich-select-label"
-      >{{ label }}<span v-if="required" class="select-required" aria-hidden="true"> *</span></span
+      >{{ label
+      }}<span v-if="required" class="select-required" aria-hidden="true"> *</span></span
     >
     <button
       ref="trigger"
@@ -256,8 +267,7 @@ onBeforeUnmount(() => {
       :aria-labelledby="label ? labelId : undefined"
       aria-haspopup="listbox"
       @click.stop="toggle"
-      @keydown="onKeydown"
-    >
+      @keydown="onKeydown">
       <span class="rich-select-value">
         <template v-if="selected">
           <ProviderMark
@@ -265,20 +275,17 @@ onBeforeUnmount(() => {
             class="rich-select-mark"
             size="sm"
             :name="selected.label"
-            :icon="selected.icon"
-          />
+            :icon="selected.icon" />
           <AppIcon
             v-else-if="selected.iconName"
             class="rich-select-icon"
             :name="selected.iconName"
-            :size="16"
-          />
+            :size="16" />
           <span class="rich-select-text">{{ selected.label }}</span>
           <span
             v-if="selected.tag"
             class="rich-select-tag"
-            :class="`tone-${selected.tagTone ?? 'neutral'}`"
-          >
+            :class="`tone-${selected.tagTone ?? 'neutral'}`">
             {{ selected.tag }}
           </span>
         </template>
@@ -286,7 +293,10 @@ onBeforeUnmount(() => {
           {{ disabled && disabledPlaceholder ? disabledPlaceholder : placeholder }}
         </span>
       </span>
-      <ChevronIcon :collapsed="false" class="rich-select-chevron" :class="{ 'is-rotated': open }" />
+      <ChevronIcon
+        :collapsed="false"
+        class="rich-select-chevron"
+        :class="{ 'is-rotated': open }" />
     </button>
 
     <div
@@ -295,8 +305,7 @@ onBeforeUnmount(() => {
       :class="{ 'is-above': openAbove }"
       :style="popoverStyle"
       @click.stop
-      @keydown="onKeydown"
-    >
+      @keydown="onKeydown">
       <div v-if="searchable" class="rich-select-search" @click.stop>
         <AppIcon name="search" :size="15" class="rich-select-search-icon" />
         <input
@@ -304,8 +313,7 @@ onBeforeUnmount(() => {
           v-model="query"
           type="search"
           :placeholder="searchPlaceholder"
-          :aria-label="searchPlaceholder"
-        />
+          :aria-label="searchPlaceholder" />
       </div>
       <ul
         :id="listboxId"
@@ -313,8 +321,7 @@ onBeforeUnmount(() => {
         :aria-label="!label ? ariaLabel : undefined"
         :aria-labelledby="label ? labelId : undefined"
         class="rich-select-list"
-        @click.stop.prevent
-      >
+        @click.stop.prevent>
         <li
           v-for="(option, index) in filtered"
           :key="option.value"
@@ -330,21 +337,18 @@ onBeforeUnmount(() => {
           :aria-disabled="option.disabled || undefined"
           @mouseenter="activeIndex = index"
           @mousedown.prevent
-          @click.stop.prevent="choose(option)"
-        >
+          @click.stop.prevent="choose(option)">
           <ProviderMark
             v-if="option.showMark"
             class="rich-select-mark"
             size="sm"
             :name="option.label"
-            :icon="option.icon"
-          />
+            :icon="option.icon" />
           <AppIcon
             v-else-if="option.iconName"
             class="rich-select-icon"
             :name="option.iconName"
-            :size="16"
-          />
+            :size="16" />
           <span class="rich-select-option-copy">
             <span class="rich-select-option-label">{{ option.label }}</span>
             <small v-if="option.subtitle" class="rich-select-option-sub">{{
@@ -354,8 +358,7 @@ onBeforeUnmount(() => {
           <span
             v-if="option.tag"
             class="rich-select-tag"
-            :class="`tone-${option.tagTone ?? 'neutral'}`"
-          >
+            :class="`tone-${option.tagTone ?? 'neutral'}`">
             {{ option.tag }}
           </span>
         </li>

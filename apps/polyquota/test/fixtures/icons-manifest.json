@@ -2,7 +2,7 @@
   "icoSizes": [16, 20, 24, 32, 40, 48, 64, 256],
   "trayIcoSizes": [16, 24, 32, 256],
   "sources": {
-    "apps/polyquota/scripts/small-icon.mjs": "ea32bdb2ae2a66953e81859985a2cdb6b976a2848ad3b83f22fd9fa9a5ade5dc",
+    "apps/polyquota/scripts/small-icon.mjs": "ca1d389ca4cf3edb9f2200793345f968ac7a5049d7ae89bc2704962bbba542c6",
     "docs/common/icon-design/polyquota-white.svg": "64f773e269c47ae42ffb4f43e7467a99ac3455933ddf1cbefe24c69947248ff6",
     "docs/common/icon-design/polyquota.svg": "c64c9df5e7f89b39d6793982e7709cd00d1c11eef08525c7e92d087a8da251d6",
     "docs/common/icon-design/polyquota-green.svg": "d60f531778899a52f54d8c28b79119689c4bc2e9647385eb80f450fb4661d15a",

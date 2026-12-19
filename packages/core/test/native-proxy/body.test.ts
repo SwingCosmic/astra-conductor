@@ -44,7 +44,8 @@ describe("core native proxy response boundary", () => {
   });
 
   it("blocks a plaintext secret spanning chunk boundaries before emitting affected bytes", async () => {
-    const safePrefix = 'data: {"choices":[{"delta":{"content":"safe-padding-0123456789"}}]}\n\n';
+    const safePrefix =
+      'data: {"choices":[{"delta":{"content":"safe-padding-0123456789"}}]}\n\n';
     const { error, emitted } = await drainUntilError(
       approved([
         safePrefix,
@@ -66,13 +67,15 @@ describe("core native proxy response boundary", () => {
     expect(jsonResult.error).toBeInstanceOf(Error);
     expect(jsonResult.emitted).toBe("");
 
-    const safePrefix = 'data: {"type":"response.output_text.delta","delta":"safe-0123456789"}\n\n';
+    const safePrefix =
+      'data: {"type":"response.output_text.delta","delta":"safe-0123456789"}\n\n';
     const splitPoint = Math.floor(escaped.length / 2);
     const sseResult = await drainUntilError(
       approved(
         [
           safePrefix,
-          'data: {"type":"response.output_text.delta","delta":"' + escaped.slice(0, splitPoint),
+          'data: {"type":"response.output_text.delta","delta":"' +
+            escaped.slice(0, splitPoint),
           escaped.slice(splitPoint) + '"}\n\n',
         ],
         true,
@@ -105,11 +108,16 @@ describe("core native proxy response boundary", () => {
     const oversized = await drainUntilError(
       approved([new Uint8Array(8 * 1024 * 1024 + 1)], true, []),
     );
-    expect(oversized.error).toMatchObject({ code: "upstream", message: "模型响应超过读取上限" });
+    expect(oversized.error).toMatchObject({
+      code: "upstream",
+      message: "模型响应超过读取上限",
+    });
   });
 
   it("blocks plaintext secrets in non-streaming JSON without emitting bytes", async () => {
-    const result = await drainUntilError(approved(['{"content":"secret-key-123"}'], false));
+    const result = await drainUntilError(
+      approved(['{"content":"secret-key-123"}'], false),
+    );
     expect(result.error).toBeInstanceOf(Error);
     expect(result.emitted).toBe("");
   });

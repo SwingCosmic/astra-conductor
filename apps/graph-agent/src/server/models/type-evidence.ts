@@ -44,7 +44,10 @@ function readLegacyOperations(
 ): { modelType: ModelType | null; unknown: boolean } | null {
   if (!row) return null;
   if (row.modelType) return { modelType: row.modelType, unknown: false };
-  const layers = [row.document.shared, ...Object.values(row.document.endpointOverrides ?? {})];
+  const layers = [
+    row.document.shared,
+    ...Object.values(row.document.endpointOverrides ?? {}),
+  ];
   let seen = false;
   let unknown = false;
   const types = new Set<ModelType>();
@@ -85,7 +88,9 @@ export function seriesOperations(
   const parent = pack.byKey.get(preset.inherit.presetKey);
   if (!parent) return null;
   const operations = [
-    ...new Set(parent.capabilities.flatMap((capability) => capability.facts.operations ?? [])),
+    ...new Set(
+      parent.capabilities.flatMap(capability => capability.facts.operations ?? []),
+    ),
   ];
   return operations.length ? operations : null;
 }
@@ -95,8 +100,8 @@ export function declaredOperations(
   operations: ProviderOperation[] | null | undefined,
 ): ProviderOperation[] | null | undefined {
   if (operations?.length) return operations;
-  const mapped = declarations?.flatMap((d) =>
-    d.protocols.map((protocol) => modelEndpointDescriptor(protocol).operation),
+  const mapped = declarations?.flatMap(d =>
+    d.protocols.map(protocol => modelEndpointDescriptor(protocol).operation),
   );
   return mapped?.length ? [...new Set(mapped)] : operations;
 }
@@ -115,14 +120,16 @@ export function resolveCatalogModelType(observedBy: StoredCatalogModel["observed
     NonNullable<StoredCatalogModel["observedBy"][ModelCatalogSourceKind]>,
   ][]) {
     const ops = declaredOperations(obs.endpointDeclarations, obs.facts?.operations) ?? [];
-    const types = [...new Set(ops.map((op) => modelTypeForOperation(op)))];
+    const types = [...new Set(ops.map(op => modelTypeForOperation(op)))];
     for (const modelType of types) {
-      if (!bySource.some((entry) => entry.source === source && entry.modelType === modelType)) {
+      if (
+        !bySource.some(entry => entry.source === source && entry.modelType === modelType)
+      ) {
         bySource.push({ source, modelType });
       }
     }
   }
-  const uniqueTypes = [...new Set(bySource.map((entry) => entry.modelType))];
+  const uniqueTypes = [...new Set(bySource.map(entry => entry.modelType))];
   if (uniqueTypes.length === 0) return { modelType: null };
   if (uniqueTypes.length === 1) return { modelType: uniqueTypes[0]! };
   return {
@@ -148,7 +155,11 @@ export function resolveModelTypeEvidence(input: {
   const user = account ?? offering;
   if (user) {
     if (!user.modelType) {
-      return { ...empty, userScope: account ? "account" : "offering", userUnknown: user.unknown };
+      return {
+        ...empty,
+        userScope: account ? "account" : "offering",
+        userUnknown: user.unknown,
+      };
     }
     return singleType(
       user.modelType,
@@ -169,12 +180,14 @@ export function resolveModelTypeEvidence(input: {
     return singleType(input.catalogModel.modelType, "remote", "远端目录");
   }
   if (input.remoteOperations?.length) {
-    const uniqueTypes = [...new Set(input.remoteOperations.map((op) => modelTypeForOperation(op)))];
+    const uniqueTypes = [
+      ...new Set(input.remoteOperations.map(op => modelTypeForOperation(op))),
+    ];
     if (uniqueTypes.length === 1) {
       return singleType(uniqueTypes[0]!, "remote", "远端目录");
     }
   }
-  const presetOps = input.preset?.capabilities.map((capability) => capability.operation);
+  const presetOps = input.preset?.capabilities.map(capability => capability.operation);
   if (presetOps?.length) {
     return singleType(modelTypeForOperation(presetOps[0]!), "preset", "型号预置");
   }

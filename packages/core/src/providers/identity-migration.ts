@@ -33,12 +33,16 @@ export function canonicalizeOfferingId(offeringId: string): string {
     : offeringId;
 }
 
-const CANONICAL_TO_LEGACY_PROVIDERS: Readonly<Record<string, readonly string[]>> = Object.freeze(
-  Object.entries(LEGACY_PROVIDER_ID_MAP).reduce<Record<string, string[]>>((acc, [legacy, next]) => {
-    (acc[next] ??= []).push(legacy);
-    return acc;
-  }, {}),
-);
+const CANONICAL_TO_LEGACY_PROVIDERS: Readonly<Record<string, readonly string[]>> =
+  Object.freeze(
+    Object.entries(LEGACY_PROVIDER_ID_MAP).reduce<Record<string, string[]>>(
+      (acc, [legacy, next]) => {
+        (acc[next] ??= []).push(legacy);
+        return acc;
+      },
+      {},
+    ),
+  );
 
 export function legacyProviderIdsFor(providerId: string): readonly string[] {
   const canonical = canonicalizeProviderId(providerId);

@@ -25,7 +25,9 @@ function semver(value: unknown): SemVer | null {
     );
   if (!match) return null;
   const prerelease = match[4]?.split(".") ?? [];
-  if (prerelease.some((part) => /^\d+$/.test(part) && part.length > 1 && part.startsWith("0")))
+  if (
+    prerelease.some(part => /^\d+$/.test(part) && part.length > 1 && part.startsWith("0"))
+  )
     return null;
   return { parts: match.slice(1, 4).map(BigInt), prerelease };
 }
@@ -38,11 +40,16 @@ export function compareComponentVersions(left: string, right: string): -1 | 0 | 
   const b = semver(right);
   requireValue(a && b, "invalid-component-version");
   for (let index = 0; index < 3; index++) {
-    if (a.parts[index] !== b.parts[index]) return a.parts[index]! < b.parts[index]! ? -1 : 1;
+    if (a.parts[index] !== b.parts[index])
+      return a.parts[index]! < b.parts[index]! ? -1 : 1;
   }
   if (!a.prerelease.length || !b.prerelease.length)
     return a.prerelease.length === b.prerelease.length ? 0 : a.prerelease.length ? -1 : 1;
-  for (let index = 0; index < Math.max(a.prerelease.length, b.prerelease.length); index++) {
+  for (
+    let index = 0;
+    index < Math.max(a.prerelease.length, b.prerelease.length);
+    index++
+  ) {
     const x = a.prerelease[index];
     const y = b.prerelease[index];
     if (x === y) continue;
@@ -56,7 +63,10 @@ export function compareComponentVersions(left: string, right: string): -1 | 0 | 
 }
 function positiveInteger(value: unknown): value is number {
   return (
-    typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= 2_147_483_647
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 1 &&
+    value <= 2_147_483_647
   );
 }
 export function apiLevelText(value: unknown): string {

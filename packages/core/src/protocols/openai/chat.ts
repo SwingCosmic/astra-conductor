@@ -21,7 +21,7 @@ import type {
   ParsedNativeChat,
 } from "../types.js";
 
-const effort: EffortField = { path: "reasoning_effort", encode: (value) => value };
+const effort: EffortField = { path: "reasoning_effort", encode: value => value };
 const nativeDisable: NativeDisable = { field: "thinking.type", value: "disabled" };
 const relativePath = modelEndpointDescriptor("openai-chat").relativePath;
 const target = (): NativeTarget => ({ relativePath, query: {} });
@@ -30,7 +30,10 @@ const target = (): NativeTarget => ({ relativePath, query: {} });
 export const openAiChat: ChatProtocol = {
   protocol: "openai-chat",
   nativeDisable,
-  encode(plan: RequestPlan, { route, prompt, systemPrompt }: EncodeInput): ProtocolRequestDraft {
+  encode(
+    plan: RequestPlan,
+    { route, prompt, systemPrompt }: EncodeInput,
+  ): ProtocolRequestDraft {
     const system = systemPrompt?.trim() ? systemPrompt : undefined;
     const body: Record<string, JsonValue> = {
       model: plan.upstreamModelId,
@@ -58,7 +61,8 @@ export const openAiChat: ChatProtocol = {
       thinkingOff() {
         const level = body.reasoning_effort;
         if (level !== undefined && level !== "none") rejectNative();
-        if (isPlainObject(body.thinking) && body.thinking.type !== "disabled") rejectNative();
+        if (isPlainObject(body.thinking) && body.thinking.type !== "disabled")
+          rejectNative();
       },
     });
   },

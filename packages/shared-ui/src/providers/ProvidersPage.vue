@@ -11,7 +11,11 @@ import AppIcon from "../components/AppIcon.vue";
 import CollapsiblePanel from "../components/CollapsiblePanel.vue";
 import DropdownMenu, { type DropdownMenuItem } from "../components/DropdownMenu.vue";
 import type { PublicAccount } from "@astra-conductor/contract/common";
-import { authMethodLabel, resolveAccountDisplay, type ProviderPresentation } from "../presentation";
+import {
+  authMethodLabel,
+  resolveAccountDisplay,
+  type ProviderPresentation,
+} from "../presentation";
 
 import type {
   ActionAvailability,
@@ -26,7 +30,10 @@ import "../styles/patterns/provider-list.scss";
 
 type AccountPendingAction = "refresh" | "toggle" | "delete";
 
-const props = defineProps<{ hideCompatibleTemplate?: boolean; focusAccount?: PublicAccount }>();
+const props = defineProps<{
+  hideCompatibleTemplate?: boolean;
+  focusAccount?: PublicAccount;
+}>();
 const emit = defineEmits<{ connected: [account: PublicAccount] }>();
 const slots = useSlots();
 const service = useProviderService();
@@ -34,12 +41,12 @@ const snapshot = ref<ProviderManagementSnapshot | null>(null);
 const accounts = computed(() => snapshot.value?.accounts ?? []);
 const presentations = computed(() =>
   catalogPresentations(snapshot.value?.providers).filter(
-    (row) =>
+    row =>
       !(
         props.hideCompatibleTemplate &&
         row.id === "compatible-api-key" &&
         !accounts.value.some(
-          (account) => account.provider === row.provider && account.offeringId === row.id,
+          account => account.provider === row.provider && account.offeringId === row.id,
         )
       ),
   ),
@@ -61,12 +68,17 @@ function context(): CommandContext | undefined {
     : undefined;
 }
 function connectionOf(account: PublicAccount) {
-  return snapshot.value?.connections.find((connection) => connection.accountId === account.id);
+  return snapshot.value?.connections.find(
+    connection => connection.accountId === account.id,
+  );
 }
 function action(name: string, account?: PublicAccount): ActionAvailability {
   return (
     (account ? connectionOf(account)?.actions[name] : undefined) ??
-    snapshot.value?.actions[name] ?? { state: "disabled", reason: "服务尚未声明此操作能力" }
+    snapshot.value?.actions[name] ?? {
+      state: "disabled",
+      reason: "服务尚未声明此操作能力",
+    }
   );
 }
 function actionReason(name: string, account?: PublicAccount): string | undefined {
@@ -95,7 +107,10 @@ function reload(): Promise<void> {
       if (observedInstance && next.instanceId !== observedInstance) return;
       observedInstance ??= next.instanceId;
       if (!snapshot.value || next.revision >= snapshot.value.revision) {
-        if (snapshot.value && snapshot.value.backend.contextId !== next.backend.contextId) {
+        if (
+          snapshot.value &&
+          snapshot.value.backend.contextId !== next.backend.contextId
+        ) {
           modalProvider.value = null;
           connectionDialog.value = null;
           renameDialog.value = null;
@@ -160,13 +175,16 @@ function remove(provider: ProviderPresentation, account: PublicAccount): void {
   const label = accountDisplay(provider, account).primary;
   if (!window.confirm(`删除 ${label}？本端账号与关联凭据将一并删除。`)) return;
   void runAccountAction(account.id, "delete", async () => {
-    unwrap(await service.deleteAccount(account.id, { ...baseline, expectedRecordRevision }));
+    unwrap(
+      await service.deleteAccount(account.id, { ...baseline, expectedRecordRevision }),
+    );
   });
 }
 function refreshCredentials(account: PublicAccount): void {
   void runAccountAction(account.id, "refresh", async () => {
     const result = unwrap(await service.refreshCredentials(account.id, context()));
-    if (result.status === "failed") throw new Error(result.error?.message ?? "令牌刷新失败");
+    if (result.status === "failed")
+      throw new Error(result.error?.message ?? "令牌刷新失败");
     message.value = result.status === "unchanged" ? "令牌仍然有效" : "令牌已刷新";
   });
 }
@@ -176,7 +194,7 @@ function connected(account: PublicAccount): void {
   void refreshSnapshot();
 }
 onMounted(() => {
-  unsubscribe = service.subscribe((event) => {
+  unsubscribe = service.subscribe(event => {
     if (observedInstance !== event.instanceId) {
       observedInstance = event.instanceId;
       generation += 1;
@@ -189,7 +207,8 @@ onMounted(() => {
     if (!event.resync && event.revision <= (snapshot.value?.revision ?? -1)) return;
     desiredRevision = Math.max(desiredRevision, event.revision);
     void reload().catch((error: unknown) => {
-      if (!disposed) message.value = error instanceof Error ? error.message : "状态更新失败";
+      if (!disposed)
+        message.value = error instanceof Error ? error.message : "状态更新失败";
     });
   });
   void refreshSnapshot();
@@ -246,19 +265,26 @@ function connectionSaved() {
 
 function providerAccounts(provider: ProviderPresentation): PublicAccount[] {
   return accounts.value.filter(
-    (account) => account.provider === provider.provider && account.offeringId === provider.id,
+    account =>
+      account.provider === provider.provider && account.offeringId === provider.id,
   );
 }
 
-function accountMethodLabel(provider: ProviderPresentation, account: PublicAccount): string {
+function accountMethodLabel(
+  provider: ProviderPresentation,
+  account: PublicAccount,
+): string {
   return (
     account.authMethodLabel ??
-    provider.authMethods.find((method) => method.id === account.authMethod)?.label ??
+    provider.authMethods.find(method => method.id === account.authMethod)?.label ??
     authMethodLabel(account.authMethod)
   );
 }
 
-function isConnectionAccount(provider: ProviderPresentation, account: PublicAccount): boolean {
+function isConnectionAccount(
+  provider: ProviderPresentation,
+  account: PublicAccount,
+): boolean {
   return (
     Boolean(account.isCustom) ||
     Boolean(provider.connectionKind) ||
@@ -270,14 +296,20 @@ function accountDisplay(provider: ProviderPresentation, account: PublicAccount) 
   return resolveAccountDisplay(account, isConnectionAccount(provider, account));
 }
 
-function canEditConnection(provider: ProviderPresentation, account: PublicAccount): boolean {
+function canEditConnection(
+  provider: ProviderPresentation,
+  account: PublicAccount,
+): boolean {
   return (
     Boolean(provider.connectionKind || provider.id === "compatible-api-key") &&
     action("editConnection", account).state !== "hidden"
   );
 }
 
-function canRenameAccount(provider: ProviderPresentation, account: PublicAccount): boolean {
+function canRenameAccount(
+  provider: ProviderPresentation,
+  account: PublicAccount,
+): boolean {
   if (canEditConnection(provider, account)) return false;
   const availability =
     connectionOf(account)?.actions.renameAccount ?? snapshot.value?.actions.renameAccount;
@@ -300,22 +332,31 @@ async function submitRename(): Promise<void> {
   renameError.value = "";
   try {
     unwrap(
-      await service.renameAccount(target.account.id, renameDraft.value.trim(), target.context),
+      await service.renameAccount(
+        target.account.id,
+        renameDraft.value.trim(),
+        target.context,
+      ),
     );
     if (disposed) return;
     renameDialog.value = null;
     await reload();
   } catch (error) {
-    if (!disposed) renameError.value = error instanceof Error ? error.message : "重命名失败";
+    if (!disposed)
+      renameError.value = error instanceof Error ? error.message : "重命名失败";
   } finally {
     if (!disposed) renameBusy.value = false;
   }
 }
 
-function usesOverflowMenu(provider: ProviderPresentation, account: PublicAccount): boolean {
+function usesOverflowMenu(
+  provider: ProviderPresentation,
+  account: PublicAccount,
+): boolean {
   let count = 0;
   if (slots["account-actions"] && connectionOf(account)?.routes?.length) count += 1;
-  if (canEditConnection(provider, account) || canRenameAccount(provider, account)) count += 1;
+  if (canEditConnection(provider, account) || canRenameAccount(provider, account))
+    count += 1;
   if (hasRefreshableToken(account)) count += 1;
   if (action("setAccountEnabled", account).state !== "hidden") count += 1;
   if (action("deleteAccount", account).state !== "hidden") count += 1;
@@ -384,8 +425,11 @@ function isTokenExpired(value: string | null): boolean {
 
 const connectedCount = computed(
   () =>
-    new Set(accounts.value.map((account) => JSON.stringify([account.provider, account.offeringId])))
-      .size,
+    new Set(
+      accounts.value.map(account =>
+        JSON.stringify([account.provider, account.offeringId]),
+      ),
+    ).size,
 );
 </script>
 
@@ -403,8 +447,7 @@ const connectedCount = computed(
       variant="outline"
       :loading="reconnecting"
       loading-label="连接中…"
-      @click="refreshSnapshot"
-    >
+      @click="refreshSnapshot">
       重新连接服务
     </ActionButton>
     <p v-if="actionReason('startAuth')" class="setting-hint" role="status">
@@ -415,8 +458,7 @@ const connectedCount = computed(
       <article v-for="provider in presentations" :key="provider.id" class="provider-row">
         <CollapsiblePanel
           variant="plain"
-          :open="expanded.has(provider.id) && providerAccounts(provider).length > 0"
-        >
+          :open="expanded.has(provider.id) && providerAccounts(provider).length > 0">
           <template #header="{ panelId }">
             <div class="provider-summary">
               <div class="provider-summary-main">
@@ -427,8 +469,7 @@ const connectedCount = computed(
                     <p class="provider-status">
                       <span
                         class="status-dot"
-                        :class="{ connected: providerAccounts(provider).length }"
-                      />{{
+                        :class="{ connected: providerAccounts(provider).length }" />{{
                         providerAccounts(provider).length
                           ? `已接入 · ${providerAccounts(provider).length} 个账号`
                           : "尚未接入"
@@ -437,8 +478,7 @@ const connectedCount = computed(
                   </div>
                   <div
                     v-if="provider.description || provider.authMethods.length"
-                    class="provider-meta-line"
-                  >
+                    class="provider-meta-line">
                     <p v-if="provider.description" class="provider-description">
                       {{ provider.description }}
                     </p>
@@ -456,8 +496,7 @@ const connectedCount = computed(
                   class="accent-action"
                   :disabled="action(addAction(provider)).state !== 'enabled'"
                   :title="actionReason(addAction(provider))"
-                  @click="addAccount(provider)"
-                >
+                  @click="addAccount(provider)">
                   <AppIcon name="plus" :size="14" /> 添加账号
                 </button>
                 <button
@@ -466,8 +505,7 @@ const connectedCount = computed(
                   :aria-label="expanded.has(provider.id) ? '收起账号' : '展开账号'"
                   :aria-expanded="expanded.has(provider.id)"
                   :aria-controls="panelId"
-                  @click="toggleExpanded(provider)"
-                >
+                  @click="toggleExpanded(provider)">
                   <ChevronIcon :collapsed="!expanded.has(provider.id)" />
                 </button>
               </div>
@@ -477,8 +515,7 @@ const connectedCount = computed(
             <div
               v-for="account in providerAccounts(provider)"
               :key="account.id"
-              class="provider-account-row account-row"
-            >
+              class="provider-account-row account-row">
               <div class="account-row-main">
                 <span class="account-avatar" aria-hidden="true">
                   <AppIcon name="user" :size="15" />
@@ -486,20 +523,20 @@ const connectedCount = computed(
                 <div class="account-identity">
                   <strong>{{ accountDisplay(provider, account).primary }}</strong>
                   <div
-                    v-if="accountDisplay(provider, account).secondary || account.tokenExpiresAt"
-                    class="account-sub-meta"
-                  >
+                    v-if="
+                      accountDisplay(provider, account).secondary ||
+                      account.tokenExpiresAt
+                    "
+                    class="account-sub-meta">
                     <span
                       v-if="accountDisplay(provider, account).secondary"
-                      class="account-masked-id"
-                    >
+                      class="account-masked-id">
                       {{ accountDisplay(provider, account).secondary }}
                     </span>
                     <span
                       v-if="account.tokenExpiresAt"
                       class="token-expiry"
-                      :class="{ expired: isTokenExpired(account.tokenExpiresAt) }"
-                    >
+                      :class="{ expired: isTokenExpired(account.tokenExpiresAt) }">
                       令牌到期：{{ tokenExpiryLabel(account.tokenExpiresAt)
                       }}{{ isTokenExpired(account.tokenExpiresAt) ? "（已过期）" : "" }}
                     </span>
@@ -507,8 +544,12 @@ const connectedCount = computed(
                 </div>
               </div>
               <div class="account-row-meta">
-                <span class="method-chip">{{ accountMethodLabel(provider, account) }}</span>
-                <span class="status-pill" :class="account.enabled ? 'is-enabled' : 'is-disabled'">
+                <span class="method-chip">{{
+                  accountMethodLabel(provider, account)
+                }}</span>
+                <span
+                  class="status-pill"
+                  :class="account.enabled ? 'is-enabled' : 'is-disabled'">
                   <i aria-hidden="true" />{{ account.enabled ? "已启用" : "已停用" }}
                 </span>
               </div>
@@ -518,8 +559,7 @@ const connectedCount = computed(
                   :account="account"
                   :provider="provider"
                   :connection="connectionOf(account)"
-                  :deleting="accountPending(account.id) === 'delete'"
-                />
+                  :deleting="accountPending(account.id) === 'delete'" />
                 <ActionButton
                   v-if="hasRefreshableToken(account)"
                   variant="icon"
@@ -532,8 +572,7 @@ const connectedCount = computed(
                     action('refreshCredentials', account).state !== 'enabled'
                   "
                   :title="actionReason('refreshCredentials', account) ?? '刷新令牌'"
-                  @click="refreshCredentials(account)"
-                />
+                  @click="refreshCredentials(account)" />
                 <ActionButton
                   v-if="canEditConnection(provider, account)"
                   variant="icon"
@@ -544,8 +583,7 @@ const connectedCount = computed(
                     action('editConnection', account).state !== 'enabled'
                   "
                   :title="actionReason('editConnection', account) ?? '编辑连接'"
-                  @click="openConnection(provider, account.id)"
-                />
+                  @click="openConnection(provider, account.id)" />
                 <ActionButton
                   v-else-if="canRenameAccount(provider, account)"
                   variant="icon"
@@ -556,8 +594,7 @@ const connectedCount = computed(
                     action('renameAccount', account).state !== 'enabled'
                   "
                   :title="actionReason('renameAccount', account) ?? '重命名账号'"
-                  @click="openRename(provider, account)"
-                />
+                  @click="openRename(provider, account)" />
                 <DropdownMenu
                   v-if="usesOverflowMenu(provider, account)"
                   aria-label="更多账号操作"
@@ -567,8 +604,7 @@ const connectedCount = computed(
                     accountPending(account.id) === 'toggle' ||
                     accountPending(account.id) === 'delete'
                   "
-                  @select="handleOverflowAction(provider, account, $event)"
-                />
+                  @select="handleOverflowAction(provider, account, $event)" />
                 <template v-else>
                   <ActionButton
                     v-if="action('setAccountEnabled', account).state !== 'hidden'"
@@ -581,8 +617,7 @@ const connectedCount = computed(
                       action('setAccountEnabled', account).state !== 'enabled'
                     "
                     :title="actionReason('setAccountEnabled', account)"
-                    @click="toggle(account)"
-                  >
+                    @click="toggle(account)">
                     {{ account.enabled ? "停用" : "启用" }}
                   </ActionButton>
                   <ActionButton
@@ -597,8 +632,7 @@ const connectedCount = computed(
                       action('deleteAccount', account).state !== 'enabled'
                     "
                     :title="actionReason('deleteAccount', account) ?? '删除'"
-                    @click="remove(provider, account)"
-                  />
+                    @click="remove(provider, account)" />
                 </template>
               </div>
             </div>
@@ -611,19 +645,16 @@ const connectedCount = computed(
       :provider="modalProvider"
       :context="context()"
       @close="modalProvider = null"
-      @connected="connected"
-    />
+      @connected="connected" />
     <ConnectionDialog
       v-if="connectionDialog"
       v-bind="connectionDialog"
       @close="connectionDialog = null"
-      @saved="connectionSaved"
-    />
+      @saved="connectionSaved" />
     <FormDialog
       v-if="renameDialog"
       title="重命名账号"
-      @close="!renameBusy && (renameDialog = null)"
-    >
+      @close="!renameBusy && (renameDialog = null)">
       <p class="setting-hint">
         {{ renameDialog.provider.name }} · {{ renameDialog.account.maskedIdentifier }}
       </p>
@@ -635,19 +666,19 @@ const connectedCount = computed(
               v-model="renameDraft"
               maxlength="128"
               autocomplete="off"
-              placeholder="例如：主力账号"
-            />
+              placeholder="例如：主力账号" />
           </ConfigField>
         </fieldset>
         <p v-if="renameError" class="form-message" role="alert">{{ renameError }}</p>
         <footer>
-          <button type="button" :disabled="renameBusy" @click="renameDialog = null">取消</button>
+          <button type="button" :disabled="renameBusy" @click="renameDialog = null">
+            取消
+          </button>
           <ActionButton
             variant="primary"
             type="submit"
             :loading="renameBusy"
-            loading-label="保存中…"
-          >
+            loading-label="保存中…">
             保存名称
           </ActionButton>
         </footer>

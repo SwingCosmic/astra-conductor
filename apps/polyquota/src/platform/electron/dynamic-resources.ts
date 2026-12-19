@@ -41,7 +41,8 @@ export class ElectronDynamicResourceService {
       )
         return new Response(null, { status: 404 });
       const info = await stat(file);
-      if (!info.isFile() || info.size > 8 * 1024 * 1024) return new Response(null, { status: 404 });
+      if (!info.isFile() || info.size > 8 * 1024 * 1024)
+        return new Response(null, { status: 404 });
       const contents = await readFile(file, { signal: request.signal });
       return new Response(new Uint8Array(contents), {
         headers: {

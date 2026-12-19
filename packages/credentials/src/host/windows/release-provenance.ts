@@ -3,7 +3,10 @@ import { readFile } from "node:fs/promises";
 import { bundleFromJSON, isBundleWithDsseEnvelope } from "@sigstore/bundle";
 import { TrustedRoot } from "@sigstore/protobuf-specs";
 import { toSignedEntity, toTrustMaterial, Verifier } from "@sigstore/verify";
-import { assertComponentCompatibility, BROKER_DISTRIBUTION } from "../../compatibility.js";
+import {
+  assertComponentCompatibility,
+  BROKER_DISTRIBUTION,
+} from "../../compatibility.js";
 import {
   BrokerError,
   object,
@@ -21,7 +24,9 @@ function trustedVerifier() {
   return (verifier ??= readFile(
     new URL("../../../trust/sigstore-public-good.json", import.meta.url),
     "utf8",
-  ).then((bytes) => new Verifier(toTrustMaterial(TrustedRoot.fromJSON(JSON.parse(bytes))))));
+  ).then(
+    bytes => new Verifier(toTrustMaterial(TrustedRoot.fromJSON(JSON.parse(bytes)))),
+  ));
 }
 
 export async function verifyReleaseMetadata(
@@ -64,7 +69,7 @@ export async function verifyReleaseMetadata(
     throw new BrokerError(integrity);
   }
   const signed = (name: string, digest: string) =>
-    subjects.some((item) => {
+    subjects.some(item => {
       const subject = object(item);
       return subject.name === name && object(subject.digest).sha256 === digest;
     });
@@ -80,8 +85,8 @@ export async function verifyReleaseMetadata(
   requireValue(manifest.schemaVersion === 1, "component-incompatible");
   requireValue(Array.isArray(manifest.assets), integrity);
   const targets = manifest.assets
-    .map((item) => object(item))
-    .filter((item) => item.rid === "win-x64");
+    .map(item => object(item))
+    .filter(item => item.rid === "win-x64");
   requireValue(targets.length > 0, "component-incompatible");
   requireValue(targets.length === 1, integrity);
   const asset = targets[0]!;

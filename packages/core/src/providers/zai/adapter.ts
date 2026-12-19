@@ -81,7 +81,7 @@ function normalizeQuotas(value: Record<string, VendorQuota>): UsageQuota[] {
 function normalizeResetCredits(
   cards: readonly { id: string; resetType: string; expiresAt: string | null }[],
 ): ResetCreditItem[] {
-  return cards.map((card) => ({
+  return cards.map(card => ({
     id: card.id,
     type: card.resetType === "FIVE_HOUR" ? "five-hour" : "weekly",
     expiresAt: card.expiresAt,
@@ -126,14 +126,17 @@ export class GlmAdapter implements UsageProviderAdapter {
     };
   }
 
-  async fetchUsage(account: Account, envelope: CredentialEnvelope): Promise<UsageSnapshot> {
+  async fetchUsage(
+    account: Account,
+    envelope: CredentialEnvelope,
+  ): Promise<UsageSnapshot> {
     const apiKey = envelope.secrets.apiKey;
     if (!apiKey) throw new AppError("authentication", "GLM Coding Plan API Key 不可用");
     const region = glmRegionForOffering(account.offeringId);
     const result = await this.requestUsage(apiKey, region);
     const quotas = normalizeQuotas(result.quotas);
     const percentages = quotas
-      .map((quota) => quota.remainingPercentage)
+      .map(quota => quota.remainingPercentage)
       .filter((value): value is number => value !== null);
     const resetCredits: ResetCredits | null = result.resetCards
       ? { kind: "itemized", items: normalizeResetCredits(result.resetCards.cards) }
@@ -185,7 +188,8 @@ export class GlmAdapter implements UsageProviderAdapter {
     try {
       const result = await getGlmUsage(apiKey, { apiRegion: region }, this.fetchImpl);
       if ("message" in result) {
-        const message = typeof result.message === "string" ? result.message : "Unknown error";
+        const message =
+          typeof result.message === "string" ? result.message : "Unknown error";
         const authentication = /invalid api key|api key not available/i.test(message);
         throw new AppError(
           authentication ? "authentication" : "upstream",
@@ -196,7 +200,9 @@ export class GlmAdapter implements UsageProviderAdapter {
       return result;
     } catch (error) {
       if (error instanceof AppError) throw error;
-      throw new AppError("network", "无法获取 GLM Coding Plan 用量", true, { cause: error });
+      throw new AppError("network", "无法获取 GLM Coding Plan 用量", true, {
+        cause: error,
+      });
     }
   }
 }
@@ -211,8 +217,15 @@ export class GlmAccountProvisioner {
 
   async save(input: GlmProvisioningResult): Promise<Account> {
     const timestamp = this.now().toISOString();
-    const existing = this.storage.accounts.findByStableIdentity("zai", input.stableIdentity);
-    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
+    const existing = this.storage.accounts.findByStableIdentity(
+      "zai",
+      input.stableIdentity,
+    );
+    const preserved = preserveCustomDisplayName(
+      existing,
+      input.displayName,
+      input.publicMetadata,
+    );
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "zai",

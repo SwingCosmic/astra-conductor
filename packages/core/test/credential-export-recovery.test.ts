@@ -17,7 +17,10 @@ describe("cancelled export recovery HTTP operations", () => {
         { getStatus: () => ({}), resumeExport, restartExport },
         {
           assertContext(value) {
-            if (value.instanceId !== context.instanceId || value.contextId !== context.contextId)
+            if (
+              value.instanceId !== context.instanceId ||
+              value.contextId !== context.contextId
+            )
               throw new AppError("stale-context", "Changed context");
           },
         },
@@ -29,19 +32,35 @@ describe("cancelled export recovery HTTP operations", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
-    expect(await (await post("resume", context)).json()).toEqual({ ok: true, value: null });
+    expect(await (await post("resume", context)).json()).toEqual({
+      ok: true,
+      value: null,
+    });
     resumeExport.mockResolvedValueOnce(delivery);
-    expect(await (await post("resume", context)).json()).toEqual({ ok: true, value: delivery });
-    expect((await post("resume", { ...context, vaultDirectory: "C:/unexpected" })).status).toBe(
-      400,
-    );
-    expect((await post("restart", { ...context, vaultDirectory: "relative" })).status).toBe(400);
+    expect(await (await post("resume", context)).json()).toEqual({
+      ok: true,
+      value: delivery,
+    });
     expect(
-      (await post("restart", { ...context, contextId: "old", vaultDirectory: "C:/new-vault" }))
-        .status,
+      (await post("resume", { ...context, vaultDirectory: "C:/unexpected" })).status,
+    ).toBe(400);
+    expect(
+      (await post("restart", { ...context, vaultDirectory: "relative" })).status,
+    ).toBe(400);
+    expect(
+      (
+        await post("restart", {
+          ...context,
+          contextId: "old",
+          vaultDirectory: "C:/new-vault",
+        })
+      ).status,
     ).toBe(409);
     expect(restartExport).not.toHaveBeenCalled();
-    const response = await post("restart", { ...context, vaultDirectory: "C:/new-vault" });
+    const response = await post("restart", {
+      ...context,
+      vaultDirectory: "C:/new-vault",
+    });
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({ ok: true, value: delivery });
     expect(restartExport).toHaveBeenCalledOnce();

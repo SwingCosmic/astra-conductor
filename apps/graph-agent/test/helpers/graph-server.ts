@@ -35,7 +35,7 @@ export function cipher(): CredentialCipherPort {
   const key = randomBytes(32);
   return {
     isAvailable: async () => true,
-    encrypt: async (plaintext) => {
+    encrypt: async plaintext => {
       const nonce = randomBytes(12);
       const operation = createCipheriv("aes-256-gcm", key, nonce);
       return Buffer.concat([
@@ -45,7 +45,7 @@ export function cipher(): CredentialCipherPort {
         operation.getAuthTag(),
       ]);
     },
-    decrypt: async (ciphertext) => {
+    decrypt: async ciphertext => {
       const bytes = Buffer.from(ciphertext);
       const operation = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
       operation.setAuthTag(bytes.subarray(-16));
@@ -100,7 +100,8 @@ export async function fixture(
   });
   cleanup.push(() => services.stop());
   const app = createGraphHonoApp(services);
-  const snapshot = async () => (await (await app.request("/api/v1/providers")).json()).value;
+  const snapshot = async () =>
+    (await (await app.request("/api/v1/providers")).json()).value;
   const command = async (route: string, body: Record<string, unknown> = {}) => {
     const current = await snapshot();
     const accountId = /^\/api\/v1\/accounts\/([^/]+)\/delete$/.exec(route)?.[1];
@@ -131,7 +132,9 @@ export async function fixture(
     expect(res.status, JSON.stringify(body.error)).toBe(200);
     return body.value as ModelListPage;
   };
-  const readModelDetail = async (input: ReadModelDetailRequest): Promise<ModelDetailView> => {
+  const readModelDetail = async (
+    input: ReadModelDetailRequest,
+  ): Promise<ModelDetailView> => {
     const res = await app.request("/api/v1/graph-agent/models/detail", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -152,7 +155,11 @@ export async function relay(
   offeringId = "default",
 ) {
   const routes = [{ protocol: "openai-chat", baseUrl }];
-  const draft = { name, icon: null, offerings: [{ name: "Default", offeringId, routes }] };
+  const draft = {
+    name,
+    icon: null,
+    offerings: [{ name: "Default", offeringId, routes }],
+  };
   const provider = (
     await (
       await command("/api/v1/graph-agent/custom-providers/create", {
@@ -178,7 +185,9 @@ export async function relay(
         ...draft,
         providerId: provider.providerId,
         expectedRevision: provider.revision,
-        offerings: [{ ...draft.offerings[0], routes: [{ protocol: "openai-chat", baseUrl: url }] }],
+        offerings: [
+          { ...draft.offerings[0], routes: [{ protocol: "openai-chat", baseUrl: url }] },
+        ],
       }),
   };
 }

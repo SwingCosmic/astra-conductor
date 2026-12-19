@@ -21,8 +21,14 @@ import {
   type HttpPort,
   type StartOAuthCallbackServer,
 } from "@astra-conductor/core/internal";
-import type { BackendContext, CredentialManagementStatus } from "@astra-conductor/contract/common";
-import { BROKER_COMPATIBILITY, type BrokerHost } from "@astra-conductor/credentials/host/windows";
+import type {
+  BackendContext,
+  CredentialManagementStatus,
+} from "@astra-conductor/contract/common";
+import {
+  BROKER_COMPATIBILITY,
+  type BrokerHost,
+} from "@astra-conductor/credentials/host/windows";
 import { migrationHttpService } from "@astra-conductor/core/http";
 import { CustomProviders } from "./custom-providers/service.js";
 import { GraphBusinessDatabase } from "../platform/business-database.js";
@@ -73,17 +79,21 @@ async function assembleGraphServices(
     "settings",
   );
   const vaultFile = options.cipher
-    ? new GraphStorage(path.join(options.directory, "private-business.json"), "credentials")
+    ? new GraphStorage(
+        path.join(options.directory, "private-business.json"),
+        "credentials",
+      )
     : undefined;
   const base = business.source("private", vaultFile ?? appSettings, Boolean(vaultFile));
   const profileStorage: typeof base = vaultFile
     ? {
         ...base,
         settings: {
-          get: (key) => appSettings.settings.get(key) ?? vaultFile.settings.get(key),
+          get: key => appSettings.settings.get(key) ?? vaultFile.settings.get(key),
           save: appSettings.settings.save,
         },
-        transaction: <T>(op: () => T) => base.transaction(() => appSettings.transaction(op)),
+        transaction: <T>(op: () => T) =>
+          base.transaction(() => appSettings.transaction(op)),
         close: () => {
           base.close();
           appSettings.close();
@@ -91,7 +101,7 @@ async function assembleGraphServices(
       }
     : base;
   const privateStorage = options.cipher ? profileStorage : undefined;
-  const storage = new SelectedBusinessStorage(profileStorage, (identity) =>
+  const storage = new SelectedBusinessStorage(profileStorage, identity =>
     business.source(identity),
   );
   const appearance = new AppearanceService({ settings: storage.settings });
@@ -139,7 +149,7 @@ async function assembleGraphServices(
     credentials,
     files: options.files,
     callbackServer: options.callbackServer,
-    sharedSelected: (binding) => storage.selectShared(binding),
+    sharedSelected: binding => storage.selectShared(binding),
     changed: () => providers?.changed(),
   });
   const auth = new AuthCoordinator(runtime.providers, undefined, {
@@ -189,11 +199,13 @@ async function assembleGraphServices(
     };
   };
   const visible = () =>
-    migration ? migration.visibleAccountIds() : (runtime.visibleAccountIds() ?? new Set<string>());
+    migration
+      ? migration.visibleAccountIds()
+      : (runtime.visibleAccountIds() ?? new Set<string>());
   const customProviders = new CustomProviders(business.db, () => providers.changed());
   providers = new CommonProviderApplicationService({
     connectionProviders: customProviders,
-    accountDeleted: (id) => business.unlinkDeletedAccount(id),
+    accountDeleted: id => business.unlinkDeletedAccount(id),
     storage,
     credentials,
     auth,
@@ -250,7 +262,7 @@ async function assembleGraphServices(
     mutations,
     visible,
     http: options.http,
-    account: (id) => storage.accounts.get(id),
+    account: id => storage.accounts.get(id),
     reserveCreation: (input, site) =>
       reserveNewApiCreation(business.db, input, storage.visibilityRef, site),
     retireCatalogs: ({ accountId, offeringId, providerId }) =>
@@ -276,8 +288,10 @@ async function assembleGraphServices(
   const retryWeb = () =>
     exclusive(async () => {
       const current = binding;
-      if (!current) throw new AppError("capability-unavailable", "请先接入已授权的共享目录");
-      if (auth.hasActiveSessions()) throw new AppError("conflict", "请先完成或取消当前账号授权");
+      if (!current)
+        throw new AppError("capability-unavailable", "请先接入已授权的共享目录");
+      if (auth.hasActiveSessions())
+        throw new AppError("conflict", "请先完成或取消当前账号授权");
       await mutations.freeze();
       try {
         await runtime.activate(current, () => providers.changed());
@@ -288,7 +302,8 @@ async function assembleGraphServices(
     });
   const adoptVault = (vaultDirectory: string, clientId?: string) =>
     exclusive(async () => {
-      if (auth.hasActiveSessions()) throw new AppError("conflict", "请先完成或取消当前账号授权");
+      if (auth.hasActiveSessions())
+        throw new AppError("conflict", "请先完成或取消当前账号授权");
       const next = await resolveAdoptedBinding(
         options.directory,
         vaultDirectory,
@@ -384,7 +399,8 @@ async function assembleGraphServices(
         if (customProviders.revision(providerId) !== revision)
           throw new AppError("conflict", "接入点配置已变化，请重新打开站点目录");
         const url = customProviders.newApiSite(providerId, offeringId);
-        if (!url) throw new AppError("capability-unavailable", "此接入点没有 New API 站点目录");
+        if (!url)
+          throw new AppError("capability-unavailable", "此接入点没有 New API 站点目录");
         return url;
       };
       const { models } = await siteReader.read(options.http, site(), signal, {
@@ -407,7 +423,7 @@ async function assembleGraphServices(
     ) {
       const snapshot = await providers.getSnapshot();
       providers.assertContext(context);
-      const conn = snapshot.connections.find((c) => c.accountId === accountId);
+      const conn = snapshot.connections.find(c => c.accountId === accountId);
       if (
         !conn ||
         conn.recordRevision !== expected ||
@@ -421,7 +437,8 @@ async function assembleGraphServices(
         current.accountId !== accountId ||
         current.authMethod !== "api-key" ||
         storage.accounts.get(accountId)?.provider !== current.provider ||
-        latest.connections.find((c) => c.accountId === accountId)?.recordRevision !== expected
+        latest.connections.find(c => c.accountId === accountId)?.recordRevision !==
+          expected
       )
         throw new AppError("stale-binding", "凭据与当前账号不匹配");
       return current.provider;
@@ -435,7 +452,8 @@ async function assembleGraphServices(
       return stopped;
     },
     track<T>(operation: () => T | Promise<T>): Promise<T> {
-      if (stopped) return Promise.reject(new AppError("service-unavailable", "服务正在停止"));
+      if (stopped)
+        return Promise.reject(new AppError("service-unavailable", "服务正在停止"));
       const pending = Promise.resolve().then(operation);
       operations.add(pending);
       void pending.then(
@@ -459,7 +477,9 @@ async function assembleGraphServices(
               cleanup();
               return;
             }
-            output.enqueue(encoder.encode(`event: ${type}\ndata: ${JSON.stringify(value)}\n\n`));
+            output.enqueue(
+              encoder.encode(`event: ${type}\ndata: ${JSON.stringify(value)}\n\n`),
+            );
           };
           const changed = (event: unknown) => send("changed", event);
           const heartbeat = setInterval(() => send("heartbeat", null), 15_000);
@@ -489,7 +509,11 @@ async function assembleGraphServices(
             instanceId,
             revision,
             stamps: [
-              ...["providers", "credentials"].map((scope) => ({ instanceId, scope, revision })),
+              ...["providers", "credentials"].map(scope => ({
+                instanceId,
+                scope,
+                revision,
+              })),
               { instanceId, scope: "graph-agent.models", revision: models.getRevision() },
             ],
           });
@@ -499,7 +523,10 @@ async function assembleGraphServices(
         },
       });
       return new Response(stream, {
-        headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform" },
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache, no-transform",
+        },
       });
     },
     async stop() {

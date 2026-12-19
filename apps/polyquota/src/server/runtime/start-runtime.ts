@@ -38,7 +38,8 @@ export async function startRuntime(
     const providers = new CommonProviderApplicationService({
       allowLegacyConnections: false,
       offeringFilter: (offering, provider) =>
-        offering.supportsSubscriptionUsage !== false && provider.capabilities.includes("usage"),
+        offering.supportsSubscriptionUsage !== false &&
+        provider.capabilities.includes("usage"),
       storage: registry.get(CoreServices.storage),
       credentials: registry.get(CoreServices.vault),
       auth,
@@ -61,13 +62,17 @@ export async function startRuntime(
       application.dispose();
       auth.cancelAll();
       events.dispose();
-      await Promise.allSettled([scheduler.stopAndDrain(), polling.stopAndDrain(), auth.drain()]);
+      await Promise.allSettled([
+        scheduler.stopAndDrain(),
+        polling.stopAndDrain(),
+        auth.drain(),
+      ]);
       await credentialSharing.stop();
     };
     application.attachScheduler(scheduler);
     credentialSharing.setChangedHandler(() => providers.changed());
     await credentialSharing.start();
-    detachAuth = events.subscribe((event) => {
+    detachAuth = events.subscribe(event => {
       if (event.type === "auth") {
         application.authSessionChanged(event.data.sessionId);
         providers.changed();

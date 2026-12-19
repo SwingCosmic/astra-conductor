@@ -35,7 +35,8 @@ function makeRoute(protocol: ModelRoute["protocol"]): ModelRoute {
 }
 
 describe("formal Chat system prompt native slot encoding", () => {
-  const prompt = "[Host Policy & Identity]\nYou are the assistant in GraphAgent Chat mode.";
+  const prompt =
+    "[Host Policy & Identity]\nYou are the assistant in GraphAgent Chat mode.";
 
   it("encodes systemPrompt into messages[0] for openai-chat", () => {
     const preview = previewModelChat(
@@ -81,6 +82,8 @@ describe("formal Chat system prompt native slot encoding", () => {
       { systemPrompt: prompt },
     );
     expect(preview.body.system).toBe(prompt);
-    expect(preview.body.messages).toEqual([{ role: "user", content: "Hello from GraphAgent." }]);
+    expect(preview.body.messages).toEqual([
+      { role: "user", content: "Hello from GraphAgent." },
+    ]);
   });
 });

@@ -26,7 +26,9 @@ function envelopeAccepted(payload: unknown): boolean {
 function envelopeMessage(payload: unknown): string | null {
   const record = toRecord(payload);
   const message = record.msg ?? record.message;
-  return typeof message === "string" && message.trim() ? message.trim().slice(0, 240) : null;
+  return typeof message === "string" && message.trim()
+    ? message.trim().slice(0, 240)
+    : null;
 }
 
 async function parseResponse(response: Response): Promise<unknown> {
@@ -49,7 +51,7 @@ export async function redeemGlmResetCard(
   if (!listed) {
     throw new AppError("upstream", "使用前无法确认 GLM 重置卡列表，请稍后重试", true);
   }
-  const card = listed.cards.find((candidate) => candidate.id === selectionToken);
+  const card = listed.cards.find(candidate => candidate.id === selectionToken);
   if (!card) {
     throw new AppError("validation", "所选 GLM 重置卡已不可用，请刷新后确认列表");
   }
@@ -81,18 +83,28 @@ export async function redeemGlmResetCard(
       signal: AbortSignal.timeout(GLM_RESET_CARD_TIMEOUT_MS),
     });
   } catch (error) {
-    throw new AppError("network", "GLM 使用请求结果未知，请先刷新列表再决定是否重试", true, {
-      cause: error,
-    });
+    throw new AppError(
+      "network",
+      "GLM 使用请求结果未知，请先刷新列表再决定是否重试",
+      true,
+      {
+        cause: error,
+      },
+    );
   }
 
   let payload: unknown;
   try {
     payload = await parseResponse(response);
   } catch (error) {
-    throw new AppError("network", "GLM 使用请求结果未知，请先刷新列表再决定是否重试", true, {
-      cause: error,
-    });
+    throw new AppError(
+      "network",
+      "GLM 使用请求结果未知，请先刷新列表再决定是否重试",
+      true,
+      {
+        cause: error,
+      },
+    );
   }
   if (response.ok && envelopeAccepted(payload)) return card;
   if (response.status === 401 || response.status === 403) {

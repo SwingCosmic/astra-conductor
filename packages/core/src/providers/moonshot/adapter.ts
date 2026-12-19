@@ -27,7 +27,10 @@ import {
   type KimiRegion,
   type KimiRegionEndpoints,
 } from "./regions.js";
-import { getKimiUsage, type KimiUsageSuccess } from "@omniroute/open-sse/services/usage/kimi.ts";
+import {
+  getKimiUsage,
+  type KimiUsageSuccess,
+} from "@omniroute/open-sse/services/usage/kimi.ts";
 import { refreshKimiCodingToken } from "@omniroute/open-sse/services/tokenRefresh/providers/kimi.ts";
 import {
   KIMI_CODE_CLI_IDENTITY,
@@ -126,7 +129,12 @@ function persistedIdentity(metadata: PublicMetadata): Partial<KimiCodeDeviceIden
 function windowSeconds(key: string): number | null {
   const derived = /^(?:code_)?(\d+)([hdwm])(?:_\d+)?$/.exec(key);
   if (derived) {
-    const unitSeconds: Record<string, number> = { h: 3_600, d: 86_400, w: 604_800, m: 60 };
+    const unitSeconds: Record<string, number> = {
+      h: 3_600,
+      d: 86_400,
+      w: 604_800,
+      m: 60,
+    };
     return Number(derived[1]) * (unitSeconds[derived[2]] ?? 0) || null;
   }
   if (key === "session (5h)") return 18_000;
@@ -191,7 +199,10 @@ function billingExtras(
       value: formatMoney(billing.extraCreditsMinorUnits, billing.currency),
     });
   }
-  extras.push({ key: "extra-usage", value: extraUsageStatusTexts[billing.extraUsageStatus] });
+  extras.push({
+    key: "extra-usage",
+    value: extraUsageStatusTexts[billing.extraUsageStatus],
+  });
   if (walletPresent) {
     extras.push({
       key: "monthly-used",
@@ -224,7 +235,10 @@ function delay(milliseconds: number, signal?: AbortSignal): Promise<void> {
 }
 
 export class KimiAdapter implements UsageProviderAdapter {
-  readonly canUseCurrentCredentials: (account: Account, envelope: CredentialEnvelope) => boolean;
+  readonly canUseCurrentCredentials: (
+    account: Account,
+    envelope: CredentialEnvelope,
+  ) => boolean;
   readonly provider = "moonshot";
 
   private readonly fetchImpl: typeof fetch;
@@ -279,7 +293,11 @@ export class KimiAdapter implements UsageProviderAdapter {
     let deviceId = typeof existing === "string" ? existing.trim() : "";
     if (!deviceId) {
       deviceId = newKimiDeviceId();
-      this.storage.settings.save(deviceIdSettingKey, deviceId, this.clock.now().toISOString());
+      this.storage.settings.save(
+        deviceIdSettingKey,
+        deviceId,
+        this.clock.now().toISOString(),
+      );
     }
     return resolveKimiCodeDeviceIdentity(deviceId);
   }
@@ -303,7 +321,9 @@ export class KimiAdapter implements UsageProviderAdapter {
         cliPresentation(cliIdentity),
       );
     } catch (error) {
-      throw new AppError("network", "无法发起 Kimi Code 设备授权", true, { cause: error });
+      throw new AppError("network", "无法发起 Kimi Code 设备授权", true, {
+        cause: error,
+      });
     }
     return {
       offeringId,
@@ -358,7 +378,8 @@ export class KimiAdapter implements UsageProviderAdapter {
       if (code === "expired_token") {
         throw new AppError("authentication", "Kimi Code 设备授权已超时");
       }
-      if (code === "access_denied") throw new AppError("authentication", "Kimi Code 授权已被拒绝");
+      if (code === "access_denied")
+        throw new AppError("authentication", "Kimi Code 授权已被拒绝");
       throw new AppError("authentication", "Kimi Code 设备授权失败");
     }
     throw new AppError("authentication", "Kimi Code 设备授权已超时");
@@ -392,7 +413,9 @@ export class KimiAdapter implements UsageProviderAdapter {
     if ("error" in result) {
       throw new AppError("authentication", "Kimi Code 授权已失效，请重新接入");
     }
-    const expiresAt = new Date(this.clock.now().getTime() + result.expiresIn * 1000).toISOString();
+    const expiresAt = new Date(
+      this.clock.now().getTime() + result.expiresIn * 1000,
+    ).toISOString();
     return {
       changed:
         result.accessToken !== envelope.secrets.accessToken ||
@@ -410,12 +433,15 @@ export class KimiAdapter implements UsageProviderAdapter {
     };
   }
 
-  async fetchUsage(account: Account, envelope: CredentialEnvelope): Promise<UsageSnapshot> {
+  async fetchUsage(
+    account: Account,
+    envelope: CredentialEnvelope,
+  ): Promise<UsageSnapshot> {
     const region = kimiRegionForOffering(account.offeringId);
     const result = await this.requestUsage(region, { account, envelope });
     const quotas = includedQuotas(normalizeQuotas(result.quotas));
     const percentages = quotas
-      .map((quota) => quota.remainingPercentage)
+      .map(quota => quota.remainingPercentage)
       .filter((value): value is number => value !== null);
     return {
       accountId: account.id,
@@ -456,7 +482,9 @@ export class KimiAdapter implements UsageProviderAdapter {
         version: 1,
         provider: "moonshot",
         authMethod: "device-code",
-        expiresAt: new Date(this.clock.now().getTime() + tokens.expiresIn * 1000).toISOString(),
+        expiresAt: new Date(
+          this.clock.now().getTime() + tokens.expiresIn * 1000,
+        ).toISOString(),
         secrets: {
           accessToken: tokens.accessToken,
           ...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
@@ -471,7 +499,8 @@ export class KimiAdapter implements UsageProviderAdapter {
   ): Promise<KimiUsageSuccess> {
     const apiKey = "apiKey" in input ? input.apiKey : undefined;
     const account = "account" in input ? input.account : undefined;
-    const accessToken = "envelope" in input ? input.envelope.secrets.accessToken : undefined;
+    const accessToken =
+      "envelope" in input ? input.envelope.secrets.accessToken : undefined;
     if (!apiKey && !accessToken) {
       throw new AppError("authentication", "Kimi Code 凭据不可用，请重新接入");
     }
@@ -493,7 +522,9 @@ export class KimiAdapter implements UsageProviderAdapter {
         const authentication = /API Error (401|403)\b/.test(result.message);
         throw new AppError(
           authentication ? "authentication" : "upstream",
-          authentication ? "Kimi Code 凭据无效或已失效，请重新接入" : "Kimi Code 用量请求失败",
+          authentication
+            ? "Kimi Code 凭据无效或已失效，请重新接入"
+            : "Kimi Code 用量请求失败",
           !authentication,
         );
       }
@@ -523,8 +554,15 @@ export class KimiAccountProvisioner {
 
   async save(input: KimiProvisioningResult): Promise<Account> {
     const timestamp = this.now().toISOString();
-    const existing = this.storage.accounts.findByStableIdentity("moonshot", input.stableIdentity);
-    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
+    const existing = this.storage.accounts.findByStableIdentity(
+      "moonshot",
+      input.stableIdentity,
+    );
+    const preserved = preserveCustomDisplayName(
+      existing,
+      input.displayName,
+      input.publicMetadata,
+    );
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "moonshot",

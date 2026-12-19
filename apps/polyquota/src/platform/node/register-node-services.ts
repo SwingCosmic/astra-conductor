@@ -50,27 +50,28 @@ export function registerNodeServices(
       dataOwner,
       [],
       () => acquireDataOwner(options.dataDirectory),
-      (owner) => owner.dispose(),
+      owner => owner.dispose(),
     );
   }
   registry
     .register(
       Services.businessStorage,
       [dataOwner],
-      (services) => {
+      services => {
         const directory = services.get(dataOwner).directory;
         return new SelectedBusinessStorage(
           new SqliteStorage(path.join(directory, "polyquota.db")),
-          (identity) => new SqliteStorage(path.join(directory, `shared-business.${identity}.db`)),
+          identity =>
+            new SqliteStorage(path.join(directory, `shared-business.${identity}.db`)),
         );
       },
-      (storage) => storage.close(),
+      storage => storage.close(),
     )
-    .value(CoreServices.http, options.http, (http) => (http as NodeHttpService).dispose())
-    .value(CoreServices.files, { readText: (filename) => readFile(filename, "utf8") })
+    .value(CoreServices.http, options.http, http => (http as NodeHttpService).dispose())
+    .value(CoreServices.files, { readText: filename => readFile(filename, "utf8") })
     .value(CoreServices.environment, {
       homeDirectory: () => options.homeDirectory ?? homedir(),
-      env: (name) => env[name],
+      env: name => env[name],
     })
     .value(CoreServices.clock, { now: () => new Date() })
     .value(CoreServices.logger, silentLogger)
@@ -93,7 +94,8 @@ export function registerNodeServices(
       },
     })
     .value(Services.proxyStatus, async () => {
-      const address = env.https_proxy || env.HTTPS_PROXY || env.http_proxy || env.HTTP_PROXY;
+      const address =
+        env.https_proxy || env.HTTPS_PROXY || env.http_proxy || env.HTTP_PROXY;
       if (!address) return { proxyMode: "direct", proxyAddress: null };
       const url = new URL(address.includes("://") ? address : `http://${address}`);
       return {
@@ -101,7 +103,7 @@ export function registerNodeServices(
         proxyAddress: `${url.protocol}//${url.hostname}${url.port ? `:${url.port}` : ""}`,
       };
     })
-    .register(Services.notifications, [Services.browserNotifications], (services) =>
+    .register(Services.notifications, [Services.browserNotifications], services =>
       services.get(Services.browserNotifications),
     );
 }

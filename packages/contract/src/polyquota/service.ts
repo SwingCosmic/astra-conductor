@@ -19,7 +19,9 @@ export interface IPolyQuotaProductService {
   refreshAccount(accountId: string): Promise<ServiceResult<RefreshOutcomeDto>>;
   refreshAll(): Promise<ServiceResult<RefreshBatchOutcomeDto>>;
   /** 档位标签点击时按需拉取的解析明细；账号不存在或无快照返回 `null`。 */
-  getUsagePlanDetail(accountId: string): Promise<ServiceResult<PublicUsagePlanDetail | null>>;
+  getUsagePlanDetail(
+    accountId: string,
+  ): Promise<ServiceResult<PublicUsagePlanDetail | null>>;
   redeemResetCredit(
     accountId: string,
     redemption: ResetCreditRedemption,
@@ -28,4 +30,6 @@ export interface IPolyQuotaProductService {
   getSystemStatus(): Promise<ServiceResult<PublicSystemStatus>>;
 }
 
-export interface IPolyQuotaService extends ICommonProductService, IPolyQuotaProductService {}
+export interface IPolyQuotaService
+  extends ICommonProductService,
+    IPolyQuotaProductService {}

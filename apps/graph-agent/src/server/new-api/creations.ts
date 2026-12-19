@@ -34,7 +34,9 @@ export function reserveNewApiCreation(
       .get(operationId) as { value_json: string } | undefined;
     if (prior && prior.value_json !== intent)
       throw new AppError("conflict", "此创建操作已用于其他账号配置");
-    const known = !!db.prepare("SELECT 1 FROM accounts WHERE account_id=?").get(accountId);
+    const known = !!db
+      .prepare("SELECT 1 FROM accounts WHERE account_id=?")
+      .get(accountId);
     if (!prior && known) throw new AppError("conflict", "账号标识已被使用");
     if (!prior)
       db.prepare("INSERT INTO business_cache VALUES('profile','new-api-create',?,?)").run(

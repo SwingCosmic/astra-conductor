@@ -126,7 +126,8 @@ export function readMigrationProfile(
   if (!existsSync(file)) {
     if (
       existsSync(path.join(directory, "binding.json")) ||
-      (existsSync(directory) && readdirSync(directory).some((name) => name.endsWith(".key"))) ||
+      (existsSync(directory) &&
+        readdirSync(directory).some(name => name.endsWith(".key"))) ||
       storage.settings.get("credentialSharing.export.v1") !== null ||
       storage.settings.get("credentialSharing.frozen") === true
     ) {
@@ -166,10 +167,13 @@ function parseMigrationProfile(
   );
   const state = text(record.migrationState);
   requireValue(
-    ["private", "shared", "export-ready", "import-ready", "private-ready"].includes(state),
+    ["private", "shared", "export-ready", "import-ready", "private-ready"].includes(
+      state,
+    ),
   );
   requireValue(
-    record.selectedBackend === (["shared", "private-ready"].includes(state) ? "shared" : "private"),
+    record.selectedBackend ===
+      (["shared", "private-ready"].includes(state) ? "shared" : "private"),
   );
   if (state === "private") requireValue(record.binding === null);
   else {
@@ -179,7 +183,9 @@ function parseMigrationProfile(
     id(binding.clientId);
     keyFile(directory, text(binding.keyRef));
     text(binding.sourceWatermark);
-    requireValue(Number.isSafeInteger(binding.recordCount) && Number(binding.recordCount) >= 0);
+    requireValue(
+      Number.isSafeInteger(binding.recordCount) && Number(binding.recordCount) >= 0,
+    );
     if (binding.accounts !== undefined) {
       requireValue(Array.isArray(binding.accounts));
       for (const item of binding.accounts) {
@@ -245,14 +251,17 @@ function parseMigrationProfile(
       id(task.vaultId);
       const current = record.binding ? object(record.binding) : null;
       requireValue(
-        !current || (current.keyRef !== task.keyRef && current.clientId !== task.clientId),
+        !current ||
+          (current.keyRef !== task.keyRef && current.clientId !== task.clientId),
       );
     }
   }
   if (record.releaseAuth !== undefined) {
     const releaseAuth = object(record.releaseAuth, ["enabled", "accountId"]);
     requireValue(typeof releaseAuth.enabled === "boolean");
-    requireValue(releaseAuth.accountId === null || typeof releaseAuth.accountId === "string");
+    requireValue(
+      releaseAuth.accountId === null || typeof releaseAuth.accountId === "string",
+    );
     if (typeof releaseAuth.accountId === "string") id(releaseAuth.accountId);
   }
   return record as unknown as MigrationProfile;

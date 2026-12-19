@@ -141,7 +141,9 @@ export interface ICredentialSharingService {
   selectDirectory(): Promise<ServiceResult<string | null>>;
   install(): Promise<ServiceResult<void>>;
   uninstall(): Promise<ServiceResult<void>>;
-  exportCredentials(vaultDirectory: string): Promise<ServiceResult<CredentialExportDelivery>>;
+  exportCredentials(
+    vaultDirectory: string,
+  ): Promise<ServiceResult<CredentialExportDelivery>>;
   acknowledgeDelivery(): Promise<ServiceResult<void>>;
   cancel(): Promise<ServiceResult<void>>;
   switchToPrivate(): Promise<ServiceResult<void>>;
@@ -157,9 +159,14 @@ export interface ICredentialSharingService {
 export interface ICredentialManagementService extends ICredentialSharingService {
   checkRelease(): Promise<ServiceResult<void>>;
   installRelease(cachedOnly?: boolean): Promise<ServiceResult<void>>;
-  setReleaseAuth(enabled: boolean, accountId: string | null): Promise<ServiceResult<void>>;
+  setReleaseAuth(
+    enabled: boolean,
+    accountId: string | null,
+  ): Promise<ServiceResult<void>>;
   getStatus(): Promise<ServiceResult<CredentialManagementStatus>>;
-  subscribe(listener: (event: import("../service.js").ProviderChangedEvent) => void): () => void;
+  subscribe(
+    listener: (event: import("../service.js").ProviderChangedEvent) => void,
+  ): () => void;
   clearExportTarget(operationId: string, vaultId: string): Promise<ServiceResult<void>>;
   cancelExport(): Promise<ServiceResult<void>>;
   resumeExport(): Promise<ServiceResult<CredentialExportDelivery | null>>;

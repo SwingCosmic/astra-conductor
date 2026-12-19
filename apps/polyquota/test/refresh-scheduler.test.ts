@@ -58,7 +58,7 @@ describe("RefreshScheduler", () => {
     let finish!: (value: RefreshBatchOutcomeDto) => void;
     const execute = vi.fn(
       (source: RefreshBatchOutcomeDto["source"]) =>
-        new Promise<RefreshBatchOutcomeDto>((resolve) => {
+        new Promise<RefreshBatchOutcomeDto>(resolve => {
           finish = resolve;
           expect(source).toBe("automatic");
         }),
@@ -90,7 +90,7 @@ describe("RefreshScheduler", () => {
     let finish!: (value: RefreshBatchOutcomeDto) => void;
     const scheduler = new RefreshScheduler(
       () =>
-        new Promise<RefreshBatchOutcomeDto>((resolve) => {
+        new Promise<RefreshBatchOutcomeDto>(resolve => {
           finish = resolve;
         }),
       vi.fn(),

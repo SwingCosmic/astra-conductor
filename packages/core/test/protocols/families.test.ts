@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ModelRoute, ProtocolFamily } from "@astra-conductor/contract/common";
 import { defaultErrorType, protocolRegistry } from "../../src/internal.js";
-import { directoryFamilyNames, nativeErrorTypes, upstreamErrorSamples } from "./samples.js";
+import {
+  directoryFamilyNames,
+  nativeErrorTypes,
+  upstreamErrorSamples,
+} from "./samples.js";
 
 const family = (name: ProtocolFamily) => protocolRegistry.findNativeFamily(name)!;
 
@@ -31,7 +35,7 @@ describe("protocol families", () => {
   });
 
   it("registers the native families and returns undefined for unimplemented ones", () => {
-    expect(protocolRegistry.nativeFamilies().map((item) => item.family)).toEqual([
+    expect(protocolRegistry.nativeFamilies().map(item => item.family)).toEqual([
       ...directoryFamilyNames,
     ]);
     expect(protocolRegistry.findNativeFamily("grok-video")).toBeUndefined();
@@ -39,12 +43,14 @@ describe("protocol families", () => {
 
   it.each([...directoryFamilyNames])(
     "%s errors keep a known type and take the family shell",
-    (name) => {
+    name => {
       const current = family(name);
       const reported = (upstreamErrorSamples[name].error as { type: string }).type;
       expect(current.readErrorType(upstreamErrorSamples[name])).toBe(reported);
       for (const type of nativeErrorTypes) {
-        expect(current.readErrorType({ error: { type, message: "fictional" } })).toBe(type);
+        expect(current.readErrorType({ error: { type, message: "fictional" } })).toBe(
+          type,
+        );
       }
       for (const value of [
         undefined,

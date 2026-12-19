@@ -1,6 +1,9 @@
 import { installPageCsp, guardPage } from "./page-security.js";
 import { Services } from "../../server/runtime/register-common-services.js";
-import { startRuntime, type PolyQuotaRuntime } from "../../server/runtime/start-runtime.js";
+import {
+  startRuntime,
+  type PolyQuotaRuntime,
+} from "../../server/runtime/start-runtime.js";
 import { registerElectronServices } from "./register-electron-services.js";
 import { ElectronProtocolAdapter, BUSINESS_SCHEME } from "./protocol-adapter.js";
 import { ElectronDynamicResourceService } from "./dynamic-resources.js";
@@ -31,7 +34,10 @@ import {
   StartupUpgradeRunner,
   type LoggerPort,
 } from "@astra-conductor/core/internal";
-import { createStartupRecoveryApp, type StartupRecoveryHandle } from "@astra-conductor/core/http";
+import {
+  createStartupRecoveryApp,
+  type StartupRecoveryHandle,
+} from "@astra-conductor/core/http";
 import { PollingService } from "../../server/polling-service.js";
 import { PolyQuotaApplicationService } from "../../server/polyquota-application-service.js";
 import { envProxyAddress } from "../common/proxy-detection.js";
@@ -97,7 +103,10 @@ function isWindowsNsisInstall(): boolean {
 }
 
 app.setName("PolyQuota");
-app.setPath("userData", userDataOverride ? path.resolve(userDataOverride) : productUserData);
+app.setPath(
+  "userData",
+  userDataOverride ? path.resolve(userDataOverride) : productUserData,
+);
 if (isWindowsNsisInstall()) {
   app.setAppUserModelId(productAppUserModelId);
 }
@@ -187,7 +196,10 @@ function applyTaskbarProgress(
 ): void {
   const win = mainWindow;
   if (!win || win.isDestroyed()) return;
-  const mapped = taskbarProgress(remaining, { enabled, windowOnTaskbar: windowOnTaskbar() });
+  const mapped = taskbarProgress(remaining, {
+    enabled,
+    windowOnTaskbar: windowOnTaskbar(),
+  });
   if (!mapped) {
     win.setProgressBar(-1);
     return;
@@ -199,7 +211,7 @@ function applyQuotaChrome(): void {
   if (!polyQuotaService || quitting) return;
   void polyQuotaService
     .getSnapshot()
-    .then((snapshot) => {
+    .then(snapshot => {
       if (quitting) return;
       const remaining = snapshot.compositeRemaining;
       if (tray) {
@@ -254,7 +266,9 @@ async function createWindow(): Promise<void> {
     show: false,
     backgroundColor: resolveInitialWindowBackground(),
     title: "PolyQuota",
-    icon: loadProductIcon(process.platform === "win32" ? "polyquota.ico" : "polyquota.png"),
+    icon: loadProductIcon(
+      process.platform === "win32" ? "polyquota.ico" : "polyquota.png",
+    ),
     webPreferences: {
       partition: appPartition,
       contextIsolation: true,
@@ -269,7 +283,7 @@ async function createWindow(): Promise<void> {
     if (!desktopSmoke && !smoke) win.show();
   });
 
-  win.on("close", (event) => {
+  win.on("close", event => {
     if (!quitting && !smoke && !desktopSmoke) {
       event.preventDefault();
       win.hide();
@@ -457,7 +471,7 @@ if (hasSingleInstanceLock) {
           }
           return recoveryHandle.app;
         },
-        execute: async (emitter) => {
+        execute: async emitter => {
           await disposeRecovery();
           await configureSessionProxy();
           const cipher = new ElectronSafeStorageCipher();
@@ -471,7 +485,7 @@ if (hasSingleInstanceLock) {
               canSwitchToPrivate: true,
               activate: async () => {
                 const started = await startRuntime(
-                  (registry) =>
+                  registry =>
                     registerElectronServices(registry, {
                       dataDirectory: dataDir,
                       nativeBinding: sqliteNativeBindingPath(),
@@ -479,7 +493,7 @@ if (hasSingleInstanceLock) {
                       signal: outgoing.signal,
                       logger: mainLogger,
                       credentialsAvailable: false,
-                      openExternal: (url) => shell.openExternal(url),
+                      openExternal: url => shell.openExternal(url),
                       showWindow: () => mainWindow?.show(),
                     }),
                   () => outgoing.abort(),
@@ -487,14 +501,14 @@ if (hasSingleInstanceLock) {
                 started.host.capabilities.credentials = await cipher.isAvailable();
                 nativeTheme.themeSource = started.appearance.getPreference().mode;
                 detachAppearance?.();
-                detachAppearance = started.appearance.onChanged((preference) => {
+                detachAppearance = started.appearance.onChanged(preference => {
                   nativeTheme.themeSource = preference.mode;
                 });
                 runtime = started;
                 polyQuotaService = started.application;
                 refreshScheduler = started.scheduler;
                 polling = started.registry.get(Services.polling);
-                started.events.subscribe((event) => {
+                started.events.subscribe(event => {
                   if (event.type !== "changed" || quitting) return;
                   applyQuotaChrome();
                 });
@@ -519,7 +533,9 @@ if (hasSingleInstanceLock) {
         ),
         new Set(["null", ...(devServer ? [new URL(devServer).origin] : [])]),
       );
-      appSession.protocol.handle(BUSINESS_SCHEME, (request) => protocolAdapter!.handle(request));
+      appSession.protocol.handle(BUSINESS_SCHEME, request =>
+        protocolAdapter!.handle(request),
+      );
       protocolRegistered = true;
       installPageCsp(appSession, devServer ? new URL(devServer).origin : undefined);
 
@@ -530,14 +546,16 @@ if (hasSingleInstanceLock) {
         await startupGate.ready;
         const auth = runtime!.auth;
         const authResult = await auth.start("codex", "cli-import");
-        if (authResult.status !== "completed") throw new Error("Codex CLI import did not complete");
+        if (authResult.status !== "completed")
+          throw new Error("Codex CLI import did not complete");
         const account = authResult.account;
         const outcome = await polling!.refresh(account.id);
-        if (outcome.status !== "updated") throw new Error("Codex CLI live refresh failed");
+        if (outcome.status !== "updated")
+          throw new Error("Codex CLI live refresh failed");
         console.log(
           `POLYQUOTA_CODEX_CLI_SMOKE_OK account=${account.maskedIdentifier} plan=${outcome.snapshot.plan} quotas=${outcome.snapshot.groups
-            .flatMap((group) => group.quotas)
-            .map((quota) => quota.key)
+            .flatMap(group => group.quotas)
+            .map(quota => quota.key)
             .join(",")}`,
         );
         app.quit();
@@ -547,7 +565,8 @@ if (hasSingleInstanceLock) {
       await createWindow();
     })
     .catch(async (error: unknown) => {
-      const detail = error instanceof Error ? `${error.name}: ${error.message}` : "未知错误";
+      const detail =
+        error instanceof Error ? `${error.name}: ${error.message}` : "未知错误";
       console.error("PolyQuota startup failed", detail);
       quitting = true;
       try {
@@ -569,7 +588,7 @@ if (hasSingleInstanceLock) {
   });
 }
 
-app.on("before-quit", (event) => {
+app.on("before-quit", event => {
   quitting = true;
   if (shutdownComplete) return;
   event.preventDefault();

@@ -5,7 +5,12 @@ import { randomUUID } from "node:crypto";
 import { AppError } from "../../errors.js";
 import { preserveCustomDisplayName } from "../../masking.js";
 import { computeAccountOverallRemaining } from "../../composite-remaining.js";
-import type { Account, CredentialEnvelope, PublicMetadata, UsageSnapshot } from "../../models.js";
+import type {
+  Account,
+  CredentialEnvelope,
+  PublicMetadata,
+  UsageSnapshot,
+} from "../../models.js";
 import type {
   ClockPort,
   CredentialRefreshResult,
@@ -47,7 +52,9 @@ export interface AntigravityProvisioningResult {
 function maskIdentifier(value: string): string {
   const at = value.indexOf("@");
   if (at > 1) return `${value.slice(0, 2)}***${value.slice(at)}`;
-  return value.length > 6 ? `${value.slice(0, 3)}***${value.slice(-2)}` : `${value[0] ?? "A"}***`;
+  return value.length > 6
+    ? `${value.slice(0, 3)}***${value.slice(-2)}`
+    : `${value[0] ?? "A"}***`;
 }
 
 function metadataText(account: Account, key: string): string | null {
@@ -89,7 +96,11 @@ export class AntigravityAdapter implements UsageProviderAdapter {
     authorization: AntigravityBrowserAuthorization,
     code: string,
   ): Promise<AntigravityProvisioningResult> {
-    const tokens = await exchangeAntigravityToken(code, authorization.redirectUri, this.fetchImpl);
+    const tokens = await exchangeAntigravityToken(
+      code,
+      authorization.redirectUri,
+      this.fetchImpl,
+    );
     const discovered = await finishAntigravityExchange(tokens, this.fetchImpl);
     if (!discovered.projectId) {
       const message =
@@ -99,7 +110,10 @@ export class AntigravityAdapter implements UsageProviderAdapter {
       throw new AppError("authentication", message);
     }
     if (!tokens.refresh_token) {
-      throw new AppError("authentication", "Antigravity 未返回 refresh token，请重新授权");
+      throw new AppError(
+        "authentication",
+        "Antigravity 未返回 refresh token，请重新授权",
+      );
     }
     const email = discovered.email ?? discovered.projectId;
     return {
@@ -141,7 +155,8 @@ export class AntigravityAdapter implements UsageProviderAdapter {
       return { envelope, changed: false };
     }
     const refreshToken = envelope.secrets.refreshToken;
-    if (!refreshToken) throw new AppError("authentication", "Antigravity refresh token 不可用");
+    if (!refreshToken)
+      throw new AppError("authentication", "Antigravity refresh token 不可用");
     const result = await refreshGoogleToken(
       refreshToken,
       ANTIGRAVITY_CONFIG.clientId,
@@ -178,7 +193,10 @@ export class AntigravityAdapter implements UsageProviderAdapter {
     previousPlan?: string,
   ): Promise<UsageSnapshot> {
     if (account.offeringId !== "antigravity") {
-      throw new AppError("validation", `Google 不支持该接入点的订阅用量：${account.offeringId}`);
+      throw new AppError(
+        "validation",
+        `Google 不支持该接入点的订阅用量：${account.offeringId}`,
+      );
     }
     const result = await getAntigravityUsage(
       envelope.secrets.accessToken,
@@ -190,7 +208,7 @@ export class AntigravityAdapter implements UsageProviderAdapter {
     if ("message" in result) {
       throw new AppError("upstream", result.message ?? "Antigravity 用量请求失败", true);
     }
-    const groups = result.groups.map((group) => ({
+    const groups = result.groups.map(group => ({
       ...group,
       quotas: includedQuotas(group.quotas),
     }));
@@ -198,7 +216,10 @@ export class AntigravityAdapter implements UsageProviderAdapter {
     return {
       accountId: account.id,
       plan,
-      overallRemainingPercentage: computeAccountOverallRemaining({ plan, groups }, "antigravity"),
+      overallRemainingPercentage: computeAccountOverallRemaining(
+        { plan, groups },
+        "antigravity",
+      ),
       groups,
       extras: [],
       resetCredits: null,
@@ -217,8 +238,15 @@ export class AntigravityAccountProvisioner {
 
   async save(input: AntigravityProvisioningResult): Promise<Account> {
     const timestamp = this.now().toISOString();
-    const existing = this.storage.accounts.findByStableIdentity("google", input.stableIdentity);
-    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
+    const existing = this.storage.accounts.findByStableIdentity(
+      "google",
+      input.stableIdentity,
+    );
+    const preserved = preserveCustomDisplayName(
+      existing,
+      input.displayName,
+      input.publicMetadata,
+    );
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "google",

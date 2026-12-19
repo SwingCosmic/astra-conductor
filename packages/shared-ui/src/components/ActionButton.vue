@@ -57,12 +57,13 @@ const sizeClass = computed(() => {
     :class="[variantClass, sizeClass, { 'danger-text': danger, 'is-loading': loading }]"
     :style="minWidth ? { minWidth } : undefined"
     :disabled="disabled || loading"
-    :aria-busy="loading ? 'true' : undefined"
-  >
+    :aria-busy="loading ? 'true' : undefined">
     <AppIcon v-if="loading" name="loader" :size="iconSize" class="is-spinning" />
     <AppIcon v-else-if="icon" :name="icon" :size="iconSize" />
     <template v-if="variant !== 'icon'">
-      <span v-if="loading && loadingLabel" class="action-button-label">{{ loadingLabel }}</span>
+      <span v-if="loading && loadingLabel" class="action-button-label">{{
+        loadingLabel
+      }}</span>
       <span v-else-if="$slots.default" class="action-button-label"><slot /></span>
       <slot v-if="!loading" name="trailing" />
     </template>

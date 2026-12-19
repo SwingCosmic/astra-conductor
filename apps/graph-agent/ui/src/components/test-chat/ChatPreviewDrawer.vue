@@ -90,8 +90,7 @@ watch(
           type="button"
           class="outline-action"
           :disabled="previewLoading || !active"
-          @click="loadPreview"
-        >
+          @click="loadPreview">
           刷新预览
         </button>
         <button type="button" class="outline-action" @click="emit('close')">收起</button>

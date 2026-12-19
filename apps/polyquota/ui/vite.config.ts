@@ -4,7 +4,9 @@ import { themePresetsPlugin } from "@astra-conductor/shared-ui/vite";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
-const product = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+const product = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+) as {
   version: string;
 };
 

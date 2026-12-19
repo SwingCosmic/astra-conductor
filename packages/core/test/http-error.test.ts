@@ -33,12 +33,16 @@ describe("public broker HTTP errors", () => {
     });
     expect(errorStatus(missing)).toBe(400);
     const overlap = publicError(new BrokerError("overlapping-product-and-vault-paths"));
-    expect(overlap.message).toBe("共享目录不能位于本产品数据目录之内，也不能包含本产品数据目录");
+    expect(overlap.message).toBe(
+      "共享目录不能位于本产品数据目录之内，也不能包含本产品数据目录",
+    );
     expect(errorStatus(overlap)).toBe(400);
   });
 
   it("keeps an application access-denied sentence", () => {
-    const error = publicError(new AppError("access-denied", "本 profile 没有该共享库的客户端授权"));
+    const error = publicError(
+      new AppError("access-denied", "本 profile 没有该共享库的客户端授权"),
+    );
     expect(error).toMatchObject({
       code: "access-denied",
       message: "本 profile 没有该共享库的客户端授权",

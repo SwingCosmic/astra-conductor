@@ -48,7 +48,10 @@ export const DEFAULT_THEME_PREFERENCE: Readonly<ThemePreference> = Object.freeze
   darkTheme: DEFAULT_DARK_THEME_ID,
 });
 
-type Manifest = Omit<ThemePresetMeta, "preview" | "productPreviews" | "usesProductBrand"> & {
+type Manifest = Omit<
+  ThemePresetMeta,
+  "preview" | "productPreviews" | "usesProductBrand"
+> & {
   order?: number;
   enabled?: boolean;
   usesProductBrand?: boolean;
@@ -64,7 +67,10 @@ const dictionaries = import.meta.glob<ThemeVariables>("./presets/**/theme.css", 
   import: "default",
 });
 const styles = import.meta.glob("./presets/**/theme.css");
-const entries = new Map<string, { variables: ThemeVariables; load: () => Promise<unknown> }>();
+const entries = new Map<
+  string,
+  { variables: ThemeVariables; load: () => Promise<unknown> }
+>();
 
 function preview(colors: Record<string, string>): ThemePreviewColors {
   return {
@@ -79,12 +85,17 @@ function preview(colors: Record<string, string>): ThemePreviewColors {
 const presets = Object.entries(manifests).map(([file, meta]) => {
   const css = file.replace(/meta\.json$/, "theme.css");
   const variables = dictionaries[css];
-  if (!variables || !styles[css] || meta.id !== file.split("/").at(-2) || entries.has(meta.id))
+  if (
+    !variables ||
+    !styles[css] ||
+    meta.id !== file.split("/").at(-2) ||
+    entries.has(meta.id)
+  )
     throw new Error(`Invalid theme package: ${file}`);
   if (
     !["light", "dark"].includes(meta.scheme) ||
     ![meta.label, meta.family, meta.description, meta.shikiThemeId].every(
-      (v) => typeof v === "string" && v.trim(),
+      v => typeof v === "string" && v.trim(),
     ) ||
     (meta.enabled !== undefined && typeof meta.enabled !== "boolean") ||
     (meta.usesProductBrand !== undefined && typeof meta.usesProductBrand !== "boolean") ||
@@ -110,7 +121,7 @@ const presets = Object.entries(manifests).map(([file, meta]) => {
 if (entries.size !== Object.keys(styles).length)
   throw new Error("Theme stylesheet missing meta.json");
 export const THEME_PRESETS: readonly ThemePresetMeta[] = presets
-  .filter((p) => p.enabled !== false)
+  .filter(p => p.enabled !== false)
   .sort(
     (a, b) =>
       Number(a.scheme === "dark") - Number(b.scheme === "dark") ||
@@ -124,7 +135,10 @@ if (
 )
   throw new Error("Default themes must be enabled");
 
-export function getThemeColors(id: string, product: ProductThemeScope): Record<string, string> {
+export function getThemeColors(
+  id: string,
+  product: ProductThemeScope,
+): Record<string, string> {
   if (!isValidThemeId(id)) throw new Error(`Unknown theme: ${id}`);
   const { variables } = entries.get(id)!;
   return { ...variables.base, ...variables.products[product] };
@@ -139,14 +153,14 @@ export function getThemesByScheme(
   scheme: ResolvedColorScheme,
   presets: readonly ThemePresetMeta[] = THEME_PRESETS,
 ): ThemePresetMeta[] {
-  return presets.filter((preset) => preset.scheme === scheme);
+  return presets.filter(preset => preset.scheme === scheme);
 }
 
 export function getThemePreset(
   id: string,
   presets: readonly ThemePresetMeta[] = THEME_PRESETS,
 ): ThemePresetMeta | undefined {
-  return presets.find((preset) => preset.id === id);
+  return presets.find(preset => preset.id === id);
 }
 
 export function isValidThemeId(

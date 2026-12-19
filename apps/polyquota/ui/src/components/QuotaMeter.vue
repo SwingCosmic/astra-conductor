@@ -49,8 +49,7 @@ const resetAt = computed(() => shortTimeLabel(props.quota.resetAt));
       :aria-label="label"
       aria-valuemin="0"
       aria-valuemax="100"
-      :aria-valuenow="quota.remainingPercentage ?? undefined"
-    >
+      :aria-valuenow="quota.remainingPercentage ?? undefined">
       <div class="progress-fill" :class="`tone-${tone}`" :style="{ width }" />
     </div>
     <p v-if="resetAt || amounts" class="reset-time">

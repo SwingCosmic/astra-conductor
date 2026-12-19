@@ -10,7 +10,7 @@ describe("browser notification receipts", () => {
     vi.useFakeTimers();
     const events = new ApplicationEvents();
     let request: NotificationRequest | undefined;
-    events.subscribe((event) => {
+    events.subscribe(event => {
       if (event.type === "notification") request = event.data;
     });
     const notifications = new BrowserNotificationService(events, 1000);
@@ -21,7 +21,9 @@ describe("browser notification receipts", () => {
     notifications.acknowledge(request!.notificationId, "failed");
     expect(await delivered).toBe(true);
     await vi.advanceTimersByTimeAsync(1001);
-    expect(() => notifications.acknowledge(request!.notificationId, "delivered")).toThrow("过期");
+    expect(() => notifications.acknowledge(request!.notificationId, "delivered")).toThrow(
+      "过期",
+    );
     notifications.dispose();
     events.dispose();
   });
@@ -30,9 +32,11 @@ describe("browser notification receipts", () => {
     vi.useFakeTimers();
     const events = new ApplicationEvents();
     const notifications = new BrowserNotificationService(events, 1000);
-    expect(await notifications.deliver({ title: "quota", body: "remaining" })).toBe(false);
+    expect(await notifications.deliver({ title: "quota", body: "remaining" })).toBe(
+      false,
+    );
     let id = "";
-    events.subscribe((event) => {
+    events.subscribe(event => {
       if (event.type === "notification") id = event.data.notificationId;
     });
     const denied = notifications.deliver({ title: "quota", body: "remaining" });

@@ -3,7 +3,9 @@ import { publicAssetPath } from "../src/public-assets";
 
 describe("public asset paths", () => {
   it("starts at the Vite base and normalizes relative segments", () => {
-    expect(publicAssetPath("/images/./providers/../logo.png", "./")).toBe("./images/logo.png");
+    expect(publicAssetPath("/images/./providers/../logo.png", "./")).toBe(
+      "./images/logo.png",
+    );
     expect(publicAssetPath("fonts\\app.woff2?v=1", "/polyquota/")).toBe(
       "/polyquota/fonts/app.woff2?v=1",
     );

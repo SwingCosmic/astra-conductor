@@ -9,7 +9,10 @@ import {
 } from "@astra-conductor/shared-ui";
 import "@astra-conductor/shared-ui/styles";
 import App from "./App.vue";
-import { createGraphAgentService, graphServiceKey } from "./services/graph-agent-service.js";
+import {
+  createGraphAgentService,
+  graphServiceKey,
+} from "./services/graph-agent-service.js";
 
 initTheme({ product: "graph-agent" });
 const service = createGraphAgentService();

@@ -14,7 +14,7 @@ export function customProviderRoutes(services: GraphServices): Hono {
   const app = new Hono();
   const local = services.customProviders;
   const base = ops.list.path();
-  app.get(base + "/:providerId/offerings/:offeringId/catalog", async (c) => {
+  app.get(base + "/:providerId/offerings/:offeringId/catalog", async c => {
     const providerId = providerSlug(c.req.param("providerId"));
     const offeringId = providerSlug(c.req.param("offeringId"), "offeringId");
     const revision = customRevision(Number(c.req.query("revision")));
@@ -24,9 +24,12 @@ export function customProviderRoutes(services: GraphServices): Hono {
     c.header("Cache-Control", "no-store");
     return c.json({ ok: true, value });
   });
-  app.get(base, (c) => c.json({ ok: true, value: local.list() }));
-  app.get(base + "/:providerId/references", (c) =>
-    c.json({ ok: true, value: local.references(providerSlug(c.req.param("providerId"))) }),
+  app.get(base, c => c.json({ ok: true, value: local.list() }));
+  app.get(base + "/:providerId/references", c =>
+    c.json({
+      ok: true,
+      value: local.references(providerSlug(c.req.param("providerId"))),
+    }),
   );
   for (const action of [
     "create",
@@ -35,10 +38,11 @@ export function customProviderRoutes(services: GraphServices): Hono {
     "bind-account",
     "configure-account-provider",
   ] as const) {
-    app.post(base + "/" + action, async (c) => {
+    app.post(base + "/" + action, async c => {
       const value = await services.track(async () => {
         const body = (await readJsonBody(c)) as Record<string, unknown>;
-        if (!body || typeof body !== "object") throw new AppError("validation", "无效的供应商请求");
+        if (!body || typeof body !== "object")
+          throw new AppError("validation", "无效的供应商请求");
         const context = parseCommandContext(body);
         services.providers.assertContext(context);
         if (action === "create") return local.create(body, body.operationId);
@@ -49,7 +53,10 @@ export function customProviderRoutes(services: GraphServices): Hono {
             body,
           );
         if (action === "remove")
-          return local.remove(providerSlug(body.providerId), customRevision(body.expectedRevision));
+          return local.remove(
+            providerSlug(body.providerId),
+            customRevision(body.expectedRevision),
+          );
         if (action === "configure-account-provider") {
           const accountId = parseAccountId(body.accountId);
           const providerId = await services.verifyAccountCredential(
@@ -69,7 +76,8 @@ export function customProviderRoutes(services: GraphServices): Hono {
           binding.expectedRevision,
           context,
         );
-        if (owner !== binding.providerId) throw new AppError("conflict", "账号与供应商身份不符");
+        if (owner !== binding.providerId)
+          throw new AppError("conflict", "账号与供应商身份不符");
         local.bind(binding);
       });
       return c.json({ ok: true, value: value ?? null });

@@ -1,6 +1,13 @@
 import { legacyModelState } from "../helpers/legacy-model-state.js";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
@@ -37,7 +44,7 @@ function createMemoryCipher(): CredentialCipherPort {
   const key = randomBytes(32);
   return {
     isAvailable: async () => true,
-    encrypt: async (plaintext) => {
+    encrypt: async plaintext => {
       const iv = randomBytes(12);
       const cipher = createCipheriv("aes-256-gcm", key, iv);
       return Buffer.concat([
@@ -47,7 +54,7 @@ function createMemoryCipher(): CredentialCipherPort {
         cipher.getAuthTag(),
       ]);
     },
-    decrypt: async (ciphertext) => {
+    decrypt: async ciphertext => {
       const buf = Buffer.from(ciphertext);
       const decipher = createDecipheriv("aes-256-gcm", key, buf.subarray(0, 12));
       decipher.setAuthTag(buf.subarray(-16));
@@ -86,7 +93,7 @@ function makeLegacyExternalPack() {
       break;
     }
   }
-  base.manifest = base.files.map((f) => ({ path: f.path, sha256: f.sha256 }));
+  base.manifest = base.files.map(f => ({ path: f.path, sha256: f.sha256 }));
   const digest = createHash("sha256").update(JSON.stringify(base)).digest("hex");
   return { document: base, digest };
 }
@@ -101,11 +108,25 @@ async function seedLegacyGraphAgentProfile(
     db.prepare(
       `INSERT INTO accounts (account_id, provider_id, stable_identity, auth_method, offering_id, display_name, enabled, revision)
        VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
-    ).run("acc-gem-1", "gemini", "gem-stable-1", "api-key", "gemini-api-key", "Gemini Key");
+    ).run(
+      "acc-gem-1",
+      "gemini",
+      "gem-stable-1",
+      "api-key",
+      "gemini-api-key",
+      "Gemini Key",
+    );
     db.prepare(
       `INSERT INTO accounts (account_id, provider_id, stable_identity, auth_method, offering_id, display_name, enabled, revision)
        VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
-    ).run("acc-claude-1", "claude", "claude-stable-1", "browser-oauth", "claude", "Claude Sub");
+    ).run(
+      "acc-claude-1",
+      "claude",
+      "claude-stable-1",
+      "browser-oauth",
+      "claude",
+      "Claude Sub",
+    );
     db.prepare(
       `INSERT INTO account_sources (source, account_id, observed_json) VALUES (?, ?, ?)`,
     ).run(
@@ -163,7 +184,11 @@ async function seedLegacyGraphAgentProfile(
     const legacyPack = makeLegacyExternalPack();
     db.prepare(
       `INSERT INTO model_packs (revision, schema_version, digest, content_json) VALUES (?, 2, ?, ?)`,
-    ).run(legacyPack.document.revision, legacyPack.digest, JSON.stringify(legacyPack.document));
+    ).run(
+      legacyPack.document.revision,
+      legacyPack.digest,
+      JSON.stringify(legacyPack.document),
+    );
 
     db.exec(`
       DROP TABLE model_state;
@@ -211,9 +236,9 @@ async function seedLegacyGraphAgentProfile(
         {
           accountId: "acc-gem-1",
           encryptionVersion: 1,
-          ciphertext: Buffer.from(await cipher.encrypt(JSON.stringify(legacyEnv))).toString(
-            "base64",
-          ),
+          ciphertext: Buffer.from(
+            await cipher.encrypt(JSON.stringify(legacyEnv)),
+          ).toString("base64"),
           updatedAt: "2026-01-01T00:00:00.000Z",
           providerId: "gemini",
           accountIdentifier: "AIza***",
@@ -277,10 +302,16 @@ describe("GraphAgent startup upgrader", () => {
     const db = new Database(path.join(dir, "graph-agent.sqlite3"), { readonly: true });
     try {
       const accounts = db
-        .prepare("SELECT account_id, provider_id, offering_id FROM accounts ORDER BY account_id")
+        .prepare(
+          "SELECT account_id, provider_id, offering_id FROM accounts ORDER BY account_id",
+        )
         .all();
       expect(accounts).toEqual([
-        { account_id: "acc-claude-1", provider_id: "anthropic", offering_id: "claude-code" },
+        {
+          account_id: "acc-claude-1",
+          provider_id: "anthropic",
+          offering_id: "claude-code",
+        },
         { account_id: "acc-gem-1", provider_id: "google", offering_id: "gemini-api-key" },
       ]);
 
@@ -308,16 +339,18 @@ describe("GraphAgent startup upgrader", () => {
       expect(parsedCfg.shared.cardRefs.default).toEqual(["card-custom-1", "rev-1"]);
 
       const card = db
-        .prepare("SELECT card_json FROM model_rate_cards WHERE rate_card_id = 'card-custom-1'")
+        .prepare(
+          "SELECT card_json FROM model_rate_cards WHERE rate_card_id = 'card-custom-1'",
+        )
         .get() as { card_json: string };
       expect(JSON.parse(card.card_json).scope).toMatchObject({
         providerId: "google",
         offeringId: "gemini-api-key",
       });
 
-      const catalog = db.prepare("SELECT provider_id, offering_id FROM model_catalogs").get() as
-        | { provider_id: string; offering_id: string }
-        | undefined;
+      const catalog = db
+        .prepare("SELECT provider_id, offering_id FROM model_catalogs")
+        .get() as { provider_id: string; offering_id: string } | undefined;
       expect(catalog).toBeUndefined();
 
       const pack = db
@@ -327,12 +360,14 @@ describe("GraphAgent startup upgrader", () => {
         .get() as { digest: string; content_json: string };
       const validated = validateModelPack(JSON.parse(pack.content_json));
       expect(validated.digest).toBe(pack.digest);
-      expect([...validated.rates.values()].some((r) => r.scope?.providerId === "codex")).toBe(
-        false,
-      );
+      expect(
+        [...validated.rates.values()].some(r => r.scope?.providerId === "codex"),
+      ).toBe(false);
 
       const state = db
-        .prepare("SELECT selected_config_id, binding_revision FROM model_state WHERE id = 1")
+        .prepare(
+          "SELECT selected_config_id, binding_revision FROM model_state WHERE id = 1",
+        )
         .get() as { selected_config_id: number; binding_revision: string };
       expect(state.selected_config_id).toBe(1);
       expect(state.binding_revision).not.toBe("old-state-rev");
@@ -349,17 +384,22 @@ describe("GraphAgent startup upgrader", () => {
     const settings = new GraphStorage(path.join(dir, "app-settings.json"), "settings");
     expect(settings.settings.get("provider.kimi.deviceId")).toBe("ga-kimi-device-42");
     expect(settings.settings.get("gemini.routes.1")).toBeNull();
-    expect(settings.settings.get("google.routes.1")).toEqual({ baseUrl: "https://example.test" });
+    expect(settings.settings.get("google.routes.1")).toEqual({
+      baseUrl: "https://example.test",
+    });
     settings.close();
 
     // private-business.json outer & inner ciphertext upgraded to v2
-    const privJson = JSON.parse(readFileSync(path.join(dir, "private-business.json"), "utf8")) as {
+    const privJson = JSON.parse(
+      readFileSync(path.join(dir, "private-business.json"), "utf8"),
+    ) as {
       credentials: Array<{ providerId: string; dataVersion: number; ciphertext: string }>;
     };
     expect(privJson.credentials[0]!.providerId).toBe("google");
     expect(privJson.credentials[0]!.dataVersion).toBe(2);
     const decrypted = JSON.parse(
-      (await cipher.decrypt(Buffer.from(privJson.credentials[0]!.ciphertext, "base64"))).plaintext,
+      (await cipher.decrypt(Buffer.from(privJson.credentials[0]!.ciphertext, "base64")))
+        .plaintext,
     ) as CredentialEnvelope;
     expect(decrypted.provider).toBe("google");
     expect(decrypted.dataVersion).toBe(2);

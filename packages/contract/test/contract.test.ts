@@ -55,9 +55,9 @@ import {
 
 describe("PolyQuota contract request validation", () => {
   it("bounds opaque write contexts without accepting filesystem paths or control characters", () => {
-    expect(parseCommandContext({ instanceId: "instance-1", contextId: "private:epoch-2" })).toEqual(
-      { instanceId: "instance-1", contextId: "private:epoch-2" },
-    );
+    expect(
+      parseCommandContext({ instanceId: "instance-1", contextId: "private:epoch-2" }),
+    ).toEqual({ instanceId: "instance-1", contextId: "private:epoch-2" });
     for (const context of [
       {},
       { instanceId: "host", contextId: "C:/vault" },
@@ -80,7 +80,9 @@ describe("PolyQuota contract request validation", () => {
       { vaultDirectory: "C:/shared", accessToken: "forbidden" },
       { vaultDirectory: "" },
     ])
-      expect(() => parseCredentialExportRequest(request)).toThrow(ContractValidationError);
+      expect(() => parseCredentialExportRequest(request)).toThrow(
+        ContractValidationError,
+      );
   });
 
   it("accepts an optional client id when adopting an existing shared directory", () => {
@@ -88,7 +90,10 @@ describe("PolyQuota contract request validation", () => {
       vaultDirectory: "C:/test/shared",
     });
     expect(
-      parseAdoptVaultRequest({ vaultDirectory: "C:/test/shared", clientId: "graph-agent-demo" }),
+      parseAdoptVaultRequest({
+        vaultDirectory: "C:/test/shared",
+        clientId: "graph-agent-demo",
+      }),
     ).toEqual({ vaultDirectory: "C:/test/shared", clientId: "graph-agent-demo" });
     for (const request of [
       { vaultDirectory: "C:/test/shared", clientId: "../other" },
@@ -100,7 +105,9 @@ describe("PolyQuota contract request validation", () => {
   });
 
   it("accepts shape-valid auth requests keyed by offering id", () => {
-    expect(parseStartAuthRequest({ offeringId: "codex", method: "browser-oauth" })).toEqual({
+    expect(
+      parseStartAuthRequest({ offeringId: "codex", method: "browser-oauth" }),
+    ).toEqual({
       offeringId: "codex",
       method: "browser-oauth",
     });
@@ -110,14 +117,20 @@ describe("PolyQuota contract request validation", () => {
         method: "api-key",
         apiKey: "secret",
       }),
-    ).toEqual({ offeringId: "bigmodel-coding-plan", method: "api-key", apiKey: "secret" });
-    expect(parseStartAuthRequest({ offeringId: "grok-build", method: "device-code" })).toEqual({
+    ).toEqual({
+      offeringId: "bigmodel-coding-plan",
+      method: "api-key",
+      apiKey: "secret",
+    });
+    expect(
+      parseStartAuthRequest({ offeringId: "grok-build", method: "device-code" }),
+    ).toEqual({
       offeringId: "grok-build",
       method: "device-code",
     });
-    expect(() => parseStartAuthRequest({ offeringId: "Codex", method: "browser-oauth" })).toThrow(
-      ContractValidationError,
-    );
+    expect(() =>
+      parseStartAuthRequest({ offeringId: "Codex", method: "browser-oauth" }),
+    ).toThrow(ContractValidationError);
     expect(() =>
       parseStartAuthRequest({ offeringId: "c".repeat(65), method: "browser-oauth" }),
     ).toThrow(ContractValidationError);
@@ -129,9 +142,9 @@ describe("PolyQuota contract request validation", () => {
       offeringId: "codex",
       method: "magic-link",
     });
-    expect(() => parseStartAuthRequest({ offeringId: "codex", method: "Magic Link" })).toThrow(
-      ContractValidationError,
-    );
+    expect(() =>
+      parseStartAuthRequest({ offeringId: "codex", method: "Magic Link" }),
+    ).toThrow(ContractValidationError);
     expect(() => parseStartAuthRequest({ offeringId: "codex", method: "" })).toThrow(
       ContractValidationError,
     );
@@ -154,11 +167,15 @@ describe("PolyQuota contract request validation", () => {
       pollingIntervalMinutes: 15,
       taskbarProgressEnabled: true,
     });
-    expect(() => parseSettings({ pollingEnabled: true, pollingIntervalMinutes: 4 })).toThrow(
-      ContractValidationError,
-    );
     expect(() =>
-      parseStartAuthRequest({ offeringId: "codex", method: "cli-import", token: "secret" }),
+      parseSettings({ pollingEnabled: true, pollingIntervalMinutes: 4 }),
+    ).toThrow(ContractValidationError);
+    expect(() =>
+      parseStartAuthRequest({
+        offeringId: "codex",
+        method: "cli-import",
+        token: "secret",
+      }),
     ).toThrow(ContractValidationError);
     expect(() =>
       parseStartAuthRequest({ offeringId: "codex", method: "api-key", apiKey: "   " }),
@@ -193,7 +210,11 @@ describe("PolyQuota contract request validation", () => {
       options: { "cli-identity": true, nested: false },
     });
     expect(
-      parseStartAuthRequest({ offeringId: "kimi-code-cn", method: "device-code", options: {} }),
+      parseStartAuthRequest({
+        offeringId: "kimi-code-cn",
+        method: "device-code",
+        options: {},
+      }),
     ).toEqual({ offeringId: "kimi-code-cn", method: "device-code", options: {} });
     for (const options of [
       { "cli-identity": "yes" },
@@ -202,44 +223,58 @@ describe("PolyQuota contract request validation", () => {
       { cli_identity: true },
       { "": true },
       ["cli-identity"],
-      Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`option-${index}`, true])),
+      Object.fromEntries(
+        Array.from({ length: 9 }, (_, index) => [`option-${index}`, true]),
+      ),
     ])
       expect(() =>
-        parseStartAuthRequest({ offeringId: "kimi-code-cn", method: "device-code", options }),
+        parseStartAuthRequest({
+          offeringId: "kimi-code-cn",
+          method: "device-code",
+          options,
+        }),
       ).toThrow(ContractValidationError);
   });
 
   it("accepts only bounded reset-credit redemptions", () => {
-    expect(parseResetCreditRedemption({ kind: "aggregate" })).toEqual({ kind: "aggregate" });
+    expect(parseResetCreditRedemption({ kind: "aggregate" })).toEqual({
+      kind: "aggregate",
+    });
     expect(parseResetCreditRedemption({ kind: "aggregate", type: "five-hour" })).toEqual({
       kind: "aggregate",
       type: "five-hour",
     });
-    expect(parseResetCreditRedemption({ kind: "aggregate", type: "t".repeat(64) })).toEqual({
+    expect(
+      parseResetCreditRedemption({ kind: "aggregate", type: "t".repeat(64) }),
+    ).toEqual({
       kind: "aggregate",
       type: "t".repeat(64),
     });
     expect(() => parseResetCreditRedemption({ kind: "aggregate", type: "   " })).toThrow(
       ContractValidationError,
     );
-    expect(() => parseResetCreditRedemption({ kind: "aggregate", type: "t".repeat(65) })).toThrow(
-      ContractValidationError,
-    );
+    expect(() =>
+      parseResetCreditRedemption({ kind: "aggregate", type: "t".repeat(65) }),
+    ).toThrow(ContractValidationError);
     expect(parseResetCreditRedemption({ kind: "item", itemId: "record-42" })).toEqual({
       kind: "item",
       itemId: "record-42",
     });
-    expect(parseResetCreditRedemption({ kind: "item", itemId: "i".repeat(256) })).toEqual({
-      kind: "item",
-      itemId: "i".repeat(256),
-    });
+    expect(parseResetCreditRedemption({ kind: "item", itemId: "i".repeat(256) })).toEqual(
+      {
+        kind: "item",
+        itemId: "i".repeat(256),
+      },
+    );
     expect(() => parseResetCreditRedemption({ kind: "item", itemId: "" })).toThrow(
       ContractValidationError,
     );
-    expect(() => parseResetCreditRedemption({ kind: "item", itemId: "i".repeat(257) })).toThrow(
+    expect(() =>
+      parseResetCreditRedemption({ kind: "item", itemId: "i".repeat(257) }),
+    ).toThrow(ContractValidationError);
+    expect(() => parseResetCreditRedemption({ kind: "voucher" })).toThrow(
       ContractValidationError,
     );
-    expect(() => parseResetCreditRedemption({ kind: "voucher" })).toThrow(ContractValidationError);
     expect(() =>
       parseResetCreditRedemption({ kind: "item", itemId: "record-42", token: "secret" }),
     ).toThrow(ContractValidationError);
@@ -253,7 +288,10 @@ describe("PolyQuota contract request validation", () => {
       }),
     ).toEqual({ accountId: "glm-1", redemption: { kind: "item", itemId: "record-42" } });
     expect(
-      parseRedeemResetCreditRequest({ accountId: "glm-1", redemption: { kind: "aggregate" } }),
+      parseRedeemResetCreditRequest({
+        accountId: "glm-1",
+        redemption: { kind: "aggregate" },
+      }),
     ).toEqual({ accountId: "glm-1", redemption: { kind: "aggregate" } });
     expect(() =>
       parseRedeemResetCreditRequest({
@@ -303,7 +341,12 @@ describe("PolyQuota contract request validation", () => {
       { mode: "light", lightTheme: "DefaultLight", darkTheme: "default-dark" },
       { mode: "dark", lightTheme: "default-light", darkTheme: "dark_theme" },
       { mode: "light", lightTheme: "a".repeat(65), darkTheme: "default-dark" },
-      { mode: "light", lightTheme: "default-light", darkTheme: "default-dark", token: "nope" },
+      {
+        mode: "light",
+        lightTheme: "default-light",
+        darkTheme: "default-dark",
+        token: "nope",
+      },
     ]) {
       expect(() => parseAppearancePreference(invalid)).toThrow(ContractValidationError);
     }
@@ -322,10 +365,14 @@ describe("Contract naming refactor and simplified request validation", () => {
       "jev",
     ]);
     expect(protocolFamilyDescriptors.openai.family).toBe("openai");
-    expect(protocolFamilyDescriptors["grok-video"].defaultProtocol).toBe("grok-video-generations");
+    expect(protocolFamilyDescriptors["grok-video"].defaultProtocol).toBe(
+      "grok-video-generations",
+    );
     expect(resolveEndpointProtocol(null, "grok-video")).toBe("grok-video-generations");
     expect(resolveEndpointProtocol("openai-chat", "openai")).toBe("openai-chat");
-    expect(() => resolveEndpointProtocol(null, "openai")).toThrow(ContractValidationError);
+    expect(() => resolveEndpointProtocol(null, "openai")).toThrow(
+      ContractValidationError,
+    );
 
     const chatDesc = modelEndpointDescriptor("openai-chat");
     expect(chatDesc.protocol).toBe("openai-chat");
@@ -379,13 +426,15 @@ describe("Contract naming refactor and simplified request validation", () => {
       "reasoning_effort",
       "output_config",
     ]) {
-      expect(() => parseModelExtensionBody({ [key]: "x" })).toThrow(ContractValidationError);
+      expect(() => parseModelExtensionBody({ [key]: "x" })).toThrow(
+        ContractValidationError,
+      );
     }
 
     // Prototype pollution keys are rejected at every depth
-    expect(() => parseModelExtensionBody(JSON.parse('{"nested":{"__proto__":{}}}'))).toThrow(
-      ContractValidationError,
-    );
+    expect(() =>
+      parseModelExtensionBody(JSON.parse('{"nested":{"__proto__":{}}}')),
+    ).toThrow(ContractValidationError);
     expect(() => parseModelExtensionBody({ nested: { constructor: "x" } })).toThrow(
       ContractValidationError,
     );
@@ -400,7 +449,8 @@ describe("Contract naming refactor and simplified request validation", () => {
   });
 
   it("allows pure static aliases without targets while requiring targets for modelTemplate and rejecting cycles", () => {
-    const parseHeaders = (headers: unknown) => parseFamilyPolicy({ headers }).headers ?? {};
+    const parseHeaders = (headers: unknown) =>
+      parseFamilyPolicy({ headers }).headers ?? {};
 
     expect(
       parseModelRequestRule(
@@ -523,9 +573,9 @@ describe("Contract naming refactor and simplified request validation", () => {
       );
     }
 
-    expect(() => parseFamilyPolicy({ headers: { "x-custom": "Bearer sk-1234567890" } })).toThrow(
-      ContractValidationError,
-    );
+    expect(() =>
+      parseFamilyPolicy({ headers: { "x-custom": "Bearer sk-1234567890" } }),
+    ).toThrow(ContractValidationError);
     expect(() => parseFamilyPolicy({ headers: { "x-custom": "bad\nvalue" } })).toThrow(
       ContractValidationError,
     );
@@ -579,7 +629,10 @@ describe("Contract naming refactor and simplified request validation", () => {
           routes: [
             { protocol: "openai-chat", baseUrl: "https://relay.acme.test/v1/" },
             { protocol: "openai-responses", baseUrl: "https://relay.acme.test/v1" },
-            { protocol: "anthropic-messages", baseUrl: "https://relay.acme.test/anthropic/v1" },
+            {
+              protocol: "anthropic-messages",
+              baseUrl: "https://relay.acme.test/anthropic/v1",
+            },
           ],
         },
         "create",
@@ -591,7 +644,11 @@ describe("Contract naming refactor and simplified request validation", () => {
       apiKey: "secret-key",
       operationId: "op-2",
       routes: [
-        { protocol: "openai-chat", baseUrl: "https://relay.acme.test/v1", protocolVersion: null },
+        {
+          protocol: "openai-chat",
+          baseUrl: "https://relay.acme.test/v1",
+          protocolVersion: null,
+        },
         {
           protocol: "openai-responses",
           baseUrl: "https://relay.acme.test/v1",
@@ -714,14 +771,18 @@ describe("Contract naming refactor and simplified request validation", () => {
 
     for (const pathname of Object.values(nativeChatPaths)) {
       expect(
-        isNativeChatPath(pathname.replace(":modelAction", "gemini-2.5-flash:generateContent")),
+        isNativeChatPath(
+          pathname.replace(":modelAction", "gemini-2.5-flash:generateContent"),
+        ),
       ).toBe(true);
     }
     expect(isNativeChatPath("/custom/gateway/chat/completions")).toBe(true);
     expect(isNativeChatPath("/custom/v1/models")).toBe(false);
     expect(isNativeChatPath("/custom/v1/responses/metadata")).toBe(false);
     // Gemini 上游路径同样豁免普通请求超时：流式与非流式动作都要识别。
-    expect(isNativeChatPath("/v1beta/models/gemini-2.5-flash:streamGenerateContent")).toBe(true);
+    expect(
+      isNativeChatPath("/v1beta/models/gemini-2.5-flash:streamGenerateContent"),
+    ).toBe(true);
     expect(isNativeChatPath("/v1beta/models/gemini-2.5-flash")).toBe(false);
 
     expect(
@@ -756,7 +817,9 @@ describe("Contract naming refactor and simplified request validation", () => {
       Accept: "text/event-stream, application/json",
     });
     expect(nativeChatOperation.headers(gemini)["Accept"]).toBe("application/json");
-    expect(() => nativeChatOperation.path({ ...gemini, model: undefined })).toThrow("模型名");
+    expect(() => nativeChatOperation.path({ ...gemini, model: undefined })).toThrow(
+      "模型名",
+    );
     expect(
       nativeChatOperation.headers({
         prepareId: "00000000-0000-4000-8000-000000000001",
@@ -791,9 +854,13 @@ describe("Contract naming refactor and simplified request validation", () => {
     ] as const satisfies readonly (readonly [EndpointProtocol, ModelType])[];
 
     expect(modelEndpointDescriptors).toHaveLength(15);
-    expect(modelEndpointDescriptors.map((item) => item.protocol)).toEqual(endpointProtocols);
+    expect(modelEndpointDescriptors.map(item => item.protocol)).toEqual(
+      endpointProtocols,
+    );
     for (const [protocol, modelType] of baseline) {
-      expect(modelEndpointDescriptor(protocol).supportedModelTypes, protocol).toEqual([modelType]);
+      expect(modelEndpointDescriptor(protocol).supportedModelTypes, protocol).toEqual([
+        modelType,
+      ]);
     }
     // 旧单值 modelType 保留为兼容字段，与基线保持一致。
     for (const item of modelEndpointDescriptors) {
@@ -826,10 +893,10 @@ describe("Contract naming refactor and simplified request validation", () => {
       canDiscover: false,
       chatExecutable: false,
     });
-    expect(modelEndpointDescriptors.filter((item) => item.operation === "decision")).toEqual([
-      expect.objectContaining({ protocol: "jev-decision" }),
-    ]);
-    expect(modelEndpointDescriptors.filter((item) => item.pathOverridable)).toEqual([
+    expect(
+      modelEndpointDescriptors.filter(item => item.operation === "decision"),
+    ).toEqual([expect.objectContaining({ protocol: "jev-decision" })]);
+    expect(modelEndpointDescriptors.filter(item => item.pathOverridable)).toEqual([
       expect.objectContaining({ protocol: "jev-decision" }),
     ]);
 
@@ -843,7 +910,9 @@ describe("Contract naming refactor and simplified request validation", () => {
     // 专用单端点族：只给出协议族即可解析出唯一端点。
     expect(resolveEndpointProtocol(null, "jev")).toBe("jev-decision");
     expect(resolveEndpointProtocol("jev-decision", "jev")).toBe("jev-decision");
-    expect(() => resolveEndpointProtocol("openai-chat", "jev")).toThrow(ContractValidationError);
+    expect(() => resolveEndpointProtocol("openai-chat", "jev")).toThrow(
+      ContractValidationError,
+    );
     expect(
       resolveProviderRouteSelection({
         providerId: "relay",
@@ -858,7 +927,10 @@ describe("Contract naming refactor and simplified request validation", () => {
       protocol: "jev-decision",
     });
     expect(
-      parseModelRouteInput({ protocolFamily: "jev", baseUrl: "https://api.typesafe.ai/v1" }),
+      parseModelRouteInput({
+        protocolFamily: "jev",
+        baseUrl: "https://api.typesafe.ai/v1",
+      }),
     ).toEqual({
       protocol: "jev-decision",
       baseUrl: "https://api.typesafe.ai/v1",
@@ -947,7 +1019,10 @@ describe("Contract naming refactor and simplified request validation", () => {
     };
 
     expect(
-      graphModelOperations.readEndpointSelection.parseInput({ ...target, scope: "account" }),
+      graphModelOperations.readEndpointSelection.parseInput({
+        ...target,
+        scope: "account",
+      }),
     ).toEqual({ ...target, scope: "account" });
     expect(
       graphModelOperations.saveEndpointSelection.parseInput({
@@ -964,7 +1039,12 @@ describe("Contract naming refactor and simplified request validation", () => {
         expectedSettingsRevision: "set-1",
         choice: null,
       }),
-    ).toEqual({ ...target, scope: "offering", expectedSettingsRevision: "set-1", choice: null });
+    ).toEqual({
+      ...target,
+      scope: "offering",
+      expectedSettingsRevision: "set-1",
+      choice: null,
+    });
 
     const save = (input: Record<string, unknown>) =>
       graphModelOperations.saveEndpointSelection.parseInput({
@@ -1060,11 +1140,18 @@ describe("Contract naming refactor and simplified request validation", () => {
       }),
     ).toMatchObject({ providers: [validProvider] });
 
-    for (const badKey of ["Google", "bad_key", "-leading", "has space", "", "a".repeat(65)]) {
+    for (const badKey of [
+      "Google",
+      "bad_key",
+      "-leading",
+      "has space",
+      "",
+      "a".repeat(65),
+    ]) {
       expect(() => parseIconKey(badKey)).toThrow(ContractValidationError);
-      expect(() => parsePublicProviderDescriptor({ ...validProvider, iconKey: badKey })).toThrow(
-        ContractValidationError,
-      );
+      expect(() =>
+        parsePublicProviderDescriptor({ ...validProvider, iconKey: badKey }),
+      ).toThrow(ContractValidationError);
       expect(() =>
         providerOperations.getSnapshot.parseOutput!({
           schemaVersion: COMMON_SCHEMA_VERSION,
@@ -1076,9 +1163,13 @@ describe("Contract naming refactor and simplified request validation", () => {
 
   it("defines and validates startup upgrade routes, status DTOs, and SSE channel", () => {
     expect(startupUpgradeOperations.getStatus.method).toBe("GET");
-    expect(startupUpgradeOperations.getStatus.path(undefined)).toBe("/api/v1/startup/upgrade");
+    expect(startupUpgradeOperations.getStatus.path(undefined)).toBe(
+      "/api/v1/startup/upgrade",
+    );
     expect(startupUpgradeOperations.retry.method).toBe("POST");
-    expect(startupUpgradeOperations.retry.path(undefined)).toBe("/api/v1/startup/upgrade/retry");
+    expect(startupUpgradeOperations.retry.path(undefined)).toBe(
+      "/api/v1/startup/upgrade/retry",
+    );
     expect(startupUpgradeOperations.exit.method).toBe("POST");
     expect(startupUpgradeOperations.exit.path(undefined)).toBe("/api/v1/startup/exit");
 
@@ -1126,15 +1217,17 @@ describe("Contract naming refactor and simplified request validation", () => {
       },
     };
     expect(parseStartupUpgradeStatus(blockedStatus)).toEqual(blockedStatus);
-    expect(startupUpgradeOperations.getStatus.parseOutput!(blockedStatus)).toEqual(blockedStatus);
+    expect(startupUpgradeOperations.getStatus.parseOutput!(blockedStatus)).toEqual(
+      blockedStatus,
+    );
     expect(startupUpgradeEventChannel.type).toBe("startup-upgrade");
     expect(startupUpgradeEventChannel.accepts(blockedStatus)).toBe(true);
     expect(startupUpgradeEventChannel.accepts({ phase: "unknown" })).toBe(false);
     expect(startupUpgradeEventChannel.parse(blockedStatus, false)).toEqual(blockedStatus);
 
-    expect(() => parseStartupUpgradeStatus({ ...blockedStatus, completed: 6, total: 5 })).toThrow(
-      ContractValidationError,
-    );
+    expect(() =>
+      parseStartupUpgradeStatus({ ...blockedStatus, completed: 6, total: 5 }),
+    ).toThrow(ContractValidationError);
     expect(() => parseStartupUpgradeStatus({ ...blockedStatus, percent: 101 })).toThrow(
       ContractValidationError,
     );

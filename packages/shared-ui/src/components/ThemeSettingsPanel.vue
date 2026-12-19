@@ -42,19 +42,21 @@ const pendingNotice = ref<{
   message: string;
 } | null>(null);
 
-const currentProduct = computed<ProductThemeScope>(() => props.product ?? theme.product.value);
+const currentProduct = computed<ProductThemeScope>(
+  () => props.product ?? theme.product.value,
+);
 const lightThemes = computed(() => getThemesByScheme("light", props.presets));
 const darkThemes = computed(() => getThemesByScheme("dark", props.presets));
 
 const selectedLightLabel = computed(
   () =>
-    lightThemes.value.find((preset) => preset.id === theme.preference.value.lightTheme)?.label ??
-    theme.preference.value.lightTheme,
+    lightThemes.value.find(preset => preset.id === theme.preference.value.lightTheme)
+      ?.label ?? theme.preference.value.lightTheme,
 );
 const selectedDarkLabel = computed(
   () =>
-    darkThemes.value.find((preset) => preset.id === theme.preference.value.darkTheme)?.label ??
-    theme.preference.value.darkTheme,
+    darkThemes.value.find(preset => preset.id === theme.preference.value.darkTheme)
+      ?.label ?? theme.preference.value.darkTheme,
 );
 
 const lightStatusText = computed(() => {
@@ -78,7 +80,7 @@ function isSelected(preset: ThemePresetMeta): boolean {
 }
 
 function cardTabIndex(list: readonly ThemePresetMeta[], index: number): number {
-  const selectedIndex = list.findIndex((item) => isSelected(item));
+  const selectedIndex = list.findIndex(item => isSelected(item));
   if (selectedIndex >= 0) return selectedIndex === index ? 0 : -1;
   return index === 0 ? 0 : -1;
 }
@@ -150,8 +152,7 @@ function handleReset() {
           :model-value="theme.preference.value.mode"
           :options="modeOptions"
           aria-label="外观模式"
-          @update:model-value="handleModeChange"
-        />
+          @update:model-value="handleModeChange" />
       </div>
     </div>
 
@@ -170,11 +171,14 @@ function handleReset() {
       <p
         v-if="pendingNotice && pendingNotice.scheme === 'light'"
         class="theme-pending-notice"
-        role="status"
-      >
+        role="status">
         {{ pendingNotice.message }}
       </p>
-      <div ref="lightGroupRef" class="theme-swatch-grid" role="radiogroup" aria-label="浅色主题">
+      <div
+        ref="lightGroupRef"
+        class="theme-swatch-grid"
+        role="radiogroup"
+        aria-label="浅色主题">
         <button
           v-for="(preset, index) in lightThemes"
           :key="preset.id"
@@ -194,22 +198,18 @@ function handleReset() {
             color: previewFor(preset).text,
           }"
           @click="handleSelectTheme(preset)"
-          @keydown="handleGroupKeydown('light', lightThemes, index, $event)"
-        >
+          @keydown="handleGroupKeydown('light', lightThemes, index, $event)">
           <span class="theme-swatch-top">
             <span class="theme-swatch-chips" aria-hidden="true">
               <span
                 class="theme-swatch-chip"
-                :style="{ backgroundColor: previewFor(preset).surface }"
-              />
+                :style="{ backgroundColor: previewFor(preset).surface }" />
               <span
                 class="theme-swatch-chip"
-                :style="{ backgroundColor: previewFor(preset).accent }"
-              />
+                :style="{ backgroundColor: previewFor(preset).accent }" />
               <span
                 class="theme-swatch-chip"
-                :style="{ backgroundColor: previewFor(preset).selected }"
-              />
+                :style="{ backgroundColor: previewFor(preset).selected }" />
             </span>
             <span v-if="isSelected(preset)" class="theme-swatch-check" aria-hidden="true">
               <AppIcon name="check" :size="11" />
@@ -235,11 +235,14 @@ function handleReset() {
       <p
         v-if="pendingNotice && pendingNotice.scheme === 'dark'"
         class="theme-pending-notice"
-        role="status"
-      >
+        role="status">
         {{ pendingNotice.message }}
       </p>
-      <div ref="darkGroupRef" class="theme-swatch-grid" role="radiogroup" aria-label="深色主题">
+      <div
+        ref="darkGroupRef"
+        class="theme-swatch-grid"
+        role="radiogroup"
+        aria-label="深色主题">
         <button
           v-for="(preset, index) in darkThemes"
           :key="preset.id"
@@ -259,22 +262,18 @@ function handleReset() {
             color: previewFor(preset).text,
           }"
           @click="handleSelectTheme(preset)"
-          @keydown="handleGroupKeydown('dark', darkThemes, index, $event)"
-        >
+          @keydown="handleGroupKeydown('dark', darkThemes, index, $event)">
           <span class="theme-swatch-top">
             <span class="theme-swatch-chips" aria-hidden="true">
               <span
                 class="theme-swatch-chip"
-                :style="{ backgroundColor: previewFor(preset).surface }"
-              />
+                :style="{ backgroundColor: previewFor(preset).surface }" />
               <span
                 class="theme-swatch-chip"
-                :style="{ backgroundColor: previewFor(preset).accent }"
-              />
+                :style="{ backgroundColor: previewFor(preset).accent }" />
               <span
                 class="theme-swatch-chip"
-                :style="{ backgroundColor: previewFor(preset).selected }"
-              />
+                :style="{ backgroundColor: previewFor(preset).selected }" />
             </span>
             <span v-if="isSelected(preset)" class="theme-swatch-check" aria-hidden="true">
               <AppIcon name="check" :size="11" />
@@ -287,7 +286,9 @@ function handleReset() {
 
     <div class="theme-panel-footer">
       <span class="theme-panel-hint">{{ hint }}</span>
-      <ActionButton variant="outline" size="sm" @click="handleReset">恢复默认</ActionButton>
+      <ActionButton variant="outline" size="sm" @click="handleReset"
+        >恢复默认</ActionButton
+      >
     </div>
   </div>
 </template>

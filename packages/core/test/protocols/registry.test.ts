@@ -24,9 +24,14 @@ const target: NativeTarget = Object.freeze({ relativePath: "fictional", query: {
 function endpoint(protocol: EndpointProtocol): ChatProtocol {
   return {
     protocol,
-    encode: () => ({ relativePath: target.relativePath, body: {}, headers: {}, query: {} }),
+    encode: () => ({
+      relativePath: target.relativePath,
+      body: {},
+      headers: {},
+      query: {},
+    }),
     parse: () => ({ model: "fictional", stream: false }),
-    restore: (body) => body,
+    restore: body => body,
     validate() {},
     target: () => target,
   };
@@ -37,7 +42,7 @@ function family(name: ProtocolFamily): NativeFamily {
     family: name,
     versionHeaders: () => ({}),
     readErrorType: () => undefined,
-    formatError: (detail) => ({ error: detail }),
+    formatError: detail => ({ error: detail }),
   };
 }
 
@@ -50,12 +55,12 @@ function familyCatalog(name: ProtocolFamily, path = "models"): CatalogProtocol {
     source: name as CatalogProtocol["source"],
     family: name,
     maxBytes: 1024 * 1024,
-    page: (cursor) => {
+    page: cursor => {
       const query: Record<string, string> = cursor ? { cursor } : {};
       return { relativePath: path, query };
     },
     parsePage: () => ({ entries: [], hasMore: false, data: undefined }),
-    parseModel: (entry) => entry,
+    parseModel: entry => entry,
   };
 }
 
@@ -72,15 +77,15 @@ function anonymousCatalog(
     maxBytes: 1024 * 1024,
     page: () => ({ relativePath: "catalog", query: {} }),
     parsePage: () => ({ entries: [], hasMore: false, data: undefined }),
-    parseModel: (entry) => entry,
+    parseModel: entry => entry,
     ...overrides,
   };
 }
 
 const endpoints = sampleProtocols.map(endpoint);
-const families = (["openai", "anthropic", "gemini"] as const).map((name) => family(name));
+const families = (["openai", "anthropic", "gemini"] as const).map(name => family(name));
 const catalogs = [
-  ...(["openai", "anthropic", "gemini"] as const).map((name) => familyCatalog(name)),
+  ...(["openai", "anthropic", "gemini"] as const).map(name => familyCatalog(name)),
   anonymousCatalog("new-api"),
   anonymousCatalog("openrouter", { root: "https://openrouter.example/api/v1" }),
 ];
@@ -98,11 +103,13 @@ describe("protocol registry composition", () => {
     expect(chat.family).toBe(responses.family);
     expect(chat.descriptor).toBe(modelEndpointDescriptor("openai-chat"));
     expect(chat.endpoint).toBe(endpoints[0]);
-    expect(registry.resolveNativeChat("gemini-generate-content").family.family).toBe("gemini");
+    expect(registry.resolveNativeChat("gemini-generate-content").family.family).toBe(
+      "gemini",
+    );
     expect(registry.findNativeFamily("anthropic")).toBe(families[1]);
 
     expect(registry.list("chat")).toHaveLength(4);
-    expect(registry.list("catalog").map((c) => c.protocol)).toEqual([
+    expect(registry.list("catalog").map(c => c.protocol)).toEqual([
       "openai",
       "anthropic",
       "gemini",
@@ -110,7 +117,9 @@ describe("protocol registry composition", () => {
       "openrouter",
     ]);
     expect(registry.find("chat", "openai-chat")).toBe(chat);
-    expect(registry.resolve("chat", "anthropic-messages").protocol).toBe("anthropic-messages");
+    expect(registry.resolve("chat", "anthropic-messages").protocol).toBe(
+      "anthropic-messages",
+    );
     expect(registry.find("catalog", "new-api")?.source).toBe("site-catalog");
     expect(registry.resolve("catalog", "openrouter").root).toBe(
       "https://openrouter.example/api/v1",
@@ -124,13 +133,19 @@ describe("protocol registry composition", () => {
       "openai-chat",
       "openai-responses",
     ]);
-    expect(registry.supportedEndpoints({ family: "gemini" })).toEqual(["gemini-generate-content"]);
+    expect(registry.supportedEndpoints({ family: "gemini" })).toEqual([
+      "gemini-generate-content",
+    ]);
     expect(registry.supportedEndpoints({ operation: "embeddings" })).toEqual([]);
   });
 
   it("never falls back from an unregistered protocol or catalog to another implementation", () => {
     const registry = compose();
-    for (const protocol of ["openai-batch", "openai-embeddings", "jev-decision"] as const) {
+    for (const protocol of [
+      "openai-batch",
+      "openai-embeddings",
+      "jev-decision",
+    ] as const) {
       expect(registry.findNativeChat(protocol)).toBeUndefined();
       expect(() => registry.resolveNativeChat(protocol)).toThrow(
         expect.objectContaining({ code: "capability-unavailable" }),
@@ -162,15 +177,15 @@ describe("protocol registry composition", () => {
     expect(() => compose([...endpoints, endpoint("openai-embeddings")])).toThrow(
       /must be an executable chat POST with JSON input/,
     );
-    expect(() => compose([...endpoints, endpoint("fictional-chat" as EndpointProtocol)])).toThrow(
-      /has no public endpoint descriptor/,
-    );
+    expect(() =>
+      compose([...endpoints, endpoint("fictional-chat" as EndpointProtocol)]),
+    ).toThrow(/has no public endpoint descriptor/);
     expect(() => compose(endpoints, [...families, family("openai")])).toThrow(
       /Duplicate protocol family implementation: openai/,
     );
-    expect(() => compose(endpoints, [...families, family("fictional" as ProtocolFamily)])).toThrow(
-      /Unknown protocol family implementation/,
-    );
+    expect(() =>
+      compose(endpoints, [...families, family("fictional" as ProtocolFamily)]),
+    ).toThrow(/Unknown protocol family implementation/);
   });
 
   it("enforces catalog consistency with public family descriptors", () => {
@@ -185,7 +200,10 @@ describe("protocol registry composition", () => {
       ),
     ).toThrow(/Protocol family grok-video does not declare a native catalog/);
     expect(() =>
-      compose(endpoints, families, [familyCatalog("openai", "wrong-path"), ...catalogs.slice(1)]),
+      compose(endpoints, families, [
+        familyCatalog("openai", "wrong-path"),
+        ...catalogs.slice(1),
+      ]),
     ).toThrow(/home path does not match family catalogPath models/);
     expect(() =>
       compose(endpoints, families, [
@@ -196,9 +214,9 @@ describe("protocol registry composition", () => {
         }),
       ]),
     ).toThrow(/Anonymous catalog protocol openrouter must not declare a family/);
-    expect(() => compose(endpoints, families, [...catalogs, anonymousCatalog("new-api")])).toThrow(
-      /Duplicate catalog protocol implementation: new-api/,
-    );
+    expect(() =>
+      compose(endpoints, families, [...catalogs, anonymousCatalog("new-api")]),
+    ).toThrow(/Duplicate catalog protocol implementation: new-api/);
     expect(() =>
       compose(endpoints, families, [
         { ...familyCatalog("openai"), maxBytes: 0 },
@@ -231,12 +249,17 @@ describe("protocol registry composition", () => {
       "a".repeat(129),
     ]) {
       expect(() =>
-        compose([{ ...endpoint("openai-chat"), nativeDisable: { field, value: "none" } }]),
+        compose([
+          { ...endpoint("openai-chat"), nativeDisable: { field, value: "none" } },
+        ]),
       ).toThrow(/invalid nativeDisable path/);
     }
     expect(() =>
       compose([
-        { ...endpoint("openai-chat"), nativeDisable: { field: "reasoning.effort", value: "none" } },
+        {
+          ...endpoint("openai-chat"),
+          nativeDisable: { field: "reasoning.effort", value: "none" },
+        },
       ]),
     ).not.toThrow();
   });
@@ -286,7 +309,10 @@ describe("protocol samples", () => {
       expect(sample.path, protocol).toBe(root + "/" + relative);
     }
     expect(chatSamples["gemini-generate-content"].streamPath).toBe(
-      proxyPrefix + "/gemini/v1beta/models/" + chatModel.local + ":streamGenerateContent?alt=sse",
+      proxyPrefix +
+        "/gemini/v1beta/models/" +
+        chatModel.local +
+        ":streamGenerateContent?alt=sse",
     );
     expect(chatSamples["gemini-generate-content"].upstreamStreamPath).toBe(
       "models/team%2Fflash:streamGenerateContent?alt=sse",

@@ -81,7 +81,8 @@ export function parseFamilyPolicy(value: unknown): ProtocolFamilyPolicy {
   )
     return fail("familyPolicy.authentication");
   const result: ProtocolFamilyPolicy = authentication ? { authentication } : {};
-  if (row.catalog !== undefined && row.catalog !== "none") return fail("familyPolicy.catalog");
+  if (row.catalog !== undefined && row.catalog !== "none")
+    return fail("familyPolicy.catalog");
   if (row.catalog === "none") result.catalog = "none";
   if (row.body !== undefined) {
     const body = parseModelExtensionBody(row.body);
@@ -127,7 +128,11 @@ export interface ModelRoute extends ModelRouteInput {
 }
 export type ModelRouteSummary = Pick<
   ModelRoute,
-  "protocol" | "bindingRevision" | "protocolFamily" | "familyBindingRevision" | "familyCatalog"
+  | "protocol"
+  | "bindingRevision"
+  | "protocolFamily"
+  | "familyBindingRevision"
+  | "familyCatalog"
 >;
 export interface CreateConnectionRequest {
   providerId?: string;
@@ -183,9 +188,9 @@ export function isEndpointRelativePath(value: unknown): value is string {
   if (typeof value !== "string" || value.length === 0 || value.length > 128) return false;
   const segments = value.split("/");
   return (
-    segments.every((segment) => /^[A-Za-z0-9._~-]+$/.test(segment)) &&
-    !segments.some((segment) => segment === "." || segment === "..") &&
-    !segments.some((segment) => /^(?:sk-|nap_)[a-z0-9_-]{8,}$/i.test(segment))
+    segments.every(segment => /^[A-Za-z0-9._~-]+$/.test(segment)) &&
+    !segments.some(segment => segment === "." || segment === "..") &&
+    !segments.some(segment => /^(?:sk-|nap_)[a-z0-9_-]{8,}$/i.test(segment))
   );
 }
 
@@ -218,8 +223,10 @@ export function parseModelRouteInput(value: unknown): ModelRouteInput {
   );
   const protocol = resolveEndpointProtocol(r.protocol, r.protocolFamily);
   const descriptor = modelEndpointDescriptor(protocol);
-  if (r.requestRule !== undefined && !descriptor.chatExecutable) return fail("requestRule");
-  if (r.relativePath !== undefined && !descriptor.pathOverridable) return fail("relativePath");
+  if (r.requestRule !== undefined && !descriptor.chatExecutable)
+    return fail("requestRule");
+  if (r.relativePath !== undefined && !descriptor.pathOverridable)
+    return fail("relativePath");
   // 与端点默认路径相同的覆盖值按省略处理，同一生效路径只保留一种写法。
   const overridden =
     r.relativePath === undefined
@@ -241,7 +248,11 @@ export function parseModelRouteInput(value: unknown): ModelRouteInput {
     : protocol === "cohere-rerank"
       ? ["v2"]
       : ["v1"];
-  if (protocol !== "anthropic-messages" && version != null && !versions.includes(version as string))
+  if (
+    protocol !== "anthropic-messages" &&
+    version != null &&
+    !versions.includes(version as string)
+  )
     return fail("routes.protocolVersion");
   return {
     protocol,
@@ -249,19 +260,27 @@ export function parseModelRouteInput(value: unknown): ModelRouteInput {
     ...(r.requestRule !== undefined && {
       requestRule: parseModelRequestRule(
         r.requestRule,
-        (headers) => parseFamilyPolicy({ headers }).headers ?? {},
+        headers => parseFamilyPolicy({ headers }).headers ?? {},
       ),
     }),
     ...(r.chatOutputLimitField !== undefined && {
-      chatOutputLimitField: r.chatOutputLimitField as "max_tokens" | "max_completion_tokens",
+      chatOutputLimitField: r.chatOutputLimitField as
+        | "max_tokens"
+        | "max_completion_tokens",
     }),
     ...(relativePath !== undefined && { relativePath }),
     protocolVersion: version ?? (protocol === "anthropic-messages" ? "2023-06-01" : null),
   };
 }
 
-export function parseConnectionRequest(value: unknown, mode: "create"): CreateConnectionRequest;
-export function parseConnectionRequest(value: unknown, mode: "edit"): EditConnectionRequest;
+export function parseConnectionRequest(
+  value: unknown,
+  mode: "create",
+): CreateConnectionRequest;
+export function parseConnectionRequest(
+  value: unknown,
+  mode: "edit",
+): EditConnectionRequest;
 export function parseConnectionRequest(
   value: unknown,
   mode: "edit" | "create",
@@ -275,7 +294,9 @@ export function parseConnectionRequest(
       "offeringId",
       "routes",
       "apiKey",
-      ...(mode === "create" ? ["operationId", "accountIdentifier"] : ["expectedRecordRevision"]),
+      ...(mode === "create"
+        ? ["operationId", "accountIdentifier"]
+        : ["expectedRecordRevision"]),
     ],
     "connection",
   );
@@ -289,7 +310,8 @@ export function parseConnectionRequest(
   const scoped = r.providerId !== undefined || r.offeringId !== undefined;
   const validId = (v: unknown): v is string =>
     typeof v === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(v);
-  if (scoped && (!validId(r.providerId) || !validId(r.offeringId))) return fail("offeringId");
+  if (scoped && (!validId(r.providerId) || !validId(r.offeringId)))
+    return fail("offeringId");
   const inputRoutes = r.routes ?? (scoped ? [] : undefined);
   if (
     !Array.isArray(inputRoutes) ||
@@ -298,7 +320,7 @@ export function parseConnectionRequest(
   )
     return fail("routes");
   const routes = inputRoutes.map(parseModelRouteInput);
-  if (new Set(routes.map((route) => route.protocol)).size !== routes.length)
+  if (new Set(routes.map(route => route.protocol)).size !== routes.length)
     return fail("routes.protocol");
   assertFamilyRoots(routes);
   const apiKey = r.apiKey;
@@ -313,10 +335,15 @@ export function parseConnectionRequest(
   const base = {
     displayName: r.displayName.trim(),
     routes,
-    ...(scoped ? { providerId: r.providerId as string, offeringId: r.offeringId as string } : {}),
+    ...(scoped
+      ? { providerId: r.providerId as string, offeringId: r.offeringId as string }
+      : {}),
   };
   if (mode === "create") {
-    if (typeof r.operationId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(r.operationId))
+    if (
+      typeof r.operationId !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(r.operationId)
+    )
       return fail("operationId");
     const identifier = r.accountIdentifier;
     if (
@@ -347,14 +374,17 @@ export function parseConnectionRequest(
 }
 export function familyVersion(r: ModelRouteInput): string {
   const family = modelEndpointDescriptor(r.protocol).protocolFamily;
-  return r.protocolVersion ?? protocolFamilyDescriptors[family].nativeVersionPath.slice(1);
+  return (
+    r.protocolVersion ?? protocolFamilyDescriptors[family].nativeVersionPath.slice(1)
+  );
 }
 export function assertFamilyRoots(routes: ModelRouteInput[]) {
   const roots = new Map<ProtocolFamily, string>();
   for (const r of routes) {
     const family = modelEndpointDescriptor(r.protocol).protocolFamily;
     const identity = JSON.stringify([r.baseUrl, familyVersion(r)]);
-    if (roots.has(family) && roots.get(family) !== identity) return fail("routes.familyBaseUrl");
+    if (roots.has(family) && roots.get(family) !== identity)
+      return fail("routes.familyBaseUrl");
     roots.set(family, identity);
   }
 }

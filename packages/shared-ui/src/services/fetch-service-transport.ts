@@ -46,7 +46,8 @@ export class FetchServiceTransport implements IServiceTransport {
     signal?: AbortSignal,
   ): Promise<Response> {
     const path = operation.path(input);
-    if (!path.startsWith("/api/") || /[\\#]/.test(path)) throw new Error("无效的应用接口");
+    if (!path.startsWith("/api/") || /[\\#]/.test(path))
+      throw new Error("无效的应用接口");
     return this.fetchImpl(this.baseUrl + path, {
       method: operation.method,
       headers: operation.headers(input),
@@ -69,7 +70,8 @@ export class FetchServiceTransport implements IServiceTransport {
     try {
       validated = operation.parseInput ? operation.parseInput(input) : input;
       path = operation.path(validated);
-      if (!path.startsWith("/") || path.startsWith("//")) throw new Error("Invalid API path");
+      if (!path.startsWith("/") || path.startsWith("//"))
+        throw new Error("Invalid API path");
       body = operation.body?.(validated);
     } catch {
       return failure("validation", "请求参数格式无效");
@@ -86,7 +88,10 @@ export class FetchServiceTransport implements IServiceTransport {
         signal,
         ...(body === undefined
           ? {}
-          : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+          : {
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            }),
       });
       const result = (await response.json()) as ServiceResult<unknown>;
       if (!result || (result.ok !== true && result.ok !== false))
@@ -101,7 +106,8 @@ export class FetchServiceTransport implements IServiceTransport {
           return failure("transport", "服务响应无效");
         return result;
       }
-      if (!response.ok || !("value" in result)) return failure("transport", "服务响应无效");
+      if (!response.ok || !("value" in result))
+        return failure("transport", "服务响应无效");
       if (operation.voidResult) {
         if (result.value !== null) return failure("transport", "服务响应无效");
         return { ok: true, value: undefined as TOutput };
@@ -121,7 +127,10 @@ export class FetchServiceTransport implements IServiceTransport {
     }
   }
 
-  subscribe<TEvent>(channel: EventChannel<TEvent>, listener: (event: TEvent) => void): () => void {
+  subscribe<TEvent>(
+    channel: EventChannel<TEvent>,
+    listener: (event: TEvent) => void,
+  ): () => void {
     if (this.lifetime.signal.aborted) return () => {};
     const subscription = {
       channel: channel as EventChannel<unknown>,
@@ -141,7 +150,7 @@ export class FetchServiceTransport implements IServiceTransport {
       return Promise.resolve(failure("contract-mismatch", "服务通信协议版本不一致"));
     if (this.ready) return Promise.resolve({ ok: true, value: undefined });
     this.ensureEvents();
-    return new Promise((resolve) => {
+    return new Promise(resolve => {
       const done = (result: ServiceResult<void>): void => {
         clearTimeout(timer);
         this.readyListeners.delete(done);
@@ -196,7 +205,9 @@ export class FetchServiceTransport implements IServiceTransport {
                   (this.options.schemaVersion ?? COMMON_SCHEMA_VERSION)
               ) {
                 this.mismatch = true;
-                this.completeReady(failure("contract-mismatch", "服务通信协议版本不一致"));
+                this.completeReady(
+                  failure("contract-mismatch", "服务通信协议版本不一致"),
+                );
                 throw new Error("Service contract mismatch");
               }
               this.ready = true;
@@ -220,7 +231,7 @@ export class FetchServiceTransport implements IServiceTransport {
       }
       this.ready = false;
       if (signal.aborted || this.mismatch) return;
-      await new Promise<void>((resolve) => {
+      await new Promise<void>(resolve => {
         const finish = (): void => {
           clearTimeout(timer);
           signal.removeEventListener("abort", finish);
@@ -228,7 +239,8 @@ export class FetchServiceTransport implements IServiceTransport {
         };
         const timer = setTimeout(
           finish,
-          Math.min(30_000, 1_000 * 2 ** Math.min(attempts++, 5)) * (0.8 + Math.random() * 0.4),
+          Math.min(30_000, 1_000 * 2 ** Math.min(attempts++, 5)) *
+            (0.8 + Math.random() * 0.4),
         );
         signal.addEventListener("abort", finish, { once: true });
       });

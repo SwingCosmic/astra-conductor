@@ -51,7 +51,7 @@ describe("credential sharing settings", () => {
       global: { provide: { [credentialServiceKey as symbol]: sharing } },
     });
     const button = (label: string) =>
-      wrapper.findAll("button").find((item) => item.text() === label)!;
+      wrapper.findAll("button").find(item => item.text() === label)!;
     await flushPromises();
     expect(button("迁移到共享存储").attributes("disabled")).toBeDefined();
     expect(button("安装兼容本地包").attributes("disabled")).toBeUndefined();
@@ -95,28 +95,34 @@ describe("credential sharing settings", () => {
       },
     });
     await flushPromises();
-    const navLabels = appWrapper.findAll("nav button").map((button) => button.text().trim());
+    const navLabels = appWrapper
+      .findAll("nav button")
+      .map(button => button.text().trim());
     expect(navLabels).toEqual(["用量", "供应商", "凭据管理", "设置"]);
 
     await appWrapper
       .findAll("nav button")
-      .find((button) => button.text().includes("凭据管理"))!
+      .find(button => button.text().includes("凭据管理"))!
       .trigger("click");
     await flushPromises();
     expect(appWrapper.find(".credential-storage-manager").exists()).toBe(true);
     expect(
-      appWrapper.findAll("button").find((button) => button.text().trim() === "返回设置"),
+      appWrapper.findAll("button").find(button => button.text().trim() === "返回设置"),
     ).toBeUndefined();
     appWrapper.unmount();
   });
   it("keeps cancellation from the native directory picker as a nullable result", async () => {
     const fetcher = vi.fn(
-      async (_input: RequestInfo | URL) => new Response(JSON.stringify({ ok: true, value: null })),
+      async (_input: RequestInfo | URL) =>
+        new Response(JSON.stringify({ ok: true, value: null })),
     );
     const service = new HttpPolyQuotaService(
       new FetchServiceTransport({ baseUrl: "http://localhost", fetchImpl: fetcher }),
     );
-    expect(await service.credentials.selectDirectory()).toEqual({ ok: true, value: null });
+    expect(await service.credentials.selectDirectory()).toEqual({
+      ok: true,
+      value: null,
+    });
     expect(fetcher.mock.calls[0][0]).toBe(
       "http://localhost/api/v1/credential-sharing/select-directory",
     );

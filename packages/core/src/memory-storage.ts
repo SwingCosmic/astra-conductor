@@ -35,10 +35,14 @@ export class MemoryStorage implements StoragePort {
   readonly accounts = {
     list: (): Account[] => [...this.state.accounts.values()].map(clone),
     get: (id: string): Account | null => clone(this.state.accounts.get(id) ?? null),
-    findByStableIdentity: (provider: Account["provider"], stableIdentity: string): Account | null =>
+    findByStableIdentity: (
+      provider: Account["provider"],
+      stableIdentity: string,
+    ): Account | null =>
       clone(
         [...this.state.accounts.values()].find(
-          (account) => account.provider === provider && account.stableIdentity === stableIdentity,
+          account =>
+            account.provider === provider && account.stableIdentity === stableIdentity,
         ) ?? null,
       ),
     save: (account: Account): void => {
@@ -104,7 +108,7 @@ export class MemoryStorage implements StoragePort {
   readonly notifications = {
     list: (accountId: string): NotificationState[] =>
       [...this.state.notifications.values()]
-        .filter((state) => state.accountId === accountId)
+        .filter(state => state.accountId === accountId)
         .map(clone),
     save: (state: NotificationState): void => {
       this.requireAccount(state.accountId);
@@ -113,7 +117,8 @@ export class MemoryStorage implements StoragePort {
   };
 
   readonly settings = {
-    get: (key: string): SettingValue | null => clone(this.state.settings.get(key) ?? null),
+    get: (key: string): SettingValue | null =>
+      clone(this.state.settings.get(key) ?? null),
     save: (key: string, value: SettingValue): void => {
       this.state.settings.set(key, clone(value));
     },

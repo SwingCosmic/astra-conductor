@@ -7,7 +7,9 @@ export default defineConfig({
       "@omniroute/open-sse": fileURLToPath(
         new URL("./src/vendor/omniroute/open-sse", import.meta.url),
       ),
-      "@omniroute/src": fileURLToPath(new URL("./src/vendor/omniroute/src", import.meta.url)),
+      "@omniroute/src": fileURLToPath(
+        new URL("./src/vendor/omniroute/src", import.meta.url),
+      ),
     },
   },
   test: {

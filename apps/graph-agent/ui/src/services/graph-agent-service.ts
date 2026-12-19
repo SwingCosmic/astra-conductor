@@ -19,7 +19,8 @@ import {
 import { withGraphModels } from "./model-management.js";
 import { inject, type InjectionKey } from "vue";
 
-export const graphServiceKey: InjectionKey<IGraphAgentService> = Symbol("graphAgentService");
+export const graphServiceKey: InjectionKey<IGraphAgentService> =
+  Symbol("graphAgentService");
 
 /** 取组件树中注入的 GraphAgent 服务；未提供时立即报错，而不是带着 undefined 继续渲染。 */
 export function useGraphService(): IGraphAgentService {
@@ -36,7 +37,10 @@ const GraphAgentServiceBase = mixin(
   withStartupUpgrade,
   withGraphModels,
 );
-export class HttpGraphAgentService extends GraphAgentServiceBase implements IGraphAgentService {
+export class HttpGraphAgentService
+  extends GraphAgentServiceBase
+  implements IGraphAgentService
+{
   readonly newApi: INewApiService = {
     listOfferingKeys: (input, signal) =>
       this.transport.request(newApiOperations.listOfferingKeys, input, { signal }),
@@ -70,30 +74,39 @@ export class HttpGraphAgentService extends GraphAgentServiceBase implements IGra
       };
       return this.transport.request(customOps.list, undefined);
     },
-    configureForAccount: (input) =>
-      this.customWrite((ctx) =>
+    configureForAccount: input =>
+      this.customWrite(ctx =>
         this.transport.request(customOps.configureForAccount, { ...input, ...ctx }),
       ),
-    references: (providerId) => this.transport.request(customOps.references, { providerId }),
+    references: providerId =>
+      this.transport.request(customOps.references, { providerId }),
     listSiteModels: (input, signal) =>
       this.transport.request(customOps.listSiteModels, input, { signal }),
-    create: (draft) =>
-      this.customWrite((ctx) => this.transport.request(customOps.create, { ...draft, ...ctx })),
+    create: draft =>
+      this.customWrite(ctx =>
+        this.transport.request(customOps.create, { ...draft, ...ctx }),
+      ),
     edit: (providerId, draft) =>
-      this.customWrite((ctx) =>
+      this.customWrite(ctx =>
         this.transport.request(customOps.edit, { providerId, ...draft, ...ctx }),
       ),
     remove: (providerId, expectedRevision) =>
-      this.customWrite((ctx) =>
-        this.transport.request(customOps.remove, { providerId, expectedRevision, ...ctx }),
+      this.customWrite(ctx =>
+        this.transport.request(customOps.remove, {
+          providerId,
+          expectedRevision,
+          ...ctx,
+        }),
       ),
-    bindAccount: (binding) =>
-      this.customWrite((ctx) =>
+    bindAccount: binding =>
+      this.customWrite(ctx =>
         this.transport.request(customOps.bindAccount, { ...binding, ...ctx }),
       ),
   };
 }
 
-export function createGraphAgentService(baseUrl = window.location.origin): HttpGraphAgentService {
+export function createGraphAgentService(
+  baseUrl = window.location.origin,
+): HttpGraphAgentService {
   return new HttpGraphAgentService(new FetchServiceTransport({ baseUrl }));
 }

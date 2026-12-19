@@ -21,7 +21,12 @@ export class AppError extends Error {
   readonly code: AppErrorCode;
   readonly retryable: boolean;
 
-  constructor(code: AppErrorCode, message: string, retryable = false, options?: ErrorOptions) {
+  constructor(
+    code: AppErrorCode,
+    message: string,
+    retryable = false,
+    options?: ErrorOptions,
+  ) {
     super(message, options);
     this.name = "AppError";
     this.code = code;

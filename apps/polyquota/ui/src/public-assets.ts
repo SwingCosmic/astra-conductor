@@ -1,6 +1,8 @@
 function splitSuffix(value: string): [string, string] {
   const queryIndex = value.search(/[?#]/);
-  return queryIndex === -1 ? [value, ""] : [value.slice(0, queryIndex), value.slice(queryIndex)];
+  return queryIndex === -1
+    ? [value, ""]
+    : [value.slice(0, queryIndex), value.slice(queryIndex)];
 }
 
 function normalizeRelativePath(value: string): string {
@@ -12,7 +14,8 @@ function normalizeRelativePath(value: string): string {
   for (const segment of pathname.split("/")) {
     if (!segment || segment === ".") continue;
     if (segment === "..") {
-      if (!segments.length) throw new Error("Public asset paths cannot escape the public root");
+      if (!segments.length)
+        throw new Error("Public asset paths cannot escape the public root");
       segments.pop();
       continue;
     }

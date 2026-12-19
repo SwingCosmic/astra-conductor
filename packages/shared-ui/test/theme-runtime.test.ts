@@ -1,6 +1,9 @@
 import { whenThemeReady } from "../src/theme/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppearancePreference, IAppearanceService } from "@astra-conductor/contract/common";
+import type {
+  AppearancePreference,
+  IAppearanceService,
+} from "@astra-conductor/contract/common";
 import {
   DEFAULT_THEME_PREFERENCE,
   THEME_PRESETS,
@@ -26,11 +29,11 @@ import {
 function createMemoryStorage(initial: Record<string, string> = {}): StorageLike {
   const data = new Map<string, string>(Object.entries(initial));
   return {
-    getItem: (key) => data.get(key) ?? null,
+    getItem: key => data.get(key) ?? null,
     setItem: (key, value) => {
       data.set(key, value);
     },
-    removeItem: (key) => {
+    removeItem: key => {
       data.delete(key);
     },
   };
@@ -45,16 +48,20 @@ function createFakeMatchMedia(initialDark: boolean) {
       return matches;
     },
     onchange: null,
-    addEventListener: vi.fn((type: string, listener: EventListenerOrEventListenerObject) => {
-      if (type === "change" && typeof listener === "function") {
-        listeners.add(listener as (event: MediaQueryListEvent) => void);
-      }
-    }),
-    removeEventListener: vi.fn((type: string, listener: EventListenerOrEventListenerObject) => {
-      if (type === "change" && typeof listener === "function") {
-        listeners.delete(listener as (event: MediaQueryListEvent) => void);
-      }
-    }),
+    addEventListener: vi.fn(
+      (type: string, listener: EventListenerOrEventListenerObject) => {
+        if (type === "change" && typeof listener === "function") {
+          listeners.add(listener as (event: MediaQueryListEvent) => void);
+        }
+      },
+    ),
+    removeEventListener: vi.fn(
+      (type: string, listener: EventListenerOrEventListenerObject) => {
+        if (type === "change" && typeof listener === "function") {
+          listeners.delete(listener as (event: MediaQueryListEvent) => void);
+        }
+      },
+    ),
     addListener: vi.fn(),
     removeListener: vi.fn(),
     dispatchEvent: vi.fn(() => true),
@@ -87,7 +94,7 @@ describe("theme registry & runtime", () => {
   });
 
   it("exposes dynamic registry queries and product-aware previews for default themes only", async () => {
-    expect(THEME_PRESETS.map((preset) => preset.id)).toEqual([
+    expect(THEME_PRESETS.map(preset => preset.id)).toEqual([
       "default-light",
       "github-light",
       "one-light",
@@ -101,7 +108,7 @@ describe("theme registry & runtime", () => {
       "everforest-dark",
       "rose-pine-dark",
     ]);
-    expect(getThemesByScheme("light").map((preset) => preset.id)).toEqual([
+    expect(getThemesByScheme("light").map(preset => preset.id)).toEqual([
       "default-light",
       "github-light",
       "one-light",
@@ -109,7 +116,7 @@ describe("theme registry & runtime", () => {
       "vitesse-paper",
       "sakura-pink",
     ]);
-    expect(getThemesByScheme("dark").map((preset) => preset.id)).toEqual([
+    expect(getThemesByScheme("dark").map(preset => preset.id)).toEqual([
       "default-dark",
       "vscode-dark-2026",
       "catppuccin-mocha",
@@ -262,7 +269,11 @@ describe("theme registry & runtime", () => {
     };
     const media = createFakeMatchMedia(false);
     expect(() =>
-      initTheme({ product: "polyquota", storage: restrictedStorage, matchMedia: media.matchMedia }),
+      initTheme({
+        product: "polyquota",
+        storage: restrictedStorage,
+        matchMedia: media.matchMedia,
+      }),
     ).not.toThrow();
 
     setThemeMode("dark");
@@ -280,7 +291,12 @@ describe("theme registry & runtime", () => {
       save,
     };
 
-    initTheme({ product: "polyquota", storage, matchMedia: media.matchMedia, persistence });
+    initTheme({
+      product: "polyquota",
+      storage,
+      matchMedia: media.matchMedia,
+      persistence,
+    });
     const theme = useTheme();
 
     // In system (currently light) mode, selecting a dark theme saves darkTheme without leaving system mode
@@ -326,7 +342,7 @@ describe("theme registry & runtime", () => {
           darkTheme: "everforest-dark",
         },
       })),
-      savePreference: vi.fn(async (pref) => ({ ok: true as const, value: pref })),
+      savePreference: vi.fn(async pref => ({ ok: true as const, value: pref })),
     };
 
     const hydrated = await hydrateTheme(service);
@@ -337,13 +353,15 @@ describe("theme registry & runtime", () => {
     });
     await whenThemeReady();
     expect(document.documentElement.getAttribute("data-theme")).toBe("everforest-dark");
-    expect(JSON.parse(storage.getItem(getAppearanceStorageKey("graph-agent"))!)).toEqual(hydrated);
+    expect(JSON.parse(storage.getItem(getAppearanceStorageKey("graph-agent"))!)).toEqual(
+      hydrated,
+    );
 
     // Simulate slow hydration racing against a user mutation
     let resolveLoad!: (value: AppearancePreference) => void;
     const slowAdapter: AppearancePersistenceAdapter = {
       load: () =>
-        new Promise<AppearancePreference>((resolve) => {
+        new Promise<AppearancePreference>(resolve => {
           resolveLoad = resolve;
         }),
       save: vi.fn(async () => undefined),
@@ -369,8 +387,10 @@ describe("theme registry & runtime", () => {
       ).themeId,
     ).toBe("rose-pine-dark");
     expect(
-      resolveTheme({ mode: "light", lightTheme: "ayu-light", darkTheme: "default-dark" }, "dark")
-        .themeId,
+      resolveTheme(
+        { mode: "light", lightTheme: "ayu-light", darkTheme: "default-dark" },
+        "dark",
+      ).themeId,
     ).toBe("ayu-light");
   });
 });

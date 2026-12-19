@@ -78,7 +78,7 @@ describe("browser notification delivery", () => {
 
   it.each(["default", "denied", "unsupported"] as const)(
     "never prompts or reports success with %s permission",
-    (permission) => {
+    permission => {
       const { client, send, acknowledge } = setup();
       if (permission === "unsupported") vi.stubGlobal("Notification", undefined);
       else BrowserNotification.permission = permission;

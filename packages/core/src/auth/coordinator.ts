@@ -53,7 +53,9 @@ export class AuthCoordinator {
       }
       for (const method of catalogMethods) {
         if (!account.supportedMethods.includes(method)) {
-          throw new Error(`Auth facet ${descriptor.provider} is missing catalog method: ${method}`);
+          throw new Error(
+            `Auth facet ${descriptor.provider} is missing catalog method: ${method}`,
+          );
         }
       }
     }
@@ -88,15 +90,15 @@ export class AuthCoordinator {
     if (!account) {
       throw new AppError("validation", `尚未实现供应商接入：${found.provider}`);
     }
-    if (!found.offering.authMethods.some((item) => item.method === method)) {
+    if (!found.offering.authMethods.some(item => item.method === method)) {
       throw new AppError("validation", `接入点 ${offeringId} 不支持认证方式：${method}`);
     }
     // 授权选项是目录声明的动态字段：这里只交叉校验“键已声明”，取值语义
     // 留给供应商实现。
     const declaredOptions =
-      found.offering.authMethods.find((item) => item.method === method)?.options ?? [];
+      found.offering.authMethods.find(item => item.method === method)?.options ?? [];
     for (const key of Object.keys(options.options ?? {})) {
-      if (!declaredOptions.some((option) => option.key === key)) {
+      if (!declaredOptions.some(option => option.key === key)) {
         throw new AppError(
           "validation",
           `接入点 ${offeringId} 的认证方式 ${method} 未声明授权选项：${key}`,
@@ -150,7 +152,10 @@ export class AuthCoordinator {
     try {
       if (url) {
         if (!this.options.authorization)
-          throw new AppError("service-unavailable", "Authorization presentation is not registered");
+          throw new AppError(
+            "service-unavailable",
+            "Authorization presentation is not registered",
+          );
         await this.options.authorization.present({
           sessionId,
           offeringId,
@@ -187,7 +192,9 @@ export class AuthCoordinator {
           status: "pending",
           sessionId,
           interaction: "browser-callback",
-          ...(result.authorizationUrl ? { authorizationUrl: result.authorizationUrl } : {}),
+          ...(result.authorizationUrl
+            ? { authorizationUrl: result.authorizationUrl }
+            : {}),
         };
   }
 
@@ -227,7 +234,7 @@ export class AuthCoordinator {
   hasActiveSessions(): boolean {
     return (
       this.starting.size > 0 ||
-      [...this.sessions.values()].some((entry) =>
+      [...this.sessions.values()].some(entry =>
         ["pending", "finishing"].includes(entry.state.status),
       )
     );
@@ -242,7 +249,9 @@ export class AuthCoordinator {
   async drain(): Promise<void> {
     await Promise.allSettled([...this.starting]);
     await Promise.allSettled(
-      [...this.sessions.values()].flatMap((entry) => (entry.promise ? [entry.promise] : [])),
+      [...this.sessions.values()].flatMap(entry =>
+        entry.promise ? [entry.promise] : [],
+      ),
     );
     for (const entry of this.sessions.values()) clearTimeout(entry.timer);
     this.sessions.clear();
@@ -256,7 +265,7 @@ export class AuthCoordinator {
 
   private observe(entry: SessionEntry, operation: Promise<Account>): Promise<Account> {
     const result = operation.then(
-      (account) => {
+      account => {
         // A committed save wins a concurrent cancellation; never claim rollback.
         entry.state.account = account;
         this.settle(entry, "completed");
@@ -278,7 +287,11 @@ export class AuthCoordinator {
     entry.cancel();
   }
 
-  private settle(entry: SessionEntry, status: AuthSession["status"], error?: unknown): void {
+  private settle(
+    entry: SessionEntry,
+    status: AuthSession["status"],
+    error?: unknown,
+  ): void {
     clearTimeout(entry.timer);
     entry.state.status = status;
     this.release(entry);

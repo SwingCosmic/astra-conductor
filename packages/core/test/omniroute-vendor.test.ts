@@ -247,7 +247,11 @@ describe("vendored github usage leaf", () => {
       Response.json({
         copilot_plan: "max",
         quota_snapshots: {
-          premium_interactions: { entitlement: 20_000, remaining: 18_000, unlimited: false },
+          premium_interactions: {
+            entitlement: 20_000,
+            remaining: 18_000,
+            unlimited: false,
+          },
         },
       })) as typeof fetch);
 
@@ -284,7 +288,11 @@ describe("vendored github usage leaf", () => {
         copilot_plan: "individual",
         quota_reset_date: "2026-11-01T00:00:00Z",
         quota_snapshots: {
-          premium_interactions: { entitlement: 0, percent_remaining: 100, unlimited: false },
+          premium_interactions: {
+            entitlement: 0,
+            percent_remaining: 100,
+            unlimited: false,
+          },
           chat: { entitlement: 200, remaining: 200, unlimited: false },
           completions: { entitlement: 2000, remaining: 2000, unlimited: false },
         },

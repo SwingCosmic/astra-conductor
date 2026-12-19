@@ -50,20 +50,26 @@ export function toPublicUsage(snapshot: UsageSnapshot, offeringId: string): Publ
   if (!Array.isArray(value.groups)) {
     value.groups = [{ key: "default", displayName: null, quotas: value.quotas ?? [] }];
   }
-  value.groups = value.groups.map((group) => {
+  value.groups = value.groups.map(group => {
     const legacyGroup = group as typeof group & { title?: string | null };
     return {
       key: group.key,
       displayName: group.displayName ?? legacyGroup.title ?? null,
-      quotas: group.quotas.map((quota) => {
+      quotas: group.quotas.map(quota => {
         const legacyQuota = quota as typeof quota & { title?: string };
         const detail = typeof quota.detail === "string" ? quota.detail.trim() : "";
         return {
           key: quota.key,
           displayName: quota.displayName ?? legacyQuota.title ?? null,
           windowSeconds: quota.windowSeconds ?? null,
-          used: typeof quota.used === "number" && Number.isFinite(quota.used) ? quota.used : 0,
-          total: typeof quota.total === "number" && Number.isFinite(quota.total) ? quota.total : 0,
+          used:
+            typeof quota.used === "number" && Number.isFinite(quota.used)
+              ? quota.used
+              : 0,
+          total:
+            typeof quota.total === "number" && Number.isFinite(quota.total)
+              ? quota.total
+              : 0,
           remaining:
             typeof quota.remaining === "number" && Number.isFinite(quota.remaining)
               ? quota.remaining
@@ -93,7 +99,7 @@ export function toPublicUsage(snapshot: UsageSnapshot, offeringId: string): Publ
     value: String(extraValue),
     ...(Array.isArray(items)
       ? {
-          items: items.map((item) => ({
+          items: items.map(item => ({
             key: item.key,
             kind: item.kind,
             expiresAt: item.expiresAt ?? null,

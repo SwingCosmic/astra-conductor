@@ -28,23 +28,29 @@ export const polyQuotaOperations = {
   }),
   refreshAccount: apiOperation<{ accountId: string }, RefreshOutcomeDto>(
     "POST",
-    (input) => `${prefix}/accounts/${encodeURIComponent(input.accountId)}/refresh`,
+    input => `${prefix}/accounts/${encodeURIComponent(input.accountId)}/refresh`,
   ),
-  refreshAll: apiOperation<void, RefreshBatchOutcomeDto>("POST", `${prefix}/accounts/refresh-all`),
+  refreshAll: apiOperation<void, RefreshBatchOutcomeDto>(
+    "POST",
+    `${prefix}/accounts/refresh-all`,
+  ),
   getUsagePlanDetail: apiOperation<{ accountId: string }, PublicUsagePlanDetail | null>(
     "GET",
-    (input) => `${prefix}/accounts/${encodeURIComponent(input.accountId)}/plan-detail`,
+    input => `${prefix}/accounts/${encodeURIComponent(input.accountId)}/plan-detail`,
   ),
   redeemResetCredit: apiOperation<RedeemResetCreditRequest, RedeemResetCreditOutcomeDto>(
     "POST",
     `${prefix}/reset-credits/redeem`,
-    { body: (input) => input },
+    { body: input => input },
   ),
   saveSettings: apiOperation<Settings, void>("POST", `${prefix}/settings/save`, {
-    body: (input) => input,
+    body: input => input,
     voidResult: true,
   }),
-  getSystemStatus: apiOperation<void, PublicSystemStatus>("GET", `${prefix}/system-status`),
+  getSystemStatus: apiOperation<void, PublicSystemStatus>(
+    "GET",
+    `${prefix}/system-status`,
+  ),
 } as const;
 
 export const polyQuotaEventChannel: EventChannel<PolyQuotaChangedEvent> = {
@@ -60,7 +66,7 @@ export const polyQuotaEventChannel: EventChannel<PolyQuotaChangedEvent> = {
     return (
       event.scope === "polyquota" ||
       event.stamp?.scope === "polyquota" ||
-      !!event.stamps?.some((stamp) => stamp.scope === "polyquota") ||
+      !!event.stamps?.some(stamp => stamp.scope === "polyquota") ||
       (event.schemaVersion === POLYQUOTA_SCHEMA_VERSION && !event.stamp)
     );
   },
@@ -69,7 +75,7 @@ export const polyQuotaEventChannel: EventChannel<PolyQuotaChangedEvent> = {
       stamp?: { instanceId: string; revision: number };
       stamps?: { scope: string; instanceId: string; revision: number }[];
     };
-    const stamp = event.stamp ?? event.stamps?.find((item) => item.scope === "polyquota");
+    const stamp = event.stamp ?? event.stamps?.find(item => item.scope === "polyquota");
     return {
       schemaVersion: POLYQUOTA_SCHEMA_VERSION,
       instanceId: stamp?.instanceId ?? event.instanceId,

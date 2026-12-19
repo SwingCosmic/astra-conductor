@@ -136,19 +136,27 @@ function createStaticProviderRegistry(): ProviderRegistry {
     .value(CoreServices.callbackServer, { start: unavailable })
     .value(CoreServices.authorization, { present: async () => "awaiting-user" })
     .value(CoreServices.logger, silentLogger)
-    .value(CoreServices.vault, { load: unavailable, save: unavailable, saveAccount: unavailable });
+    .value(CoreServices.vault, {
+      load: unavailable,
+      save: unavailable,
+      saveAccount: unavailable,
+    });
   return new ProviderRegistry(createProviderContributions(services));
 }
 
 function hasTable(db: Database.Database, tableName: string): boolean {
   return Boolean(
-    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName),
+    db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+      .get(tableName),
   );
 }
 
 function tableColumns(db: Database.Database, tableName: string): Set<string> {
-  const rows = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
-  return new Set(rows.map((r) => r.name));
+  const rows = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{
+    name: string;
+  }>;
+  return new Set(rows.map(r => r.name));
 }
 
 function computeAccountIdentity(
@@ -185,7 +193,7 @@ function resolveBuiltinRouteRevision(
   protocol: string,
 ): string | null {
   const routes = resolveAccountRouteSummary(providers, account, providerId, offeringId);
-  return routes.find((item) => item.protocol === protocol)?.bindingRevision ?? null;
+  return routes.find(item => item.protocol === protocol)?.bindingRevision ?? null;
 }
 
 function resolveBuiltinFamilyRevision(
@@ -197,12 +205,14 @@ function resolveBuiltinFamilyRevision(
 ): string | null {
   const routes = resolveAccountRouteSummary(providers, account, providerId, offeringId);
   return (
-    routes.find((item) => item.protocolFamily === protocolFamily)?.familyBindingRevision ?? null
+    routes.find(item => item.protocolFamily === protocolFamily)?.familyBindingRevision ??
+    null
   );
 }
 
 function migrateRateCardScope(raw: unknown): { card: unknown; changed: boolean } {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { card: raw, changed: false };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return { card: raw, changed: false };
   const card = structuredClone(raw) as Record<string, unknown>;
   let changed = false;
   if (card.scope && typeof card.scope === "object" && !Array.isArray(card.scope)) {
@@ -237,7 +247,7 @@ function migrateModelPackProviderScope(
     const f = file as Record<string, unknown>;
     if (!Array.isArray(f.rateCards)) continue;
     let fileChanged = false;
-    f.rateCards = f.rateCards.map((item) => {
+    f.rateCards = f.rateCards.map(item => {
       const res = migrateRateCardScope(item);
       if (res.changed) fileChanged = true;
       return res.card;
@@ -255,7 +265,7 @@ function migrateModelPackProviderScope(
     }
   }
   if (!changed) return null;
-  copy.manifest = (copy.files as Record<string, unknown>[]).map((f) => ({
+  copy.manifest = (copy.files as Record<string, unknown>[]).map(f => ({
     path: f.path,
     sha256: f.sha256,
   }));
@@ -408,9 +418,13 @@ function inspectAccounts(db: Database.Database) {
             : "available",
         publicMetadata,
         createdAt:
-          typeof observed.createdAt === "string" ? observed.createdAt : "1970-01-01T00:00:00.000Z",
+          typeof observed.createdAt === "string"
+            ? observed.createdAt
+            : "1970-01-01T00:00:00.000Z",
         updatedAt:
-          typeof observed.updatedAt === "string" ? observed.updatedAt : "1970-01-01T00:00:00.000Z",
+          typeof observed.updatedAt === "string"
+            ? observed.updatedAt
+            : "1970-01-01T00:00:00.000Z",
       });
       if (nextProviderId !== row.provider_id || nextOfferingId !== row.offering_id) {
         accounts.push({ accountId: row.account_id, nextProviderId, nextOfferingId });
@@ -517,7 +531,8 @@ function inspectModelConfigs(
   return { modelConfigs, allConfigsAfter, migratedConfigById };
 }
 function inspectRateCards(db: Database.Database) {
-  const rateCards: Array<{ rateCardId: string; revision: string; nextCardJson: string }> = [];
+  const rateCards: Array<{ rateCardId: string; revision: string; nextCardJson: string }> =
+    [];
   if (hasTable(db, "model_rate_cards")) {
     const rows = db
       .prepare(
@@ -561,7 +576,9 @@ function inspectCatalogs(
     catalogsHaveProviderId = cols.has("provider_id") && cols.has("protocol_family_id");
     if (catalogsAreUnified) {
       const rows = db
-        .prepare("SELECT visibility_ref, provider_id, offering_id, account_id FROM model_catalogs")
+        .prepare(
+          "SELECT visibility_ref, provider_id, offering_id, account_id FROM model_catalogs",
+        )
         .all() as GraphCatalogRow[];
       for (const row of rows) {
         if (
@@ -620,7 +637,8 @@ function inspectCatalogs(
   return { catalogs, catalogsHaveProviderId, catalogsAreUnified };
 }
 function inspectModelPacks(db: Database.Database) {
-  const packs: Array<{ revision: string; nextDigest: string; nextContentJson: string }> = [];
+  const packs: Array<{ revision: string; nextDigest: string; nextContentJson: string }> =
+    [];
   if (hasTable(db, "model_packs")) {
     const rows = db
       .prepare("SELECT revision, digest, content_json FROM model_packs ORDER BY revision")
@@ -645,8 +663,10 @@ function inspectModelState(
   accountMap: ReadonlyMap<string, Account>,
   migratedConfigById: ReturnType<typeof inspectModelConfigs>["migratedConfigById"],
 ) {
-  let modelStateUpdate: { selectedConfigId: number; nextBindingRevision: string | null } | null =
-    null;
+  let modelStateUpdate: {
+    selectedConfigId: number;
+    nextBindingRevision: string | null;
+  } | null = null;
   if (hasTable(db, "model_state")) {
     const stateCols = tableColumns(db, "model_state");
     if (stateCols.has("selected_config_id") && stateCols.has("binding_revision")) {
@@ -713,7 +733,12 @@ function inspectGraphSqlite(
       accountMap,
     );
     const packs = inspectModelPacks(db);
-    const modelStateUpdate = inspectModelState(db, providers, accountMap, migratedConfigById);
+    const modelStateUpdate = inspectModelState(
+      db,
+      providers,
+      accountMap,
+      migratedConfigById,
+    );
     let clearProjectionCache = false;
     if (hasTable(db, "business_cache")) {
       const countRow = db
@@ -765,7 +790,11 @@ function inspectPrivateBusinessFile(
   readonly pendingWithoutCipher: boolean;
 } {
   if (!existsSync(privateBusinessPath)) {
-    return { credentialIndices: [], hasLegacyAccounts: false, pendingWithoutCipher: false };
+    return {
+      credentialIndices: [],
+      hasLegacyAccounts: false,
+      pendingWithoutCipher: false,
+    };
   }
   const raw = JSON.parse(readFileSync(privateBusinessPath, "utf8")) as StoredPrivateFile;
   const credentialIndices: number[] = [];
@@ -973,8 +1002,11 @@ export function createGraphAgentUpgradePlan<TActivated>(
             (options.hasPrivateStorage && existsSync(sharedBinding.vaultDirectory)) ||
             (!options.hasPrivateStorage &&
               existsSync(sharedBinding.vaultDirectory) &&
-              (await options.host.inspect().catch(() => ({ installState: "not-installed" })))
-                .installState === "installed");
+              (
+                await options.host
+                  .inspect()
+                  .catch(() => ({ installState: "not-installed" }))
+              ).installState === "installed");
           if (shouldBlock) {
             return {
               businessDataVersion: resolved.version,
@@ -1003,7 +1035,10 @@ export function createGraphAgentUpgradePlan<TActivated>(
         });
       }
       if (existsSync(appSettingsPath)) {
-        backupFiles.push({ sourcePath: appSettingsPath, relativeName: "app-settings.json" });
+        backupFiles.push({
+          sourcePath: appSettingsPath,
+          relativeName: "app-settings.json",
+        });
       }
       if (existsSync(privateBusinessPath)) {
         backupFiles.push({
@@ -1041,16 +1076,23 @@ export function createGraphAgentUpgradePlan<TActivated>(
         existsSync(privateBusinessPath) &&
         (privateCredentialIndices.length > 0 || privateHasLegacyAccounts)
       ) {
-        const raw = JSON.parse(readFileSync(privateBusinessPath, "utf8")) as StoredPrivateFile;
+        const raw = JSON.parse(
+          readFileSync(privateBusinessPath, "utf8"),
+        ) as StoredPrivateFile;
         if (privateCredentialIndices.length > 0) {
           if (!options.cipher) {
-            throw new AppError("secure-storage", "系统安全存储不可用，无法升级私有凭据密文");
+            throw new AppError(
+              "secure-storage",
+              "系统安全存储不可用，无法升级私有凭据密文",
+            );
           }
           const timestamp = now().toISOString();
           for (let i = 0; i < privateCredentialIndices.length; i++) {
             const idx = privateCredentialIndices[i]!;
             const cred = raw.credentials![idx]!;
-            const decrypted = await options.cipher.decrypt(Buffer.from(cred.ciphertext, "base64"));
+            const decrypted = await options.cipher.decrypt(
+              Buffer.from(cred.ciphertext, "base64"),
+            );
             const envelope = JSON.parse(decrypted.plaintext) as CredentialEnvelope;
             const nextProvider = canonicalizeProviderId(envelope.provider);
             const nextEnvelope: CredentialEnvelope = {
@@ -1065,10 +1107,17 @@ export function createGraphAgentUpgradePlan<TActivated>(
               : nextProvider;
             cred.dataVersion = CURRENT_CREDENTIAL_DATA_VERSION;
             cred.updatedAt = timestamp;
-            ctx.reportProgress(`正在升级私有凭据 (${i + 1}/${privateCredentialIndices.length})`, 1);
+            ctx.reportProgress(
+              `正在升级私有凭据 (${i + 1}/${privateCredentialIndices.length})`,
+              1,
+            );
           }
         }
-        if (privateHasLegacyAccounts && raw.version === 1 && Array.isArray(raw.accounts)) {
+        if (
+          privateHasLegacyAccounts &&
+          raw.version === 1 &&
+          Array.isArray(raw.accounts)
+        ) {
           for (const acc of raw.accounts) {
             if (typeof acc.provider === "string") {
               acc.provider = canonicalizeProviderId(acc.provider);
@@ -1157,7 +1206,10 @@ export function createGraphAgentUpgradePlan<TActivated>(
                     observed_json: string;
                   }>;
                   for (const src of sources) {
-                    const parsed = JSON.parse(src.observed_json) as Record<string, unknown>;
+                    const parsed = JSON.parse(src.observed_json) as Record<
+                      string,
+                      unknown
+                    >;
                     let changed = false;
                     if (typeof parsed.provider === "string") {
                       const nextP = canonicalizeProviderId(parsed.provider);
@@ -1307,16 +1359,20 @@ export function createGraphAgentUpgradePlan<TActivated>(
           reportStep("正在升级模型目录缓存", sqlitePlan.catalogs.length);
         if (sqlitePlan.packs.length > 0)
           reportStep("正在升级外部模型预置包", sqlitePlan.packs.length);
-        if (sqlitePlan.modelStateUpdate) ctx.reportProgress("正在更新默认测试模型状态…", 1);
-        if (sqlitePlan.clearProjectionCache) ctx.reportProgress("正在清理旧版投影缓存…", 1);
+        if (sqlitePlan.modelStateUpdate)
+          ctx.reportProgress("正在更新默认测试模型状态…", 1);
+        if (sqlitePlan.clearProjectionCache)
+          ctx.reportProgress("正在清理旧版投影缓存…", 1);
       }
 
       // 3. Upgrade app-settings.json atomically (preserving provider.kimi.deviceId).
       if (appSettingRenames.length > 0 && existsSync(appSettingsPath)) {
-        const raw = JSON.parse(readFileSync(appSettingsPath, "utf8")) as StoredPrivateFile;
+        const raw = JSON.parse(
+          readFileSync(appSettingsPath, "utf8"),
+        ) as StoredPrivateFile;
         if (Array.isArray(raw.settings)) {
           const existingKeys = new Set(raw.settings.map(([k]) => k));
-          const renameMap = new Map(appSettingRenames.map((r) => [r.oldKey, r.nextKey]));
+          const renameMap = new Map(appSettingRenames.map(r => [r.oldKey, r.nextKey]));
           const nextSettings: Array<[string, unknown]> = [];
           for (const [key, value] of raw.settings) {
             const targetKey = renameMap.get(key);
@@ -1330,7 +1386,10 @@ export function createGraphAgentUpgradePlan<TActivated>(
           raw.settings = nextSettings;
           writeFileAtomically(appSettingsPath, JSON.stringify(raw));
           for (let i = 0; i < appSettingRenames.length; i++) {
-            ctx.reportProgress(`正在升级应用设置 (${i + 1}/${appSettingRenames.length})`, 1);
+            ctx.reportProgress(
+              `正在升级应用设置 (${i + 1}/${appSettingRenames.length})`,
+              1,
+            );
           }
         }
       }
@@ -1351,7 +1410,7 @@ export function createGraphAgentUpgradePlan<TActivated>(
         if (!brokerClient || brokerTargets.length === 0) return;
         await upgradeSharedBrokerCredentials(brokerClient, brokerTargets, {
           providers,
-          onProgress: (label) => ctx.reportProgress(label, 1),
+          onProgress: label => ctx.reportProgress(label, 1),
         });
       } finally {
         closeBroker();
@@ -1362,7 +1421,9 @@ export function createGraphAgentUpgradePlan<TActivated>(
         options.directory,
         {
           businessDataVersion: CURRENT_BUSINESS_DATA_VERSION,
-          ...(pendingPrivateWithoutCipher ? { pendingPrivateCredentialUpgrade: true } : {}),
+          ...(pendingPrivateWithoutCipher
+            ? { pendingPrivateCredentialUpgrade: true }
+            : {}),
         },
         now,
       );
@@ -1372,7 +1433,9 @@ export function createGraphAgentUpgradePlan<TActivated>(
         options.directory,
         {
           businessDataVersion: CURRENT_BUSINESS_DATA_VERSION,
-          ...(pendingPrivateWithoutCipher ? { pendingPrivateCredentialUpgrade: true } : {}),
+          ...(pendingPrivateWithoutCipher
+            ? { pendingPrivateCredentialUpgrade: true }
+            : {}),
         },
         now,
       );

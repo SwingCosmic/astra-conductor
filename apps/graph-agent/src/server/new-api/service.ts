@@ -76,7 +76,8 @@ function usage(result: Record<string, unknown>): NewApiUsage {
     totalGranted: integer(data.total_granted),
     totalUsed: integer(data.total_used),
     totalAvailable: integer(data.total_available),
-    unlimitedQuota: typeof data.unlimited_quota === "boolean" ? data.unlimited_quota : null,
+    unlimitedQuota:
+      typeof data.unlimited_quota === "boolean" ? data.unlimited_quota : null,
     expiresAt: integer(data.expires_at),
     userQuota: user && {
       totalUsed: integer(user.total_used),
@@ -86,7 +87,11 @@ function usage(result: Record<string, unknown>): NewApiUsage {
 }
 
 const pageSize = 20;
-function keyPage(result: Record<string, unknown>, page: number, secrets: string[]): NewApiKeyPage {
+function keyPage(
+  result: Record<string, unknown>,
+  page: number,
+  secrets: string[],
+): NewApiKeyPage {
   if (result.success !== true) return invalid();
   const data = record(result.data);
   const total = integer(data.total);
@@ -105,7 +110,7 @@ function keyPage(result: Record<string, unknown>, page: number, secrets: string[
       value.length > 128 ||
       /[\x00-\x1f\x7f]/.test(value) ||
       /(?:sk-|nap_)[a-z\d_-]+/i.test(value) ||
-      secrets.some((key) => key && value.includes(key)) ||
+      secrets.some(key => key && value.includes(key)) ||
       (typeof fieldKey === "string" && fieldKey && value.includes(fieldKey))
     )
       return "";
@@ -115,7 +120,7 @@ function keyPage(result: Record<string, unknown>, page: number, secrets: string[
     page,
     pageSize,
     total,
-    items: data.items.map((value) => {
+    items: data.items.map(value => {
       const item = record(value);
       const id = integer(item.id);
       if (id === null || id < 1) return invalid();
@@ -142,8 +147,11 @@ export class NewApiService {
     if (!site || sites.revision(input.providerId) !== input.expectedProviderRevision)
       return stale();
     const routes = sites.routes(input.providerId, input.offeringId);
-    if (!routes?.length || routes.some((route) => route.baseUrl !== site + "/v1"))
-      throw new AppError("validation", "New API 接入点的所有推理路由必须使用本站的 /v1 地址");
+    if (!routes?.length || routes.some(route => route.baseUrl !== site + "/v1"))
+      throw new AppError(
+        "validation",
+        "New API 接入点的所有推理路由必须使用本站的 /v1 地址",
+      );
     const url = new URL(site);
     if (
       url.protocol !== "https:" &&
@@ -181,7 +189,11 @@ export class NewApiService {
     return this.options.mutations.run(async () => {
       const site = this.site(input);
       const stop = new AbortController();
-      const combined = AbortSignal.any([signal, stop.signal, AbortSignal.timeout(20_000)]);
+      const combined = AbortSignal.any([
+        signal,
+        stop.signal,
+        AbortSignal.timeout(20_000),
+      ]);
       const check = () => {
         if (combined.aborted)
           throw stop.signal.reason instanceof AppError
@@ -190,7 +202,7 @@ export class NewApiService {
         if (this.site(input) !== site) stale();
         checkBinding?.();
       };
-      const unwatch = this.options.watch(check, (error) => stop.abort(error));
+      const unwatch = this.options.watch(check, error => stop.abort(error));
       try {
         check();
         return await operation({ site, signal: combined, check });
@@ -225,9 +237,11 @@ export class NewApiService {
     return this.atSite(
       input,
       signal,
-      async (call) => {
+      async call => {
         const snapshot = await this.options.providers.getSnapshot();
-        const connection = snapshot.connections.find((row) => row.accountId === input.accountId);
+        const connection = snapshot.connections.find(
+          row => row.accountId === input.accountId,
+        );
         if (
           !connection?.routes?.length ||
           connection.recordRevision !== input.expectedRecordRevision
@@ -245,7 +259,8 @@ export class NewApiService {
           envelope.authMethod !== "api-key" ||
           !key ||
           !envelope.credentialBindingRevision ||
-          envelope.credentialBindingRevision !== account.publicMetadata.credentialBindingRevision
+          envelope.credentialBindingRevision !==
+            account.publicMetadata.credentialBindingRevision
         )
           return stale();
         return operation({
@@ -259,7 +274,12 @@ export class NewApiService {
     );
   }
 
-  private async request(url: string, method: "GET" | "POST", token: string, signal: AbortSignal) {
+  private async request(
+    url: string,
+    method: "GET" | "POST",
+    token: string,
+    signal: AbortSignal,
+  ) {
     let response: Response;
     try {
       response = await this.options.http.fetch(url, {
@@ -294,11 +314,15 @@ export class NewApiService {
     });
   }
   listKeys(input: NewApiListKeysRequest, signal: AbortSignal) {
-    return this.run(input, true, signal, (state) =>
+    return this.run(input, true, signal, state =>
       this.listPage(state, input, [state.key, state.key.replace(/^sk-/, "")]),
     );
   }
-  private async listPage(call: SiteCall, input: NewApiOfferingKeysRequest, secrets: string[] = []) {
+  private async listPage(
+    call: SiteCall,
+    input: NewApiOfferingKeysRequest,
+    secrets: string[] = [],
+  ) {
     const result = await this.request(
       call.site + "/api/token/?p=" + input.page + "&page_size=" + pageSize,
       "GET",
@@ -336,13 +360,13 @@ export class NewApiService {
       throw new AppError("permission", "当前凭据后端不允许创建账号");
   }
   listOfferingKeys(input: NewApiOfferingKeysRequest, signal: AbortSignal) {
-    return this.atSite(input, signal, async (call) => {
+    return this.atSite(input, signal, async call => {
       await this.allowCreate(call);
       return this.listPage(call, input);
     });
   }
   createAccountWithKey(input: NewApiCreateAccountRequest, signal: AbortSignal) {
-    return this.atSite(input, signal, async (call) => {
+    return this.atSite(input, signal, async call => {
       await this.allowCreate(call);
       const reservation = this.options.reserveCreation(input, call.site);
       const existing = async () => {
@@ -364,7 +388,8 @@ export class NewApiService {
         throw new AppError("validation", "账号名称不能包含 API Key");
       return this.options.sites.withNewApiSite(input.providerId, async () => {
         await this.allowCreate(call);
-        if (this.options.reserveCreation(input, call.site).knownAccount) return existing();
+        if (this.options.reserveCreation(input, call.site).knownAccount)
+          return existing();
         return this.options.providers.createConnection({
           providerId: input.providerId,
           offeringId: input.offeringId,
@@ -377,7 +402,7 @@ export class NewApiService {
     });
   }
   selectKey(input: NewApiSelectKeyRequest, signal: AbortSignal) {
-    return this.run(input, true, signal, async (call) => {
+    return this.run(input, true, signal, async call => {
       const apiKey = await this.reveal(call, input);
       const { check, displayName, routes } = call;
       await this.options.sites.withNewApiSite(input.providerId, async () => {
@@ -390,10 +415,10 @@ export class NewApiService {
           routes: [],
           apiKey,
         });
-        const active = new Set(saved.routes.map((r) => r.bindingRevision));
+        const active = new Set(saved.routes.map(r => r.bindingRevision));
         this.options.retireCatalogs(
           input,
-          routes.filter((r) => !active.has(r.bindingRevision)),
+          routes.filter(r => !active.has(r.bindingRevision)),
         );
       });
     });

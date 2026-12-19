@@ -17,7 +17,7 @@ import { join, relative, sep } from "node:path";
 
 const rootPath = fileURLToPath(new URL("../resources/model-presets/", import.meta.url));
 const checkOnly = process.argv.includes("--check");
-const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const shardPathPattern = /^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.json$/;
 
 // ── 扫描数据分片(parameters/、families/ 各一层)────────────────────────────
@@ -41,7 +41,7 @@ if (previous.schemaVersion !== 2)
   throw new Error(`manifest.schemaVersion 无效:${previous.schemaVersion}`);
 
 // ── 逐片计算规范化摘要(键序与 validateModelPack 一致)──────────────────────
-const contentsOf = (raw) => ({
+const contentsOf = raw => ({
   presets: Array.isArray(raw.presets) ? raw.presets : [],
   ...(raw.families !== undefined && { families: raw.families }),
   ...(raw.templates !== undefined && { templates: raw.templates }),
@@ -53,7 +53,7 @@ const entries = [];
 for (const path of discovered) {
   const raw = JSON.parse(readFileSync(join(rootPath, path), "utf8"));
   const unknown = Object.keys(raw).filter(
-    (k) => !["presets", "families", "templates", "sources", "rateCards"].includes(k),
+    k => !["presets", "families", "templates", "sources", "rateCards"].includes(k),
   );
   if (unknown.length) throw new Error(`${path} 含未知键:${unknown.join(", ")}`);
   if (!Array.isArray(raw.presets ?? []) && raw.presets !== undefined)
@@ -63,9 +63,9 @@ for (const path of discovered) {
   entries.push({ path, sha256: digest(contentsOf(raw)) });
 }
 
-const before = new Map(previous.files.map((e) => [e.path, e.sha256]));
-const after = new Map(entries.map((e) => [e.path, e.sha256]));
-const dropped = [...before.keys()].filter((path) => !after.has(path));
+const before = new Map(previous.files.map(e => [e.path, e.sha256]));
+const after = new Map(entries.map(e => [e.path, e.sha256]));
+const dropped = [...before.keys()].filter(path => !after.has(path));
 if (dropped.length) console.log(`移除已消失的分片条目:${dropped.join(", ")}`);
 
 let changed = dropped.length > 0 || before.size !== after.size;

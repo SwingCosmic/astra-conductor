@@ -46,28 +46,40 @@ const activeIndex = ref(0);
 const popoverStyle = ref<Record<string, string>>({});
 const popoverId = useId();
 
-const currentProduct = computed<ProductThemeScope>(() => props.product ?? theme.product.value);
+const currentProduct = computed<ProductThemeScope>(
+  () => props.product ?? theme.product.value,
+);
 const activeModeOption = computed<ModeOption>(
-  () => MODE_OPTIONS.find((item) => item.value === theme.preference.value.mode) ?? MODE_OPTIONS[0]!,
+  () =>
+    MODE_OPTIONS.find(item => item.value === theme.preference.value.mode) ??
+    MODE_OPTIONS[0]!,
 );
 const activePreset = computed(
-  () => getThemePreset(theme.activeThemeId.value, props.presets) ?? theme.activePreset.value,
+  () =>
+    getThemePreset(theme.activeThemeId.value, props.presets) ?? theme.activePreset.value,
 );
-const activePreview = computed(() => getThemePreview(activePreset.value, currentProduct.value));
+const activePreview = computed(() =>
+  getThemePreview(activePreset.value, currentProduct.value),
+);
 
 const triggerAriaLabel = computed(
-  () => `外观模式：${activeModeOption.value.label}（当前主题：${activePreset.value.label}）`,
+  () =>
+    `外观模式：${activeModeOption.value.label}（当前主题：${activePreset.value.label}）`,
 );
 
 function syncActiveIndex() {
-  const index = MODE_OPTIONS.findIndex((item) => item.value === theme.preference.value.mode);
+  const index = MODE_OPTIONS.findIndex(
+    item => item.value === theme.preference.value.mode,
+  );
   activeIndex.value = index >= 0 ? index : 0;
 }
 
 function getMenuItems(): HTMLButtonElement[] {
   if (!menuRef.value) return [];
   return Array.from(
-    menuRef.value.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"], [role="menuitem"]'),
+    menuRef.value.querySelectorAll<HTMLButtonElement>(
+      '[role="menuitemradio"], [role="menuitem"]',
+    ),
   );
 }
 
@@ -123,7 +135,7 @@ function focusActiveItem() {
   buttons[activeIndex.value]?.focus();
 }
 
-watch(open, async (isOpen) => {
+watch(open, async isOpen => {
   if (!isOpen) {
     detachPositionListeners();
     return;
@@ -234,16 +246,14 @@ onBeforeUnmount(() => {
       :aria-expanded="open"
       :aria-controls="popoverId"
       @click="toggle"
-      @keydown="onTriggerKeydown"
-    >
+      @keydown="onTriggerKeydown">
       <AppIcon :name="activeModeOption.icon" :size="15" class="theme-quick-mode-icon" />
       <span class="theme-quick-label">{{ activeModeOption.label }}</span>
       <AppIcon
         name="chevron-down"
         :size="13"
         class="theme-quick-chevron"
-        :class="{ 'is-open': open }"
-      />
+        :class="{ 'is-open': open }" />
     </button>
 
     <div
@@ -254,8 +264,7 @@ onBeforeUnmount(() => {
       role="menu"
       aria-label="外观模式"
       :style="popoverStyle"
-      @keydown="onPopoverKeydown"
-    >
+      @keydown="onPopoverKeydown">
       <div class="theme-quick-list">
         <button
           v-for="(option, index) in MODE_OPTIONS"
@@ -271,16 +280,14 @@ onBeforeUnmount(() => {
           :data-mode="option.value"
           @mouseenter="activeIndex = index"
           @click="handleSelectMode(option.value)"
-          @keydown="onModeItemKeydown(option.value, $event)"
-        >
+          @keydown="onModeItemKeydown(option.value, $event)">
           <AppIcon :name="option.icon" :size="15" class="theme-quick-item-icon" />
           <span class="theme-quick-item-label">{{ option.label }}</span>
           <AppIcon
             v-if="option.value === theme.preference.value.mode"
             name="check"
             :size="14"
-            class="theme-quick-check"
-          />
+            class="theme-quick-check" />
         </button>
       </div>
 
@@ -292,8 +299,7 @@ onBeforeUnmount(() => {
               backgroundColor: activePreview.accent,
               boxShadow: `0 0 0 2px ${activePreview.canvas}`,
             }"
-            aria-hidden="true"
-          />
+            aria-hidden="true" />
           <div class="theme-quick-current-copy">
             <span class="theme-quick-current-caption">当前主题</span>
             <strong class="theme-quick-current-name">{{ activePreset.label }}</strong>
@@ -308,8 +314,7 @@ onBeforeUnmount(() => {
           :class="{ 'is-active': activeIndex === MODE_OPTIONS.length }"
           @mouseenter="activeIndex = MODE_OPTIONS.length"
           @click="handleOpenThemeSettings"
-          @keydown="onChangeThemeKeydown"
-        >
+          @keydown="onChangeThemeKeydown">
           <span>更换主题</span>
           <AppIcon name="chevron-right" :size="13" />
         </button>

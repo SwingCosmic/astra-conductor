@@ -76,7 +76,9 @@ describe("StartupGate", () => {
     expect(wrapper.find(".home-shell").exists()).toBe(false);
     expect(wrapper.find(".startup-upgrade-overlay").exists()).toBe(true);
 
-    const switchBtn = wrapper.findAll("button").find((b) => b.text().trim() === "切换到内置存储")!;
+    const switchBtn = wrapper
+      .findAll("button")
+      .find(b => b.text().trim() === "切换到内置存储")!;
     await switchBtn.trigger("click");
     expect(wrapper.find(".recovery-view").exists()).toBe(true);
 
@@ -99,7 +101,7 @@ describe("StartupGate", () => {
         }),
       ),
       retry: vi.fn(),
-      subscribe: vi.fn((cb) => {
+      subscribe: vi.fn(cb => {
         listener = cb;
         return () => {
           listener = undefined;
@@ -131,7 +133,9 @@ describe("StartupGate", () => {
     vi.useFakeTimers();
     mockReducedMotion(true);
 
-    const exit = vi.fn(async (): Promise<ServiceResult<void>> => ({ ok: true, value: undefined }));
+    const exit = vi.fn(
+      async (): Promise<ServiceResult<void>> => ({ ok: true, value: undefined }),
+    );
     const service: IStartupUpgradeService = {
       getStatus: vi.fn(
         async (): Promise<ServiceResult<StartupUpgradeStatus>> => ({
@@ -168,7 +172,7 @@ describe("StartupGate", () => {
     expect(wrapper.get('[role="alert"]').text()).toContain("首屏快照加载失败");
 
     // Retry re-runs prepare without calling backend retry
-    const retryBtn = wrapper.findAll("button").find((b) => b.text().trim() === "重试")!;
+    const retryBtn = wrapper.findAll("button").find(b => b.text().trim() === "重试")!;
     await retryBtn.trigger("click");
     await flushPromises();
 

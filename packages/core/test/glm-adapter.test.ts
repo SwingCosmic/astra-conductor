@@ -19,7 +19,9 @@ class FakeCipher implements CredentialCipherPort {
     return Buffer.from(plaintext);
   }
 
-  async decrypt(ciphertext: Uint8Array): Promise<{ plaintext: string; shouldReEncrypt: boolean }> {
+  async decrypt(
+    ciphertext: Uint8Array,
+  ): Promise<{ plaintext: string; shouldReEncrypt: boolean }> {
     return { plaintext: Buffer.from(ciphertext).toString(), shouldReEncrypt: false };
   }
 }
@@ -90,7 +92,8 @@ describe("GLM Coding Plan adapter", () => {
         method: init?.method ?? "GET",
         body: typeof init?.body === "string" ? init.body : null,
       });
-      if (url.endsWith("/use")) return Response.json({ success: true, code: 200, data: {} });
+      if (url.endsWith("/use"))
+        return Response.json({ success: true, code: 200, data: {} });
       return url.includes("customer-package-reset") ? resetResponse() : quotaResponse();
     };
     const adapter = new GlmAdapter(httpServices(fetchImpl, { now: () => now }));
@@ -118,15 +121,15 @@ describe("GLM Coding Plan adapter", () => {
     };
     const snapshot = await adapter.fetchUsage(account, envelope);
 
-    expect(requests.map((request) => request.url)).toContain(
+    expect(requests.map(request => request.url)).toContain(
       "https://open.bigmodel.cn/api/monitor/usage/quota/limit",
     );
-    expect(requests.some((request) => request.url.includes("/list?targetType=PERSONAL"))).toBe(
-      true,
-    );
-    expect(requests.every((request) => request.authorization === "Bearer china-secret-key")).toBe(
-      true,
-    );
+    expect(
+      requests.some(request => request.url.includes("/list?targetType=PERSONAL")),
+    ).toBe(true);
+    expect(
+      requests.every(request => request.authorization === "Bearer china-secret-key"),
+    ).toBe(true);
     expect(snapshot.plan).toBe("Glm Coding Pro");
     // [astra] 偏差特征：归一化标识（TitleCase 改写 + 去 "Plan" 后缀）之外的
     // 上游原始 planName 附带为 rawPlanLabel，仅目录未命中时作展示回退。
@@ -147,7 +150,7 @@ describe("GLM Coding Plan adapter", () => {
     });
 
     await adapter.redeemResetCard(account, envelope, { kind: "item", itemId: "3" });
-    const redemption = requests.find((request) => request.url.endsWith("/use"));
+    const redemption = requests.find(request => request.url.endsWith("/use"));
     expect(redemption).toMatchObject({
       url: "https://open.bigmodel.cn/api/biz/customer-package-reset/use",
       authorization: "Bearer china-secret-key",
@@ -178,7 +181,7 @@ describe("GLM Coding Plan adapter", () => {
   it("drops the MCP monthly meter when the plan reports no allotment for it", async () => {
     // 计划未包含 MCP 月度窗口时 TIME_LIMIT 无 usage/total，剩余按 0 计——
     // 无额度却带百分比读数的表不进快照，避免 0% 误报。
-    const fetchImpl: typeof fetch = async (input) => {
+    const fetchImpl: typeof fetch = async input => {
       const url = String(input);
       if (url.includes("customer-package-reset")) return resetResponse();
       return Response.json({
@@ -233,14 +236,17 @@ describe("GLM Coding Plan adapter", () => {
       accountId: account.id,
     });
 
-    expect(snapshot.groups[0]?.quotas.map((quota) => quota.key)).toEqual(["session", "weekly"]);
-    expect(snapshot.groups[0]?.quotas.every((quota) => quota.total > 0)).toBe(true);
+    expect(snapshot.groups[0]?.quotas.map(quota => quota.key)).toEqual([
+      "session",
+      "weekly",
+    ]);
+    expect(snapshot.groups[0]?.quotas.every(quota => quota.total > 0)).toBe(true);
   });
 
   it("keeps international accounts separate and rejects invalid keys", async () => {
     const urls: string[] = [];
     const adapter = new GlmAdapter(
-      httpServices(async (input) => {
+      httpServices(async input => {
         const url = String(input);
         urls.push(url);
         if (url.includes("customer-package-reset")) return resetResponse();
@@ -248,7 +254,10 @@ describe("GLM Coding Plan adapter", () => {
       }),
     );
     const china = await adapter.createProvisioning("shared-key", "bigmodel-coding-plan");
-    const international = await adapter.createProvisioning("shared-key", "zai-coding-plan");
+    const international = await adapter.createProvisioning(
+      "shared-key",
+      "zai-coding-plan",
+    );
     const imported = await adapter.createProvisioning(
       "imported-key",
       "bigmodel-coding-plan",
@@ -262,7 +271,9 @@ describe("GLM Coding Plan adapter", () => {
     expect(international.publicMetadata).toEqual({});
     expect(urls).toContain("https://api.z.ai/api/monitor/usage/quota/limit");
 
-    const invalid = new GlmAdapter(httpServices(async () => new Response("", { status: 401 })));
+    const invalid = new GlmAdapter(
+      httpServices(async () => new Response("", { status: 401 })),
+    );
     await expect(
       invalid.createProvisioning("bad-key", "bigmodel-coding-plan"),
     ).rejects.toMatchObject({
@@ -283,11 +294,16 @@ describe("GLM Coding Plan adapter", () => {
       () => "glm-1",
     );
     const adapter = new GlmAdapter(
-      httpServices(async (input) =>
-        String(input).includes("customer-package-reset") ? resetResponse() : quotaResponse(),
+      httpServices(async input =>
+        String(input).includes("customer-package-reset")
+          ? resetResponse()
+          : quotaResponse(),
       ),
     );
-    const input = await adapter.createProvisioning("private-key-value", "bigmodel-coding-plan");
+    const input = await adapter.createProvisioning(
+      "private-key-value",
+      "bigmodel-coding-plan",
+    );
     const first = await provisioner.save(input);
     const second = await provisioner.save(input);
     expect(second.id).toBe(first.id);

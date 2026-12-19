@@ -77,8 +77,10 @@ describe("model pricing", () => {
     rule.applyTo = "accountBillingCycle";
     expect(estimateCharge(graduated, { meters }).status).toBe("unknown");
     expect(
-      estimateCharge(graduated, { meters: { tokens: 200_000 }, usageBefore: { tokens: 900_000 } })
-        .subtotal,
+      estimateCharge(graduated, {
+        meters: { tokens: 200_000 },
+        usageBefore: { tokens: 900_000 },
+      }).subtotal,
     ).toBe("0.3");
   });
   it("uses local peak windows, timezone and dated holiday evidence", () => {
@@ -101,11 +103,16 @@ describe("model pricing", () => {
     };
     const w = { meters: { requests: 1 }, time: "2026-11-16T01:00:00Z" };
     expect(estimateCharge(rates, w).status).toBe("unknown");
-    expect(estimateCharge(rates, { ...w, calendars: { CN: { "2026": [] } } }).subtotal).toBe("2");
     expect(
-      estimateCharge(rates, { ...w, calendars: { CN: { "2026": ["2026-11-16"] } } }).subtotal,
+      estimateCharge(rates, { ...w, calendars: { CN: { "2026": [] } } }).subtotal,
+    ).toBe("2");
+    expect(
+      estimateCharge(rates, { ...w, calendars: { CN: { "2026": ["2026-11-16"] } } })
+        .subtotal,
     ).toBe("1");
-    expect(estimateCharge(rates, { ...w, time: "2026-11-16T04:00:00Z" }).subtotal).toBe("1");
+    expect(estimateCharge(rates, { ...w, time: "2026-11-16T04:00:00Z" }).subtotal).toBe(
+      "1",
+    );
   });
   it("shows only the known subtotal when the provider omits a separately billed cache count", () => {
     const rates = {
@@ -116,7 +123,9 @@ describe("model pricing", () => {
         line("outputTokens", "6", 1e6),
       ],
     };
-    const result = estimateCharge(rates, { meters: { inputTokens: 10000, outputTokens: 1000 } });
+    const result = estimateCharge(rates, {
+      meters: { inputTokens: 10000, outputTokens: 1000 },
+    });
     expect(result).toMatchObject({ status: "partial", subtotal: "0.006" });
     expect(result.missing).toContain("uncachedInputTokens");
   });
@@ -125,14 +134,21 @@ describe("model pricing", () => {
       ...card,
       subscriptionFee: { amount: "20", period: "month" },
       chargeLines: [
-        { ...line("seconds", "0.5"), rounding: { mode: "ceil", scope: "per-item", step: 1 } },
+        {
+          ...line("seconds", "0.5"),
+          rounding: { mode: "ceil", scope: "per-item", step: 1 },
+        },
       ],
     };
     expect(estimateCharge(rates, { meters: { seconds: 1.2 } }).status).toBe("unknown");
     expect(
-      estimateCharge(rates, { meters: { seconds: 1.2 }, items: { seconds: [0.1, 1.1] } }).subtotal,
+      estimateCharge(rates, { meters: { seconds: 1.2 }, items: { seconds: [0.1, 1.1] } })
+        .subtotal,
     ).toBe("1.5");
-    expect(parseRateCard(rates).subscriptionFee).toEqual({ amount: "20", period: "month" });
+    expect(parseRateCard(rates).subscriptionFee).toEqual({
+      amount: "20",
+      period: "month",
+    });
   });
   it("requires the specified card region and effective period", () => {
     const rates: RateCard = {
@@ -147,21 +163,28 @@ describe("model pricing", () => {
     expect(estimateCharge(rates, input).missing).toContain("region");
     expect(estimateCharge(rates, { ...input, region: "CN" }).subtotal).toBe("2");
     expect(
-      estimateCharge(rates, { ...input, region: "CN", time: "2027-01-01T00:00:00Z" }).status,
+      estimateCharge(rates, { ...input, region: "CN", time: "2027-01-01T00:00:00Z" })
+        .status,
     ).toBe("unknown");
   });
   it("preserves included, blocked, unknown and cash zero states", () => {
     const rates: RateCard = {
       ...card,
       entitlements: [
-        { meter: "requests", included: { quantity: 100, unit: "request" }, overagePolicy: "block" },
+        {
+          meter: "requests",
+          included: { quantity: 100, unit: "request" },
+          overagePolicy: "block",
+        },
       ],
     };
     expect(
-      estimateCharge(rates, { meters: { requests: 1 }, remaining: { requests: 1 } }).status,
+      estimateCharge(rates, { meters: { requests: 1 }, remaining: { requests: 1 } })
+        .status,
     ).toBe("included");
     expect(
-      estimateCharge(rates, { meters: { requests: 1 }, remaining: { requests: 0 } }).status,
+      estimateCharge(rates, { meters: { requests: 1 }, remaining: { requests: 0 } })
+        .status,
     ).toBe("blocked");
     expect(estimateCharge(rates, { meters: { requests: 1 } }).status).toBe("unknown");
     expect(

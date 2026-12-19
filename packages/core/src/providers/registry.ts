@@ -98,7 +98,7 @@ export class ProviderRegistry {
     options: ProviderRegistryOptions = {},
   ) {
     this.contributions = [...contributions];
-    this.descriptors = this.contributions.map((contribution) => contribution.descriptor);
+    this.descriptors = this.contributions.map(contribution => contribution.descriptor);
     validateProviderCatalog(this.descriptors);
 
     const attachedExtras = (
@@ -107,9 +107,11 @@ export class ProviderRegistry {
       }
     )[PROVIDER_CONTRIBUTION_EXTRAS];
 
-    const rawTemplatePolicies = options.templatePolicies ?? attachedExtras?.templatePolicies ?? {};
+    const rawTemplatePolicies =
+      options.templatePolicies ?? attachedExtras?.templatePolicies ?? {};
     for (const [kind, policy] of Object.entries(rawTemplatePolicies)) {
-      if (policy.routeConfig) validateOfferingRouteConfig(policy.offeringId, policy.routeConfig);
+      if (policy.routeConfig)
+        validateOfferingRouteConfig(policy.offeringId, policy.routeConfig);
       this.templatePolicyIndex.set(kind, policy);
     }
 
@@ -123,11 +125,15 @@ export class ProviderRegistry {
         );
       }
       if (usage && usage.providerId !== provider) {
-        throw new Error(`Usage facet of ${usage.providerId} is bound to contribution ${provider}`);
+        throw new Error(
+          `Usage facet of ${usage.providerId} is bound to contribution ${provider}`,
+        );
       }
       for (const capability of descriptor.capabilities) {
         if (!knownCapabilities.has(capability)) {
-          throw new Error(`Contribution ${provider} declares unknown capability: ${capability}`);
+          throw new Error(
+            `Contribution ${provider} declares unknown capability: ${capability}`,
+          );
         }
       }
       const declared = new Set(descriptor.capabilities);
@@ -147,7 +153,7 @@ export class ProviderRegistry {
       }
 
       const offeringById = new Map(
-        descriptor.offerings.map((offering) => [offering.id, offering] as const),
+        descriptor.offerings.map(offering => [offering.id, offering] as const),
       );
       const seenPolicyOfferings = new Set<string>();
       for (const policy of modelPolicies ?? []) {
@@ -195,7 +201,9 @@ export class ProviderRegistry {
   }
 
   getDescriptor(providerId: ProviderId): ProviderDescriptor | null {
-    return this.descriptors.find((descriptor) => descriptor.provider === providerId) ?? null;
+    return (
+      this.descriptors.find(descriptor => descriptor.provider === providerId) ?? null
+    );
   }
 
   requireDescriptor(providerId: ProviderId): ProviderDescriptor {
@@ -208,7 +216,7 @@ export class ProviderRegistry {
     offeringId: string,
   ): { provider: ProviderId; offering: ProviderOfferingDescriptor } | null {
     for (const descriptor of this.descriptors) {
-      const offering = descriptor.offerings.find((item) => item.id === offeringId);
+      const offering = descriptor.offerings.find(item => item.id === offeringId);
       if (offering) return { provider: descriptor.provider, offering };
     }
     return null;
@@ -226,7 +234,9 @@ export class ProviderRegistry {
       }
       return template;
     }
-    const policy = this.modelPolicyIndex.get(`${binding.providerId}\0${binding.offeringId}`);
+    const policy = this.modelPolicyIndex.get(
+      `${binding.providerId}\0${binding.offeringId}`,
+    );
     if (!policy) {
       throw new AppError(
         "capability-unavailable",
@@ -240,7 +250,9 @@ export class ProviderRegistry {
     if (isCustomProviderId(binding.providerId)) {
       return this.templatePolicyIndex.get(binding.templateKind ?? "generic") ?? null;
     }
-    return this.modelPolicyIndex.get(`${binding.providerId}\0${binding.offeringId}`) ?? null;
+    return (
+      this.modelPolicyIndex.get(`${binding.providerId}\0${binding.offeringId}`) ?? null
+    );
   }
 
   listModelPolicies(): readonly ProviderOfferingModelPolicy[] {
@@ -248,7 +260,9 @@ export class ProviderRegistry {
   }
 
   getAccount(providerId: ProviderId): ProviderAccountCapability | null {
-    const contribution = this.contributions.find((item) => item.descriptor.provider === providerId);
+    const contribution = this.contributions.find(
+      item => item.descriptor.provider === providerId,
+    );
     return contribution?.account ?? null;
   }
 
@@ -260,7 +274,7 @@ export class ProviderRegistry {
     if (
       entry?.provider !== account.provider ||
       entry.offering.supportsSubscriptionUsage === false ||
-      !entry.offering.authMethods.some((method) => method.method === account.authMethod)
+      !entry.offering.authMethods.some(method => method.method === account.authMethod)
     ) {
       return null;
     }
@@ -276,7 +290,9 @@ export class ProviderRegistry {
   }
 
   getUsage(providerId: ProviderId): ProviderUsageCapability | null {
-    const contribution = this.contributions.find((item) => item.descriptor.provider === providerId);
+    const contribution = this.contributions.find(
+      item => item.descriptor.provider === providerId,
+    );
     return contribution?.usage ?? null;
   }
 

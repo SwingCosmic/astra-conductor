@@ -8,7 +8,8 @@ const dialog = ref<HTMLDialogElement>();
 const heading = useId();
 let previousFocus: HTMLElement | null = null;
 onMounted(() => {
-  previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  previousFocus =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
   dialog.value?.showModal();
 });
 onBeforeUnmount(() => {
@@ -21,8 +22,7 @@ onBeforeUnmount(() => {
     ref="dialog"
     class="dialog-surface form-dialog"
     :aria-labelledby="heading"
-    @cancel.prevent="emit('close')"
-  >
+    @cancel.prevent="emit('close')">
     <header>
       <h2 :id="heading">{{ title }}</h2>
       <button class="icon-button" type="button" aria-label="关闭" @click="emit('close')">

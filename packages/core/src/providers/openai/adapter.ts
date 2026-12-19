@@ -23,10 +23,16 @@ import type {
 } from "../../ports.js";
 import { includedQuotas } from "../quota-inclusion.js";
 import type { CredentialService } from "../../credential-service.js";
-import { listAvailableCodexResetCredits, redeemCodexResetCredit } from "./reset-card-redemption.js";
+import {
+  listAvailableCodexResetCredits,
+  redeemCodexResetCredit,
+} from "./reset-card-redemption.js";
 import { getCodexUsage } from "@omniroute/open-sse/services/usage/codex.ts";
 import { refreshCodexToken } from "@omniroute/open-sse/services/tokenRefresh/providers/codex.ts";
-import { codex, type CodexOAuthTokens } from "@omniroute/src/lib/oauth/providers/codex.ts";
+import {
+  codex,
+  type CodexOAuthTokens,
+} from "@omniroute/src/lib/oauth/providers/codex.ts";
 import { parseAndValidateCodexAuth } from "@omniroute/src/lib/oauth/utils/codexAuthImport.ts";
 import { generatePKCE } from "@omniroute/src/lib/oauth/utils/pkce.ts";
 import {
@@ -270,7 +276,10 @@ export class CodexAdapter implements UsageProviderAdapter {
     };
   }
 
-  async fetchUsage(account: Account, envelope: CredentialEnvelope): Promise<UsageSnapshot> {
+  async fetchUsage(
+    account: Account,
+    envelope: CredentialEnvelope,
+  ): Promise<UsageSnapshot> {
     const result = await getCodexUsage(
       envelope.secrets.accessToken,
       { workspaceId: account.publicMetadata.workspaceId },
@@ -281,7 +290,9 @@ export class CodexAdapter implements UsageProviderAdapter {
       const authentication = /expired|access denied|re-authenticate/i.test(message);
       throw new AppError(
         authentication ? "authentication" : "upstream",
-        authentication ? "Codex authorization is no longer valid" : "Codex usage request failed",
+        authentication
+          ? "Codex authorization is no longer valid"
+          : "Codex usage request failed",
         !authentication,
       );
     }
@@ -292,7 +303,11 @@ export class CodexAdapter implements UsageProviderAdapter {
       overallRemainingPercentage: quotas[0]?.remainingPercentage ?? null,
       groups: [{ key: "default", displayName: null, quotas: includedQuotas(quotas) }],
       extras: [],
-      resetCredits: await this.fetchResetCredits(account, envelope, result.bankedResetCredits),
+      resetCredits: await this.fetchResetCredits(
+        account,
+        envelope,
+        result.bankedResetCredits,
+      ),
       fetchedAt: this.clock.now().toISOString(),
     };
   }
@@ -379,7 +394,8 @@ export class CodexAdapter implements UsageProviderAdapter {
     authMethod: "browser-oauth" | "device-code",
   ): CodexProvisioningResult {
     const mapped = codex.mapTokens(tokens);
-    if (!mapped.accessToken) throw new AppError("validation", "Codex access token is missing");
+    if (!mapped.accessToken)
+      throw new AppError("validation", "Codex access token is missing");
     const metadata = mapped.providerSpecificData as JsonRecord;
     const workspaceId = stringValue(metadata.workspaceId);
     const userId = stringValue(metadata.chatgptUserId);
@@ -403,7 +419,9 @@ export class CodexAdapter implements UsageProviderAdapter {
         expiresAt:
           mapped.expiresIn === undefined
             ? null
-            : new Date(this.clock.now().getTime() + mapped.expiresIn * 1000).toISOString(),
+            : new Date(
+                this.clock.now().getTime() + mapped.expiresIn * 1000,
+              ).toISOString(),
         secrets: {
           accessToken: mapped.accessToken,
           ...(mapped.refreshToken ? { refreshToken: mapped.refreshToken } : {}),
@@ -424,8 +442,15 @@ export class CodexAccountProvisioner {
 
   async save(input: CodexProvisioningResult): Promise<Account> {
     const timestamp = this.now().toISOString();
-    const existing = this.storage.accounts.findByStableIdentity("openai", input.stableIdentity);
-    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
+    const existing = this.storage.accounts.findByStableIdentity(
+      "openai",
+      input.stableIdentity,
+    );
+    const preserved = preserveCustomDisplayName(
+      existing,
+      input.displayName,
+      input.publicMetadata,
+    );
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "openai",

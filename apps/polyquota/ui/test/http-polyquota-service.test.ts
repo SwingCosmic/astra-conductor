@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POLYQUOTA_SCHEMA_VERSION } from "@astra-conductor/contract/polyquota";
-import { FetchServiceTransport, readEventStream } from "@astra-conductor/shared-ui/services";
+import {
+  FetchServiceTransport,
+  readEventStream,
+} from "@astra-conductor/shared-ui/services";
 import { HttpPolyQuotaService } from "../src/services/http-polyquota-service";
 
 afterEach(() => vi.useRealTimers());
@@ -10,7 +13,9 @@ const createClient = (fetchImpl: typeof fetch) =>
   );
 describe("PolyQuota composed HTTP client", () => {
   it("maps product methods and host notifications through the shared transport", async () => {
-    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ ok: true, value: null }));
+    const fetchImpl = vi.fn<typeof fetch>(async () =>
+      Response.json({ ok: true, value: null }),
+    );
     const service = createClient(fetchImpl);
     await service.refreshAccount("account-1");
     await service.refreshAll();
@@ -43,12 +48,16 @@ describe("PolyQuota composed HTTP client", () => {
       ["/api/v1/polyquota/system-status", "GET", null],
       ["/api/v1/host/capabilities", "GET", null],
       ["/api/v1/host/window/show", "POST", null],
-      ["/api/v1/notifications/notification-1/acknowledge", "POST", { status: "delivered" }],
+      [
+        "/api/v1/notifications/notification-1/acknowledge",
+        "POST",
+        { status: "delivered" },
+      ],
     ]);
     service.dispose();
   });
   it("exposes common operations through their public groups with the captured context", async () => {
-    const fetchImpl = vi.fn<typeof fetch>(async (url) =>
+    const fetchImpl = vi.fn<typeof fetch>(async url =>
       Response.json({
         ok: true,
         value: String(url).endsWith("/start")
@@ -64,7 +73,10 @@ describe("PolyQuota composed HTTP client", () => {
       expectedRecordRevision: "r1",
     });
     await service.providers.refreshCredentials("account-1", context);
-    await service.providers.startAuth({ offeringId: "codex", method: "browser-oauth" }, context);
+    await service.providers.startAuth(
+      { offeringId: "codex", method: "browser-oauth" },
+      context,
+    );
     expect(fetchImpl.mock.calls.map(([url]) => String(url))).toEqual([
       "http://127.0.0.1:4877/api/v1/accounts/account-1/set-enabled",
       "http://127.0.0.1:4877/api/v1/accounts/account-1/delete",
@@ -112,7 +124,11 @@ describe("PolyQuota composed HTTP client", () => {
       }),
       { headers: { "Content-Type": "text/event-stream" } },
     );
-    await readEventStream(response, (event) => received.push(event), new AbortController().signal);
+    await readEventStream(
+      response,
+      event => received.push(event),
+      new AbortController().signal,
+    );
     expect(received).toEqual([
       { type: "changed", data: "中文\n第二行" },
       { type: "ready", data: "{}" },

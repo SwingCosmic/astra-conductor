@@ -83,7 +83,8 @@ export class GraphStorage implements StoragePort {
       });
     }
     for (const snapshot of state.snapshots) this.memory.snapshots.save(snapshot);
-    for (const notification of state.notifications) this.memory.notifications.save(notification);
+    for (const notification of state.notifications)
+      this.memory.notifications.save(notification);
     for (const [key, value] of state.settings) {
       this.settingKeys.add(key);
       this.memory.settings.save(key, value);
@@ -111,10 +112,18 @@ export class GraphStorage implements StoragePort {
       updatedAt: string,
     ) =>
       this.mutate(() =>
-        this.memory.accounts.setDisplayName(id, displayName, customDisplayName, updatedAt),
+        this.memory.accounts.setDisplayName(
+          id,
+          displayName,
+          customDisplayName,
+          updatedAt,
+        ),
       ),
-    setCredentialState: (id: string, state: Account["credentialState"], updatedAt: string) =>
-      this.mutate(() => this.memory.accounts.setCredentialState(id, state, updatedAt)),
+    setCredentialState: (
+      id: string,
+      state: Account["credentialState"],
+      updatedAt: string,
+    ) => this.mutate(() => this.memory.accounts.setCredentialState(id, state, updatedAt)),
     delete: (id: string) =>
       this.mutate(() => {
         this.encrypted.delete(id);
@@ -136,7 +145,8 @@ export class GraphStorage implements StoragePort {
   };
   readonly snapshots = {
     get: (id: string) => this.memory.snapshots.get(id),
-    save: (snapshot: UsageSnapshot) => this.mutate(() => this.memory.snapshots.save(snapshot)),
+    save: (snapshot: UsageSnapshot) =>
+      this.mutate(() => this.memory.snapshots.save(snapshot)),
   };
   readonly notifications = {
     list: (id: string) => this.memory.notifications.list(id),
@@ -190,13 +200,13 @@ export class GraphStorage implements StoragePort {
     const state: StoredState = {
       version: 1,
       accounts,
-      credentials: [...this.encrypted.values()].map((credential) => ({
+      credentials: [...this.encrypted.values()].map(credential => ({
         ...credential,
         ciphertext: Buffer.from(credential.ciphertext).toString("base64"),
       })),
       snapshots: accounts.flatMap(({ id }) => this.memory.snapshots.get(id) ?? []),
       notifications: accounts.flatMap(({ id }) => this.memory.notifications.list(id)),
-      settings: [...this.settingKeys].flatMap((key) => {
+      settings: [...this.settingKeys].flatMap(key => {
         const value = this.memory.settings.get(key);
         return value === null ? [] : [[key, value] as [string, SettingValue]];
       }),
@@ -235,7 +245,8 @@ export function claimGraphProfile(directory: string): () => void {
   const filename = path.join(directory, "graphagent.lock");
   if (existsSync(filename)) {
     const pid = Number(readFileSync(filename, "utf8"));
-    if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error("Invalid GraphAgent profile lock");
+    if (!Number.isSafeInteger(pid) || pid <= 0)
+      throw new Error("Invalid GraphAgent profile lock");
     try {
       process.kill(pid, 0);
       throw new GraphProfileInUse(directory);

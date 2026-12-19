@@ -1,4 +1,7 @@
-import type { JsonValue, NativeChatProtocol } from "@astra-conductor/contract/graph-agent";
+import type {
+  JsonValue,
+  NativeChatProtocol,
+} from "@astra-conductor/contract/graph-agent";
 
 /** 在服务端准备好的原生请求体上写入本轮用户输入，并默认要求流式返回。 */
 export function buildNativeChatBody(
@@ -23,7 +26,7 @@ export function buildNativeChatBody(
   if (protocol === "openai-chat") {
     const existing = Array.isArray(body.messages) ? body.messages : [];
     const systemMsgs = existing.filter(
-      (m) =>
+      m =>
         m &&
         typeof m === "object" &&
         !Array.isArray(m) &&

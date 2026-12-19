@@ -4,8 +4,16 @@ import type {
   GraphModelSnapshot,
   PublicConnection,
 } from "@astra-conductor/contract/graph-agent";
-import { bundledModelPack, resolveModelFamilyInfo } from "../../src/server/models/pack.js";
-import { temporaryDirectory, cipher, fixture, fictionalSecret } from "../helpers/graph-server.js";
+import {
+  bundledModelPack,
+  resolveModelFamilyInfo,
+} from "../../src/server/models/pack.js";
+import {
+  temporaryDirectory,
+  cipher,
+  fixture,
+  fictionalSecret,
+} from "../helpers/graph-server.js";
 
 describe("model family resolution and manual family override", () => {
   it("resolves direct IDs, slash-prefixed IDs, unseen family variants, and stealth models", () => {
@@ -46,7 +54,11 @@ describe("model family resolution and manual family override", () => {
     });
 
     expect(
-      resolveModelFamilyInfo({ modelId: "horizon-alpha", providerId: "openrouter", pack }),
+      resolveModelFamilyInfo({
+        modelId: "horizon-alpha",
+        providerId: "openrouter",
+        pack,
+      }),
     ).toEqual({
       family: null,
       familyIconKey: null,
@@ -76,7 +88,11 @@ describe("model family resolution and manual family override", () => {
     }
 
     // Multi-series vendor: GPT Image is distinct from text GPT
-    for (const id of ["gpt-image-1", "openai/gpt-image-2.6-sunburst", "openai/gpt-5.4-image-2"]) {
+    for (const id of [
+      "gpt-image-1",
+      "openai/gpt-image-2.6-sunburst",
+      "openai/gpt-5.4-image-2",
+    ]) {
       expect(
         resolveModelFamilyInfo({ modelId: id, providerId: "openrouter", pack }),
         `model '${id}' should resolve to GPT Image`,
@@ -89,7 +105,11 @@ describe("model family resolution and manual family override", () => {
       });
     }
     expect(
-      resolveModelFamilyInfo({ modelId: "openai/gpt-5.4-mini", providerId: "openrouter", pack }),
+      resolveModelFamilyInfo({
+        modelId: "openai/gpt-5.4-mini",
+        providerId: "openrouter",
+        pack,
+      }),
     ).toMatchObject({
       family: "GPT",
       familyIconKey: "openai",
@@ -147,7 +167,11 @@ describe("model family resolution and manual family override", () => {
       http: {
         fetch: async () =>
           Response.json({
-            data: [{ id: "horizon-alpha" }, { id: "anthropic/claude-opus-5-5" }, { id: "glm-5" }],
+            data: [
+              { id: "horizon-alpha" },
+              { id: "anthropic/claude-opus-5-5" },
+              { id: "glm-5" },
+            ],
           }),
       },
     });
@@ -202,18 +226,20 @@ describe("model family resolution and manual family override", () => {
       accountId: conn.accountId,
       scope: "account",
     });
-    const stealthAfterSync = listAfterSync.items.find((i) => i.modelId === "horizon-alpha")!;
+    const stealthAfterSync = listAfterSync.items.find(
+      i => i.modelId === "horizon-alpha",
+    )!;
     expect(stealthAfterSync.configured).toBe(false);
     expect(stealthAfterSync.family).toBeNull();
     expect(stealthAfterSync.familyIconKey).toBeNull();
 
     const claudeAfterSync = listAfterSync.items.find(
-      (i) => i.modelId === "anthropic/claude-opus-5-5",
+      i => i.modelId === "anthropic/claude-opus-5-5",
     )!;
     expect(claudeAfterSync.family).toBe("Claude");
     expect(claudeAfterSync.familyIconKey).toBe("claude");
 
-    const glmAfterSync = listAfterSync.items.find((i) => i.modelId === "glm-5")!;
+    const glmAfterSync = listAfterSync.items.find(i => i.modelId === "glm-5")!;
     expect(glmAfterSync.family).toBe("GLM");
     expect(glmAfterSync.familyIconKey).toBe("zai");
 
@@ -279,16 +305,22 @@ describe("model family resolution and manual family override", () => {
       accountId: conn.accountId,
       scope: "account",
     });
-    const stealthConfigured = listAfterOverride.items.find((i) => i.modelId === "horizon-alpha")!;
+    const stealthConfigured = listAfterOverride.items.find(
+      i => i.modelId === "horizon-alpha",
+    )!;
     expect(stealthConfigured.configured).toBe(true);
     expect(stealthConfigured.family).toBe("Qwen");
     expect(stealthConfigured.familyIconKey).toBe("qwen");
 
     // Chat candidates expose family & familyIconKey
-    const candidatesRes = await (await graph.app.request(prefix + "chat-candidates")).json();
+    const candidatesRes = await (
+      await graph.app.request(prefix + "chat-candidates")
+    ).json();
     expect(candidatesRes.ok).toBe(true);
     const candidates = candidatesRes.value as ChatCandidatesSnapshot;
-    const chatModel = candidates.accounts[0]!.models.find((m) => m.modelId === "horizon-alpha")!;
+    const chatModel = candidates.accounts[0]!.models.find(
+      m => m.modelId === "horizon-alpha",
+    )!;
     expect(chatModel.family).toBe("Qwen");
     expect(chatModel.familyIconKey).toBe("qwen");
 

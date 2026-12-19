@@ -16,6 +16,8 @@ export function createPolyQuotaBrokerHost(
   const local = env.LOCALAPPDATA ?? path.join(homeDirectory, "AppData", "Local");
   const cacheDirectory = path.join(dataDirectory, "credential-sharing");
   const home = path.join(local, "AstraCredentialBroker", "v1");
-  const packageDir = localBrokerPackageDirectory(path.join(local, "AstraCredentialBroker"));
+  const packageDir = localBrokerPackageDirectory(
+    path.join(local, "AstraCredentialBroker"),
+  );
   return new WindowsBrokerHost(home, packageDir, cacheDirectory, false, releaseFetch);
 }

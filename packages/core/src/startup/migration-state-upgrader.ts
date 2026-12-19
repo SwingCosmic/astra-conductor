@@ -11,7 +11,10 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { canonicalizeProviderId, LEGACY_PROVIDER_ID_MAP } from "../providers/identity-migration.js";
+import {
+  canonicalizeProviderId,
+  LEGACY_PROVIDER_ID_MAP,
+} from "../providers/identity-migration.js";
 import type { Product } from "../credential-migration-profile.js";
 
 export interface MigrationStateProbe {
@@ -107,12 +110,17 @@ export function readSharedModeSelection(
   }
 }
 
-export function probeMigrationStateUpgrade(migrationStatePath: string): MigrationStateProbe {
+export function probeMigrationStateUpgrade(
+  migrationStatePath: string,
+): MigrationStateProbe {
   if (!existsSync(migrationStatePath)) {
     return { exists: false, needsUpgrade: false };
   }
   try {
-    const parsed = JSON.parse(readFileSync(migrationStatePath, "utf8")) as Record<string, unknown>;
+    const parsed = JSON.parse(readFileSync(migrationStatePath, "utf8")) as Record<
+      string,
+      unknown
+    >;
     const binding = parsed?.binding as Record<string, unknown> | null | undefined;
     const accounts = binding?.accounts;
     if (Array.isArray(accounts)) {
@@ -137,7 +145,10 @@ export function probeMigrationStateUpgrade(migrationStatePath: string): Migratio
 
 export function upgradeMigrationStateFile(migrationStatePath: string): boolean {
   if (!existsSync(migrationStatePath)) return false;
-  const raw = JSON.parse(readFileSync(migrationStatePath, "utf8")) as Record<string, unknown>;
+  const raw = JSON.parse(readFileSync(migrationStatePath, "utf8")) as Record<
+    string,
+    unknown
+  >;
   const binding = raw?.binding as Record<string, unknown> | null | undefined;
   if (!binding || typeof binding !== "object") return false;
 

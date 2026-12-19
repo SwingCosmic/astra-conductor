@@ -85,7 +85,9 @@ export class ClaudeAdapter implements UsageProviderAdapter {
     try {
       parsed = parseAndValidateClaudeAuth(raw);
     } catch (error) {
-      throw new AppError("validation", "Claude Code 凭据格式无效", false, { cause: error });
+      throw new AppError("validation", "Claude Code 凭据格式无效", false, {
+        cause: error,
+      });
     }
 
     let accessToken = parsed.accessToken;
@@ -111,12 +113,26 @@ export class ClaudeAdapter implements UsageProviderAdapter {
 
     const identity = stableIdentity(usage.bootstrap, refreshToken);
     const label =
-      usage.bootstrap?.accountEmail ?? usage.bootstrap?.organizationName ?? "Claude Code account";
+      usage.bootstrap?.accountEmail ??
+      usage.bootstrap?.organizationName ??
+      "Claude Code account";
     const publicMetadata: PublicMetadata = {};
     addMetadata(publicMetadata, "accountUuid", usage.bootstrap?.accountUuid ?? null);
-    addMetadata(publicMetadata, "organizationUuid", usage.bootstrap?.organizationUuid ?? null);
-    addMetadata(publicMetadata, "organizationName", usage.bootstrap?.organizationName ?? null);
-    addMetadata(publicMetadata, "organizationType", usage.bootstrap?.organizationType ?? null);
+    addMetadata(
+      publicMetadata,
+      "organizationUuid",
+      usage.bootstrap?.organizationUuid ?? null,
+    );
+    addMetadata(
+      publicMetadata,
+      "organizationName",
+      usage.bootstrap?.organizationName ?? null,
+    );
+    addMetadata(
+      publicMetadata,
+      "organizationType",
+      usage.bootstrap?.organizationType ?? null,
+    );
     addMetadata(
       publicMetadata,
       "rateLimitTier",
@@ -151,7 +167,8 @@ export class ClaudeAdapter implements UsageProviderAdapter {
       return { envelope, changed: false };
     }
     const refreshToken = envelope.secrets.refreshToken;
-    if (!refreshToken) throw new AppError("authentication", "Claude refresh token 不可用");
+    if (!refreshToken)
+      throw new AppError("authentication", "Claude refresh token 不可用");
     const refreshed = await this.refreshToken(refreshToken);
     return {
       changed:
@@ -170,7 +187,10 @@ export class ClaudeAdapter implements UsageProviderAdapter {
     };
   }
 
-  async fetchUsage(account: Account, envelope: CredentialEnvelope): Promise<UsageSnapshot> {
+  async fetchUsage(
+    account: Account,
+    envelope: CredentialEnvelope,
+  ): Promise<UsageSnapshot> {
     const accessToken = envelope.secrets.accessToken;
     if (!accessToken) throw new AppError("authentication", "Claude access token 不可用");
     const result = await this.requestUsage(accessToken);
@@ -179,7 +199,9 @@ export class ClaudeAdapter implements UsageProviderAdapter {
       Object.entries(result.quotas).map(([key, value]) => normalizeQuota(key, value)),
     );
     const modelQuotas = includedQuotas(
-      Object.entries(result.modelQuotas).map(([key, value]) => normalizeQuota(key, value)),
+      Object.entries(result.modelQuotas).map(([key, value]) =>
+        normalizeQuota(key, value),
+      ),
     );
     return {
       accountId: account.id,
@@ -189,7 +211,7 @@ export class ClaudeAdapter implements UsageProviderAdapter {
           ? account.publicMetadata.plan
           : "Claude Code"),
       overallRemainingPercentage: quotas.length
-        ? Math.min(...quotas.map((quota) => quota.remainingPercentage ?? 100))
+        ? Math.min(...quotas.map(quota => quota.remainingPercentage ?? 100))
         : null,
       groups: [
         { key: "default", displayName: null, quotas },
@@ -224,7 +246,9 @@ export class ClaudeAdapter implements UsageProviderAdapter {
         expiresAt:
           result.expiresIn === undefined
             ? null
-            : new Date(this.clock.now().getTime() + result.expiresIn * 1000).toISOString(),
+            : new Date(
+                this.clock.now().getTime() + result.expiresIn * 1000,
+              ).toISOString(),
       };
     } catch (error) {
       if (error instanceof AppError) throw error;
@@ -254,8 +278,15 @@ export class ClaudeAccountProvisioner {
 
   async save(input: ClaudeProvisioningResult): Promise<Account> {
     const timestamp = this.now().toISOString();
-    const existing = this.storage.accounts.findByStableIdentity("anthropic", input.stableIdentity);
-    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
+    const existing = this.storage.accounts.findByStableIdentity(
+      "anthropic",
+      input.stableIdentity,
+    );
+    const preserved = preserveCustomDisplayName(
+      existing,
+      input.displayName,
+      input.publicMetadata,
+    );
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "anthropic",

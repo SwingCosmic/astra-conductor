@@ -11,11 +11,11 @@ export const anthropicCatalog: FamilyCatalogProtocol = {
   source: "anthropic",
   family: "anthropic",
   maxBytes: 4 * 1024 * 1024,
-  page: (cursor) => {
+  page: cursor => {
     const query: Record<string, string> = cursor ? { after_id: cursor } : {};
     return { relativePath: "models", query };
   },
-  parsePage: (raw) => parseStandardListPage(raw, { entryKindField: "type" }),
+  parsePage: raw => parseStandardListPage(raw, { entryKindField: "type" }),
   parseModel: (entry): DiscoveredModel =>
     parseStandardModelEntry(entry, {
       source: "anthropic",

@@ -102,7 +102,9 @@ function migrateLegacyEnumDocuments(db: Database.Database) {
     revision: string;
     content_json: string;
   }[];
-  const updatePack = db.prepare("UPDATE model_packs SET digest=?,content_json=? WHERE revision=?");
+  const updatePack = db.prepare(
+    "UPDATE model_packs SET digest=?,content_json=? WHERE revision=?",
+  );
   for (const row of packs) {
     const migrated = migrateLegacyModelPackJson(JSON.parse(row.content_json));
     if (migrated) {
@@ -125,7 +127,9 @@ function migrateLegacyEnumDocuments(db: Database.Database) {
   }
 
   // 3. Migrate custom_providers offerings_json (protocolRouteId -> protocol, protocolFamilyId -> protocolFamily)
-  const providers = db.prepare("SELECT provider_id,offerings_json FROM custom_providers").all() as {
+  const providers = db
+    .prepare("SELECT provider_id,offerings_json FROM custom_providers")
+    .all() as {
     provider_id: string;
     offerings_json: string;
   }[];
@@ -156,11 +160,15 @@ function migrateLegacyEnumDocuments(db: Database.Database) {
 }
 
 function freezeLegacyChatFields(db: Database.Database) {
-  const rows = db.prepare("SELECT provider_id,offerings_json FROM custom_providers").all() as {
+  const rows = db
+    .prepare("SELECT provider_id,offerings_json FROM custom_providers")
+    .all() as {
     provider_id: string;
     offerings_json: string;
   }[];
-  const update = db.prepare("UPDATE custom_providers SET offerings_json=? WHERE provider_id=?");
+  const update = db.prepare(
+    "UPDATE custom_providers SET offerings_json=? WHERE provider_id=?",
+  );
   for (const row of rows) {
     const offerings = JSON.parse(row.offerings_json) as {
       routes: (ModelRoute & { protocolRouteId?: string })[];
@@ -214,12 +222,12 @@ interface LegacyV5ConfigDoc {
 
 function firstOperationLayer(doc: LegacyV5ConfigDoc): StoredOverrideLayer | undefined {
   const layers = Object.values(doc.operations ?? {});
-  return layers.find((layer) => layer && typeof layer === "object");
+  return layers.find(layer => layer && typeof layer === "object");
 }
 
 function tableColumns(db: Database.Database, table: string): Set<string> {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-  return new Set(rows.map((r) => r.name));
+  return new Set(rows.map(r => r.name));
 }
 
 function migrateV5ToV6ModelStorage(db: Database.Database) {
@@ -241,9 +249,9 @@ function migrateV5ToV6ModelStorage(db: Database.Database) {
       config_json TEXT NOT NULL
     );
   `);
-  const oldState = db.prepare("SELECT selected_config_id FROM model_state WHERE id=1").get() as
-    | { selected_config_id: number | null }
-    | undefined;
+  const oldState = db
+    .prepare("SELECT selected_config_id FROM model_state WHERE id=1")
+    .get() as { selected_config_id: number | null } | undefined;
   const oldRows = db
     .prepare(
       "SELECT id,provider_id,offering_id,route_id,upstream_model_id,account_id,account_identity,model_type,config_json FROM model_configs ORDER BY id",
@@ -275,7 +283,8 @@ function migrateV5ToV6ModelStorage(db: Database.Database) {
     let displayName: string | undefined;
     let manual: ModelConfigDocument["manual"];
     let confirmedType: ModelType | null = null;
-    const perProtocol: Array<{ protocol: EndpointProtocol; layer: StoredOverrideLayer }> = [];
+    const perProtocol: Array<{ protocol: EndpointProtocol; layer: StoredOverrideLayer }> =
+      [];
 
     for (const row of rows) {
       const doc = JSON.parse(row.config_json) as LegacyV5ConfigDoc;
@@ -297,27 +306,31 @@ function migrateV5ToV6ModelStorage(db: Database.Database) {
       // and keep differing values in sparse endpointOverrides[protocol].
       const sharedFacts: Partial<ModelFacts> = {};
       const sharedParams: Partial<ModelParameters> = {};
-      const allFactKeys = new Set(perProtocol.flatMap((p) => Object.keys(p.layer.facts ?? {})));
+      const allFactKeys = new Set(
+        perProtocol.flatMap(p => Object.keys(p.layer.facts ?? {})),
+      );
       for (const k of allFactKeys) {
         const key = k as keyof ModelFacts;
-        const vals = perProtocol.map((p) =>
-          Object.hasOwn(p.layer.facts ?? {}, key) ? JSON.stringify(p.layer.facts[key]) : undefined,
+        const vals = perProtocol.map(p =>
+          Object.hasOwn(p.layer.facts ?? {}, key)
+            ? JSON.stringify(p.layer.facts[key])
+            : undefined,
         );
-        if (vals.every((v) => v !== undefined && v === vals[0])) {
+        if (vals.every(v => v !== undefined && v === vals[0])) {
           Object.assign(sharedFacts, { [key]: perProtocol[0]!.layer.facts[key] });
         }
       }
       const allParamKeys = new Set(
-        perProtocol.flatMap((p) => Object.keys(p.layer.parameters ?? {})),
+        perProtocol.flatMap(p => Object.keys(p.layer.parameters ?? {})),
       );
       for (const k of allParamKeys) {
         const key = k as keyof ModelParameters;
-        const vals = perProtocol.map((p) =>
+        const vals = perProtocol.map(p =>
           Object.hasOwn(p.layer.parameters ?? {}, key)
             ? JSON.stringify(p.layer.parameters[key])
             : undefined,
         );
-        if (vals.every((v) => v !== undefined && v === vals[0])) {
+        if (vals.every(v => v !== undefined && v === vals[0])) {
           Object.assign(sharedParams, { [key]: perProtocol[0]!.layer.parameters[key] });
         }
       }
@@ -356,7 +369,7 @@ function migrateV5ToV6ModelStorage(db: Database.Database) {
       ...(endpointOverrides && { endpointOverrides }),
     });
     const selectedRow = oldState?.selected_config_id
-      ? rows.find((r) => r.id === oldState.selected_config_id)
+      ? rows.find(r => r.id === oldState.selected_config_id)
       : undefined;
     if (isConfigEmpty(nextDoc, confirmedType) && !selectedRow) continue;
     const newId = Number(
@@ -378,7 +391,9 @@ function migrateV5ToV6ModelStorage(db: Database.Database) {
 
   // Temporarily clear model_state.selected_config_id before replacing model_configs,
   // then repoint to the merged row ID + protocol.
-  db.prepare("UPDATE model_state SET selected_config_id=NULL,protocol=NULL WHERE id=1").run();
+  db.prepare(
+    "UPDATE model_state SET selected_config_id=NULL,protocol=NULL WHERE id=1",
+  ).run();
   db.exec(`
     DROP TABLE model_configs;
     ALTER TABLE model_configs_next RENAME TO model_configs;
@@ -447,7 +462,9 @@ export class GraphBusinessDatabase {
       nativeBinding:
         nativeBinding ??
         (process.versions.electron
-          ? fileURLToPath(new URL("../../lib/better-sqlite3/better_sqlite3.node", import.meta.url))
+          ? fileURLToPath(
+              new URL("../../lib/better-sqlite3/better_sqlite3.node", import.meta.url),
+            )
           : undefined),
     }));
     try {
@@ -470,7 +487,10 @@ export class GraphBusinessDatabase {
         const applied = db
           .prepare("SELECT version,checksum FROM schema_migrations ORDER BY version")
           .all() as { version: number; checksum: string }[];
-        if (applied.length > migrations.length || applied.some((r, i) => r.version !== i + 1))
+        if (
+          applied.length > migrations.length ||
+          applied.some((r, i) => r.version !== i + 1)
+        )
           throw new AppError("storage", "业务库版本不兼容");
         migrations.forEach((sql, index) => {
           const hash = createHash("sha256").update(sql).digest("hex");
@@ -533,9 +553,9 @@ export class GraphBusinessDatabase {
       return row ? rowToAccount(row) : null;
     };
     const save = (account: Account) => {
-      const current = db.prepare("SELECT * FROM accounts WHERE account_id=?").get(account.id) as
-        | AccountRow
-        | undefined;
+      const current = db
+        .prepare("SELECT * FROM accounts WHERE account_id=?")
+        .get(account.id) as AccountRow | undefined;
       if (
         current &&
         (current.provider_id !== account.provider ||
@@ -544,14 +564,16 @@ export class GraphBusinessDatabase {
       )
         throw new AppError("conflict", "同一记录 ID 的账号身份不一致");
       const fromMinimal = account.provider.startsWith("custom-") && !account.offeringId;
-      const offering = (fromMinimal && current ? current.offering_id : account.offeringId) || null;
+      const offering =
+        (fromMinimal && current ? current.offering_id : account.offeringId) || null;
       if (account.provider.startsWith("custom-") && offering) {
         const binding = db
           .prepare(
             "SELECT 1 FROM custom_providers p, json_each(p.offerings_json) o WHERE p.provider_id=? AND json_extract(o.value,'$.offeringId')=?",
           )
           .get(account.provider, offering);
-        if (!binding) throw new AppError("conflict", "自定义供应商或接入点已变更，请重新绑定账号");
+        if (!binding)
+          throw new AppError("conflict", "自定义供应商或接入点已变更，请重新绑定账号");
       }
       const display =
         (fromMinimal || isMinimalAccountProjection(account)) && current
@@ -594,23 +616,24 @@ export class GraphBusinessDatabase {
     const list = () => {
       if (privateVault)
         for (const legacy of auxiliary.accounts.list()) loadPrivateAccount(legacy.id);
-      return (db.prepare(view + " ORDER BY a.account_id").all(source) as AccountRow[]).map(
-        rowToAccount,
-      );
+      return (
+        db.prepare(view + " ORDER BY a.account_id").all(source) as AccountRow[]
+      ).map(rowToAccount);
     };
     const update = (id: string, patch: Partial<Account>) => {
       const account = loadPrivateAccount(id);
       if (!account) throw new AppError("not-found", "账号不存在");
       if (patch.enabled !== undefined)
-        db.prepare("UPDATE accounts SET enabled=?,revision=revision+1 WHERE account_id=?").run(
-          Number(patch.enabled),
-          id,
-        );
+        db.prepare(
+          "UPDATE accounts SET enabled=?,revision=revision+1 WHERE account_id=?",
+        ).run(Number(patch.enabled), id);
       save({ ...account, ...patch });
     };
     const cached = (kind: string, key: string) => {
       const row = db
-        .prepare("SELECT value_json FROM business_cache WHERE source=? AND kind=? AND entry_key=?")
+        .prepare(
+          "SELECT value_json FROM business_cache WHERE source=? AND kind=? AND entry_key=?",
+        )
         .get(source, kind, key) as { value_json: string } | undefined;
       return row ? JSON.parse(row.value_json) : null;
     };
@@ -624,8 +647,9 @@ export class GraphBusinessDatabase {
         list,
         get: loadPrivateAccount,
         findByStableIdentity: (provider, identity) =>
-          list().find((a) => a.provider === provider && a.stableIdentity === identity) ?? null,
-        save: (a) => db.transaction(() => save(a))(),
+          list().find(a => a.provider === provider && a.stableIdentity === identity) ??
+          null,
+        save: a => db.transaction(() => save(a))(),
         setEnabled: (id, enabled, updatedAt) =>
           db.transaction(() => update(id, { enabled, updatedAt }))(),
         setDisplayName: (id, displayName, customDisplayName, updatedAt) =>
@@ -652,8 +676,11 @@ export class GraphBusinessDatabase {
           })(),
         setCredentialState: (id, credentialState, updatedAt) =>
           db.transaction(() => update(id, { credentialState, updatedAt }))(),
-        delete: (id) => {
-          db.prepare("DELETE FROM account_sources WHERE source=? AND account_id=?").run(source, id);
+        delete: id => {
+          db.prepare("DELETE FROM account_sources WHERE source=? AND account_id=?").run(
+            source,
+            id,
+          );
           if (privateVault) auxiliary.accounts.delete(id);
         },
       },
@@ -661,22 +688,25 @@ export class GraphBusinessDatabase {
         privateVault && auxiliary instanceof GraphStorage
           ? {
               get: auxiliary.credentials.get,
-              save: (credential) => {
+              save: credential => {
                 const owner = loadPrivateAccount(credential.accountId);
                 if (!owner) throw new AppError("not-found", "私有凭据缺少对应账号");
                 auxiliary.savePrivateCredential(credential, owner);
               },
             }
           : auxiliary.credentials,
-      snapshots: { get: (id) => cached("usage", id), save: (v) => cache("usage", v.accountId, v) },
+      snapshots: {
+        get: id => cached("usage", id),
+        save: v => cache("usage", v.accountId, v),
+      },
       notifications: {
-        list: (id) => cached("notifications", id) ?? [],
-        save: (v) => {
+        list: id => cached("notifications", id) ?? [],
+        save: v => {
           const entries = (cached("notifications", v.accountId) ?? []) as ReturnType<
             StoragePort["notifications"]["list"]
           >;
           cache("notifications", v.accountId, [
-            ...entries.filter((row) => row.quotaKey !== v.quotaKey),
+            ...entries.filter(row => row.quotaKey !== v.quotaKey),
             v,
           ]);
         },
@@ -684,7 +714,10 @@ export class GraphBusinessDatabase {
       settings:
         source === "private"
           ? auxiliary.settings
-          : { get: (k) => cached("projection", k), save: (k, v) => cache("projection", k, v) },
+          : {
+              get: k => cached("projection", k),
+              save: (k, v) => cache("projection", k, v),
+            },
       transaction: <T>(op: () => T) => db.transaction(() => auxiliary.transaction(op))(),
       close: () => auxiliary.close(),
     };

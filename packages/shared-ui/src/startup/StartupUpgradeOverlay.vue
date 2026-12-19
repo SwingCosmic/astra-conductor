@@ -200,7 +200,10 @@ const displayPercent = computed(() => {
   if (isDone.value) return 100;
   if (totalCount.value > 0) {
     if (completedCount.value >= totalCount.value) return 100;
-    return Math.min(100, Math.max(0, Math.floor((completedCount.value * 100) / totalCount.value)));
+    return Math.min(
+      100,
+      Math.max(0, Math.floor((completedCount.value * 100) / totalCount.value)),
+    );
   }
   return Math.min(100, Math.max(0, Math.round(props.status.percent)));
 });
@@ -298,7 +301,9 @@ const resolvedProduct = computed<"polyquota" | "graph-agent">(() => {
   return themeProduct.value;
 });
 const retryLabel = computed(() => (isInitError.value ? "重试" : "重试升级"));
-const brandFallbackChar = computed(() => props.brand?.name?.trim().charAt(0).toUpperCase() || "A");
+const brandFallbackChar = computed(
+  () => props.brand?.name?.trim().charAt(0).toUpperCase() || "A",
+);
 </script>
 
 <template>
@@ -313,16 +318,17 @@ const brandFallbackChar = computed(() => props.brand?.name?.trim().charAt(0).toU
     role="dialog"
     aria-modal="true"
     :aria-labelledby="isMinimalSplash ? undefined : titleId"
-    :aria-label="isMinimalSplash ? `${brand?.name || '应用'}正在启动` : undefined"
-  >
+    :aria-label="isMinimalSplash ? `${brand?.name || '应用'}正在启动` : undefined">
     <div class="startup-splash-stack" :class="{ 'is-expanded': !isMinimalSplash }">
-      <span class="startup-splash-icon" :data-product="resolvedProduct" aria-hidden="true">
+      <span
+        class="startup-splash-icon"
+        :data-product="resolvedProduct"
+        aria-hidden="true">
         <img
           v-if="brand?.icon && !iconFailed"
           :src="brand.icon"
           alt=""
-          @error="iconFailed = true"
-        />
+          @error="iconFailed = true" />
         <template v-else>{{ brandFallbackChar }}</template>
       </span>
 
@@ -331,14 +337,15 @@ const brandFallbackChar = computed(() => props.brand?.name?.trim().charAt(0).toU
         <p class="startup-upgrade-desc">{{ descriptionText }}</p>
       </header>
 
-      <div class="startup-upgrade-progress-block" :class="{ 'is-splash': isMinimalSplash }">
+      <div
+        class="startup-upgrade-progress-block"
+        :class="{ 'is-splash': isMinimalSplash }">
         <div
           v-if="isMinimalSplash"
           class="startup-upgrade-progress-track"
           role="progressbar"
           aria-busy="true"
-          aria-label="正在初始化应用"
-        >
+          aria-label="正在初始化应用">
           <div class="startup-upgrade-progress-fill is-indeterminate" />
         </div>
         <div
@@ -348,18 +355,18 @@ const brandFallbackChar = computed(() => props.brand?.name?.trim().charAt(0).toU
           :aria-valuemin="0"
           :aria-valuemax="progressMax"
           :aria-valuenow="progressNow"
-          :aria-valuetext="progressCountText"
-        >
+          :aria-valuetext="progressCountText">
           <div
             class="startup-upgrade-progress-fill"
             :class="{ 'is-done': isDone, 'is-error': isFailed || isBlocked }"
-            :style="{ width: `${barWidthPercent}%` }"
-          />
+            :style="{ width: `${barWidthPercent}%` }" />
         </div>
 
         <div v-if="isUpgradeMode" class="startup-upgrade-progress-meta">
           <span class="startup-upgrade-progress-label">{{ currentLabelText }}</span>
-          <span class="startup-upgrade-progress-count tabular-nums">{{ progressCountText }}</span>
+          <span class="startup-upgrade-progress-count tabular-nums">{{
+            progressCountText
+          }}</span>
         </div>
       </div>
 
@@ -388,8 +395,7 @@ const brandFallbackChar = computed(() => props.brand?.name?.trim().charAt(0).toU
             type="button"
             class="outline-action"
             :disabled="retrying"
-            @click="emit('exit')"
-          >
+            @click="emit('exit')">
             退出应用
           </button>
           <button
@@ -397,8 +403,7 @@ const brandFallbackChar = computed(() => props.brand?.name?.trim().charAt(0).toU
             type="button"
             class="outline-action"
             :disabled="retrying"
-            @click="emit('switchToPrivate')"
-          >
+            @click="emit('switchToPrivate')">
             切换到内置存储
           </button>
           <ActionButton
@@ -406,8 +411,7 @@ const brandFallbackChar = computed(() => props.brand?.name?.trim().charAt(0).toU
             variant="primary"
             :loading="retrying"
             loading-label="正在重试…"
-            @click="emit('retry')"
-          >
+            @click="emit('retry')">
             {{ retryLabel }}
           </ActionButton>
         </div>
@@ -458,7 +462,11 @@ const brandFallbackChar = computed(() => props.brand?.name?.trim().charAt(0).toU
 
 .startup-splash-icon {
   --product-icon-primary: #2f7cf6;
-  --brand-plate-tint: color-mix(in srgb, var(--product-icon-primary) 85%, var(--text-primary) 15%);
+  --brand-plate-tint: color-mix(
+    in srgb,
+    var(--product-icon-primary) 85%,
+    var(--text-primary) 15%
+  );
   --splash-shadow-tint: color-mix(in srgb, #0f172a 82%, var(--product-icon-primary) 18%);
   width: 84px;
   height: 84px;

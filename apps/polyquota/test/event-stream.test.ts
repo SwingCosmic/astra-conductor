@@ -32,8 +32,12 @@ describe("bounded backend event stream", () => {
         },
       });
     const reader = response.body!.getReader();
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain("event: ready");
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain('"revision":1000');
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(
+      "event: ready",
+    );
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain(
+      '"revision":1000',
+    );
     await reader.cancel();
     await reader.cancel();
     expect(events.subscriberCount).toBe(0);

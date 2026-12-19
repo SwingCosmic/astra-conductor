@@ -9,7 +9,9 @@ import { ICON_ASSET_META } from "@astra-conductor/shared-ui";
 import { graphServiceKey } from "../src/services/graph-agent-service";
 import TestChatPage from "../src/pages/TestChatPage.vue";
 
-function makeCandidates(overrides: Partial<ChatCandidatesSnapshot> = {}): ChatCandidatesSnapshot {
+function makeCandidates(
+  overrides: Partial<ChatCandidatesSnapshot> = {},
+): ChatCandidatesSnapshot {
   return {
     instanceId: "inst-1",
     contextId: "ctx-1",
@@ -162,7 +164,9 @@ function makeCandidates(overrides: Partial<ChatCandidatesSnapshot> = {}): ChatCa
   };
 }
 
-function makePreviewResult(overrides: Partial<PrepareChatResult> = {}): PrepareChatResult {
+function makePreviewResult(
+  overrides: Partial<PrepareChatResult> = {},
+): PrepareChatResult {
   return {
     prepareId: "00000000-0000-4000-8000-000000000001",
     expiresAt: "2026-12-15T00:05:00Z",
@@ -187,7 +191,8 @@ function makePreviewResult(overrides: Partial<PrepareChatResult> = {}): PrepareC
       thinkingEnabled: true,
       effort: "medium",
     },
-    systemPrompt: "[Host Policy & Identity]\nYou are the assistant in GraphAgent Chat mode.",
+    systemPrompt:
+      "[Host Policy & Identity]\nYou are the assistant in GraphAgent Chat mode.",
     environment: {
       localTime: "2026-12-15 22:00:00",
       timeZone: "Asia/Shanghai",
@@ -206,8 +211,14 @@ function makePreviewResult(overrides: Partial<PrepareChatResult> = {}): PrepareC
     headers: { "content-type": "application/json" },
     body: {
       model: "gpt-5-demo",
-      instructions: "[Host Policy & Identity]\nYou are the assistant in GraphAgent Chat mode.",
-      input: [{ role: "user", content: [{ type: "input_text", text: "Hello from GraphAgent." }] }],
+      instructions:
+        "[Host Policy & Identity]\nYou are the assistant in GraphAgent Chat mode.",
+      input: [
+        {
+          role: "user",
+          content: [{ type: "input_text", text: "Hello from GraphAgent." }],
+        },
+      ],
       reasoning: { effort: "medium" },
       store: false,
     },
@@ -217,8 +228,14 @@ function makePreviewResult(overrides: Partial<PrepareChatResult> = {}): PrepareC
 }
 
 function createMockService(candidates: ChatCandidatesSnapshot) {
-  const listChatCandidates = vi.fn(async () => ({ ok: true as const, value: candidates }));
-  const prepareChat = vi.fn(async () => ({ ok: true as const, value: makePreviewResult() }));
+  const listChatCandidates = vi.fn(async () => ({
+    ok: true as const,
+    value: candidates,
+  }));
+  const prepareChat = vi.fn(async () => ({
+    ok: true as const,
+    value: makePreviewResult(),
+  }));
   const refreshCatalog = vi.fn(async () => ({ ok: true as const, value: {} as never }));
   const nativeChat = vi.fn(async () => {
     const sse =
@@ -300,10 +317,12 @@ describe("TestChatPage (formal Chat mode)", () => {
     // Open model selector, switch to Plain Text Demo (reasoningMode = none) -> thinking control completely hidden
     await wrapper.find(".model-picker-trigger").trigger("click");
     const modelButtons = wrapper.findAll(".model-row-btn");
-    const plainBtn = modelButtons.find((b) => b.text().includes("Plain Text Demo"))!;
+    const plainBtn = modelButtons.find(b => b.text().includes("Plain Text Demo"))!;
     await plainBtn.trigger("click");
     expect(wrapper.find(".thinking-trigger").exists()).toBe(false);
-    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe("草稿必须保留");
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe(
+      "草稿必须保留",
+    );
 
     // Open model selector -> inline refresh for not-loaded Anthropic account + select native-state model
     await wrapper.find(".model-picker-trigger").trigger("click");
@@ -316,7 +335,7 @@ describe("TestChatPage (formal Chat mode)", () => {
 
     const nativeBtn = wrapper
       .findAll(".model-row-btn")
-      .find((b) => b.text().includes("Claude Native Demo"))!;
+      .find(b => b.text().includes("Claude Native Demo"))!;
     await nativeBtn.trigger("click");
     // native-state also shows nothing for thinking
     expect(wrapper.find(".thinking-trigger").exists()).toBe(false);
@@ -324,7 +343,7 @@ describe("TestChatPage (formal Chat mode)", () => {
 
   it("opens Environment & Request Preview drawer and sends via prepareChat + single-header nativeChat while locking controls during streaming", async () => {
     let release!: () => void;
-    const gate = new Promise<void>((r) => {
+    const gate = new Promise<void>(r => {
       release = r;
     });
     const { service, prepareChat, nativeChat } = createMockService(makeCandidates());
@@ -357,10 +376,14 @@ describe("TestChatPage (formal Chat mode)", () => {
     await flushPromises();
 
     // Open preview drawer
-    const previewBtn = wrapper.findAll("button").find((b) => b.text().includes("环境与请求预览"))!;
+    const previewBtn = wrapper
+      .findAll("button")
+      .find(b => b.text().includes("环境与请求预览"))!;
     await previewBtn.trigger("click");
     await flushPromises();
-    expect(prepareChat).toHaveBeenCalledWith(expect.objectContaining({ previewOnly: true }));
+    expect(prepareChat).toHaveBeenCalledWith(
+      expect.objectContaining({ previewOnly: true }),
+    );
     expect(wrapper.find(".preview-drawer").text()).toContain("GraphAgent Chat mode");
 
     // Send a message -> controls lock during streaming
@@ -388,7 +411,7 @@ describe("TestChatPage (formal Chat mode)", () => {
     await wrapper.find(".model-picker-trigger").trigger("click");
     await wrapper
       .findAll(".model-row-btn")
-      .find((b) => b.text().includes("Plain Text Demo"))!
+      .find(b => b.text().includes("Plain Text Demo"))!
       .trigger("click");
     // Frozen metadata still reflects the sent model
     expect(wrapper.find(".sent-meta-strip").text()).toContain("GPT-5 Demo");
@@ -556,7 +579,8 @@ describe("TestChatPage (formal Chat mode)", () => {
         },
       ],
     });
-    const systemPrompt = "[Host Policy & Identity]\nYou are the assistant in GraphAgent Chat mode.";
+    const systemPrompt =
+      "[Host Policy & Identity]\nYou are the assistant in GraphAgent Chat mode.";
     const { service, prepareChat, nativeChat } = createMockService(candidates);
     prepareChat.mockResolvedValue({
       ok: true as const,
@@ -578,7 +602,9 @@ describe("TestChatPage (formal Chat mode)", () => {
         body: {
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: "user", parts: [{ text: "Hello from GraphAgent." }] }],
-          generationConfig: { thinkingConfig: { thinkingLevel: "LOW", includeThoughts: true } },
+          generationConfig: {
+            thinkingConfig: { thinkingLevel: "LOW", includeThoughts: true },
+          },
         },
       }),
     });
@@ -616,7 +642,9 @@ describe("TestChatPage (formal Chat mode)", () => {
         body: {
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: "user", parts: [{ text: "你好" }] }],
-          generationConfig: { thinkingConfig: { thinkingLevel: "LOW", includeThoughts: true } },
+          generationConfig: {
+            thinkingConfig: { thinkingLevel: "LOW", includeThoughts: true },
+          },
         },
       },
       expect.any(AbortSignal),

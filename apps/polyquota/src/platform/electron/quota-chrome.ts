@@ -18,7 +18,10 @@ export function resolveSystemTrayPolarity(
   theme: SystemTrayThemeSource,
   platform: NodeJS.Platform = process.platform,
 ): TrayPolarity {
-  if (platform === "win32" && typeof theme.shouldUseDarkColorsForSystemIntegratedUI === "boolean") {
+  if (
+    platform === "win32" &&
+    typeof theme.shouldUseDarkColorsForSystemIntegratedUI === "boolean"
+  ) {
     return theme.shouldUseDarkColorsForSystemIntegratedUI ? "dark" : "light";
   }
   return theme.shouldUseDarkColors ? "dark" : "light";
@@ -68,7 +71,8 @@ export function taskbarProgress(
   const mode = bandMode(state.band);
   if (!mode) return null;
   return {
-    progress: state.remaining < 5 ? 0.05 : Math.min(1, Math.max(0, state.remaining / 100)),
+    progress:
+      state.remaining < 5 ? 0.05 : Math.min(1, Math.max(0, state.remaining / 100)),
     mode,
   };
 }

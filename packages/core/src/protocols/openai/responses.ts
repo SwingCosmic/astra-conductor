@@ -21,7 +21,7 @@ import type {
   ParsedNativeChat,
 } from "../types.js";
 
-const effort: EffortField = { path: "reasoning.effort", encode: (value) => value };
+const effort: EffortField = { path: "reasoning.effort", encode: value => value };
 const nativeDisable: NativeDisable = { field: "reasoning.effort", value: "none" };
 const relativePath = modelEndpointDescriptor("openai-responses").relativePath;
 const target = (): NativeTarget => ({ relativePath, query: {} });
@@ -73,7 +73,9 @@ export const openAiResponses: ChatProtocol = {
         }
         if (
           Array.isArray(body.include) &&
-          body.include.some((v) => typeof v === "string" && /^(reasoning|thinking)[._]/.test(v))
+          body.include.some(
+            v => typeof v === "string" && /^(reasoning|thinking)[._]/.test(v),
+          )
         ) {
           rejectNative();
         }

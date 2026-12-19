@@ -33,11 +33,14 @@ app.whenReady().then(async () => {
   let finishStreamingReply;
   let releaseDelayedReply;
   let signalDelayedRequest;
-  const delayedRequest = new Promise((resolve) => {
+  const delayedRequest = new Promise(resolve => {
     signalDelayedRequest = resolve;
   });
   try {
-    assert(safeStorage.isEncryptionAvailable(), "OS credential protection must be available");
+    assert(
+      safeStorage.isEncryptionAvailable(),
+      "OS credential protection must be available",
+    );
     const createServices = () =>
       createGraphServices({
         nativeBinding: path.resolve("lib", "better-sqlite3", "better_sqlite3.node"),
@@ -59,8 +62,8 @@ app.whenReady().then(async () => {
         },
         cipher: {
           isAvailable: async () => safeStorage.isEncryptionAvailable(),
-          encrypt: async (plaintext) => safeStorage.encryptString(plaintext),
-          decrypt: async (ciphertext) => ({
+          encrypt: async plaintext => safeStorage.encryptString(plaintext),
+          decrypt: async ciphertext => ({
             plaintext: safeStorage.decryptString(Buffer.from(ciphertext)),
             shouldReEncrypt: false,
           }),
@@ -69,24 +72,29 @@ app.whenReady().then(async () => {
           fetch: async (input, init) => {
             const url = new URL(input instanceof Request ? input.url : input);
             if (url.hostname === "models.example.test") {
-              assert.equal(new Headers(init.headers).get("authorization"), `Bearer ${modelSecret}`);
+              assert.equal(
+                new Headers(init.headers).get("authorization"),
+                `Bearer ${modelSecret}`,
+              );
               if (url.pathname === "/v1/models")
                 return Response.json({ object: "list", data: [{ id: "fixture-chat" }] });
               assert.equal(url.pathname, "/v1/chat/completions");
               const request = JSON.parse(
-                typeof init.body === "string" ? init.body : new TextDecoder().decode(init.body),
+                typeof init.body === "string"
+                  ? init.body
+                  : new TextDecoder().decode(init.body),
               );
               assert.equal(request.model, "fixture-chat");
               assert.equal(request.temperature, 0.25);
               assert.equal(request.max_completion_tokens, 128);
-              const questions = request.messages.filter((item) => item.role === "user");
+              const questions = request.messages.filter(item => item.role === "user");
               assert.equal(questions.length, 1);
               prompts.push(questions[0].content);
               if (prompts.length === 1) {
                 assert.equal(request.stream, true);
                 const body = new ReadableStream({
                   start(controller) {
-                    const send = (data) =>
+                    const send = data =>
                       controller.enqueue(
                         new TextEncoder().encode(
                           "data: " +
@@ -94,20 +102,29 @@ app.whenReady().then(async () => {
                             "\n\n",
                         ),
                       );
-                    send({ choices: [{ delta: { reasoning_content: "虚构的公开思考" } }] });
+                    send({
+                      choices: [{ delta: { reasoning_content: "虚构的公开思考" } }],
+                    });
                     send({ choices: [{ delta: { content: "**答复 1**" } }] });
                     finishStreamingReply = () => {
-                      send({ choices: [{ delta: { content: " 完成" }, finish_reason: "stop" }] });
-                      send({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 2 } });
+                      send({
+                        choices: [{ delta: { content: " 完成" }, finish_reason: "stop" }],
+                      });
+                      send({
+                        choices: [],
+                        usage: { prompt_tokens: 10, completion_tokens: 2 },
+                      });
                       send("[DONE]");
                       controller.close();
                     };
                   },
                 });
-                return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+                return new Response(body, {
+                  headers: { "Content-Type": "text/event-stream" },
+                });
               }
               if (questions[0].content === "取消等待")
-                await new Promise((resolve) => {
+                await new Promise(resolve => {
                   releaseDelayedReply = resolve;
                   signalDelayedRequest();
                 });
@@ -149,7 +166,7 @@ app.whenReady().then(async () => {
       });
     services = await createServices();
     hono = createGraphHonoApp(services);
-    protocol.handle(scheme, (request) => {
+    protocol.handle(scheme, request => {
       const url = new URL(request.url);
       return url.pathname.startsWith("/api/")
         ? hono.fetch(request)
@@ -162,7 +179,7 @@ app.whenReady().then(async () => {
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
     await window.loadURL(`${origin}/`);
-    const evaluate = (body) =>
+    const evaluate = body =>
       window.webContents.executeJavaScript(`(async () => {
       const wait = async predicate => { const deadline = Date.now() + 15000; while (!predicate()) { if (Date.now() > deadline) throw new Error('render-timeout: '+String(predicate)+' (focused '+document.activeElement?.tagName+' '+document.activeElement?.id+') '+document.body.innerText); await new Promise(resolve => setTimeout(resolve, 25)); } };
       const button = (root, label) => [...(root?.querySelectorAll('button')??[])].find(item => item.textContent.trim().endsWith(label));
@@ -221,7 +238,11 @@ app.whenReady().then(async () => {
       button(provider,'停用').click();
       await wait(() => provider.textContent.includes('已停用'));
     `);
-    assert(!(await readFile(path.join(profile, "private-business.json"), "utf8")).includes(secret));
+    assert(
+      !(await readFile(path.join(profile, "private-business.json"), "utf8")).includes(
+        secret,
+      ),
+    );
     const snapshot = await services.providers.getSnapshot();
     const accountId = snapshot.accounts[0].id;
     assert.equal(snapshot.accounts[0].enabled, false);
@@ -354,11 +375,14 @@ app.whenReady().then(async () => {
       if(priceCard?.dataset.open==='true') priceCard.querySelector('.collapsible-trigger')?.click();
       button(editor,'用于测试对话').click();await wait(()=>button(editor,'前往测试对话'));
     `);
-    const captureAfterPaint = async (name) => {
+    const captureAfterPaint = async name => {
       await window.webContents.executeJavaScript(
         "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
       );
-      await writeFile(path.join(root, name), (await window.webContents.capturePage()).toPNG());
+      await writeFile(
+        path.join(root, name),
+        (await window.webContents.capturePage()).toPNG(),
+      );
     };
     await captureAfterPaint("graph-models.png");
     await evaluate(`
@@ -408,7 +432,7 @@ app.whenReady().then(async () => {
     `);
     releaseDelayedReply();
     const modelAccount = (await services.providers.getSnapshot()).accounts.find(
-      (account) => account.displayName === "Smoke 模型连接（编辑）",
+      account => account.displayName === "Smoke 模型连接（编辑）",
     );
     assert(modelAccount);
     await services.providers.setAccountEnabled(modelAccount.id, false);
@@ -441,17 +465,23 @@ app.whenReady().then(async () => {
       await wait(()=>!document.querySelector('dialog')&&!document.querySelector('.custom-providers').textContent.includes('待绑定账号'));
     `);
     assert.equal(
-      (await services.providers.getSnapshot()).accounts.find((a) => a.id === modelAccount.id)
-        ?.provider,
+      (await services.providers.getSnapshot()).accounts.find(
+        a => a.id === modelAccount.id,
+      )?.provider,
       modelAccount.provider,
     );
     window.setSize(640, 840);
     const keyboard = window.webContents.debugger;
     keyboard.attach("1.3");
     await keyboard.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
-    const press = async (key) => {
+    const press = async key => {
       const code = { Enter: 13, Tab: 9, Escape: 27 }[key];
-      const params = { key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
+      const params = {
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+        nativeVirtualKeyCode: code,
+      };
       await keyboard.sendCommand("Input.dispatchKeyEvent", {
         ...params,
         type: key === "Enter" ? "keyDown" : "rawKeyDown",

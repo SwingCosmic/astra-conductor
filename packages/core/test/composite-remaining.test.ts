@@ -73,15 +73,17 @@ function account(
 
 describe("window family inference", () => {
   it("classifies by duration first, with 24h as session and 14d as week", () => {
-    expect(inferWindowFamily(quota({ key: "monthly", windowSeconds: SESSION_MAX_SECONDS }))).toBe(
-      "session",
-    );
     expect(
-      inferWindowFamily(quota({ key: "session", windowSeconds: SESSION_MAX_SECONDS + 1 })),
+      inferWindowFamily(quota({ key: "monthly", windowSeconds: SESSION_MAX_SECONDS })),
+    ).toBe("session");
+    expect(
+      inferWindowFamily(
+        quota({ key: "session", windowSeconds: SESSION_MAX_SECONDS + 1 }),
+      ),
     ).toBe("week");
-    expect(inferWindowFamily(quota({ key: "session", windowSeconds: WEEKLY_MAX_SECONDS }))).toBe(
-      "week",
-    );
+    expect(
+      inferWindowFamily(quota({ key: "session", windowSeconds: WEEKLY_MAX_SECONDS })),
+    ).toBe("week");
     expect(
       inferWindowFamily(quota({ key: "session", windowSeconds: WEEKLY_MAX_SECONDS + 1 })),
     ).toBe("month");
@@ -92,9 +94,9 @@ describe("window family inference", () => {
     expect(inferWindowFamily(quota({ key: "code_review_weekly" }))).toBe("week");
     expect(inferWindowFamily(quota({ key: "mcp_monthly" }))).toBe("month");
     expect(inferWindowFamily(quota({ key: "session" }))).toBe("session");
-    expect(inferWindowFamily(quota({ key: "five_hour", displayName: "5 Hour Quota" }))).toBe(
-      "session",
-    );
+    expect(
+      inferWindowFamily(quota({ key: "five_hour", displayName: "5 Hour Quota" })),
+    ).toBe("session");
     expect(inferWindowFamily(quota({ key: "product_grok_build" }))).toBeNull();
   });
 });
@@ -218,7 +220,11 @@ describe("composite remaining", () => {
           {
             key: "model-limits",
             quotas: [
-              quota({ key: "weekly-fable", windowSeconds: 604_800, remainingPercentage: 0 }),
+              quota({
+                key: "weekly-fable",
+                windowSeconds: 604_800,
+                remainingPercentage: 0,
+              }),
             ],
           },
         ],
@@ -236,7 +242,12 @@ describe("composite remaining", () => {
         quota({ key: "session", windowSeconds: 18_000, remainingPercentage: 10 }),
         quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 10 }),
       ]),
-      { enabled: true, provider: "glm", offeringId: "bigmodel-coding-plan", snapshot: null },
+      {
+        enabled: true,
+        provider: "glm",
+        offeringId: "bigmodel-coding-plan",
+        snapshot: null,
+      },
     ]);
     expect(mixed.status).toBe("incomplete");
     expect(mixed.scoredAccountCount).toBe(1);
@@ -381,7 +392,11 @@ describe("composite remaining", () => {
           {
             key: "gemini_models",
             quotas: [
-              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 100 }),
+              quota({
+                key: "five_hour",
+                windowSeconds: 18_000,
+                remainingPercentage: 100,
+              }),
               quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 100 }),
             ],
           },
@@ -394,7 +409,9 @@ describe("composite remaining", () => {
           },
           {
             key: "other_models",
-            quotas: [quota({ key: "remaining", windowSeconds: null, remainingPercentage: 0 })],
+            quotas: [
+              quota({ key: "remaining", windowSeconds: null, remainingPercentage: 0 }),
+            ],
           },
         ],
       }),
@@ -413,7 +430,11 @@ describe("composite remaining", () => {
           {
             key: "gemini_models",
             quotas: [
-              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 100 }),
+              quota({
+                key: "five_hour",
+                windowSeconds: 18_000,
+                remainingPercentage: 100,
+              }),
               quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 100 }),
             ],
           },
@@ -443,7 +464,11 @@ describe("composite remaining", () => {
           {
             key: "claude_and_gpt_models",
             quotas: [
-              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 100 }),
+              quota({
+                key: "five_hour",
+                windowSeconds: 18_000,
+                remainingPercentage: 100,
+              }),
               quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 100 }),
             ],
           },
@@ -465,7 +490,11 @@ describe("composite remaining", () => {
           {
             key: "gemini_models",
             quotas: [
-              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: 100 }),
+              quota({
+                key: "five_hour",
+                windowSeconds: 18_000,
+                remainingPercentage: 100,
+              }),
               quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 100 }),
             ],
           },
@@ -500,12 +529,18 @@ describe("composite remaining", () => {
           },
           {
             key: "extra_pool",
-            quotas: [quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 60 })],
+            quotas: [
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 60 }),
+            ],
           },
           {
             key: "claude_and_gpt_models",
             quotas: [
-              quota({ key: "five_hour", windowSeconds: 18_000, remainingPercentage: null }),
+              quota({
+                key: "five_hour",
+                windowSeconds: 18_000,
+                remainingPercentage: null,
+              }),
               quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: null }),
             ],
           },
@@ -524,11 +559,15 @@ describe("composite remaining", () => {
         groups: [
           {
             key: "other_models",
-            quotas: [quota({ key: "remaining", windowSeconds: null, remainingPercentage: 0 })],
+            quotas: [
+              quota({ key: "remaining", windowSeconds: null, remainingPercentage: 0 }),
+            ],
           },
           {
             key: "gemini_models",
-            quotas: [quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: null })],
+            quotas: [
+              quota({ key: "weekly", windowSeconds: 604_800, remainingPercentage: null }),
+            ],
           },
         ],
       }),

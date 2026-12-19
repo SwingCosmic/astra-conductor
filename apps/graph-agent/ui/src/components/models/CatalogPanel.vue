@@ -83,14 +83,16 @@ const manualBusy = ref(false);
 const error = ref("");
 const editor = ref<InstanceType<typeof ModelFactsPanel>>();
 
-const listedEndpoints = computed(() => props.accountCatalog.endpoints.filter((ep) => !ep.hidden));
+const listedEndpoints = computed(() =>
+  props.accountCatalog.endpoints.filter(ep => !ep.hidden),
+);
 const frozen = computed(
   () => props.scope === "offering" && props.accountCatalog.refresh.state !== "enabled",
 );
 
 const sources = computed(() => listPage.value?.sources ?? props.accountCatalog.sources);
-const failedSources = computed(() => sources.value.filter((s) => s.state === "error"));
-const readySources = computed(() => sources.value.filter((s) => s.state === "ready"));
+const failedSources = computed(() => sources.value.filter(s => s.state === "error"));
+const readySources = computed(() => sources.value.filter(s => s.state === "ready"));
 
 const sourcePillText = computed(() => {
   if (refreshBusy.value || props.accountCatalog.refreshing) return "刷新中…";
@@ -116,23 +118,25 @@ const sourcePillTone = computed(() => {
 const endpointFilterOptions = computed<RichSelectOption[]>(() => [
   { value: "", label: "全部端点" },
   ...listedEndpoints.value
-    .filter((ep) => props.family === "all" || ep.protocolFamily === props.family)
-    .map((ep) => ({
+    .filter(ep => props.family === "all" || ep.protocolFamily === props.family)
+    .map(ep => ({
       value: ep.protocol,
       label: ep.label,
     })),
 ]);
 
-const mediaTypeOptions: RichSelectOption[] = Object.entries(typeLabels).map(([value, label]) => ({
-  value,
-  label,
-  iconName: getModelTypeMeta(value)?.icon,
-}));
+const mediaTypeOptions: RichSelectOption[] = Object.entries(typeLabels).map(
+  ([value, label]) => ({
+    value,
+    label,
+    iconName: getModelTypeMeta(value)?.icon,
+  }),
+);
 
 const typeOptions = computed<RichSelectOption[]>(() =>
-  mediaTypeOptions.map((o) => ({
+  mediaTypeOptions.map(o => ({
     ...o,
-    disabled: !listedEndpoints.value.some((ep) => ep.modelType === o.value),
+    disabled: !listedEndpoints.value.some(ep => ep.modelType === o.value),
   })),
 );
 
@@ -146,18 +150,18 @@ function clearFilters() {
   typeFilter.value = "";
 }
 
-const statusOptions = computed<Array<{ id: ModelListStatusFilter; label: string; count?: number }>>(
-  () => {
-    const counts = listPage.value?.counts;
-    return [
-      { id: "all", label: "全部", count: counts?.all },
-      { id: "executable", label: "可调用", count: counts?.executable },
-      { id: "configured", label: "已配置", count: counts?.configured },
-      { id: "anomaly", label: "异常", count: counts?.anomaly },
-      { id: "unadapted", label: "未适配", count: counts?.unadapted },
-    ];
-  },
-);
+const statusOptions = computed<
+  Array<{ id: ModelListStatusFilter; label: string; count?: number }>
+>(() => {
+  const counts = listPage.value?.counts;
+  return [
+    { id: "all", label: "全部", count: counts?.all },
+    { id: "executable", label: "可调用", count: counts?.executable },
+    { id: "configured", label: "已配置", count: counts?.configured },
+    { id: "anomaly", label: "异常", count: counts?.anomaly },
+    { id: "unadapted", label: "未适配", count: counts?.unadapted },
+  ];
+});
 
 const pageSizeOptions: RichSelectOption[] = [
   { value: "50", label: "50 条/页" },
@@ -168,7 +172,9 @@ const pageSizeOptions: RichSelectOption[] = [
 
 const items = computed<ModelListItem[]>(() => listPage.value?.items ?? []);
 const totalCount = computed(() => listPage.value?.total ?? 0);
-const totalPages = computed(() => Math.max(1, Math.ceil(totalCount.value / pageSize.value)));
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(totalCount.value / pageSize.value)),
+);
 const rangeStart = computed(() =>
   totalCount.value === 0 ? 0 : (page.value - 1) * pageSize.value + 1,
 );
@@ -209,7 +215,9 @@ async function fetchList() {
     }
   } catch (e) {
     if (seq === listSeq) {
-      listError.value = stripErrorPrefix(e instanceof Error ? e.message : "读取模型列表失败");
+      listError.value = stripErrorPrefix(
+        e instanceof Error ? e.message : "读取模型列表失败",
+      );
     }
   } finally {
     if (seq === listSeq) listLoading.value = false;
@@ -243,7 +251,9 @@ async function fetchDetail(modelId: string) {
     detail.value = res.value;
   } catch (e) {
     if (seq === detailSeq) {
-      detailError.value = stripErrorPrefix(e instanceof Error ? e.message : "读取模型详情失败");
+      detailError.value = stripErrorPrefix(
+        e instanceof Error ? e.message : "读取模型详情失败",
+      );
     }
   } finally {
     if (seq === detailSeq) detailLoading.value = false;
@@ -305,7 +315,8 @@ function cancelType() {
 
 async function chooseType(type: ModelType) {
   const current = detail.value;
-  if (!current || switching.value || !((await editor.value?.maySwitchType()) ?? true)) return;
+  if (!current || switching.value || !((await editor.value?.maySwitchType()) ?? true))
+    return;
   if (
     current.modelType === type &&
     current.typeSource !== "unverified" &&
@@ -316,7 +327,7 @@ async function chooseType(type: ModelType) {
     candidateType.value = undefined;
     return;
   }
-  const targetEp = listedEndpoints.value.find((ep) => ep.modelType === type);
+  const targetEp = listedEndpoints.value.find(ep => ep.modelType === type);
   switching.value = true;
   error.value = "";
   const snap = props.snapshot;
@@ -400,7 +411,7 @@ async function refreshDirectory(source?: ModelCatalogSourceKind) {
 
 // ── 手工登记模型 ────────────────────────────────────────────────────────────
 const mediaType = ref<ModelType>(
-  props.accountCatalog.endpoints.find((ep) => !ep.hidden)?.modelType ?? "text-llm",
+  props.accountCatalog.endpoints.find(ep => !ep.hidden)?.modelType ?? "text-llm",
 );
 const manualProtocols = ref<EndpointProtocol[]>([]);
 const manualId = ref("");
@@ -408,8 +419,8 @@ const manualName = ref("");
 
 const registerEndpointOptions = computed<RichSelectOption[]>(() =>
   listedEndpoints.value
-    .filter((ep) => ep.modelType === mediaType.value)
-    .map((ep) => ({
+    .filter(ep => ep.modelType === mediaType.value)
+    .map(ep => ({
       value: ep.protocol,
       label: ep.label,
     })),
@@ -417,9 +428,12 @@ const registerEndpointOptions = computed<RichSelectOption[]>(() =>
 
 watch(
   registerEndpointOptions,
-  (options) => {
-    const valid = options.map((o) => o.value as EndpointProtocol);
-    if (!manualProtocols.value.length || manualProtocols.value.some((p) => !valid.includes(p))) {
+  options => {
+    const valid = options.map(o => o.value as EndpointProtocol);
+    if (
+      !manualProtocols.value.length ||
+      manualProtocols.value.some(p => !valid.includes(p))
+    ) {
       manualProtocols.value = valid.slice(0, 1);
     }
   },
@@ -436,7 +450,8 @@ const canRegister = computed(
 
 async function mutateManual(action: "upsert" | "remove") {
   if (manualBusy.value || !props.accountCatalog.accountId || !(await mayLeave())) return;
-  const targetModelId = action === "upsert" ? manualId.value.trim() : selectedModelId.value;
+  const targetModelId =
+    action === "upsert" ? manualId.value.trim() : selectedModelId.value;
   if (!targetModelId) return;
   if (action === "upsert" && !manualProtocols.value.length) return;
   manualBusy.value = true;
@@ -444,7 +459,7 @@ async function mutateManual(action: "upsert" | "remove") {
   const s = props.snapshot;
   const firstProtocol = manualProtocols.value[0];
   const firstDesc = firstProtocol
-    ? modelEndpointDescriptors.find((d) => d.protocol === firstProtocol)
+    ? modelEndpointDescriptors.find(d => d.protocol === firstProtocol)
     : undefined;
   try {
     const r = await service.editManualModel({
@@ -520,14 +535,19 @@ function itemEndpointMeta(item: ModelListItem): string {
 }
 
 function detailModalities(d: ModelDetailView) {
-  if (!d.modelType) return { inputs: [] as string[], outputs: [] as string[], unknown: true };
+  if (!d.modelType)
+    return { inputs: [] as string[], outputs: [] as string[], unknown: true };
   const desc = modelTypeDescriptor(d.modelType);
   const summaryInputs = d.summaryFields.inputModalities?.value;
   const summaryOutputs = d.summaryFields.outputModalities?.value;
   const inputs =
-    Array.isArray(summaryInputs) && summaryInputs.length ? summaryInputs : [desc.primaryInput];
+    Array.isArray(summaryInputs) && summaryInputs.length
+      ? summaryInputs
+      : [desc.primaryInput];
   const outputs =
-    Array.isArray(summaryOutputs) && summaryOutputs.length ? summaryOutputs : [desc.primaryOutput];
+    Array.isArray(summaryOutputs) && summaryOutputs.length
+      ? summaryOutputs
+      : [desc.primaryOutput];
   return {
     inputs,
     outputs,
@@ -541,12 +561,14 @@ const unadaptedCountInDetail = computed(
   () =>
     new Set(
       (detail.value?.endpointDeclarations ?? [])
-        .filter((d) => d.adaptation === "unadapted")
-        .map((d) => d.key),
+        .filter(d => d.adaptation === "unadapted")
+        .map(d => d.key),
     ).size,
 );
 
-const activeEntryForEditor = computed(() => candidateEntry.value ?? detail.value?.sharedEntry);
+const activeEntryForEditor = computed(
+  () => candidateEntry.value ?? detail.value?.sharedEntry,
+);
 
 async function handleSaved() {
   candidateEntry.value = undefined;
@@ -573,8 +595,7 @@ async function handleSaved() {
             class="source-health-pill"
             :class="sourcePillTone"
             :aria-expanded="sourceDetailsOpen"
-            @click="sourceDetailsOpen = !sourceDetailsOpen"
-          >
+            @click="sourceDetailsOpen = !sourceDetailsOpen">
             <i aria-hidden="true" />
             <span>{{ sourcePillText }}</span>
           </button>
@@ -589,13 +610,11 @@ async function handleSaved() {
               accountCatalog.refreshing ||
               accountCatalog.refresh.state !== 'enabled'
             "
-            @click="refreshDirectory()"
-          >
+            @click="refreshDirectory()">
             <AppIcon
               name="refresh"
               :size="14"
-              :class="{ 'is-spinning': refreshBusy || accountCatalog.refreshing }"
-            />
+              :class="{ 'is-spinning': refreshBusy || accountCatalog.refreshing }" />
           </button>
         </div>
       </div>
@@ -604,8 +623,7 @@ async function handleSaved() {
         v-if="sourceDetailsOpen"
         class="source-status-popover"
         role="region"
-        aria-label="目录源明细"
-      >
+        aria-label="目录源明细">
         <div class="source-status-meta">
           <span>{{ accountCatalog.accountDisplayName || "无可用取样账号" }}</span>
           <span v-if="accountCatalog.catalog.state === 'ready'">
@@ -627,9 +645,10 @@ async function handleSaved() {
               v-if="accountCatalog.refresh.state === 'enabled'"
               type="button"
               class="link-action"
-              :disabled="refreshBusy || retryingSource !== null || accountCatalog.refreshing"
-              @click="refreshDirectory(s.source)"
-            >
+              :disabled="
+                refreshBusy || retryingSource !== null || accountCatalog.refreshing
+              "
+              @click="refreshDirectory(s.source)">
               {{ retryingSource === s.source ? "刷新中…" : "刷新" }}
             </button>
           </li>
@@ -637,7 +656,10 @@ async function handleSaved() {
         <p v-else class="setting-hint">当前模式不使用远端模型目录接口。</p>
       </div>
 
-      <div v-if="failedSources.length" class="catalog-warning source-error-bar" role="alert">
+      <div
+        v-if="failedSources.length"
+        class="catalog-warning source-error-bar"
+        role="alert">
         <div v-for="s in failedSources" :key="s.source" class="source-error-row">
           <span>
             <strong>{{ catalogSourceLabel(s.source) }}</strong
@@ -647,9 +669,10 @@ async function handleSaved() {
             v-if="accountCatalog.refresh.state === 'enabled'"
             type="button"
             class="link-action"
-            :disabled="refreshBusy || retryingSource !== null || accountCatalog.refreshing"
-            @click="refreshDirectory(s.source)"
-          >
+            :disabled="
+              refreshBusy || retryingSource !== null || accountCatalog.refreshing
+            "
+            @click="refreshDirectory(s.source)">
             {{ retryingSource === s.source ? "重试中…" : "重试" }}
           </button>
         </div>
@@ -657,8 +680,7 @@ async function handleSaved() {
 
       <p
         v-else-if="accountCatalog.catalog.state === 'unavailable' || frozen"
-        class="catalog-warning"
-      >
+        class="catalog-warning">
         {{
           accountCatalog.catalog.state === "unavailable"
             ? stripErrorPrefix(accountCatalog.catalog.reason)
@@ -672,8 +694,7 @@ async function handleSaved() {
           v-model.trim="search"
           type="search"
           aria-label="搜索模型"
-          placeholder="搜索模型或上游 ID"
-        />
+          placeholder="搜索模型或上游 ID" />
       </div>
 
       <div class="endpoint-switcher status-pill-bar" role="group" aria-label="模型状态">
@@ -683,8 +704,7 @@ async function handleSaved() {
           type="button"
           class="status-filter"
           :aria-pressed="status === opt.id"
-          @click="status = opt.id"
-        >
+          @click="status = opt.id">
           {{ opt.label }}
           <span v-if="opt.count !== undefined && opt.id !== 'all'" class="status-count">
             {{ opt.count }}
@@ -703,7 +723,9 @@ async function handleSaved() {
           </span>
         </template>
         <template v-if="activeFilterCount" #actions>
-          <button type="button" class="link-action" @click.stop="clearFilters">清除</button>
+          <button type="button" class="link-action" @click.stop="clearFilters">
+            清除
+          </button>
         </template>
         <div class="catalog-filter-body">
           <div class="filter-grid">
@@ -713,15 +735,13 @@ async function handleSaved() {
               size="sm"
               label="适用端点"
               :options="endpointFilterOptions"
-              @select="protocolFilter = $event as EndpointProtocol | ''"
-            />
+              @select="protocolFilter = $event as EndpointProtocol | ''" />
             <RichSelect
               :model-value="typeFilter"
               size="sm"
               label="模型类型"
               :options="[{ value: '', label: '全部' }, ...mediaTypeOptions]"
-              @select="typeFilter = $event as ModelType | ''"
-            />
+              @select="typeFilter = $event as ModelType | ''" />
           </div>
         </div>
       </CollapsiblePanel>
@@ -730,13 +750,14 @@ async function handleSaved() {
 
       <ul v-if="items.length" class="catalog-list">
         <li v-for="item in items" :key="item.modelId">
-          <button :aria-pressed="item.modelId === selectedModelId" @click="choose(item.modelId)">
+          <button
+            :aria-pressed="item.modelId === selectedModelId"
+            @click="choose(item.modelId)">
             <span class="catalog-item-head">
               <ProviderMark
                 :name="item.family || providerName || accountCatalog.providerId"
                 :icon="resolveModelIconMeta(item, providerIcon)"
-                size="sm"
-              />
+                size="sm" />
               <strong>{{ item.displayName }}</strong>
               <ModelTypeIcon :model-types="item.modelType ? [item.modelType] : []" />
               <span class="catalog-item-badges">
@@ -746,8 +767,11 @@ async function handleSaved() {
             </span>
             <small v-if="item.displayName !== item.modelId">{{ item.modelId }}</small>
             <span class="catalog-item-meta">
-              {{ itemTypeLabel(item) }} · {{ presenceLabels[item.presence] ?? item.presence }}
-              <template v-if="itemEndpointMeta(item)"> · {{ itemEndpointMeta(item) }}</template>
+              {{ itemTypeLabel(item) }} ·
+              {{ presenceLabels[item.presence] ?? item.presence }}
+              <template v-if="itemEndpointMeta(item)">
+                · {{ itemEndpointMeta(item) }}</template
+              >
             </span>
           </button>
         </li>
@@ -769,8 +793,7 @@ async function handleSaved() {
           @click="
             search = '';
             clearFilters();
-          "
-        >
+          ">
           清除筛选条件
         </button>
       </div>
@@ -785,15 +808,13 @@ async function handleSaved() {
             aria-label="每页条数"
             :model-value="String(pageSize)"
             :options="pageSizeOptions"
-            @select="pageSize = Number($event) || 200"
-          />
+            @select="pageSize = Number($event) || 200" />
           <template v-if="totalPages > 1">
             <button
               type="button"
               class="outline-action compact-btn"
               :disabled="page <= 1 || listLoading"
-              @click="page--"
-            >
+              @click="page--">
               上一页
             </button>
             <span class="pagination-page">{{ page }} / {{ totalPages }}</span>
@@ -801,8 +822,7 @@ async function handleSaved() {
               type="button"
               class="outline-action compact-btn"
               :disabled="page >= totalPages || listLoading"
-              @click="page++"
-            >
+              @click="page++">
               下一页
             </button>
           </template>
@@ -820,15 +840,15 @@ async function handleSaved() {
             size="sm"
             label="模型类型"
             :options="typeOptions"
-            @select="mediaType = $event as ModelType"
-          />
+            @select="mediaType = $event as ModelType" />
           <ModalityIcons
             :inputs="[manualDescriptor.primaryInput]"
             :outputs="[manualDescriptor.primaryOutput]"
-            size="sm"
-          />
+            size="sm" />
           <label class="graph-field">
-            <span>上游模型 ID<span class="required-mark" aria-hidden="true"> *</span></span>
+            <span
+              >上游模型 ID<span class="required-mark" aria-hidden="true"> *</span></span
+            >
             <input v-model.trim="manualId" required placeholder="例如：gpt-4.1-mini" />
           </label>
           <label class="graph-field">
@@ -839,14 +859,15 @@ async function handleSaved() {
             title="支持的协议端点"
             variant="subtle"
             :summary="`已选 ${manualProtocols.length} 项`"
-            default-open
-          >
+            default-open>
             <fieldset class="endpoint-choices" aria-label="支持的协议端点">
               <label v-for="ep in registerEndpointOptions" :key="ep.value">
                 <input v-model="manualProtocols" type="checkbox" :value="ep.value" />
                 {{ ep.label }}
               </label>
-              <span v-if="!manualProtocols.length" role="alert">至少选择一个协议端点</span>
+              <span v-if="!manualProtocols.length" role="alert"
+                >至少选择一个协议端点</span
+              >
             </fieldset>
           </CollapsiblePanel>
           <ActionButton
@@ -855,8 +876,7 @@ async function handleSaved() {
             size="sm"
             :loading="manualBusy"
             loading-label="登记中…"
-            :disabled="manualBusy || !manualId || !manualProtocols.length"
-          >
+            :disabled="manualBusy || !manualId || !manualProtocols.length">
             登记模型
           </ActionButton>
         </form>
@@ -881,14 +901,15 @@ async function handleSaved() {
       :candidate-entry="candidateEntry"
       :switching="switching"
       :readonly="frozen"
-      :removable="!candidateEntry && detail.presence.includes('manual') && scope === 'account'"
+      :removable="
+        !candidateEntry && detail.presence.includes('manual') && scope === 'account'
+      "
       :remove-busy="manualBusy"
       @select-type="chooseType"
       @cancel-type="cancelType"
       @saved="handleSaved"
       @reload="emit('reload')"
-      @remove-manual="mutateManual('remove')"
-    />
+      @remove-manual="mutateManual('remove')" />
 
     <section v-else-if="detail" class="graph-card graph-editor">
       <header class="editor-header">
@@ -898,8 +919,7 @@ async function handleSaved() {
             <ProviderMark
               :name="detail.family || providerName || accountCatalog.providerId"
               :icon="resolveModelIconMeta(detail, providerIcon)"
-              size="sm"
-            />
+              size="sm" />
             <h2>{{ detail.displayName }}</h2>
           </div>
           <div class="editor-subtitle-row">
@@ -913,18 +933,21 @@ async function handleSaved() {
               :outputs="detailModalities(detail).outputs"
               :primary-input="detailModalities(detail).primaryInput"
               :primary-output="detailModalities(detail).primaryOutput"
-              :unknown="detailModalities(detail).unknown"
-            />
+              :unknown="detailModalities(detail).unknown" />
           </div>
         </div>
       </header>
 
-      <div v-if="detail.catalogAnomaly" class="catalog-warning anomaly-banner" role="alert">
+      <div
+        v-if="detail.catalogAnomaly"
+        class="catalog-warning anomaly-banner"
+        role="alert">
         <strong>目录模型类型冲突：</strong>
         多个目录源对当前模型返回了不同的类型（{{
           detail.catalogAnomaly.conflicts
             .map(
-              (c) => `${catalogSourceLabel(c.source)}：${typeLabels[c.modelType] ?? c.modelType}`,
+              c =>
+                `${catalogSourceLabel(c.source)}：${typeLabels[c.modelType] ?? c.modelType}`,
             )
             .join("；")
         }}）。请手动确认唯一的模型类型并重新选择支持的协议端点。
@@ -937,17 +960,17 @@ async function handleSaved() {
         label="模型类型"
         :source="detail.typeSourceLabel"
         :tone="
-          detail.typeSource === 'preset' || detail.typeSource === 'series' ? 'preset' : 'neutral'
-        "
-      >
+          detail.typeSource === 'preset' || detail.typeSource === 'series'
+            ? 'preset'
+            : 'neutral'
+        ">
         <RichSelect
           required
           :model-value="detail.modelType ?? ''"
           :options="mediaTypeOptions"
           placeholder="选择模型类型"
           :disabled="frozen || switching"
-          @select="chooseType($event as ModelType)"
-        />
+          @select="chooseType($event as ModelType)" />
       </ConfigField>
 
       <div v-if="detail.modelType" class="editor-two-col">
@@ -956,20 +979,18 @@ async function handleSaved() {
             disabled
             :value="
               detailModalities(detail)
-                .inputs.map((v) => modalityLabels[v] ?? v)
+                .inputs.map(v => modalityLabels[v] ?? v)
                 .join('、')
-            "
-          />
+            " />
         </ConfigField>
         <ConfigField label="主输出" source="类型固定" tone="neutral" disabled>
           <input
             disabled
             :value="
               detailModalities(detail)
-                .outputs.map((v) => modalityLabels[v] ?? v)
+                .outputs.map(v => modalityLabels[v] ?? v)
                 .join('、')
-            "
-          />
+            " />
         </ConfigField>
       </div>
 
@@ -995,7 +1016,9 @@ async function handleSaved() {
     <div v-else class="graph-card editor-empty-state">
       <AppIcon name="models" :size="28" class="empty-icon" />
       <p>从左侧选择一个模型查看和编辑配置</p>
-      <small v-if="scope === 'account'">找不到想要的模型？可在左侧底部「手工登记模型」。</small>
+      <small v-if="scope === 'account'"
+        >找不到想要的模型？可在左侧底部「手工登记模型」。</small
+      >
     </div>
   </div>
 </template>

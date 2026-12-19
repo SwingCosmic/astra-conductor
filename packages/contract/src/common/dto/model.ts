@@ -78,7 +78,9 @@ export type ProviderRouteSelectionInput = Omit<ProviderRouteSelection, "protocol
     | { protocolFamily?: ProtocolFamily; protocol: EndpointProtocol }
     | { protocolFamily: ProtocolFamily; protocol?: null }
   );
-export function resolveProviderRouteSelection(input: ProviderRouteSelectionInput): ModelSelection {
+export function resolveProviderRouteSelection(
+  input: ProviderRouteSelectionInput,
+): ModelSelection {
   const { protocolFamily, protocol, ...selection } = input;
   return { ...selection, protocol: resolveEndpointProtocol(protocol, protocolFamily) };
 }

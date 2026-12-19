@@ -3,10 +3,17 @@ import postcss from "postcss";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { THEME_PRESETS, getThemePreview, type ProductThemeScope } from "../src/theme/registry";
+import {
+  THEME_PRESETS,
+  getThemePreview,
+  type ProductThemeScope,
+} from "../src/theme/registry";
 import { extractThemeVariables } from "../src/theme/vite-plugin";
 
-const themeDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/theme");
+const themeDir = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../src/theme",
+);
 const stylesEntryPath = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../src/styles/index.ts",
@@ -23,9 +30,9 @@ interface CssRuleBlock {
 
 function parseCssBlocks(css: string): CssRuleBlock[] {
   const blocks: CssRuleBlock[] = [];
-  postcss.parse(css).walkRules((rule) => {
+  postcss.parse(css).walkRules(rule => {
     const declarations: Record<string, string> = {};
-    rule.walkDecls((decl) => {
+    rule.walkDecls(decl => {
       declarations[decl.prop] = decl.value;
     });
     blocks.push({ selectors: rule.selectors, declarations });
@@ -46,7 +53,7 @@ function parseHexRgb(hex: string): [number, number, number] {
 }
 
 function relativeLuminance(hex: string): number {
-  const [r, g, b] = parseHexRgb(hex).map((channel) => {
+  const [r, g, b] = parseHexRgb(hex).map(channel => {
     const srgb = channel / 255;
     return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
   });
@@ -61,7 +68,11 @@ function contrastRatio(foreground: string, background: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-function resolveVar(tokens: Record<string, string>, tokenName: string, depth = 0): string {
+function resolveVar(
+  tokens: Record<string, string>,
+  tokenName: string,
+  depth = 0,
+): string {
   if (depth > 8) throw new Error(`Circular CSS variable reference at ${tokenName}`);
   const value = tokens[tokenName];
   if (!value) throw new Error(`Missing CSS token ${tokenName}`);
@@ -71,28 +82,29 @@ function resolveVar(tokens: Record<string, string>, tokenName: string, depth = 0
 }
 
 function loadThemeCascade() {
-  const files = import.meta.glob<{ id: string; enabled?: boolean; usesProductBrand?: boolean }>(
-    "../src/theme/presets/**/meta.json",
-    { eager: true, import: "default" },
-  );
+  const files = import.meta.glob<{
+    id: string;
+    enabled?: boolean;
+    usesProductBrand?: boolean;
+  }>("../src/theme/presets/**/meta.json", { eager: true, import: "default" });
   const all = Object.entries(files).map(([file, meta]) => {
     const metaPath = path.resolve(themeDir, file.slice("../src/theme/".length));
     return { ...meta, metaPath, cssPath: path.join(path.dirname(metaPath), "theme.css") };
   });
-  const activePresets = all.filter((p) => p.enabled !== false);
+  const activePresets = all.filter(p => p.enabled !== false);
   const discovered = {
     tokensPath: path.join(themeDir, "tokens.css"),
     activePresets,
-    archivedPresets: all.filter((p) => p.enabled === false),
-    defaultPresets: activePresets.filter((p) => p.usesProductBrand),
-    upstreamPresets: activePresets.filter((p) => !p.usesProductBrand),
+    archivedPresets: all.filter(p => p.enabled === false),
+    defaultPresets: activePresets.filter(p => p.usesProductBrand),
+    upstreamPresets: activePresets.filter(p => !p.usesProductBrand),
   };
   const tokensCss = readFileSync(discovered.tokensPath, "utf8");
   const upstreamCss = discovered.upstreamPresets
-    .map((preset) => readFileSync(preset.cssPath, "utf8"))
+    .map(preset => readFileSync(preset.cssPath, "utf8"))
     .join("\n");
   const defaultCss = discovered.defaultPresets
-    .map((preset) => readFileSync(preset.cssPath, "utf8"))
+    .map(preset => readFileSync(preset.cssPath, "utf8"))
     .join("\n");
   return {
     discovered,
@@ -188,26 +200,32 @@ describe("theme contrast, single-source extraction & baseline guarantees", () =>
   });
 
   it("extracts metadata and preview swatches directly from per-theme folders with CSS as single color source", () => {
-    expect(THEME_PRESETS.map((preset) => preset.id).sort()).toEqual(
-      discovered.activePresets.map((preset) => preset.id).sort(),
+    expect(THEME_PRESETS.map(preset => preset.id).sort()).toEqual(
+      discovered.activePresets.map(preset => preset.id).sort(),
     );
-    expect(discovered.defaultPresets.map((preset) => preset.id).sort()).toEqual([
+    expect(discovered.defaultPresets.map(preset => preset.id).sort()).toEqual([
       "default-dark",
       "default-light",
     ]);
 
-    for (const diskPreset of [...discovered.activePresets, ...discovered.archivedPresets]) {
+    for (const diskPreset of [
+      ...discovered.activePresets,
+      ...discovered.archivedPresets,
+    ]) {
       const rawMeta = readFileSync(diskPreset.metaPath, "utf8");
       // Color literals must live strictly in theme.css, never duplicated in meta.json.
-      expect(rawMeta, `${diskPreset.id}/meta.json should not contain hex colors`).not.toMatch(
-        /#[0-9a-fA-F]{3,8}\b/,
-      );
+      expect(
+        rawMeta,
+        `${diskPreset.id}/meta.json should not contain hex colors`,
+      ).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
       const css = readFileSync(diskPreset.cssPath, "utf8");
       const variables = extractThemeVariables(css, diskPreset.cssPath);
       for (const group of [variables.base, ...Object.values(variables.products)]) {
-        expect(Object.keys(group).every((key) => !key.startsWith("--"))).toBe(true);
+        expect(Object.keys(group).every(key => !key.startsWith("--"))).toBe(true);
       }
-      expect(css, `${diskPreset.id}/theme.css`).toContain(`:root[data-theme="${diskPreset.id}"]`);
+      expect(css, `${diskPreset.id}/theme.css`).toContain(
+        `:root[data-theme="${diskPreset.id}"]`,
+      );
     }
 
     for (const preset of THEME_PRESETS) {
@@ -232,7 +250,10 @@ describe("theme contrast, single-source extraction & baseline guarantees", () =>
             `:root[data-theme="${preset.id}"]`,
             `:root[data-theme="${preset.id}"][data-product="${product}"]`,
           ]);
-          expect(getThemePreview(preset, product), `${preset.id} (${product}) preview`).toEqual({
+          expect(
+            getThemePreview(preset, product),
+            `${preset.id} (${product}) preview`,
+          ).toEqual({
             canvas: resolveVar(productTokens, "--bg-canvas"),
             surface: resolveVar(productTokens, "--surface"),
             accent: resolveVar(productTokens, "--brand-accent"),
@@ -243,7 +264,7 @@ describe("theme contrast, single-source extraction & baseline guarantees", () =>
       }
     }
 
-    const activeIds = new Set<string>(THEME_PRESETS.map((preset) => preset.id));
+    const activeIds = new Set<string>(THEME_PRESETS.map(preset => preset.id));
     expect(discovered.archivedPresets.length).toBeGreaterThan(0);
     for (const archived of discovered.archivedPresets) {
       expect(activeIds.has(archived.id), `${archived.id} should stay hidden`).toBe(false);
@@ -251,13 +272,19 @@ describe("theme contrast, single-source extraction & baseline guarantees", () =>
   });
 
   it("ensures independent upstream themes never declare [data-product] overrides", () => {
-    const upstreamSelectors = parseCssBlocks(upstreamCss).flatMap((block) => block.selectors);
-    expect(upstreamSelectors.some((selector) => selector.includes("data-product"))).toBe(false);
-    const defaultSelectors = parseCssBlocks(defaultCss).flatMap((block) => block.selectors);
+    const upstreamSelectors = parseCssBlocks(upstreamCss).flatMap(
+      block => block.selectors,
+    );
+    expect(upstreamSelectors.some(selector => selector.includes("data-product"))).toBe(
+      false,
+    );
+    const defaultSelectors = parseCssBlocks(defaultCss).flatMap(block => block.selectors);
     for (const preset of THEME_PRESETS) {
       if (preset.usesProductBrand) continue;
       expect(
-        defaultSelectors.some((selector) => selector.includes(`[data-theme="${preset.id}"]`)),
+        defaultSelectors.some(selector =>
+          selector.includes(`[data-theme="${preset.id}"]`),
+        ),
       ).toBe(false);
       const pq = collectTokensFor(allBlocks, [
         ":root",
@@ -380,7 +407,7 @@ describe("theme contrast, single-source extraction & baseline guarantees", () =>
   it("declares and verifies WCAG 2.1 AA contrast for all 5 status semantic groups per active theme", () => {
     const statusGroups = ["success", "warning", "danger", "info", "neutral"] as const;
     const requiredStatusTokens = [
-      ...statusGroups.flatMap((group) => [
+      ...statusGroups.flatMap(group => [
         `--status-${group}`,
         `--status-${group}-fg`,
         `--status-${group}-bg`,
@@ -393,23 +420,30 @@ describe("theme contrast, single-source extraction & baseline guarantees", () =>
     const defaultLightStatus = collectTokensFor(presetBlocks, [
       ':root[data-theme="default-light"]',
     ]);
-    const defaultDarkStatus = collectTokensFor(presetBlocks, [':root[data-theme="default-dark"]']);
+    const defaultDarkStatus = collectTokensFor(presetBlocks, [
+      ':root[data-theme="default-dark"]',
+    ]);
 
     for (const preset of THEME_PRESETS) {
       const ownSelector = `:root[data-theme="${preset.id}"]`;
       const ownTokens = collectTokensFor(presetBlocks, [ownSelector]);
       for (const token of requiredStatusTokens) {
-        expect(ownTokens[token], `${preset.id} must explicitly declare ${token}`).toBeDefined();
+        expect(
+          ownTokens[token],
+          `${preset.id} must explicitly declare ${token}`,
+        ).toBeDefined();
       }
 
       if (!preset.usesProductBrand) {
-        const baseline = preset.scheme === "light" ? defaultLightStatus : defaultDarkStatus;
+        const baseline =
+          preset.scheme === "light" ? defaultLightStatus : defaultDarkStatus;
         const differs = statusGroups.some(
-          (group) => ownTokens[`--status-${group}`] !== baseline[`--status-${group}`],
+          group => ownTokens[`--status-${group}`] !== baseline[`--status-${group}`],
         );
-        expect(differs, `${preset.id} should harmonize status colors with its own palette`).toBe(
-          true,
-        );
+        expect(
+          differs,
+          `${preset.id} should harmonize status colors with its own palette`,
+        ).toBe(true);
       }
 
       const tokens = collectTokensFor(allBlocks, [

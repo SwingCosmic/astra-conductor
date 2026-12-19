@@ -37,7 +37,10 @@ export function isOutsideRefreshWindow(
   if (!expiresAt) return false;
   const expiry = Date.parse(expiresAt);
   const vendorKey = resolveRefreshLeadVendorKey(offeringId);
-  return Number.isFinite(expiry) && expiry - now.getTime() > getRefreshLeadMs(vendorKey, metadata);
+  return (
+    Number.isFinite(expiry) &&
+    expiry - now.getTime() > getRefreshLeadMs(vendorKey, metadata)
+  );
 }
 
 export function createCredentialReuseCheck(

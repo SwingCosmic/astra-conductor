@@ -53,7 +53,7 @@ export function exact(
   keys: readonly string[],
   path: string,
 ): void {
-  if (Object.keys(record).some((key) => !keys.includes(key))) fail(path);
+  if (Object.keys(record).some(key => !keys.includes(key))) fail(path);
 }
 
 const slugPattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -75,8 +75,10 @@ export function parseCommandContext(value: unknown): CommandContext {
   const record = object(value, "commandContext");
   const instanceId = string(record.instanceId, "commandContext.instanceId");
   const contextId = string(record.contextId, "commandContext.contextId");
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(instanceId)) fail("commandContext.instanceId");
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(contextId)) fail("commandContext.contextId");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(instanceId))
+    fail("commandContext.instanceId");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(contextId))
+    fail("commandContext.contextId");
   return { instanceId, contextId };
 }
 
@@ -183,7 +185,8 @@ export function parseAppearancePreference(value: unknown): AppearancePreference 
   const record = object(value, "appearance");
   exact(record, ["mode", "lightTheme", "darkTheme"], "appearance");
   const mode = string(record.mode, "appearance.mode");
-  if (!appearanceModes.includes(mode as AppearanceColorMode)) return fail("appearance.mode");
+  if (!appearanceModes.includes(mode as AppearanceColorMode))
+    return fail("appearance.mode");
   const lightTheme = string(record.lightTheme, "appearance.lightTheme");
   if (!slugPattern.test(lightTheme)) return fail("appearance.lightTheme");
   const darkTheme = string(record.darkTheme, "appearance.darkTheme");
@@ -244,13 +247,20 @@ export function validateSnapshotProviderIconKeys(providers: unknown): void {
       parseIconKey(provider.iconKey, `providers[${index}].iconKey`);
     }
     if (Array.isArray(provider.offerings)) {
-      for (let offeringIndex = 0; offeringIndex < provider.offerings.length; offeringIndex++) {
+      for (
+        let offeringIndex = 0;
+        offeringIndex < provider.offerings.length;
+        offeringIndex++
+      ) {
         const offering = object(
           provider.offerings[offeringIndex],
           `providers[${index}].offerings[${offeringIndex}]`,
         );
         if (offering.iconKey !== undefined) {
-          parseIconKey(offering.iconKey, `providers[${index}].offerings[${offeringIndex}].iconKey`);
+          parseIconKey(
+            offering.iconKey,
+            `providers[${index}].offerings[${offeringIndex}].iconKey`,
+          );
         }
       }
     }
@@ -258,7 +268,10 @@ export function validateSnapshotProviderIconKeys(providers: unknown): void {
 }
 
 export function isStartupUpgradePhase(value: unknown): value is StartupUpgradePhase {
-  return typeof value === "string" && (startupUpgradePhases as readonly string[]).includes(value);
+  return (
+    typeof value === "string" &&
+    (startupUpgradePhases as readonly string[]).includes(value)
+  );
 }
 
 export function parseStartupUpgradeStatus(value: unknown): StartupUpgradeStatus {
@@ -303,7 +316,10 @@ export function parseStartupUpgradeStatus(value: unknown): StartupUpgradeStatus 
     const retryable = boolean(errorRecord.retryable, "startupUpgrade.error.retryable");
     const canSwitchToPrivate =
       errorRecord.canSwitchToPrivate !== undefined
-        ? boolean(errorRecord.canSwitchToPrivate, "startupUpgrade.error.canSwitchToPrivate")
+        ? boolean(
+            errorRecord.canSwitchToPrivate,
+            "startupUpgrade.error.canSwitchToPrivate",
+          )
         : undefined;
     error = {
       code,

@@ -18,7 +18,10 @@ import {
   type RateCard,
   type UpstreamEndpointDeclaration,
 } from "@astra-conductor/contract/graph-agent";
-import { protocolRegistry, type SourceRefreshBatch } from "@astra-conductor/core/internal";
+import {
+  protocolRegistry,
+  type SourceRefreshBatch,
+} from "@astra-conductor/core/internal";
 import type {
   StoredAccountCatalog,
   StoredCatalogModel,
@@ -55,10 +58,11 @@ export function mergeFields(rows: { source: ModelCatalogSourceKind; facts: Facts
 
   const ordered = [...rows].sort(
     (a, b) =>
-      sourcePriority(a.source) - sourcePriority(b.source) || a.source.localeCompare(b.source),
+      sourcePriority(a.source) - sourcePriority(b.source) ||
+      a.source.localeCompare(b.source),
   );
   for (const field of unique(
-    rows.flatMap((row) => Object.keys(row.facts)),
+    rows.flatMap(row => Object.keys(row.facts)),
   ) as (keyof ModelFacts)[]) {
     const values = ordered.flatMap(({ source, facts: sourceFacts }) => {
       const value = sourceFacts[field];
@@ -70,7 +74,7 @@ export function mergeFields(rows: { source: ModelCatalogSourceKind; facts: Facts
     Object.assign(facts, { [field]: winner.value });
     fieldSources[field] = winner.source;
 
-    if (unique(values.map((v) => JSON.stringify(v.value))).length > 1) {
+    if (unique(values.map(v => JSON.stringify(v.value))).length > 1) {
       fieldConflicts.push({ field, values } as AggregatedFieldConflict);
       const diffs: Partial<Record<ModelCatalogSourceKind, ModelFacts[typeof field]>> = {};
       for (const entry of values.slice(1)) {
@@ -93,11 +97,16 @@ export function mergeFields(rows: { source: ModelCatalogSourceKind; facts: Facts
 }
 
 export type { SourceRefreshBatch };
-function dedupeDeclarations(list: UpstreamEndpointDeclaration[]): UpstreamEndpointDeclaration[] {
-  return [...new Map(list.map((d) => [JSON.stringify(d), d])).values()];
+function dedupeDeclarations(
+  list: UpstreamEndpointDeclaration[],
+): UpstreamEndpointDeclaration[] {
+  return [...new Map(list.map(d => [JSON.stringify(d), d])).values()];
 }
 
-function pickDisplayName(modelId: string, observedBy: StoredCatalogModel["observedBy"]): string {
+function pickDisplayName(
+  modelId: string,
+  observedBy: StoredCatalogModel["observedBy"],
+): string {
   const ordered = (
     Object.entries(observedBy) as [ModelCatalogSourceKind, StoredModelObservation][]
   ).sort(([a], [b]) => sourcePriority(a) - sourcePriority(b));
@@ -154,7 +163,9 @@ export function compileStoredModel(
     modelType,
     ...(catalogAnomaly ? { catalogAnomaly } : {}),
     facts: merged.facts,
-    ...(Object.keys(merged.fieldSources).length ? { fieldSources: merged.fieldSources } : {}),
+    ...(Object.keys(merged.fieldSources).length
+      ? { fieldSources: merged.fieldSources }
+      : {}),
     ...(merged.fieldDiffs ? { fieldDiffs: merged.fieldDiffs } : {}),
     ...(declarations.length ? { endpointDeclarations: declarations } : {}),
     endpointDeclarationState: declarationState,
@@ -172,7 +183,9 @@ export function compileStoredModel(
 export function mergeAccountCatalog(
   previous: StoredAccountCatalog | undefined,
   batches: readonly SourceRefreshBatch[],
-  sourceErrors: Partial<Record<ModelCatalogSourceKind, { code: string; message: string }>> = {},
+  sourceErrors: Partial<
+    Record<ModelCatalogSourceKind, { code: string; message: string }>
+  > = {},
   now = new Date().toISOString(),
   registry = protocolRegistry,
 ): StoredAccountCatalog {
@@ -224,14 +237,17 @@ export function mergeAccountCatalog(
       obsByModel.set(model.modelId, keptObs);
     }
     if (model.sourceExtras) {
-      const keptExtras: Partial<Record<ModelCatalogSourceKind, Record<string, JsonValue>>> = {};
+      const keptExtras: Partial<
+        Record<ModelCatalogSourceKind, Record<string, JsonValue>>
+      > = {};
       for (const [src, extra] of Object.entries(model.sourceExtras) as [
         ModelCatalogSourceKind,
         Record<string, JsonValue>,
       ][]) {
         if (!refreshedSources.has(src)) keptExtras[src] = extra;
       }
-      if (Object.keys(keptExtras).length > 0) extrasByModel.set(model.modelId, keptExtras);
+      if (Object.keys(keptExtras).length > 0)
+        extrasByModel.set(model.modelId, keptExtras);
     }
   }
 
@@ -253,10 +269,10 @@ export function mergeAccountCatalog(
           };
         }
         const siteDecl = entry.endpointDeclarations?.filter(
-          (d) => d.source === entry.publicMetadata!.kind,
+          d => d.source === entry.publicMetadata!.kind,
         );
         const keyDecl = entry.endpointDeclarations?.filter(
-          (d) => d.source !== entry.publicMetadata!.kind,
+          d => d.source !== entry.publicMetadata!.kind,
         );
         obs[entry.publicMetadata.kind] = {
           rawModelId: entry.modelId,
@@ -283,7 +299,9 @@ export function mergeAccountCatalog(
           ...(keyDecl?.length ? { endpointDeclarations: keyDecl } : {}),
           endpointDeclarationState: entry.endpointDeclarationState,
           ...(entry.catalogRateCard ? { catalogRateCard: entry.catalogRateCard } : {}),
-          ...(entry.catalogParameters ? { catalogParameters: entry.catalogParameters } : {}),
+          ...(entry.catalogParameters
+            ? { catalogParameters: entry.catalogParameters }
+            : {}),
         };
       } else {
         obs[entrySource] = {
@@ -299,7 +317,9 @@ export function mergeAccountCatalog(
             ? { endpointDeclarationState: entry.endpointDeclarationState }
             : {}),
           ...(entry.catalogRateCard ? { catalogRateCard: entry.catalogRateCard } : {}),
-          ...(entry.catalogParameters ? { catalogParameters: entry.catalogParameters } : {}),
+          ...(entry.catalogParameters
+            ? { catalogParameters: entry.catalogParameters }
+            : {}),
         };
       }
       obsByModel.set(entry.modelId, obs);
@@ -314,7 +334,7 @@ export function mergeAccountCatalog(
   const models: StoredCatalogModel[] = [];
   for (const [modelId, obs] of obsByModel) {
     const hasMember = Object.keys(obs).some(
-      (k) => registry.catalogMetadata(k)?.authoritativeMembership,
+      k => registry.catalogMetadata(k)?.authoritativeMembership,
     );
     if (!hasMember) continue;
     models.push(compileStoredModel(modelId, obs, extrasByModel.get(modelId)));
@@ -361,14 +381,16 @@ export function filterCatalogByActiveBindings(
 
   // Legacy public-only snapshots predate account-level permission checks.
   if (
-    !Object.keys(validSources).some((src) => registry.catalogMetadata(src)?.authoritativeMembership)
+    !Object.keys(validSources).some(
+      src => registry.catalogMetadata(src)?.authoritativeMembership,
+    )
   )
     return undefined;
   if (
     !droppedSources.size &&
-    catalog.models.every((model) =>
+    catalog.models.every(model =>
       Object.keys(model.observedBy).some(
-        (k) => registry.catalogMetadata(k)?.authoritativeMembership,
+        k => registry.catalogMetadata(k)?.authoritativeMembership,
       ),
     )
   )
@@ -383,7 +405,7 @@ export function filterCatalogByActiveBindings(
       if (validSources[src]) keptObs[src] = obs;
     }
     const hasMember = Object.keys(keptObs).some(
-      (k) => registry.catalogMetadata(k)?.authoritativeMembership,
+      k => registry.catalogMetadata(k)?.authoritativeMembership,
     );
     if (!hasMember) continue;
     models.push(compileStoredModel(model.modelId, keptObs, model.sourceExtras));
@@ -445,7 +467,9 @@ export function buildCatalogEvidenceView(
   );
 
   const familyVariants: AggregatedModelFamilyVariant[] = obsEntries
-    .filter(([kind]) => protocolRegistry.catalogMetadata(kind)?.scope === "protocol-family")
+    .filter(
+      ([kind]) => protocolRegistry.catalogMetadata(kind)?.scope === "protocol-family",
+    )
     .map(([kind, obs]) => {
       const family = kind as ProtocolFamily;
       const fields = obs.facts ?? {};
@@ -506,7 +530,7 @@ export function computeModelEndpointSupport(input: {
     };
     compatible.push(item);
 
-    const declared = declarations.some((d) => d.protocols.includes(ep.protocol));
+    const declared = declarations.some(d => d.protocols.includes(ep.protocol));
     if (declared) {
       automatic.push(item);
       continue;
@@ -525,9 +549,9 @@ export function computeModelEndpointSupport(input: {
 
   const activeSelection = input.savedSelection ?? input.inheritedSelection;
   const selectedItems: EndpointSupportItem[] = activeSelection
-    ? activeSelection.map((protocol) => {
+    ? activeSelection.map(protocol => {
         const desc = modelEndpointDescriptor(protocol);
-        const match = input.availableEndpoints.find((ep) => ep.protocol === protocol);
+        const match = input.availableEndpoints.find(ep => ep.protocol === protocol);
         return {
           protocol,
           protocolFamily: desc.protocolFamily,
@@ -537,13 +561,13 @@ export function computeModelEndpointSupport(input: {
     : [];
 
   const effective = activeSelection
-    ? compatible.filter((ep) => activeSelection.includes(ep.protocol))
+    ? compatible.filter(ep => activeSelection.includes(ep.protocol))
     : automatic;
 
   const executableSet = new Set(
-    input.availableEndpoints.filter((ep) => ep.executable).map((ep) => ep.protocol),
+    input.availableEndpoints.filter(ep => ep.executable).map(ep => ep.protocol),
   );
-  const executableEndpoints = effective.filter((ep) => executableSet.has(ep.protocol));
+  const executableEndpoints = effective.filter(ep => executableSet.has(ep.protocol));
 
   const support: ModelEndpointSupport = {
     mode: activeSelection ? "custom" : "auto",
@@ -554,7 +578,7 @@ export function computeModelEndpointSupport(input: {
     executableEndpoints,
   };
   if (input.scope === "account" && input.inheritedSelection) {
-    support.inheritedEndpoints = compatible.filter((ep) =>
+    support.inheritedEndpoints = compatible.filter(ep =>
       input.inheritedSelection!.includes(ep.protocol),
     );
   }

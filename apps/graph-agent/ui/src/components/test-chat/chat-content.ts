@@ -14,9 +14,12 @@ declare module "@lovekicher/omnichat/types/types/message.js" {
 }
 
 // OmniChat's AI example uses stable segment IDs to retain expansion state during updates.
-export function appendDelta(content: MessageSegment[], event: ReplyDelta): MessageSegment[] {
+export function appendDelta(
+  content: MessageSegment[],
+  event: ReplyDelta,
+): MessageSegment[] {
   const next = [...content];
-  const i = next.findIndex((s) => s.id === event.key);
+  const i = next.findIndex(s => s.id === event.key);
   const old = next[i];
   const segment: MessageSegment =
     event.kind === "text"
@@ -46,8 +49,11 @@ export function appendDelta(content: MessageSegment[], event: ReplyDelta): Messa
   }
   return next;
 }
-export function finishContent(content: MessageSegment[], state: ActivityState): MessageSegment[] {
-  return content.map((segment) => {
+export function finishContent(
+  content: MessageSegment[],
+  state: ActivityState,
+): MessageSegment[] {
+  return content.map(segment => {
     if (segment.type === "stream")
       return { ...segment, data: { ...segment.data, isFinished: true } };
     if (segment.type === "ai-activity" && segment.data.state === "running")

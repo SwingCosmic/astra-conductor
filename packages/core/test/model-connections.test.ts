@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type { BrokerCredential } from "@astra-conductor/credentials";
-import { endpointRelativePath, type PublicConnection } from "@astra-conductor/contract/common";
+import {
+  endpointRelativePath,
+  type PublicConnection,
+} from "@astra-conductor/contract/common";
 import { createProviderRoutes, installCommonMiddleware } from "../src/http/index.js";
 import {
   AuthCoordinator,
@@ -31,8 +34,12 @@ import { providerServices } from "./service-helpers.js";
 const key = "fictional-catalog-key";
 function storedRoutes(connection: PublicConnection) {
   return connection.routes.map(
-    ({ protocolFamily: _, familyBindingRevision: __, familyCatalog: ___, ...persisted }) =>
-      persisted,
+    ({
+      protocolFamily: _,
+      familyBindingRevision: __,
+      familyCatalog: ___,
+      ...persisted
+    }) => persisted,
   );
 }
 const routeInputs = [
@@ -47,8 +54,8 @@ function setup(connectionProviders?: ConnectionProviderSource) {
   const storage = new MemoryStorage();
   const vault = new CredentialVault(storage, {
     isAvailable: async () => true,
-    encrypt: async (text) => Buffer.from(text),
-    decrypt: async (bytes) => ({
+    encrypt: async text => Buffer.from(text),
+    decrypt: async bytes => ({
       plaintext: Buffer.from(bytes).toString(),
       shouldReEncrypt: false,
     }),
@@ -74,7 +81,9 @@ function setup(connectionProviders?: ConnectionProviderSource) {
   installCommonMiddleware(app);
   app.route(
     "/",
-    createProviderRoutes(service, { assertContext: (context) => service.assertContext(context) }),
+    createProviderRoutes(service, {
+      assertContext: context => service.assertContext(context),
+    }),
   );
   const post = async (path: string, input: Record<string, unknown>) =>
     app.request(path, {
@@ -121,9 +130,15 @@ describe("managed API key offerings", () => {
       const account = storage.accounts.get(connection.accountId)!;
       const records: BrokerCredential[] = [];
       const broker = {
-        listCredentials: async () => records.map((record) => record.description),
+        listCredentials: async () => records.map(record => record.description),
         createCredential: vi.fn(
-          async ({ credentialId, contentType, payloadFormatVersion, metadata, payload }) => {
+          async ({
+            credentialId,
+            contentType,
+            payloadFormatVersion,
+            metadata,
+            payload,
+          }) => {
             const description = {
               credentialId,
               contentType,
@@ -141,9 +156,14 @@ describe("managed API key offerings", () => {
         getCredential: vi.fn(async () => records[0]),
         update: vi.fn(),
       };
-      await new SharedCredentialService(broker).saveAccount(account, await vault.load(account.id));
+      await new SharedCredentialService(broker).saveAccount(
+        account,
+        await vault.load(account.id),
+      );
       const reader = new SharedCredentialService(broker);
-      expect(await reader.listAccounts()).toMatchObject([{ id: account.id, provider, offeringId }]);
+      expect(await reader.listAccounts()).toMatchObject([
+        { id: account.id, provider, offeringId },
+      ]);
       expect((await reader.load(account.id)).secrets.apiKey).toBe(key);
     },
   );
@@ -157,7 +177,9 @@ describe("managed API key offerings", () => {
         displayName: custom ? "DeepSeek relay" : "DeepSeek",
         operationId: "ds-" + custom,
         apiKey: key,
-        routes: custom ? [{ protocol: "openai-chat", baseUrl: "https://relay.example/ds" }] : [],
+        routes: custom
+          ? [{ protocol: "openai-chat", baseUrl: "https://relay.example/ds" }]
+          : [],
       });
       const account = storage.accounts.get(created.accountId)!;
       const envelope = await vault.load(account.id);
@@ -167,12 +189,22 @@ describe("managed API key offerings", () => {
         providerId: "deepseek",
         offeringId: "deepseek-api-key",
       });
-      for (const route of resolveModelRoutes(account, envelope, service.routeSource, policy)) {
+      for (const route of resolveModelRoutes(
+        account,
+        envelope,
+        service.routeSource,
+        policy,
+      )) {
         const preview = previewModelChat(
           account,
           route,
           "deepseek-flash",
-          { maxOutputTokens: 512, contextWindow: null, effort: "high", thinkingEnabled: false },
+          {
+            maxOutputTokens: 512,
+            contextWindow: null,
+            effort: "high",
+            thinkingEnabled: false,
+          },
           service.routeSource,
           { policy },
         );
@@ -231,7 +263,9 @@ describe("managed API key offerings", () => {
       "providerId",
       "version",
     ]);
-    expect(raw).not.toMatch(/extraLocalFlag|Local UI nickname|enabled|createdAt|updatedAt|locked/);
+    expect(raw).not.toMatch(
+      /extraLocalFlag|Local UI nickname|enabled|createdAt|updatedAt|locked/,
+    );
     const restored = decodeSharedCredential({
       description: {
         credentialId: a.id,
@@ -272,11 +306,16 @@ describe("managed API key offerings", () => {
     const envelope = await vault.load(account.id);
     expect(envelope.modelRoutes).toBeUndefined();
     expect(supportsSubscriptionUsage(account, registry)).toBe(false);
-    expect((await service.getSnapshot()).connections[0].actions.refreshCredentials.state).toBe(
-      "hidden",
-    );
-    expect(first.routes.map((r) => r.protocol)).toEqual(["openai-chat", "openai-responses"]);
-    expect(await service.refreshCredentials(account.id)).toMatchObject({ status: "failed" });
+    expect(
+      (await service.getSnapshot()).connections[0].actions.refreshCredentials.state,
+    ).toBe("hidden");
+    expect(first.routes.map(r => r.protocol)).toEqual([
+      "openai-chat",
+      "openai-responses",
+    ]);
+    expect(await service.refreshCredentials(account.id)).toMatchObject({
+      status: "failed",
+    });
     const http = {
       fetch: vi
         .fn<typeof fetch>()
@@ -304,7 +343,12 @@ describe("managed API key offerings", () => {
       providerId: "openai",
       offeringId: "openai-api-key",
     });
-    const [route, responses] = resolveModelRoutes(account, envelope, undefined, openAiPolicy);
+    const [route, responses] = resolveModelRoutes(
+      account,
+      envelope,
+      undefined,
+      openAiPolicy,
+    );
     expect(
       await discoverRouteModels(
         http,
@@ -349,7 +393,9 @@ describe("managed API key offerings", () => {
       routes: [],
     });
     expect(
-      rotated.routes.every((r, i) => r.bindingRevision !== first.routes[i].bindingRevision),
+      rotated.routes.every(
+        (r, i) => r.bindingRevision !== first.routes[i].bindingRevision,
+      ),
     ).toBe(true);
   });
   it("stores a relay's named endpoints outside its shareable credential, invalidates only the changed endpoint, and rejects media transport", async () => {
@@ -384,7 +430,9 @@ describe("managed API key offerings", () => {
       routes: [],
     };
     const first = await service.createConnection(request);
-    await expect(service.createConnection({ ...request, offeringId: "us" })).rejects.toThrow();
+    await expect(
+      service.createConnection({ ...request, offeringId: "us" }),
+    ).rejects.toThrow();
     const account = storage.accounts.get(first.accountId)!;
     const credential = await vault.load(account.id);
     const format = recordFormat(account);
@@ -398,7 +446,9 @@ describe("managed API key offerings", () => {
       "providerId",
       "version",
     ]);
-    expect(JSON.stringify(parsed)).not.toMatch(/example|Local nickname|modelRoutes|offeringId/);
+    expect(JSON.stringify(parsed)).not.toMatch(
+      /example|Local nickname|modelRoutes|offeringId/,
+    );
     const brokerRecord = {
       description: {
         ...format,
@@ -422,7 +472,9 @@ describe("managed API key offerings", () => {
       update: vi.fn(),
     };
     expect(
-      await new SharedCredentialService(broker, { includeCustomProviders: false }).listAccounts(),
+      await new SharedCredentialService(broker, {
+        includeCustomProviders: false,
+      }).listAccounts(),
     ).toEqual([]);
     expect(broker.getCredential).not.toHaveBeenCalled();
     revision = "edit-v2";
@@ -445,7 +497,9 @@ describe("managed API key offerings", () => {
         "hi",
         new AbortController().signal,
         source,
-        { policy: registry.resolveModelPolicy({ providerId: provider, offeringId: "cn" }) },
+        {
+          policy: registry.resolveModelPolicy({ providerId: provider, offeringId: "cn" }),
+        },
       ),
     ).rejects.toThrow();
     expect(fetch).not.toHaveBeenCalled();
@@ -471,7 +525,10 @@ describe("ordinary API key connections", () => {
     const edit = {
       expectedRecordRevision: first.recordRevision,
       displayName: "Renamed",
-      routes: [routeInputs[0], { ...routeInputs[1], baseUrl: "http://127.0.0.1:8011/v1" }],
+      routes: [
+        routeInputs[0],
+        { ...routeInputs[1], baseUrl: "http://127.0.0.1:8011/v1" },
+      ],
     };
     expect((await post(path, edit)).status).toBe(200);
     const edited = await service.getConnection(account.id);
@@ -490,10 +547,12 @@ describe("ordinary API key connections", () => {
     const rotated = await service.getConnection(account.id);
     expect(
       rotated.routes.every(
-        (r) => !edited.routes.some((old) => old.bindingRevision === r.bindingRevision),
+        r => !edited.routes.some(old => old.bindingRevision === r.bindingRevision),
       ),
     ).toBe(true);
-    expect((await vault.load(first.accountId)).secrets.apiKey).toBe("rotated-fixture-key");
+    expect((await vault.load(first.accountId)).secrets.apiKey).toBe(
+      "rotated-fixture-key",
+    );
   });
   it.each([
     "ftp://relay.example/api",
@@ -501,7 +560,7 @@ describe("ordinary API key connections", () => {
     "https://relay.example/v1?token=private",
     "https://relay.example/#bad",
     "https://relay.example/" + key,
-  ])("refuses unsafe destination without storing the key", async (baseUrl) => {
+  ])("refuses unsafe destination without storing the key", async baseUrl => {
     const { post, storage } = setup();
     const result = await post("/api/v1/accounts/connections/create", {
       operationId: "unsafe",
@@ -528,7 +587,9 @@ describe("ordinary API key connections", () => {
       routes: [route("decisions")],
     });
     expect(created.status).toBe(200);
-    const { accountId } = (JSON.parse(await created.text()) as { value: PublicConnection }).value;
+    const { accountId } = (
+      JSON.parse(await created.text()) as { value: PublicConnection }
+    ).value;
     const current = async () => service.getConnection(accountId);
     const edit = async (routes: Record<string, unknown>[]) =>
       post(`/api/v1/accounts/${accountId}/connection/edit`, {
@@ -611,11 +672,17 @@ describe("ordinary API key connections", () => {
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
     });
     expect(() =>
-      modelAuthorization(account, envelope, { ...route, baseUrl: "https://other.example" }),
+      modelAuthorization(account, envelope, {
+        ...route,
+        baseUrl: "https://other.example",
+      }),
     ).toThrow();
     await expect(
       discoverRouteModels(
-        { fetch: async () => Response.json({ data: [{ id: "a" }], has_more: true, last_id: "x" }) },
+        {
+          fetch: async () =>
+            Response.json({ data: [{ id: "a" }], has_more: true, last_id: "x" }),
+        },
         account,
         envelope,
         route,
@@ -675,7 +742,12 @@ describe("ordinary API key connections", () => {
               { model: "other-protocol", apiBackend: "messages" },
             ];
       const fetchImpl = vi.fn<typeof fetch>(async () => Response.json({ models: items }));
-      const result = await discoverRouteModels({ fetch: fetchImpl }, account, envelope, route);
+      const result = await discoverRouteModels(
+        { fetch: fetchImpl },
+        account,
+        envelope,
+        route,
+      );
       expect(result).toHaveLength(1);
       expect(result[0]).toMatchObject({
         modelId: "available",
@@ -683,9 +755,13 @@ describe("ordinary API key connections", () => {
       });
       const [url, init] = fetchImpl.mock.calls[0];
       expect(new URL(String(url)).origin).toBe(
-        offeringId === "codex" ? "https://chatgpt.com" : "https://cli-chat-proxy.grok.com",
+        offeringId === "codex"
+          ? "https://chatgpt.com"
+          : "https://cli-chat-proxy.grok.com",
       );
-      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fictional-oauth-token");
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        "Bearer fictional-oauth-token",
+      );
       if (offeringId === "codex")
         expect(new URL(String(url)).searchParams.has("client_version")).toBe(true);
     }
@@ -722,7 +798,11 @@ describe("ordinary API key connections", () => {
       offeringId: "zai-coding-plan",
       publicMetadata: {},
     };
-    const legacy = record(legacyAccount, { ...envelope, provider: "zai", modelRoutes: undefined });
+    const legacy = record(legacyAccount, {
+      ...envelope,
+      provider: "zai",
+      modelRoutes: undefined,
+    });
     const unknown = record(
       { ...legacyAccount, provider: "unknown", offeringId: "unknown" },
       { ...envelope, provider: "unknown", modelRoutes: undefined },
@@ -740,10 +820,15 @@ describe("ordinary API key connections", () => {
     ] as const) {
       const next = upgradeCredentialMetadata(original, registry);
       expect(next.payload).toBe(original.payload);
-      expect(next.description.metadata).toEqual({ ...original.description.metadata, ...expected });
+      expect(next.description.metadata).toEqual({
+        ...original.description.metadata,
+        ...expected,
+      });
       expect(upgradeCredentialMetadata(next, registry)).toEqual(next);
     }
-    expect(decodeSharedCredential(relay).credentials.modelRoutes).toEqual(storedRoutes(connection));
+    expect(decodeSharedCredential(relay).credentials.modelRoutes).toEqual(
+      storedRoutes(connection),
+    );
     const broker = {
       listCredentials: vi.fn(async () => [relay.description]),
       getCredential: vi.fn(async () => relay),
@@ -751,9 +836,14 @@ describe("ordinary API key connections", () => {
       update: vi.fn(),
     };
     const shared = new SharedCredentialService(broker, { providers: registry });
-    expect((await shared.listAccounts()).map((a) => a.id)).toEqual([account.id]);
-    expect((await shared.loadCurrent(account.id)).modelRoutes).toEqual(storedRoutes(connection));
-    const usage = new SharedCredentialService(broker, { providers: registry, usageOnly: true });
+    expect((await shared.listAccounts()).map(a => a.id)).toEqual([account.id]);
+    expect((await shared.loadCurrent(account.id)).modelRoutes).toEqual(
+      storedRoutes(connection),
+    );
+    const usage = new SharedCredentialService(broker, {
+      providers: registry,
+      usageOnly: true,
+    });
     expect(await usage.listAccounts()).toEqual([]);
   });
 });

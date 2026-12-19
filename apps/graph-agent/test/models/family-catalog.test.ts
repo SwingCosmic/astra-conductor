@@ -7,17 +7,23 @@ import {
   type PublicConnection,
 } from "@astra-conductor/contract/graph-agent";
 
-import { fictionalSecret, temporaryDirectory, cipher, fixture } from "../helpers/graph-server.js";
+import {
+  fictionalSecret,
+  temporaryDirectory,
+  cipher,
+  fixture,
+} from "../helpers/graph-server.js";
 
 describe("family catalog bindings", () => {
   it("shares a New API discovery across Chat and Responses and projects endpoint-specific evidence", async () => {
     const base = "https://family.example/tenant";
     let release!: () => void;
-    const pending = new Promise<void>((resolve) => {
+    const pending = new Promise<void>(resolve => {
       release = resolve;
     });
     const fetcher = vi.fn<typeof fetch>(async (url, init) => {
-      if (String(url) === base + "/api/pricing") return Response.json({ success: true, data: [] });
+      if (String(url) === base + "/api/pricing")
+        return Response.json({ success: true, data: [] });
       expect(String(url)).toBe(base + "/v1/models?region=test");
       expect(new Headers(init?.headers).get("x-tenant")).toBe("one");
       expect(new Headers(init?.headers).get("x-api-key")).toBe(fictionalSecret);
@@ -29,7 +35,9 @@ describe("family catalog bindings", () => {
         ],
       });
     });
-    const graph = await fixture(await temporaryDirectory(), cipher(), { http: { fetch: fetcher } });
+    const graph = await fixture(await temporaryDirectory(), cipher(), {
+      http: { fetch: fetcher },
+    });
     const draft = {
       name: "Relay",
       icon: null,
@@ -46,16 +54,20 @@ describe("family catalog bindings", () => {
           name: "One",
           offeringId: "one",
           siteBaseUrl: base,
-          routes: ["openai-chat", "openai-responses", "anthropic-messages"].map((protocol) => ({
-            protocol,
-            baseUrl: base + "/v1",
-          })),
+          routes: ["openai-chat", "openai-responses", "anthropic-messages"].map(
+            protocol => ({
+              protocol,
+              baseUrl: base + "/v1",
+            }),
+          ),
         },
       ],
     };
     const root = "/api/v1/graph-agent/custom-providers/";
     const provider = (
-      await (await graph.command(root + "create", { ...draft, operationId: "family-test" })).json()
+      await (
+        await graph.command(root + "create", { ...draft, operationId: "family-test" })
+      ).json()
     ).value;
     const connection: PublicConnection = (
       await (
@@ -92,7 +104,7 @@ describe("family catalog bindings", () => {
       expect(
         graph.services.models
           .getSnapshot()
-          .accountCatalogs.find((c) => c.accountId === connection.accountId)?.refreshing,
+          .accountCatalogs.find(c => c.accountId === connection.accountId)?.refreshing,
       ).toBe(true);
     } finally {
       release();
@@ -107,8 +119,10 @@ describe("family catalog bindings", () => {
         scope: "account",
         protocol,
       });
-    expect((await listProtocol("openai-chat")).items.map((e) => e.modelId)).toEqual(["a"]);
-    expect((await listProtocol("openai-responses")).items.map((e) => e.modelId)).toEqual(["b"]);
+    expect((await listProtocol("openai-chat")).items.map(e => e.modelId)).toEqual(["a"]);
+    expect((await listProtocol("openai-responses")).items.map(e => e.modelId)).toEqual([
+      "b",
+    ]);
     expect(fetcher).toHaveBeenCalledTimes(2);
     const foreign = await graph.command("/api/v1/graph-agent/models/catalogs/refresh", {
       accountId: connection.accountId,
@@ -127,8 +141,8 @@ describe("family catalog bindings", () => {
     expect((await refresh(chat)).status).not.toBe(200);
     const updatedSummary = graph.services.models
       .getSnapshot()
-      .accountCatalogs.find((c) => c.accountId === connection.accountId)!;
-    expect(updatedSummary.sources.some((s) => s.source === "openai")).toBe(false);
+      .accountCatalogs.find(c => c.accountId === connection.accountId)!;
+    expect(updatedSummary.sources.some(s => s.source === "openai")).toBe(false);
     expect((await listProtocol("openai-responses")).items).toEqual([]);
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
@@ -146,7 +160,9 @@ describe("family catalog bindings", () => {
             {
               offeringId: "one",
               name: "Video",
-              routes: [{ protocolFamily: "grok-video", baseUrl: "https://video.example/v1" }],
+              routes: [
+                { protocolFamily: "grok-video", baseUrl: "https://video.example/v1" },
+              ],
             },
           ],
           operationId: "video-family",
@@ -189,9 +205,9 @@ describe("family catalog bindings", () => {
       scope: "account",
       modelId: "movie",
     });
-    expect(movieDetail.endpointEntries["grok-video-generations"]?.selection.protocol).toBe(
-      "grok-video-generations",
-    );
+    expect(
+      movieDetail.endpointEntries["grok-video-generations"]?.selection.protocol,
+    ).toBe("grok-video-generations");
     expect(graph.upstream).not.toHaveBeenCalled();
   });
   it("binds decision models to the built-in Jev Decision endpoint through a specialist route", async () => {
@@ -232,7 +248,7 @@ describe("family catalog bindings", () => {
     });
     const snapshot = () => graph.services.models.getSnapshot();
     const decisionAccount = () =>
-      snapshot().accountCatalogs.find((acc) => acc.accountId === c.accountId)!;
+      snapshot().accountCatalogs.find(acc => acc.accountId === c.accountId)!;
     const decisionList = () =>
       graph.listModels({
         providerId: provider.providerId,
@@ -286,7 +302,9 @@ describe("family catalog bindings", () => {
         },
       ],
       // 决策执行器尚未就绪：该端点目前只能编辑资料。
-      actions: { select: { state: "disabled", reason: "该协议当前仅支持编辑参数，不能试聊" } },
+      actions: {
+        select: { state: "disabled", reason: "该协议当前仅支持编辑参数，不能试聊" },
+      },
     });
     expect(decisionAccount().endpoints).toMatchObject([
       { protocol: "jev-decision", modelType: "decision", operation: "decision" },
@@ -319,7 +337,13 @@ describe("family catalog bindings", () => {
       },
       expectedBindingRevision: route.bindingRevision,
       expectedSettingsRevision: snapshot().settingsRevision,
-      changes: [{ field: "inputModalities", operation: "set", value: ["text", "choice", "image"] }],
+      changes: [
+        {
+          field: "inputModalities",
+          operation: "set",
+          value: ["text", "choice", "image"],
+        },
+      ],
       priceChanges: [],
     });
     expect(multimodal.status, await multimodal.clone().text()).toBe(200);
@@ -337,7 +361,10 @@ describe("family catalog bindings", () => {
     const graph = await fixture(await temporaryDirectory(), cipher());
     const root = "/api/v1/graph-agent/custom-providers/";
     const baseUrl = "https://decision.example/api/alpha";
-    const draft = (relativePath: string, authentication: "bearer" | "x-goog-api-key") => ({
+    const draft = (
+      relativePath: string,
+      authentication: "bearer" | "x-goog-api-key",
+    ) => ({
       name: "Decision",
       icon: null,
       familyPolicies: { jev: { authentication } },
@@ -380,7 +407,7 @@ describe("family catalog bindings", () => {
 
     const edit = async (value: ReturnType<typeof draft>) => {
       const current = (await graph.services.customProviders.list()).find(
-        (item) => item.providerId === provider.providerId,
+        item => item.providerId === provider.providerId,
       )!;
       const response = await graph.command(root + "edit", {
         ...value,
@@ -425,7 +452,7 @@ describe("family catalog bindings", () => {
 
     // 路径后缀进入公开配置：与根地址一样不能夹带 API Key，核验发生在带凭据绑定时。
     const current = (await graph.services.customProviders.list()).find(
-      (item) => item.providerId === provider.providerId,
+      item => item.providerId === provider.providerId,
     )!;
     expect(
       (
@@ -479,7 +506,10 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
               name: "Images",
               offeringId: "images",
               routes: [
-                { protocol: "openai-images-generations", baseUrl: "https://img.example/v1" },
+                {
+                  protocol: "openai-images-generations",
+                  baseUrl: "https://img.example/v1",
+                },
               ],
             },
           ],
@@ -498,14 +528,19 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
       ).json()
     ).value;
 
-    const imgRefresh = await graph.command("/api/v1/graph-agent/models/catalogs/refresh", {
-      accountId: imageConn.accountId,
-      protocolFamily: "openai",
-      expectedFamilyBindingRevision: imageConn.routes[0].familyBindingRevision,
-    });
+    const imgRefresh = await graph.command(
+      "/api/v1/graph-agent/models/catalogs/refresh",
+      {
+        accountId: imageConn.accountId,
+        protocolFamily: "openai",
+        expectedFamilyBindingRevision: imageConn.routes[0].familyBindingRevision,
+      },
+    );
     expect(imgRefresh.status).toBe(200);
     const imgSnap = (await imgRefresh.json()).value as GraphModelSnapshot;
-    const imgAccount = imgSnap.accountCatalogs.find((f) => f.accountId === imageConn.accountId);
+    const imgAccount = imgSnap.accountCatalogs.find(
+      f => f.accountId === imageConn.accountId,
+    );
     expect(imgAccount).toBeDefined();
     expect(imgAccount!.families).toEqual(["openai"]);
     expect(imgAccount!.refresh.state).toBe("enabled");
@@ -515,7 +550,7 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
       accountId: imageConn.accountId,
       scope: "account",
     });
-    expect(imgList.items.map((m) => m.modelId)).toEqual(["gpt-4o", "gpt-image-1"]);
+    expect(imgList.items.map(m => m.modelId)).toEqual(["gpt-4o", "gpt-image-1"]);
 
     // 2. Multi-endpoint OpenAI family shares 1 AccountCatalogSummary across chat + responses + images
     const multi = (
@@ -532,7 +567,10 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
               routes: [
                 { protocol: "openai-chat", baseUrl: "https://multi.example/v1" },
                 { protocol: "openai-responses", baseUrl: "https://multi.example/v1" },
-                { protocol: "openai-images-generations", baseUrl: "https://multi.example/v1" },
+                {
+                  protocol: "openai-images-generations",
+                  baseUrl: "https://multi.example/v1",
+                },
               ],
             },
           ],
@@ -552,19 +590,24 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
     ).value;
 
     modelCalls = 0;
-    const multiRefresh = await graph.command("/api/v1/graph-agent/models/catalogs/refresh", {
-      accountId: multiConn.accountId,
-      protocolFamily: "openai",
-      expectedFamilyBindingRevision: multiConn.routes[0].familyBindingRevision,
-    });
+    const multiRefresh = await graph.command(
+      "/api/v1/graph-agent/models/catalogs/refresh",
+      {
+        accountId: multiConn.accountId,
+        protocolFamily: "openai",
+        expectedFamilyBindingRevision: multiConn.routes[0].familyBindingRevision,
+      },
+    );
     expect(multiRefresh.status).toBe(200);
     expect(modelCalls).toBe(1);
     const multiSnap = (await multiRefresh.json()).value as GraphModelSnapshot;
     const multiAccounts = multiSnap.accountCatalogs.filter(
-      (f) => f.accountId === multiConn.accountId,
+      f => f.accountId === multiConn.accountId,
     );
     expect(multiAccounts).toHaveLength(1);
-    expect(multiAccounts[0].endpoints.filter((e) => !e.hidden).map((e) => e.protocol)).toEqual([
+    expect(
+      multiAccounts[0].endpoints.filter(e => !e.hidden).map(e => e.protocol),
+    ).toEqual([
       "openai-chat",
       "openai-responses",
       "openai-images-generations",
@@ -662,7 +705,7 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
         })
       ).json()
     ).value;
-    expect(created.routes.map((r) => r.protocol)).toEqual([
+    expect(created.routes.map(r => r.protocol)).toEqual([
       "gemini-generate-content",
       "gemini-tts",
     ]);
@@ -674,10 +717,10 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
     });
     expect(refreshed.status).toBe(200);
     const snap = (await refreshed.json()).value as GraphModelSnapshot;
-    const gemAccount = snap.accountCatalogs.find((f) => f.accountId === created.accountId);
+    const gemAccount = snap.accountCatalogs.find(f => f.accountId === created.accountId);
     expect(gemAccount).toBeDefined();
     expect(gemAccount!.families).toEqual(["gemini"]);
-    expect(gemAccount!.endpoints.filter((e) => !e.hidden).map((e) => e.protocol)).toEqual([
+    expect(gemAccount!.endpoints.filter(e => !e.hidden).map(e => e.protocol)).toEqual([
       "gemini-generate-content",
       "gemini-tts",
       "gemini-interactions-tts",
@@ -697,7 +740,7 @@ describe("Batch 2 protocol-family catalog decoupling and Gemini provider", () =>
       { modelId: "text-embedding-004", effectiveProtocols: [], modelType: "embedding" },
     ]);
 
-    const chatRoute = created.routes.find((r) => r.protocol === "gemini-generate-content")!;
+    const chatRoute = created.routes.find(r => r.protocol === "gemini-generate-content")!;
     const previewRes = await graph.command("/api/v1/graph-agent/models/request-preview", {
       selection: {
         accountId: created.accountId,

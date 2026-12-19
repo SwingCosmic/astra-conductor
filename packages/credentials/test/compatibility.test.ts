@@ -33,7 +33,11 @@ describe("independent release, protocol and API identities", () => {
   it("uses only the required API level to decide API compatibility, regardless of SemVer precedence", () => {
     for (const version of ["0.0.1", "0.1.0-alpha+build", "0.2.0", "99.0.0"]) {
       expect(() =>
-        assertComponentCompatibility({ ...manifest, version, apiRevision: fromNumber("3.125") }),
+        assertComponentCompatibility({
+          ...manifest,
+          version,
+          apiRevision: fromNumber("3.125"),
+        }),
       ).not.toThrow();
       expect(() =>
         assertBrokerRuntimeCompatibility({
@@ -69,24 +73,36 @@ describe("independent release, protocol and API identities", () => {
     for (let index = 1; index < versions.length; index++)
       expect(compareComponentVersions(versions[index - 1]!, versions[index]!)).toBe(-1);
     expect(compareComponentVersions("1.2.3+abc.001", "1.2.3+other")).toBe(0);
-    expect(compareComponentVersions("9007199254740993.0.0", "9007199254740992.0.0")).toBe(1);
-    for (const invalid of ["0.2", "v0.2.0", "00.2.0", "0.2.0-01", "0.2.0+", "0.2.0-alpha..1"])
+    expect(compareComponentVersions("9007199254740993.0.0", "9007199254740992.0.0")).toBe(
+      1,
+    );
+    for (const invalid of [
+      "0.2",
+      "v0.2.0",
+      "00.2.0",
+      "0.2.0-01",
+      "0.2.0+",
+      "0.2.0-alpha..1",
+    ])
       expect(isComponentVersion(invalid)).toBe(false);
   });
 
   it("retains positive integer protocol and storage checks independently of decimal API levels", () => {
     for (const field of ["protocolMin", "protocolMax", "storageMin", "storageMax"]) {
       for (const value of [undefined, null, "2", 0, -1, 1.5, 2_147_483_648])
-        expect(() => assertComponentCompatibility({ ...manifest, [field]: value })).toThrow(
-          "component-incompatible",
-        );
+        expect(() =>
+          assertComponentCompatibility({ ...manifest, [field]: value }),
+        ).toThrow("component-incompatible");
     }
     for (const value of [undefined, null, "2", -1, 1.5])
-      expect(() => assertComponentCompatibility({ ...manifest, apiRevision: value })).toThrow(
-        "component-incompatible",
-      );
+      expect(() =>
+        assertComponentCompatibility({ ...manifest, apiRevision: value }),
+      ).toThrow("component-incompatible");
     expect(() =>
-      assertComponentCompatibility({ ...manifest, apiRevision: fromNumber("9007199254740993") }),
+      assertComponentCompatibility({
+        ...manifest,
+        apiRevision: fromNumber("9007199254740993"),
+      }),
     ).not.toThrow();
   });
 });
@@ -119,7 +135,10 @@ describe("exact decimal API numbers", () => {
       `["astra.pipe-auth.v1","client",1,${raw},"0.0.1-beta+build.7","vault","generation","nonce",${raw},"client","instance","client-nonce",false]`,
     );
     expect(
-      createHmac("sha256", Buffer.from("Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU", "base64url"))
+      createHmac(
+        "sha256",
+        Buffer.from("Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU", "base64url"),
+      )
         .update(message)
         .digest("base64url"),
     ).toBe(expectedProof);
@@ -138,7 +157,9 @@ describe("exact decimal API numbers", () => {
   ])("preserves %s as exact numeric %s", (raw, expected) => {
     const apiRevision = fromNumber(raw);
     expect(apiLevelText(apiRevision)).toBe(expected);
-    expect(canonicalCompatibilityJson({ apiRevision })).toBe(`{"apiRevision":${expected}}`);
+    expect(canonicalCompatibilityJson({ apiRevision })).toBe(
+      `{"apiRevision":${expected}}`,
+    );
   });
 
   it("does not round values around the required API boundary", () => {
@@ -149,7 +170,9 @@ describe("exact decimal API numbers", () => {
         "2.0000000000000000000000000001",
       ),
     ).toBe(true);
-    expect(supportsRequiredApi(fromNumber("2"), "2.0000000000000000000000000001")).toBe(false);
+    expect(supportsRequiredApi(fromNumber("2"), "2.0000000000000000000000000001")).toBe(
+      false,
+    );
   });
 
   it("rejects unrepresentable decimals and leaves ordinary cryptographic JSON integer-only", () => {
@@ -162,13 +185,15 @@ describe("exact decimal API numbers", () => {
     ])
       expect(() => fromNumber(raw)).toThrow("invalid-api-level");
     expect(supportsRequiredApi(fromNumber('"2"'))).toBe(false);
-    expect(() => parseJson(Buffer.from('{"apiRevision":2.5}'))).toThrow("noncanonical-number");
-    expect(() => parseCompatibilityJson(Buffer.from('{"apiRevision":2.5,"ordinary":0.1}'))).toThrow(
+    expect(() => parseJson(Buffer.from('{"apiRevision":2.5}'))).toThrow(
       "noncanonical-number",
     );
-    expect(() => parseCompatibilityJson(Buffer.from('{"nested":{"apiRevision":2.5}}'))).toThrow(
-      "noncanonical-number",
-    );
+    expect(() =>
+      parseCompatibilityJson(Buffer.from('{"apiRevision":2.5,"ordinary":0.1}')),
+    ).toThrow("noncanonical-number");
+    expect(() =>
+      parseCompatibilityJson(Buffer.from('{"nested":{"apiRevision":2.5}}')),
+    ).toThrow("noncanonical-number");
     expect(() => canonical({ ordinary: 0.1 })).toThrow();
   });
 
@@ -209,7 +234,10 @@ describe("exact decimal API numbers", () => {
       '["astra.pipe-auth.v1","client",1,2.5,"0.1.0-alpha+build","vault","generation","nonce",2.125,"client","instance","client-nonce",false]',
     );
     expect(
-      createHmac("sha256", Buffer.from("Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU", "base64url"))
+      createHmac(
+        "sha256",
+        Buffer.from("Zmh6rfhivXdsj8GLjp-OIAiXFIVu4jOzkCpZHQ1fKSU", "base64url"),
+      )
         .update(message)
         .digest("base64url"),
     ).toBe("_teU9b08x3XBMOZyItvN11azWLRKXloxbQz0sZudWRE");

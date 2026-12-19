@@ -21,7 +21,9 @@ export const credentialDirectoryRequest: DirectoryPickerRequest = {
 /** Hosts that cannot open a folder dialog inject this. It ignores the request. */
 export const unavailableDirectoryPicker: DirectoryPicker = {
   selectDirectory() {
-    return Promise.reject(new AppError("desktop-unavailable", "当前宿主不能打开目录选择器"));
+    return Promise.reject(
+      new AppError("desktop-unavailable", "当前宿主不能打开目录选择器"),
+    );
   },
 };
 
@@ -79,7 +81,9 @@ export interface ElectronDirectoryDialogResult {
 /** Electron supplies its dialog and window APIs at the host boundary. */
 export function createElectronDirectoryPicker<Parent extends object>(
   dialog: {
-    showOpenDialog(options: ElectronDirectoryDialogOptions): Promise<ElectronDirectoryDialogResult>;
+    showOpenDialog(
+      options: ElectronDirectoryDialogOptions,
+    ): Promise<ElectronDirectoryDialogResult>;
     showOpenDialog(
       parent: Parent,
       options: ElectronDirectoryDialogOptions,

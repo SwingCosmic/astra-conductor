@@ -18,7 +18,11 @@ import {
   routeRevisionKey,
 } from "../src/providers/model-routes.js";
 
-const parameters: ModelParameters = { maxOutputTokens: 128, effort: "high", contextWindow: null };
+const parameters: ModelParameters = {
+  maxOutputTokens: 128,
+  effort: "high",
+  contextWindow: null,
+};
 const account: Account = {
   id: "test-account",
   provider: "compatible-api-key",
@@ -57,7 +61,9 @@ function relay(protocol: EndpointProtocol) {
 describe("single-turn model calls", () => {
   it("uses one native preparation for alias templates, extension defaults and both reasoning switches", async () => {
     const { boundAccount, route, credential } = relay("openai-chat");
-    route.familyPolicy = { body: { vendor_options: { cache: false, source: "test-chat" } } };
+    route.familyPolicy = {
+      body: { vendor_options: { cache: false, source: "test-chat" } },
+    };
     route.requestRule = {
       operation: "chat",
       models: ["work"],
@@ -82,7 +88,10 @@ describe("single-turn model calls", () => {
     expect(preview.body).not.toHaveProperty("reasoning_effort");
     expect(preview.consumedParameters).toEqual(["effort", "window"]);
     expect(() =>
-      previewModelChat(boundAccount, route, "work", { ...params, thinkingEnabled: false }),
+      previewModelChat(boundAccount, route, "work", {
+        ...params,
+        thinkingEnabled: false,
+      }),
     ).toThrow();
     const http = {
       fetch: vi.fn<typeof fetch>(async (_url, init) => {
@@ -149,7 +158,9 @@ describe("single-turn model calls", () => {
           cache_creation_input_tokens: 3,
           output_tokens: 2,
         },
-        billing: { actual_charge: { amount: "0", currency: "USD", event_id: "bill-zero" } },
+        billing: {
+          actual_charge: { amount: "0", currency: "USD", event_id: "bill-zero" },
+        },
       }),
     );
     const response = await sendModelChatDetailed(
@@ -168,7 +179,11 @@ describe("single-turn model calls", () => {
       cacheWriteTokens: 3,
       outputTokens: 2,
     });
-    expect(response.actualCharge).toEqual({ amount: "0", currency: "USD", eventId: "bill-zero" });
+    expect(response.actualCharge).toEqual({
+      amount: "0",
+      currency: "USD",
+      eventId: "bill-zero",
+    });
   });
   it.each([
     {
@@ -224,7 +239,7 @@ describe("single-turn model calls", () => {
     },
   ] as const)(
     "compiles the bound $protocol preview and sends only the current prompt",
-    async (sample) => {
+    async sample => {
       const { boundAccount, route, credential } = relay(sample.protocol);
       const settings = { ...parameters, temperature: 0, topP: 0.85 };
       const preview = previewModelChat(boundAccount, route, "vendor/model", settings);
@@ -245,7 +260,9 @@ describe("single-turn model calls", () => {
             ...sample.fields,
           });
           expect(preview.body).toEqual(
-            JSON.parse(JSON.stringify(body).replace("ask once", "Hello from GraphAgent.")),
+            JSON.parse(
+              JSON.stringify(body).replace("ask once", "Hello from GraphAgent."),
+            ),
           );
           expect(init!.redirect).toBe("manual");
           return Response.json(sample.response);
@@ -274,14 +291,22 @@ describe("single-turn model calls", () => {
       params: ModelParameters = unbounded,
       bound: ReturnType<typeof relay> = anthropic,
     ) =>
-      previewModelChat(bound.boundAccount, bound.route, "vendor/model", params, undefined, {
-        facts,
-      }).body;
+      previewModelChat(
+        bound.boundAccount,
+        bound.route,
+        "vendor/model",
+        params,
+        undefined,
+        {
+          facts,
+        },
+      ).body;
     expect(preview({ maxOutputTokens: 131072 }).max_tokens).toBe(131072);
     expect(preview({}).max_tokens).toBe(65536);
     // An explicit request budget still wins over the declared limit.
     expect(
-      preview({ maxOutputTokens: 131072 }, { ...unbounded, maxOutputTokens: 4096 }).max_tokens,
+      preview({ maxOutputTokens: 131072 }, { ...unbounded, maxOutputTokens: 4096 })
+        .max_tokens,
     ).toBe(4096);
     // Protocols that make the limit optional still leave it to the upstream.
     expect(
@@ -303,7 +328,10 @@ describe("single-turn model calls", () => {
     expect(preview.body).toEqual({
       systemInstruction: { parts: [{ text: "chat policy" }] },
       contents: [{ role: "user", parts: [{ text: "Hello from GraphAgent." }] }],
-      generationConfig: { maxOutputTokens: 128, thinkingConfig: { thinkingLevel: "HIGH" } },
+      generationConfig: {
+        maxOutputTokens: 128,
+        thinkingConfig: { thinkingLevel: "HIGH" },
+      },
     });
   });
 
@@ -351,7 +379,9 @@ describe("single-turn model calls", () => {
         new AbortController().signal,
       );
     await expect(call(route)).resolves.toBe("Echo <redacted>");
-    await expect(call({ ...route, baseUrl: "https://another.example" })).rejects.toMatchObject({
+    await expect(
+      call({ ...route, baseUrl: "https://another.example" }),
+    ).rejects.toMatchObject({
       code: "stale-binding",
     });
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -372,7 +402,9 @@ describe("single-turn model calls", () => {
     };
     const [route] = resolveModelRoutes(boundAccount, credential);
     const settings = { ...parameters, maxOutputTokens: null };
-    expect(() => previewModelChat(boundAccount, route, "model", parameters)).toThrow("Codex");
+    expect(() => previewModelChat(boundAccount, route, "model", parameters)).toThrow(
+      "Codex",
+    );
     const delta = 'data: {"type":"response.output_text.delta","delta":"回答"}\r\n\r\n';
     const end =
       'data: {"type":"response.completed","response":{"status":"completed","output":[]}}\r\n\r\n';
@@ -476,6 +508,8 @@ describe("single-turn model calls", () => {
       );
     await expect(call(AbortSignal.abort())).rejects.toMatchObject({ code: "network" });
     expect(fetch).not.toHaveBeenCalled();
-    await expect(call(new AbortController().signal)).rejects.not.toThrow("fictional-test-key");
+    await expect(call(new AbortController().signal)).rejects.not.toThrow(
+      "fictional-test-key",
+    );
   });
 });

@@ -3,7 +3,10 @@ import {
   polyQuotaOperations,
   type PolyQuotaChangedEvent,
 } from "@astra-conductor/contract/polyquota";
-import { defineServiceSlice, ServiceClientBase } from "@astra-conductor/shared-ui/services";
+import {
+  defineServiceSlice,
+  ServiceClientBase,
+} from "@astra-conductor/shared-ui/services";
 export const withSnapshot = defineServiceSlice(
   ["getSnapshot", "subscribe"],
   (Base: typeof ServiceClientBase) =>

@@ -51,8 +51,15 @@ export const kimiApiKeyModelPolicy: ProviderOfferingModelPolicy = {
     if (ctx.exactVendorPreset && !ctx.exactVendorPreset.operations.includes("chat")) {
       return { state: "disabled", reason: "该官方型号属于其他操作" };
     }
-    if (!ctx.manual && !ctx.exactVendorPreset && !ctx.remoteOperations?.includes("chat")) {
-      return { state: "disabled", reason: "目录仅返回型号 ID，请在此账号和端点手工确认聊天用途" };
+    if (
+      !ctx.manual &&
+      !ctx.exactVendorPreset &&
+      !ctx.remoteOperations?.includes("chat")
+    ) {
+      return {
+        state: "disabled",
+        reason: "目录仅返回型号 ID，请在此账号和端点手工确认聊天用途",
+      };
     }
     return availability;
   },
@@ -112,7 +119,9 @@ export const kimiApiKeyModelPolicy: ProviderOfferingModelPolicy = {
 };
 
 /** Kimi Code 订阅接入点本轮只提供账号与用量能力：没有路由，不参与推理与目录。 */
-export function createKimiCodeModelPolicy(offeringId: string): ProviderOfferingModelPolicy {
+export function createKimiCodeModelPolicy(
+  offeringId: string,
+): ProviderOfferingModelPolicy {
   return { offeringId };
 }
 

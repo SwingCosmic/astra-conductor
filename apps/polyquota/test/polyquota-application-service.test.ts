@@ -55,7 +55,7 @@ const refreshOutcome: Extract<RefreshOutcome, { status: "updated" }> = {
 /** 从真实目录派生的测试注册表：用量/账号 facet 为桩，glm 可注入兑换桩。 */
 function testRegistry(redeemResetCredit?: Mock): ProviderRegistry {
   const contributions = providerCatalog
-    .filter((item) => item.capabilities.includes("usage"))
+    .filter(item => item.capabilities.includes("usage"))
     .map(
       (descriptor): ProviderContribution => ({
         descriptor: { ...descriptor, capabilities: ["account", "usage"] },
@@ -63,8 +63,8 @@ function testRegistry(redeemResetCredit?: Mock): ProviderRegistry {
           providerId: descriptor.provider,
           supportedMethods: [
             ...new Set(
-              descriptor.offerings.flatMap((offering) =>
-                offering.authMethods.map((method) => method.method),
+              descriptor.offerings.flatMap(offering =>
+                offering.authMethods.map(method => method.method),
               ),
             ),
           ],
@@ -123,13 +123,19 @@ function createService(
     refreshAll: vi.fn().mockResolvedValue([refreshOutcome]),
     refreshCredentials: vi.fn(),
   } as unknown as PollingService;
-  const auth = { cancel: vi.fn(), start: vi.fn(), finish: vi.fn() } as unknown as AuthCoordinator;
-  const detectProxyStatus = vi.fn().mockResolvedValue({ proxyMode: "system", proxyAddress: null });
+  const auth = {
+    cancel: vi.fn(),
+    start: vi.fn(),
+    finish: vi.fn(),
+  } as unknown as AuthCoordinator;
+  const detectProxyStatus = vi
+    .fn()
+    .mockResolvedValue({ proxyMode: "system", proxyAddress: null });
   const vault = Object.assign(new CredentialVault(storage, cipher), {
     knownExpiry: vi.fn((_id: string): string | undefined => undefined),
   });
   const service = new PolyQuotaApplicationService(storage, vault, polling, auth, {
-    publishChanged: (event) => events.push(event),
+    publishChanged: event => events.push(event),
     registry: testRegistry(redeemResetCredit),
     mutations,
     isShared: () => shared,
@@ -138,7 +144,7 @@ function createService(
     now: () => new Date("2026-09-27T00:02:00.000Z"),
   });
   const scheduler = new RefreshScheduler(
-    (source) => service.executeRefreshBatch(source),
+    source => service.executeRefreshBatch(source),
     () => service.schedulerChanged(),
     () => new Date("2026-09-27T00:02:00.000Z"),
     { set: () => 1, clear: () => undefined },
@@ -160,7 +166,7 @@ function createService(
 
 function remainingFromVisibleUsage(snapshot: PolyQuotaSnapshot) {
   return computeCompositeRemaining(
-    snapshot.accounts.map((item) => ({
+    snapshot.accounts.map(item => ({
       enabled: item.enabled,
       provider: item.provider,
       offeringId: item.offeringId,
@@ -172,9 +178,15 @@ function remainingFromVisibleUsage(snapshot: PolyQuotaSnapshot) {
 describe("PolyQuotaApplicationService", () => {
   it("drains a pending polling completion before switching its business storage", async () => {
     const mutations = new CredentialMutationGate();
-    const { service, polling } = createService(account, undefined, false, undefined, mutations);
+    const { service, polling } = createService(
+      account,
+      undefined,
+      false,
+      undefined,
+      mutations,
+    );
     let finish!: () => void;
-    const pending = new Promise<void>((resolve) => {
+    const pending = new Promise<void>(resolve => {
       finish = resolve;
     });
     vi.mocked(polling.refresh).mockImplementation(async () => {
@@ -192,9 +204,9 @@ describe("PolyQuotaApplicationService", () => {
   });
   it("rejects authorization and deletion in shared mode before executing providers or changing local records", async () => {
     const { service, storage, auth } = createService(account, undefined, true);
-    await expect(service.startAuth({ offeringId: "codex", method: "cli-import" })).rejects.toThrow(
-      "共享模式",
-    );
+    await expect(
+      service.startAuth({ offeringId: "codex", method: "cli-import" }),
+    ).rejects.toThrow("共享模式");
     await expect(service.finishAuth("session")).rejects.toThrow("共享模式");
     expect(() => service.deleteAccount(account.id)).toThrow("共享模式");
     expect(auth.start).not.toHaveBeenCalled();
@@ -210,9 +222,13 @@ describe("PolyQuotaApplicationService", () => {
       true,
       new Set([account.id]),
     );
-    storage.accounts.save({ ...account, id: "private-account", stableIdentity: "private-only" });
+    storage.accounts.save({
+      ...account,
+      id: "private-account",
+      stableIdentity: "private-only",
+    });
     const snapshot = await service.getSnapshot();
-    expect(snapshot.accounts.map((item) => item.id)).toEqual([account.id]);
+    expect(snapshot.accounts.map(item => item.id)).toEqual([account.id]);
     await service.executeRefreshBatch("manual");
     expect(polling.refreshAll).not.toHaveBeenCalled();
     expect(polling.refresh).toHaveBeenCalledOnce();
@@ -226,10 +242,10 @@ describe("PolyQuotaApplicationService", () => {
     storage.accounts.save(other);
     const load = vi.spyOn(vault, "load");
     const expiry = "2026-09-28T00:00:00.000Z";
-    vault.knownExpiry.mockImplementation((id) => (id === account.id ? expiry : undefined));
+    vault.knownExpiry.mockImplementation(id => (id === account.id ? expiry : undefined));
     for (let index = 0; index < 2; index++) {
       const snapshot = await service.getSnapshot();
-      expect(snapshot.accounts.map((item) => [item.id, item.tokenExpiresAt])).toEqual([
+      expect(snapshot.accounts.map(item => [item.id, item.tokenExpiresAt])).toEqual([
         [account.id, expiry],
         [other.id, null],
       ]);
@@ -241,7 +257,7 @@ describe("PolyQuotaApplicationService", () => {
     const { service } = createService();
     const snapshot = await service.getSnapshot();
 
-    expect(snapshot.accounts.map((item) => item.id)).toEqual([account.id]);
+    expect(snapshot.accounts.map(item => item.id)).toEqual([account.id]);
     expect(Object.keys(snapshot.usageByAccountId)).toEqual([account.id]);
     expect(snapshot.usageByAccountId[account.id]?.plan).toBe("plus");
     expect(snapshot.settings).toEqual({
@@ -266,7 +282,9 @@ describe("PolyQuotaApplicationService", () => {
         {
           key: "reset-credits",
           value: "2",
-          items: [{ key: "weekly:0", kind: "weekly", expiresAt: null, actionToken: "c-1" }],
+          items: [
+            { key: "weekly:0", kind: "weekly", expiresAt: null, actionToken: "c-1" },
+          ],
         },
       ],
       fetchedAt: "2026-09-26T00:00:00.000Z",
@@ -281,9 +299,9 @@ describe("PolyQuotaApplicationService", () => {
     await service.getSnapshot();
     expect(polling.refresh).not.toHaveBeenCalled();
     expect(storage.snapshots.get(account.id)).toEqual(legacySnapshot);
-    expect(events.slice(baselineEvents).filter((event) => event.reasons.includes("usage"))).toEqual(
-      [],
-    );
+    expect(
+      events.slice(baselineEvents).filter(event => event.reasons.includes("usage")),
+    ).toEqual([]);
   });
 
   it("emits a typed snapshot with the live provider catalog and resolved plan labels", async () => {
@@ -403,7 +421,9 @@ describe("PolyQuotaApplicationService", () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const { service } = createService(account);
     await service.refreshAccount(account.id);
-    const sample = info.mock.calls.find(([message]) => message === "PolyQuota plan sample");
+    const sample = info.mock.calls.find(
+      ([message]) => message === "PolyQuota plan sample",
+    );
     expect(sample?.[1]).toMatchObject({
       accountId: account.id,
       provider: "openai",
@@ -639,7 +659,9 @@ describe("PolyQuotaApplicationService", () => {
 
     service.setAccountEnabled(second.id, false);
     const afterDisable = await service.getSnapshot();
-    expect(afterDisable.compositeRemaining).toEqual(remainingFromVisibleUsage(afterDisable));
+    expect(afterDisable.compositeRemaining).toEqual(
+      remainingFromVisibleUsage(afterDisable),
+    );
     expect(afterDisable.compositeRemaining).toMatchObject({
       remaining: 40,
       sessionScore: 80,
@@ -650,7 +672,9 @@ describe("PolyQuotaApplicationService", () => {
 
     service.deleteAccount(account.id);
     const afterDelete = await service.getSnapshot();
-    expect(afterDelete.compositeRemaining).toEqual(remainingFromVisibleUsage(afterDelete));
+    expect(afterDelete.compositeRemaining).toEqual(
+      remainingFromVisibleUsage(afterDelete),
+    );
     expect(afterDelete.compositeRemaining.status).toBe("empty");
     expect(afterDelete.compositeRemaining.remaining).toBeNull();
   });
@@ -672,7 +696,9 @@ describe("PolyQuotaApplicationService", () => {
     await Promise.resolve();
 
     expect(events).toHaveLength(1);
-    expect(events[0]!.reasons).toEqual(expect.arrayContaining(["accounts", "usage", "operations"]));
+    expect(events[0]!.reasons).toEqual(
+      expect.arrayContaining(["accounts", "usage", "operations"]),
+    );
     const snapshot = await service.getSnapshot();
     expect(snapshot.accounts).toEqual([]);
     expect(snapshot.usageByAccountId).toEqual({});
@@ -688,7 +714,7 @@ describe("PolyQuotaApplicationService", () => {
     expect(polling.refreshAll).toHaveBeenCalledOnce();
     expect(left).toEqual(right);
     expect(left.source).toBe("manual");
-    expect(new Set(events.flatMap((event) => event.reasons))).toEqual(
+    expect(new Set(events.flatMap(event => event.reasons))).toEqual(
       new Set(["accounts", "usage", "operations", "scheduler"]),
     );
   });
@@ -774,7 +800,9 @@ describe("PolyQuotaApplicationService", () => {
       return aggregateSnapshot;
     });
 
-    await expect(service.redeemResetCredit(glmAccount.id, { kind: "aggregate" })).resolves.toEqual({
+    await expect(
+      service.redeemResetCredit(glmAccount.id, { kind: "aggregate" }),
+    ).resolves.toEqual({
       status: "redeemed",
       accountId: glmAccount.id,
       refreshStatus: "updated",

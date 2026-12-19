@@ -19,7 +19,7 @@ function scopeLabel(c: RateCondition) {
       c.timeZone,
       c.weekdays?.length ? "星期 " + [...c.weekdays].sort().join(",") : null,
       c.windows
-        ?.map((w) => w.join("–"))
+        ?.map(w => w.join("–"))
         .sort()
         .join(" / "),
       c.excludeCalendarRef ? "排除日历 " + c.excludeCalendarRef : null,
@@ -38,9 +38,10 @@ function cardQuotes(card: RateCard, planKey: string): CatalogQuote[] {
   )
     return values;
   const access =
-    card.scope?.access ?? (card.subscriptionFee || card.entitlements.length ? "subscription" : "");
+    card.scope?.access ??
+    (card.subscriptionFee || card.entitlements.length ? "subscription" : "");
   for (const line of card.chargeLines) {
-    const entitlement = card.entitlements.find((e) => e.meter === line.meter);
+    const entitlement = card.entitlements.find(e => e.meter === line.meter);
     const basis = [
       card.scope?.region,
       card.scope?.planKey,
@@ -67,7 +68,7 @@ function cardQuotes(card: RateCard, planKey: string): CatalogQuote[] {
       line.per.quantity +
       " " +
       line.per.unit;
-    const rules = card.overrides.filter((rule) =>
+    const rules = card.overrides.filter(rule =>
       rule.mode === "replace"
         ? Object.hasOwn(rule.setAmounts, line.lineId)
         : rule.lineId === line.lineId,
@@ -84,7 +85,7 @@ function cardQuotes(card: RateCard, planKey: string): CatalogQuote[] {
         planKey,
       });
     };
-    if (!rules.some((r) => r.mode === "graduated"))
+    if (!rules.some(r => r.mode === "graduated"))
       add(rules.length ? "基础费率" : normal, line.amount);
     for (const r of rules) {
       if (r.mode === "replace") {

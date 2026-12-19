@@ -87,12 +87,16 @@ const summary = computed(() => {
   return `输入：${input || "未知"}；输出：${output || "未知"}`;
 });
 
-const sides = computed(() => (props.side ? [props.side] : (["input", "output"] as const)));
+const sides = computed(() =>
+  props.side ? [props.side] : (["input", "output"] as const),
+);
 function items(side: "input" | "output") {
   const selected = side === "input" ? props.inputs : props.outputs;
   return (
-    props.editable && props.side ? [...new Set([...MODALITY_ORDER, ...selected])] : selected
-  ).map((key) => {
+    props.editable && props.side
+      ? [...new Set([...MODALITY_ORDER, ...selected])]
+      : selected
+  ).map(key => {
     const index = selected.indexOf(key);
     const active = index >= 0;
     const primary = active && !isOptional(side, key, index);
@@ -116,8 +120,7 @@ function items(side: "input" | "output") {
       class="modality-badge is-unknown"
       title="待核实：补充型号类型或模态"
       role="img"
-      aria-label="模态待核实"
-    >
+      aria-label="模态待核实">
       <AppIcon name="question" :size="iconSize" :stroke-width="1.9" />
     </span>
     <template v-for="(direction, i) in unknown ? [] : sides" :key="direction">
@@ -143,13 +146,11 @@ function items(side: "input" | "output") {
           :role="item.interactive ? undefined : 'img'"
           :title="item.title"
           :aria-label="item.label"
-          @click="item.interactive && !disabled && emit('toggle', direction, item.key)"
-        >
+          @click="item.interactive && !disabled && emit('toggle', direction, item.key)">
           <AppIcon
             :name="iconName(item.key)"
             :size="iconSize"
-            :stroke-width="item.primary ? 1.95 : 1.75"
-          />
+            :stroke-width="item.primary ? 1.95 : 1.75" />
         </component>
       </span>
     </template>

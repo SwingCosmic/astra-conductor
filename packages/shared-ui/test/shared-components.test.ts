@@ -97,7 +97,12 @@ describe("shared UI icons and form controls", () => {
         modelValue: "",
         options: [
           { value: "*", label: "全部账号", iconName: "users", tag: "供应商默认" },
-          { value: "a1", label: "dev@example.com", iconName: "user", tag: "浏览器 OAuth" },
+          {
+            value: "a1",
+            label: "dev@example.com",
+            iconName: "user",
+            tag: "浏览器 OAuth",
+          },
         ],
       },
     });

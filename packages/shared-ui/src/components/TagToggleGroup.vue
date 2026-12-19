@@ -44,19 +44,23 @@ function isHighContrastIcon(icon: string | IconAssetMeta | null | undefined): bo
       :class="{ 'is-selected': isSelected(option.value) }"
       :aria-pressed="isSelected(option.value)"
       :disabled="disabled"
-      @click="emit('toggle', option.value)"
-    >
-      <AppIcon v-if="isSelected(option.value)" name="check" :size="13" :stroke-width="2.2" />
+      @click="emit('toggle', option.value)">
+      <AppIcon
+        v-if="isSelected(option.value)"
+        name="check"
+        :size="13"
+        :stroke-width="2.2" />
       <span
         v-else-if="option.icon"
         class="tag-toggle-icon-wrap"
         :class="{ 'is-high-contrast': isHighContrastIcon(option.icon) }"
-        aria-hidden="true"
-      >
+        aria-hidden="true">
         <BrandGlyph class="tag-toggle-icon" :icon="option.icon" />
       </span>
       <span>{{ option.label }}</span>
-      <span v-if="option.count !== undefined" class="tag-toggle-count">{{ option.count }}</span>
+      <span v-if="option.count !== undefined" class="tag-toggle-count">{{
+        option.count
+      }}</span>
     </button>
     <template v-if="!hideStateNote">
       <span v-if="values === null" class="tag-state-note">未知</span>

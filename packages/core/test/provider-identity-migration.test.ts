@@ -60,8 +60,13 @@ class RecordingCipher implements CredentialCipherPort {
     return Buffer.from(plaintext, "utf8");
   }
 
-  async decrypt(ciphertext: Uint8Array): Promise<{ plaintext: string; shouldReEncrypt: boolean }> {
-    return { plaintext: Buffer.from(ciphertext).toString("utf8"), shouldReEncrypt: false };
+  async decrypt(
+    ciphertext: Uint8Array,
+  ): Promise<{ plaintext: string; shouldReEncrypt: boolean }> {
+    return {
+      plaintext: Buffer.from(ciphertext).toString("utf8"),
+      shouldReEncrypt: false,
+    };
   }
 }
 
@@ -113,7 +118,9 @@ describe("identity migration pure functions", () => {
     expect(parseCredentialDataVersion("12")).toBe(12);
 
     for (const bad of [0, -1, 1.5, Number.NaN, "", "0", "02", "abc", null, {}]) {
-      expect(() => parseCredentialDataVersion(bad)).toThrow(/Invalid credential dataVersion/);
+      expect(() => parseCredentialDataVersion(bad)).toThrow(
+        /Invalid credential dataVersion/,
+      );
     }
   });
 });
@@ -174,9 +181,9 @@ describe("data-version-store", () => {
       businessDataVersion: 3,
       updatedAt: "2026-12-09T00:00:00.000Z",
     });
-    expect(() => resolveBusinessDataVersion(dir, { hasExistingBusinessData: true })).toThrow(
-      BusinessDataVersionTooNewError,
-    );
+    expect(() =>
+      resolveBusinessDataVersion(dir, { hasExistingBusinessData: true }),
+    ).toThrow(BusinessDataVersionTooNewError);
   });
 
   it("round-trips pendingPrivateCredentialUpgrade flags atomically", () => {
@@ -305,7 +312,9 @@ describe("credential dataVersion handling in CredentialVault and SharedCredentia
     const metadata = sharedCredentialMetadata(account, registry);
     const payload = encodeSharedCredential(account, envelope);
     expect(metadata.dataVersion).toBe("2");
-    expect(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")).dataVersion).toBe(2);
+    expect(
+      JSON.parse(Buffer.from(payload, "base64url").toString("utf8")).dataVersion,
+    ).toBe(2);
 
     const decodedV2 = decodeSharedCredential({
       description: { credentialId: account.id, ...format, metadata },
@@ -318,20 +327,29 @@ describe("credential dataVersion handling in CredentialVault and SharedCredentia
     const { dataVersion: _omit, ...metadataWithoutVersion } = metadata;
     expect(() =>
       decodeSharedCredential({
-        description: { credentialId: account.id, ...format, metadata: metadataWithoutVersion },
+        description: {
+          credentialId: account.id,
+          ...format,
+          metadata: metadataWithoutVersion,
+        },
         payload,
       }),
     ).toThrow("credential-data-version-mismatch");
 
     // Legacy v1 payload without dataVersion and metadata without dataVersion decodes as dataVersion 1.
-    const parsedPayload = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<
-      string,
-      unknown
-    >;
+    const parsedPayload = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    ) as Record<string, unknown>;
     delete parsedPayload.dataVersion;
-    const legacyPayload = Buffer.from(JSON.stringify(parsedPayload), "utf8").toString("base64url");
+    const legacyPayload = Buffer.from(JSON.stringify(parsedPayload), "utf8").toString(
+      "base64url",
+    );
     const decodedV1 = decodeSharedCredential({
-      description: { credentialId: account.id, ...format, metadata: metadataWithoutVersion },
+      description: {
+        credentialId: account.id,
+        ...format,
+        metadata: metadataWithoutVersion,
+      },
       payload: legacyPayload,
     });
     expect(decodedV1.dataVersion).toBe(1);

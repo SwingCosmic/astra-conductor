@@ -14,7 +14,8 @@ const invalid = (field: string): never => {
   throw new ContractValidationError("计费字段无效：" + field, field);
 };
 function record(value: unknown, field: string): Record<string, unknown> {
-  if (value == null || Array.isArray(value) || typeof value !== "object") return invalid(field);
+  if (value == null || Array.isArray(value) || typeof value !== "object")
+    return invalid(field);
   return value as Record<string, unknown>;
 }
 function list(value: unknown, field: string): unknown[] {
@@ -46,7 +47,8 @@ function quantity(v: unknown, field: string, positive = false): number {
 }
 function amount(v: unknown): string | null {
   if (v === null) return null;
-  if (typeof v !== "string" || !/^\d{1,28}(?:\.\d{1,24})?$/.test(v)) return invalid("amount");
+  if (typeof v !== "string" || !/^\d{1,28}(?:\.\d{1,24})?$/.test(v))
+    return invalid("amount");
   return v;
 }
 function unique(values: string[], field: string) {
@@ -54,7 +56,10 @@ function unique(values: string[], field: string) {
 }
 function time(v: unknown, key: string): string {
   const s = word(v, key);
-  if (!/^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(s) || !Number.isFinite(Date.parse(s)))
+  if (
+    !/^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(s) ||
+    !Number.isFinite(Date.parse(s))
+  )
     return invalid(key);
   return s;
 }
@@ -67,7 +72,12 @@ function parseCondition(v: unknown): RateCondition {
   const r = { ...record(v, "when") },
     out: RateCondition = {};
   if ("metric" in r || "op" in r || "value" in r) {
-    if ("meter" in r || "above" in r || "atLeast" in r || (r.op !== "gt" && r.op !== "gte"))
+    if (
+      "meter" in r ||
+      "above" in r ||
+      "atLeast" in r ||
+      (r.op !== "gt" && r.op !== "gte")
+    )
       return invalid("when");
     r.meter = word(r.metric, "metric");
     r[r.op === "gt" ? "above" : "atLeast"] = quantity(r.value, "value");
@@ -86,8 +96,14 @@ function parseCondition(v: unknown): RateCondition {
     "windows",
     "excludeCalendarRef",
   ];
-  if (Object.keys(r).some((k) => !supported.includes(k))) return invalid("when");
-  for (const key of ["meter", "quality", "region", "timeZone", "excludeCalendarRef"] as const)
+  if (Object.keys(r).some(k => !supported.includes(k))) return invalid("when");
+  for (const key of [
+    "meter",
+    "quality",
+    "region",
+    "timeZone",
+    "excludeCalendarRef",
+  ] as const)
     if (r[key] !== undefined) out[key] = word(r[key], key);
   for (const key of ["above", "atLeast"] as const)
     if (r[key] !== undefined) out[key] = quantity(r[key], key);
@@ -101,16 +117,17 @@ function parseCondition(v: unknown): RateCondition {
     }
   }
   if (r.weekdays !== undefined)
-    out.weekdays = list(r.weekdays, "weekdays").map((n) => {
-      if (!Number.isInteger(n) || Number(n) < 1 || Number(n) > 7) return invalid("weekdays");
+    out.weekdays = list(r.weekdays, "weekdays").map(n => {
+      if (!Number.isInteger(n) || Number(n) < 1 || Number(n) > 7)
+        return invalid("weekdays");
       return Number(n);
     });
   if (r.windows !== undefined)
-    out.windows = list(r.windows, "windows").map((pair) => {
+    out.windows = list(r.windows, "windows").map(pair => {
       if (
         !Array.isArray(pair) ||
         pair.length !== 2 ||
-        pair.some((x) => typeof x !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(x)) ||
+        pair.some(x => typeof x !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(x)) ||
         pair[0] === pair[1]
       )
         return invalid("windows");
@@ -127,12 +144,13 @@ export function parseBillingWorkload(value: unknown): BillingWorkload {
   if (r.quality !== undefined) out.quality = word(r.quality, "quality");
   if (r.region !== undefined) out.region = word(r.region, "region");
   if (r.remaining !== undefined) out.remaining = meterValues(r.remaining, "remaining");
-  if (r.usageBefore !== undefined) out.usageBefore = meterValues(r.usageBefore, "usageBefore");
+  if (r.usageBefore !== undefined)
+    out.usageBefore = meterValues(r.usageBefore, "usageBefore");
   if (r.items !== undefined)
     out.items = Object.fromEntries(
       Object.entries(record(r.items, "items")).map(([k, v]) => [
         word(k, "items"),
-        list(v, "items").map((n) => quantity(n, "items")),
+        list(v, "items").map(n => quantity(n, "items")),
       ]),
     );
   if (r.calendars !== undefined)
@@ -144,7 +162,7 @@ export function parseBillingWorkload(value: unknown): BillingWorkload {
             if (!/^\d{4}$/.test(year)) return invalid("year");
             return [
               year,
-              list(dates, "dates").map((d) => {
+              list(dates, "dates").map(d => {
                 if (
                   typeof d !== "string" ||
                   !/^\d{4}-\d\d-\d\d$/.test(d) ||
@@ -160,7 +178,10 @@ export function parseBillingWorkload(value: unknown): BillingWorkload {
     );
   return out;
 }
-function parseReset(value: unknown): { period: "account-billing-month"; timeZone: string } {
+function parseReset(value: unknown): {
+  period: "account-billing-month";
+  timeZone: string;
+} {
   const r = record(value, "reset");
   if (r.period !== "account-billing-month") return invalid("reset.period");
   const timeZone = word(r.timeZone, "reset.timeZone");
@@ -179,7 +200,10 @@ export function parseRateCard(value: unknown): RateCard {
     const line: ChargeLine = {
       lineId: word(l.lineId, "lineId"),
       meter: word(l.meter, "meter"),
-      per: { quantity: quantity(per.quantity, "per.quantity", true), unit: word(per.unit, "unit") },
+      per: {
+        quantity: quantity(per.quantity, "per.quantity", true),
+        unit: word(per.unit, "unit"),
+      },
       amount: amount(l.amount),
     };
     if (l.rounding !== undefined) {
@@ -195,14 +219,15 @@ export function parseRateCard(value: unknown): RateCard {
     }
     return line;
   });
-  const ids = chargeLines.map((x) => x.lineId);
+  const ids = chargeLines.map(x => x.lineId);
   unique(ids, "lineId");
   const overrides = list(r.overrides ?? [], "overrides").map((entry): RateRule => {
     const rule = record(entry, "rule"),
       ruleId = word(rule.ruleId, "ruleId");
     if (rule.mode === "replace") {
       const sets = Object.entries(record(rule.setAmounts, "setAmounts"));
-      if (!sets.length || sets.some(([id]) => !ids.includes(id))) return invalid("setAmounts");
+      if (!sets.length || sets.some(([id]) => !ids.includes(id)))
+        return invalid("setAmounts");
       return {
         ruleId,
         mode: "replace",
@@ -213,11 +238,13 @@ export function parseRateCard(value: unknown): RateCard {
     if (rule.mode !== "graduated") return invalid("rule.mode");
     const lineId = word(rule.lineId, "lineId");
     if (!ids.includes(lineId)) return invalid("lineId");
-    const bands = list(rule.bands, "bands").map((entry) => {
+    const bands = list(rule.bands, "bands").map(entry => {
       const b = record(entry, "band");
       return {
         upToInclusive:
-          b.upToInclusive === null ? null : quantity(b.upToInclusive, "upToInclusive", true),
+          b.upToInclusive === null
+            ? null
+            : quantity(b.upToInclusive, "upToInclusive", true),
         amount: amount(b.amount),
       };
     });
@@ -228,7 +255,8 @@ export function parseRateCard(value: unknown): RateCard {
         .slice(0, -1)
         .some(
           (b, i) =>
-            b.upToInclusive === null || (i > 0 && b.upToInclusive <= bands[i - 1].upToInclusive!),
+            b.upToInclusive === null ||
+            (i > 0 && b.upToInclusive <= bands[i - 1].upToInclusive!),
         )
     )
       return invalid("bands");
@@ -243,14 +271,14 @@ export function parseRateCard(value: unknown): RateCard {
     };
   });
   unique(
-    overrides.map((r) => r.ruleId),
+    overrides.map(r => r.ruleId),
     "ruleId",
   );
   unique(
-    overrides.flatMap((r) => (r.mode === "graduated" ? [r.lineId] : [])),
+    overrides.flatMap(r => (r.mode === "graduated" ? [r.lineId] : [])),
     "graduated.lineId",
   );
-  const entitlements = list(r.entitlements ?? [], "entitlements").map((entry) => {
+  const entitlements = list(r.entitlements ?? [], "entitlements").map(entry => {
     const e = record(entry, "entitlement"),
       inc = record(e.included, "included");
     if (e.overagePolicy !== "block" && e.overagePolicy !== "charge")
@@ -266,7 +294,7 @@ export function parseRateCard(value: unknown): RateCard {
     };
   });
   unique(
-    entitlements.map((e) => e.meter),
+    entitlements.map(e => e.meter),
     "entitlements",
   );
   const currency = word(r.currency, "currency");
@@ -279,8 +307,10 @@ export function parseRateCard(value: unknown): RateCard {
     overrides,
     entitlements,
   };
-  if (r.effectiveFrom !== undefined) out.effectiveFrom = time(r.effectiveFrom, "effectiveFrom");
-  if (r.effectiveUntil != null) out.effectiveUntil = time(r.effectiveUntil, "effectiveUntil");
+  if (r.effectiveFrom !== undefined)
+    out.effectiveFrom = time(r.effectiveFrom, "effectiveFrom");
+  if (r.effectiveUntil != null)
+    out.effectiveUntil = time(r.effectiveUntil, "effectiveUntil");
   if (
     out.effectiveFrom &&
     out.effectiveUntil &&
@@ -304,7 +334,8 @@ export function parseRateCard(value: unknown): RateCard {
       operation: word(scope.operation, "scope.operation"),
     };
     if (scope.access !== undefined) {
-      if (scope.access !== "api" && scope.access !== "subscription") return invalid("scope.access");
+      if (scope.access !== "api" && scope.access !== "subscription")
+        return invalid("scope.access");
       out.scope.access = scope.access;
     }
     for (const key of ["planKey", "region", "protocol", "upstreamModelId"] as const)
@@ -350,14 +381,17 @@ function matches(c: RateCondition, w: BillingWorkload): boolean | string {
       weekday: "short",
     })
       .formatToParts(new Date(w.time))
-      .map((p) => [p.type, p.value]),
+      .map(p => [p.type, p.value]),
   );
-  const day = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday) + 1;
+  const day =
+    ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday) + 1;
   if (c.weekdays && !c.weekdays.includes(day)) return false;
   const clock = parts.hour + ":" + parts.minute;
   if (
     c.windows &&
-    !c.windows.some(([a, b]) => (a < b ? clock >= a && clock < b : clock >= a || clock < b))
+    !c.windows.some(([a, b]) =>
+      a < b ? clock >= a && clock < b : clock >= a || clock < b,
+    )
   )
     return false;
   if (c.excludeCalendarRef) {
@@ -378,8 +412,9 @@ export function estimateCharge(card: RateCard, input: BillingWorkload): BillingE
   if (meters.inputTokens !== undefined && meters.uncachedInputTokens === undefined) {
     const cacheMeters = ["cachedInputTokens", "cacheWriteTokens"];
     const missingSplit = cacheMeters.some(
-      (meter) =>
-        card.chargeLines.some((line) => line.meter === meter) && meters[meter] === undefined,
+      meter =>
+        card.chargeLines.some(line => line.meter === meter) &&
+        meters[meter] === undefined,
     );
     const used = (meters.cachedInputTokens ?? 0) + (meters.cacheWriteTokens ?? 0);
     if (!missingSplit && used <= meters.inputTokens)
@@ -426,12 +461,14 @@ export function estimateCharge(card: RateCard, input: BillingWorkload): BillingE
       excluded.add(e.meter);
     } else {
       meters[e.meter] = count - remaining;
-      if (!card.chargeLines.some((l) => l.meter === e.meter)) missing.add("overage:" + e.meter);
+      if (!card.chargeLines.some(l => l.meter === e.meter))
+        missing.add("overage:" + e.meter);
     }
   }
   for (const l of card.chargeLines) {
     const items = w.items?.[l.meter];
-    const count = meters[l.meter] ?? (items ? items.reduce((sum, n) => sum + n, 0) : undefined);
+    const count =
+      meters[l.meter] ?? (items ? items.reduce((sum, n) => sum + n, 0) : undefined);
     let rate = l.amount,
       bandRule: Extract<RateRule, { mode: "graduated" }> | undefined,
       unknownRule = "";
@@ -489,7 +526,8 @@ export function estimateCharge(card: RateCard, input: BillingWorkload): BillingE
     }
     let cost = new Money(0);
     if (bandRule) {
-      const start = bandRule.applyTo === "accountBillingCycle" ? w.usageBefore?.[l.meter] : 0;
+      const start =
+        bandRule.applyTo === "accountBillingCycle" ? w.usageBefore?.[l.meter] : 0;
       if (start === undefined) {
         missing.add("usageBefore:" + l.meter);
         continue;
@@ -498,7 +536,8 @@ export function estimateCharge(card: RateCard, input: BillingWorkload): BillingE
       let lower = 0,
         known = true;
       for (const band of bandRule.bands) {
-        const upper = band.upToInclusive === null ? end : Money.min(band.upToInclusive, end);
+        const upper =
+          band.upToInclusive === null ? end : Money.min(band.upToInclusive, end);
         const units = upper.minus(Money.max(start, lower));
         if (units.gt(0)) {
           if (band.amount === null) {
@@ -524,7 +563,7 @@ export function estimateCharge(card: RateCard, input: BillingWorkload): BillingE
     total = total.plus(cost);
     result.amount = cost.toFixed();
   }
-  const known = lines.some((l) => l.amount !== null);
+  const known = lines.some(l => l.amount !== null);
   const status: BillingEstimate["status"] = blocked
     ? "blocked"
     : missing.size

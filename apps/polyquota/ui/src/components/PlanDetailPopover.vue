@@ -92,14 +92,17 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="plan-popover-backdrop" aria-hidden="true" @click="dismiss" />
-  <div class="plan-popover" :style="positionStyle" role="dialog" aria-label="订阅档位解析明细">
+  <div
+    class="plan-popover"
+    :style="positionStyle"
+    role="dialog"
+    aria-label="订阅档位解析明细">
     <!-- 遮罩默认展示，明细就绪后一次性切换到全部内容。 -->
     <div
       v-if="!loaded"
       class="plan-popover-mask"
       :class="{ 'is-failed': failed }"
-      @click="onMaskClick"
-    >
+      @click="onMaskClick">
       <span>{{ failed ? "获取失败，点击重试" : "获取中…" }}</span>
     </div>
     <template v-else-if="detail">

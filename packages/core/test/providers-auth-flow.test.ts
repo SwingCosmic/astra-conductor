@@ -36,9 +36,14 @@ function provisionerFake() {
   };
 }
 
-function callbackRecorder(onStart: (handler: OAuthCallbackHandler) => void = () => undefined) {
+function callbackRecorder(
+  onStart: (handler: OAuthCallbackHandler) => void = () => undefined,
+) {
   return vi.fn(
-    async (options: { port: number; handler: OAuthCallbackHandler }): Promise<{ port: number }> => {
+    async (options: {
+      port: number;
+      handler: OAuthCallbackHandler;
+    }): Promise<{ port: number }> => {
       onStart(options.handler);
       return { port: options.port === 0 ? 45678 : options.port };
     },
@@ -54,7 +59,7 @@ async function temporaryHome(prefix: "codex-home-" | "codex-empty-"): Promise<st
 afterEach(async () => {
   vi.unstubAllEnvs();
   await Promise.all(
-    directories.splice(0).map(async (directory) => {
+    directories.splice(0).map(async directory => {
       if (
         path.dirname(path.resolve(directory)) !== path.resolve(tmpdir()) ||
         !/^codex-(home|empty)-/.test(path.basename(directory))
@@ -125,11 +130,19 @@ describe("codex auth flow", () => {
     const result = await flow.start("codex", "browser-oauth", {});
 
     expect(result.status).toBe("pending");
-    expect(createBrowserAuthorization).toHaveBeenCalledWith("http://localhost:1455/auth/callback");
-    expect(startCallbackServer).toHaveBeenCalledWith(
-      expect.objectContaining({ host: "127.0.0.1", port: 1455, handler: expect.anything() }),
+    expect(createBrowserAuthorization).toHaveBeenCalledWith(
+      "http://localhost:1455/auth/callback",
     );
-    expect(result).toMatchObject({ authorizationUrl: "https://auth.example.test/authorize" });
+    expect(startCallbackServer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        host: "127.0.0.1",
+        port: 1455,
+        handler: expect.anything(),
+      }),
+    );
+    expect(result).toMatchObject({
+      authorizationUrl: "https://auth.example.test/authorize",
+    });
     if (result.status !== "pending") return;
 
     const handler = startCallbackServer.mock.calls[0]![0].handler;
@@ -169,7 +182,9 @@ describe("codex auth flow", () => {
       verificationUri: "https://example.test/device",
     };
     const requestDeviceAuthorization = vi.fn().mockResolvedValue(authorization);
-    const finishDeviceAuthorization = vi.fn().mockResolvedValue({ marker: "device-provisioning" });
+    const finishDeviceAuthorization = vi
+      .fn()
+      .mockResolvedValue({ marker: "device-provisioning" });
     const provisioner = provisionerFake();
     const openExternal = vi.fn();
     const flow = createCodexAuthFlow({
@@ -192,7 +207,10 @@ describe("codex auth flow", () => {
     await expect(result.finish()).resolves.toMatchObject({
       credentials: { marker: "device-provisioning" },
     });
-    expect(finishDeviceAuthorization).toHaveBeenCalledWith(authorization, expect.any(AbortSignal));
+    expect(finishDeviceAuthorization).toHaveBeenCalledWith(
+      authorization,
+      expect.any(AbortSignal),
+    );
   });
 
   it("rejects unsupported methods", async () => {
@@ -218,7 +236,8 @@ describe("glm auth flow", () => {
     const flow = createGlmAuthFlow({
       adapter: { createProvisioning } as never,
       provisioner,
-      readZCodeCredentials: overrides.readZCodeCredentials ?? vi.fn().mockResolvedValue("zk-key"),
+      readZCodeCredentials:
+        overrides.readZCodeCredentials ?? vi.fn().mockResolvedValue("zk-key"),
     });
     return { flow, createProvisioning, provisioner };
   }
@@ -226,9 +245,15 @@ describe("glm auth flow", () => {
   it("provisions with the entered api key for the chosen offering", async () => {
     const { flow, createProvisioning } = glmFlow();
 
-    const result = await flow.start("bigmodel-coding-plan", "api-key", { apiKey: "sk-1" });
+    const result = await flow.start("bigmodel-coding-plan", "api-key", {
+      apiKey: "sk-1",
+    });
 
-    expect(createProvisioning).toHaveBeenCalledWith("sk-1", "bigmodel-coding-plan", "api-key");
+    expect(createProvisioning).toHaveBeenCalledWith(
+      "sk-1",
+      "bigmodel-coding-plan",
+      "api-key",
+    );
     expect(result.status).toBe("completed");
   });
 
@@ -239,7 +264,11 @@ describe("glm auth flow", () => {
     const result = await flow.start("zai-coding-plan", "cli-import", {});
 
     expect(readZCodeCredentials).toHaveBeenCalledWith("zai-coding-plan");
-    expect(createProvisioning).toHaveBeenCalledWith("zk-key", "zai-coding-plan", "cli-import");
+    expect(createProvisioning).toHaveBeenCalledWith(
+      "zk-key",
+      "zai-coding-plan",
+      "cli-import",
+    );
     expect(result.status).toBe("completed");
   });
 
@@ -275,7 +304,9 @@ describe("grok build auth flow", () => {
 
     const result = await flow.start("grok-build", "cli-import", {});
 
-    expect(readFile).toHaveBeenCalledWith(expect.stringMatching(/[/\\]\.grok[/\\]auth\.json$/));
+    expect(readFile).toHaveBeenCalledWith(
+      expect.stringMatching(/[/\\]\.grok[/\\]auth\.json$/),
+    );
     expect(result.status).toBe("completed");
     expect(provisioner.save).toHaveBeenCalledWith({ marker: "grok-provisioning" });
   });
@@ -291,7 +322,9 @@ describe("grok build auth flow", () => {
     };
     const openExternal = vi.fn();
     const flow = createGrokBuildAuthFlow({
-      adapter: { requestDeviceAuthorization: vi.fn().mockResolvedValue(authorization) } as never,
+      adapter: {
+        requestDeviceAuthorization: vi.fn().mockResolvedValue(authorization),
+      } as never,
       provisioner: provisionerFake(),
 
       startCallbackServer: callbackRecorder(),
@@ -322,7 +355,9 @@ describe("grok build auth flow", () => {
 
     const result = await flow.start("grok-build", "browser-oauth", {});
 
-    expect(createBrowserAuthorization).toHaveBeenCalledWith("http://127.0.0.1:56122/callback");
+    expect(createBrowserAuthorization).toHaveBeenCalledWith(
+      "http://127.0.0.1:56122/callback",
+    );
     expect(result.status).toBe("pending");
   });
 });
@@ -349,7 +384,9 @@ describe("antigravity auth flow", () => {
     expect(startCallbackServer).toHaveBeenCalledWith(
       expect.objectContaining({ host: "127.0.0.1", port: 0 }),
     );
-    expect(createBrowserAuthorization).toHaveBeenCalledWith("http://localhost:45678/callback");
+    expect(createBrowserAuthorization).toHaveBeenCalledWith(
+      "http://localhost:45678/callback",
+    );
     expect(result.status).toBe("pending");
     if (result.status !== "pending") return;
 
@@ -384,7 +421,9 @@ describe("claude auth flow", () => {
     const readFile = vi
       .fn()
       .mockResolvedValue(JSON.stringify({ claudeAiOauth: { fixture: true } }));
-    const createProvisioningFromCli = vi.fn().mockResolvedValue({ marker: "claude-provisioning" });
+    const createProvisioningFromCli = vi
+      .fn()
+      .mockResolvedValue({ marker: "claude-provisioning" });
     const provisioner = provisionerFake();
     const flow = createClaudeAuthFlow({
       adapter: { createProvisioningFromCli } as never,
@@ -397,14 +436,18 @@ describe("claude auth flow", () => {
     expect(readFile).toHaveBeenCalledWith(
       expect.stringMatching(/[/\\]\.claude[/\\]\.credentials\.json$/),
     );
-    expect(createProvisioningFromCli).toHaveBeenCalledWith({ claudeAiOauth: { fixture: true } });
+    expect(createProvisioningFromCli).toHaveBeenCalledWith({
+      claudeAiOauth: { fixture: true },
+    });
     expect(result.status).toBe("completed");
   });
 });
 
 describe("opencode go auth flow", () => {
   it("provisions the entered API key", async () => {
-    const createProvisioning = vi.fn().mockResolvedValue({ marker: "opencode-provisioning" });
+    const createProvisioning = vi
+      .fn()
+      .mockResolvedValue({ marker: "opencode-provisioning" });
     const provisioner = provisionerFake();
     const flow = createOpencodeGoAuthFlow({
       adapter: { createProvisioning } as never,

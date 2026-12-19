@@ -12,17 +12,23 @@ export class NodeHttpService implements HttpPort {
       if (!value?.trim()) return "";
       const url = new URL(value.includes("://") ? value : `http://${value}`);
       if (url.protocol !== "http:" && url.protocol !== "https:")
-        throw new AppError("validation", "Node HTTP supports only HTTP/HTTPS environment proxies");
+        throw new AppError(
+          "validation",
+          "Node HTTP supports only HTTP/HTTPS environment proxies",
+        );
       return url.toString();
     };
     this.dispatcher = new EnvHttpProxyAgent({
       httpProxy: normalize(env.http_proxy ?? env.HTTP_PROXY),
-      httpsProxy: normalize(env.https_proxy ?? env.HTTPS_PROXY ?? env.http_proxy ?? env.HTTP_PROXY),
+      httpsProxy: normalize(
+        env.https_proxy ?? env.HTTPS_PROXY ?? env.http_proxy ?? env.HTTP_PROXY,
+      ),
       noProxy: env.no_proxy ?? env.NO_PROXY ?? "",
     });
   }
 
-  readonly fetch: typeof fetch = (input, init) => this.fetchWithTimeout(input, init, 30_000);
+  readonly fetch: typeof fetch = (input, init) =>
+    this.fetchWithTimeout(input, init, 30_000);
 
   async fetchWithTimeout(
     input: Parameters<typeof fetch>[0],

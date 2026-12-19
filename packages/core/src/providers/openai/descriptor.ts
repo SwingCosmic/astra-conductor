@@ -2,7 +2,8 @@ import type { ProviderDescriptor } from "../types.js";
 import { CODEX_CLI_IMPORT_PATH_HINT } from "./auth-flow.js";
 import { codexRouteConfig, openAiApiKeyRouteConfig } from "./model-policy.js";
 
-const CODEX_PRO_TIERS_URL = "https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers";
+const CODEX_PRO_TIERS_URL =
+  "https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers";
 
 const codexPlans: ProviderDescriptor["offerings"][number]["plans"] = [
   // plan_type / chatgpt_plan_type（openai/codex account.rs 枚举）。倍率相对 Plus。
@@ -128,7 +129,9 @@ export const openAiDescriptor: ProviderDescriptor = {
       supportsSubscriptionUsage: false,
       connectionKind: "fixed-routes",
       routeConfig: openAiApiKeyRouteConfig,
-      authMethods: [{ method: "api-key", interaction: "secret-form", sourceLabel: "API Key" }],
+      authMethods: [
+        { method: "api-key", interaction: "secret-form", sourceLabel: "API Key" },
+      ],
       plans: [],
     },
   ],

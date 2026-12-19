@@ -24,6 +24,6 @@ const child = spawn(
 child.once("error", () => {
   process.exitCode = 1;
 });
-child.once("exit", (code) => {
+child.once("exit", code => {
   process.exitCode = code ?? 1;
 });

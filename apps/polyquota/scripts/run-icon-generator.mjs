@@ -17,7 +17,7 @@ const code = await new Promise((resolve, reject) => {
     shell: false,
   });
   child.once("error", reject);
-  child.once("exit", (exitCode) => resolve(exitCode ?? 1));
+  child.once("exit", exitCode => resolve(exitCode ?? 1));
 });
 
 process.exitCode = code;

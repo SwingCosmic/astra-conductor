@@ -22,7 +22,7 @@ it("discovers each new compatible version, checks again with a warm cache, and r
   let published = ["1.10.0-beta.1", "1.9.0", "5.0.0"];
   let tampered = false;
   const archives: string[] = [];
-  const fetcher: typeof fetch = async (input) => {
+  const fetcher: typeof fetch = async input => {
     const url = new URL(String(input));
     if (url.hostname === "api.github.com") {
       const item = (v: string) => ({
@@ -53,7 +53,9 @@ it("discovers each new compatible version, checks again with a warm cache, and r
   };
   const installed: string[] = [];
   const install = async (dir: string) => {
-    installed.push(JSON.parse(await readFile(path.join(dir, "component.json"), "utf8")).version);
+    installed.push(
+      JSON.parse(await readFile(path.join(dir, "component.json"), "utf8")).version,
+    );
   };
   try {
     const release = new BrokerRelease(directory, fetcher, true);
@@ -72,7 +74,9 @@ it("discovers each new compatible version, checks again with a warm cache, and r
     await release.withPackage(install);
     expect(archives).toEqual(["1.10.0-beta.1", "1.10.0"]);
     tampered = true;
-    await expect(release.withPackage(install)).rejects.toThrow("release-integrity-failed");
+    await expect(release.withPackage(install)).rejects.toThrow(
+      "release-integrity-failed",
+    );
     tampered = false;
     const offlineFetch = vi.fn();
     const offline = new BrokerRelease(directory, offlineFetch, true);
@@ -115,24 +119,29 @@ it("authenticates only release-list API requests and falls back anonymously on u
     return new Response(null, { status: 404 });
   };
   try {
-    const release = new BrokerRelease(path.join(root, "manual"), fetcher, true, async () => {
-      return "gho_test_token";
-    });
+    const release = new BrokerRelease(
+      path.join(root, "manual"),
+      fetcher,
+      true,
+      async () => {
+        return "gho_test_token";
+      },
+    );
     await release.check();
-    expect(requests.filter((item) => item.url.includes("api.github.com"))).toEqual([
+    expect(requests.filter(item => item.url.includes("api.github.com"))).toEqual([
       expect.objectContaining({ authorization: "Bearer gho_test_token" }),
     ]);
     expect(
       requests
-        .filter((item) => !item.url.includes("api.github.com"))
-        .every((item) => item.authorization === null),
+        .filter(item => !item.url.includes("api.github.com"))
+        .every(item => item.authorization === null),
     ).toBe(true);
 
     requests.length = 0;
     rejectToken = true;
     await release.check();
-    const api = requests.filter((item) => item.url.includes("api.github.com"));
-    expect(api.map((item) => item.authorization)).toEqual(["Bearer gho_test_token", null]);
+    const api = requests.filter(item => item.url.includes("api.github.com"));
+    expect(api.map(item => item.authorization)).toEqual(["Bearer gho_test_token", null]);
 
     requests.length = 0;
     rejectToken = false;
@@ -140,12 +149,16 @@ it("authenticates only release-list API requests and falls back anonymously on u
       throw new Error("vault unavailable");
     });
     await release.check();
-    expect(requests.find((item) => item.url.includes("api.github.com"))?.authorization).toBeNull();
+    expect(
+      requests.find(item => item.url.includes("api.github.com"))?.authorization,
+    ).toBeNull();
 
     requests.length = 0;
     release.setApiTokenProvider(async () => "invalid token\n");
     await release.check();
-    expect(requests.find((item) => item.url.includes("api.github.com"))?.authorization).toBeNull();
+    expect(
+      requests.find(item => item.url.includes("api.github.com"))?.authorization,
+    ).toBeNull();
   } finally {
     await rm(root, { recursive: true, force: true });
   }

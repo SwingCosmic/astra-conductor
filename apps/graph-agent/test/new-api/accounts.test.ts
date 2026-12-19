@@ -13,7 +13,12 @@ import {
   type PublicConnection,
 } from "@astra-conductor/contract/graph-agent";
 
-import { fictionalSecret, temporaryDirectory, cipher, fixture } from "../helpers/graph-server.js";
+import {
+  fictionalSecret,
+  temporaryDirectory,
+  cipher,
+  fixture,
+} from "../helpers/graph-server.js";
 
 describe("New API account operations", () => {
   const site = "https://station.example/prefix";
@@ -66,13 +71,17 @@ describe("New API account operations", () => {
       kind: "usage" | "keys" | "select-key",
       extra: Record<string, unknown> = {},
     ) =>
-      (await graph.command("/api/v1/graph-agent/new-api/" + kind, { ...guard, ...extra })).json();
+      (
+        await graph.command("/api/v1/graph-agent/new-api/" + kind, { ...guard, ...extra })
+      ).json();
     return { graph, guard, call, draft, provider, directory };
   };
 
   it("lists offering keys and creates the first account without an existing inference credential, with durable retries", async () => {
     const fetcher = vi.fn<typeof fetch>(async (url, init) => {
-      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer " + accessToken);
+      expect(new Headers(init?.headers).get("authorization")).toBe(
+        "Bearer " + accessToken,
+      );
       if (String(url) === site + "/api/token/?p=1&page_size=20")
         return Response.json({
           success: true,
@@ -109,20 +118,28 @@ describe("New API account operations", () => {
     expect(await create({ expectedProviderRevision: 99 })).toMatchObject({ ok: false });
     const first = await create();
     expect(first).toMatchObject({ ok: true, value: { displayName: "My first key" } });
-    for (const secret of [accessToken, rawKey]) expect(JSON.stringify(first)).not.toContain(secret);
+    for (const secret of [accessToken, rawKey])
+      expect(JSON.stringify(first)).not.toContain(secret);
     expect(await create()).toEqual(first);
     const secondSite = "https://second.example";
     const offering = draft.offerings[0];
-    const changed = graph.services.customProviders.edit(provider.providerId, provider.revision, {
-      ...draft,
-      offerings: [
-        {
-          ...offering,
-          siteBaseUrl: secondSite,
-          routes: offering.routes.map((route) => ({ ...route, baseUrl: secondSite + "/v1" })),
-        },
-      ],
-    });
+    const changed = graph.services.customProviders.edit(
+      provider.providerId,
+      provider.revision,
+      {
+        ...draft,
+        offerings: [
+          {
+            ...offering,
+            siteBaseUrl: secondSite,
+            routes: offering.routes.map(route => ({
+              ...route,
+              baseUrl: secondSite + "/v1",
+            })),
+          },
+        ],
+      },
+    );
     expect(await create({ expectedProviderRevision: changed.revision })).toMatchObject({
       ok: false,
       error: { code: "conflict" },
@@ -133,9 +150,15 @@ describe("New API account operations", () => {
       draft,
     );
     request.expectedProviderRevision = restored.revision;
-    expect(await create({ tokenId: 4 })).toMatchObject({ ok: false, error: { code: "conflict" } });
+    expect(await create({ tokenId: 4 })).toMatchObject({
+      ok: false,
+      error: { code: "conflict" },
+    });
     expect((await graph.snapshot()).accounts).toHaveLength(1);
-    await graph.services.providers.deleteAccount(first.value.accountId, first.value.recordRevision);
+    await graph.services.providers.deleteAccount(
+      first.value.accountId,
+      first.value.recordRevision,
+    );
     expect(await create()).toMatchObject({ ok: false, error: { code: "conflict" } });
     expect((await graph.snapshot()).accounts).toHaveLength(0);
     expect(fetcher).toHaveBeenCalledTimes(2);
@@ -150,9 +173,9 @@ describe("New API account operations", () => {
       accessToken,
     };
     const base = "/api/v1/graph-agent/new-api/offering/";
-    expect((await (await graph.command(base + "keys", { ...guard, page: 1 })).json()).ok).toBe(
-      false,
-    );
+    expect(
+      (await (await graph.command(base + "keys", { ...guard, page: 1 })).json()).ok,
+    ).toBe(false);
     expect(
       (
         await (
@@ -172,7 +195,9 @@ describe("New API account operations", () => {
     let stored: BrokerCredential | undefined;
     const fetcher = vi
       .fn<typeof fetch>()
-      .mockImplementation(async () => Response.json({ success: true, data: { key: rawKey } }));
+      .mockImplementation(async () =>
+        Response.json({ success: true, data: { key: rawKey } }),
+      );
     const { graph, directory, provider } = await offeringSetup(fetcher, false, {
       brokerBinding: { vaultDirectory, clientId: "web" },
       host: {
@@ -236,7 +261,10 @@ describe("New API account operations", () => {
     expect(stored?.description.credentialId).toBe(first.value.accountId);
     expect(JSON.stringify(stored?.description)).not.toContain(rawKey);
     await graph.services.credentials.retry();
-    expect(await create()).toMatchObject({ ok: true, value: { accountId: first.value.accountId } });
+    expect(await create()).toMatchObject({
+      ok: true,
+      value: { accountId: first.value.accountId },
+    });
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(await readdir(directory)).not.toContain("private-business.json");
   });
@@ -253,7 +281,11 @@ describe("New API account operations", () => {
         visibilityRef: "private",
       };
       const other = { ...key, visibilityRef: "another-backend" };
-      const emptyCatalog = { updatedAt: new Date().toISOString(), sources: {}, models: [] };
+      const emptyCatalog = {
+        updatedAt: new Date().toISOString(),
+        sources: {},
+        models: [],
+      };
       probe.models.saveAccountCatalog(key, emptyCatalog);
       probe.models.saveAccountCatalog(other, emptyCatalog);
       expect(await call("select-key", { accessToken, tokenId: 1 })).toEqual({
@@ -268,10 +300,12 @@ describe("New API account operations", () => {
   });
   it("keeps unconfirmed key models visible and rechecks saved chat until this binding is manually confirmed", async () => {
     let confirmed = true;
-    const upstream = vi.fn<typeof fetch>(async (url) => {
+    const upstream = vi.fn<typeof fetch>(async url => {
       if (String(url) === site + "/v1/models")
         return Response.json({
-          data: [{ id: "tenant-model", supported_endpoint_types: confirmed ? ["openai"] : [] }],
+          data: [
+            { id: "tenant-model", supported_endpoint_types: confirmed ? ["openai"] : [] },
+          ],
         });
       if (String(url) === site + "/api/pricing")
         return confirmed
@@ -351,7 +385,11 @@ describe("New API account operations", () => {
       selection,
       expectedBindingRevision,
       expectedSettingsRevision: unconfirmed.settingsRevision,
-      change: { operation: "upsert", displayName: "Confirmed chat", modelType: "text-llm" },
+      change: {
+        operation: "upsert",
+        displayName: "Confirmed chat",
+        modelType: "text-llm",
+      },
     });
     expect((await detail()).endpointEntries["openai-chat"]).toMatchObject({
       presence: "remote-and-manual",
@@ -363,7 +401,11 @@ describe("New API account operations", () => {
     let expectedKey = fictionalSecret;
     const fetcher = vi.fn<typeof fetch>(async (url, init) => {
       const header = new Headers(init?.headers).get("authorization");
-      expect(init).toMatchObject({ redirect: "error", credentials: "omit", cache: "no-store" });
+      expect(init).toMatchObject({
+        redirect: "error",
+        credentials: "omit",
+        cache: "no-store",
+      });
       if (String(url) === site + "/api/usage/token/") {
         expect(header).toBe("Bearer " + expectedKey);
         expect(init?.method).toBe("GET");
@@ -432,9 +474,14 @@ describe("New API account operations", () => {
     });
     const updated = (await graph.snapshot()).connections[0];
     expect(updated.recordRevision).not.toBe(guard.expectedRecordRevision);
-    expect(await call("usage")).toMatchObject({ ok: false, error: { code: "stale-binding" } });
+    expect(await call("usage")).toMatchObject({
+      ok: false,
+      error: { code: "stale-binding" },
+    });
     expectedKey = "sk-" + rawKey;
-    expect(await call("usage", { expectedRecordRevision: updated.recordRevision })).toMatchObject({
+    expect(
+      await call("usage", { expectedRecordRevision: updated.recordRevision }),
+    ).toMatchObject({
       ok: true,
     });
     expect(fetcher).toHaveBeenCalledTimes(4);
@@ -449,27 +496,35 @@ describe("New API account operations", () => {
     expect(
       await call("keys", { accessToken, page: 1, site: "https://other.example" }),
     ).toMatchObject({ ok: false });
-    expect(await call("keys", { accessToken, page: 1, expectedProviderRevision: 7 })).toMatchObject(
-      { ok: false },
-    );
-    const rows = graph.services.customProviders.routes(guard.providerId, guard.offeringId)!;
+    expect(
+      await call("keys", { accessToken, page: 1, expectedProviderRevision: 7 }),
+    ).toMatchObject({ ok: false });
+    const rows = graph.services.customProviders.routes(
+      guard.providerId,
+      guard.offeringId,
+    )!;
     const source = vi.spyOn(graph.services.customProviders, "routes");
-    for (const baseUrl of ["https://other.example/prefix/v1", "https://station.example/other/v1"]) {
-      source.mockReturnValue(rows.map((r) => ({ ...r, baseUrl })));
+    for (const baseUrl of [
+      "https://other.example/prefix/v1",
+      "https://station.example/other/v1",
+    ]) {
+      source.mockReturnValue(rows.map(r => ({ ...r, baseUrl })));
       expect(await call("usage")).toMatchObject({ ok: false });
       expect(await call("keys", { accessToken, page: 1 })).toMatchObject({ ok: false });
-      expect(await call("select-key", { accessToken, tokenId: 1 })).toMatchObject({ ok: false });
+      expect(await call("select-key", { accessToken, tokenId: 1 })).toMatchObject({
+        ok: false,
+      });
     }
     expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("discards a reveal when the offering changes during the request", async () => {
     let notify!: () => void;
-    const started = new Promise<void>((resolve) => {
+    const started = new Promise<void>(resolve => {
       notify = resolve;
     });
     let finish!: (response: Response) => void;
-    const response = new Promise<Response>((resolve) => {
+    const response = new Promise<Response>(resolve => {
       finish = resolve;
     });
     const { graph, guard, draft, call } = await accountSetup(async () => {
@@ -478,10 +533,14 @@ describe("New API account operations", () => {
     });
     const result = call("select-key", { accessToken, tokenId: 1 });
     await started;
-    graph.services.customProviders.edit(guard.providerId, guard.expectedProviderRevision, {
-      ...draft,
-      name: "Updated",
-    });
+    graph.services.customProviders.edit(
+      guard.providerId,
+      guard.expectedProviderRevision,
+      {
+        ...draft,
+        name: "Updated",
+      },
+    );
     finish(Response.json({ success: true, data: { key: rawKey } }));
     expect(await result).toMatchObject({ ok: false, error: { code: "stale-binding" } });
     expect((await graph.snapshot()).connections[0].recordRevision).toBe(
@@ -494,9 +553,14 @@ describe("New API account operations", () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(accessToken, { status: 403 }))
       .mockResolvedValueOnce(
-        new Response(null, { status: 302, headers: { Location: "https://other.example/" } }),
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://other.example/" },
+        }),
       )
-      .mockResolvedValueOnce(Response.json({ success: true, data: { key: "abcd********wxyz" } }));
+      .mockResolvedValueOnce(
+        Response.json({ success: true, data: { key: "abcd********wxyz" } }),
+      );
     const { graph, guard, call } = await accountSetup(fetcher);
     for (let i = 0; i < 3; i++) {
       const result = await call("select-key", { accessToken, tokenId: 1 });

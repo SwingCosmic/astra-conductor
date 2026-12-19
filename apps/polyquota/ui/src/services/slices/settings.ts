@@ -1,5 +1,8 @@
 import { polyQuotaOperations, type Settings } from "@astra-conductor/contract/polyquota";
-import { defineServiceSlice, ServiceClientBase } from "@astra-conductor/shared-ui/services";
+import {
+  defineServiceSlice,
+  ServiceClientBase,
+} from "@astra-conductor/shared-ui/services";
 export const withSettings = defineServiceSlice(
   ["saveSettings", "getSystemStatus"],
   (Base: typeof ServiceClientBase) =>

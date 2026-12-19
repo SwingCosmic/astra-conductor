@@ -44,10 +44,13 @@ function cloneSnapshot(snapshot: PolyQuotaSnapshot): PolyQuotaSnapshot {
  * 其余写操作（删除账号、刷新令牌、认证、保存设置）仍报告不可用。
  */
 export class EmptyPolyQuotaService implements IPolyQuotaService {
-  private appearancePreference: AppearancePreference = { ...DEFAULT_APPEARANCE_PREFERENCE };
+  private appearancePreference: AppearancePreference = {
+    ...DEFAULT_APPEARANCE_PREFERENCE,
+  };
   readonly appearance: IAppearanceService = {
-    getPreference: () => Promise.resolve({ ok: true, value: { ...this.appearancePreference } }),
-    savePreference: (preference) => {
+    getPreference: () =>
+      Promise.resolve({ ok: true, value: { ...this.appearancePreference } }),
+    savePreference: preference => {
       this.appearancePreference = { ...preference };
       return Promise.resolve({ ok: true, value: { ...this.appearancePreference } });
     },
@@ -69,7 +72,7 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
         accounts,
         stamp: { instanceId, revision, scope: "providers" },
         backend: { contextId: "demo", selected: "private", active: "private" },
-        connections: accounts.map((account) => ({
+        connections: accounts.map(account => ({
           accountId: account.id,
           providerId: account.provider,
           offeringId: account.offeringId,
@@ -95,15 +98,15 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
       };
       return { ok: true, value };
     },
-    subscribe: (listener) => this.subscribe(listener),
+    subscribe: listener => this.subscribe(listener),
     setAccountEnabled: (id, enabled) => this.setAccountEnabled(id, enabled),
     renameAccount: (id, displayName) => this.renameAccount(id, displayName),
-    deleteAccount: (id) => this.deleteAccount(id),
-    refreshCredentials: (id) => this.refreshCredentials(id),
-    startAuth: (request) => this.startAuth(request),
-    getAuthSession: (id) => this.getAuthSession(id),
-    finishAuth: (id) => this.finishAuth(id),
-    cancelAuth: (id) => this.cancelAuth(id),
+    deleteAccount: id => this.deleteAccount(id),
+    refreshCredentials: id => this.refreshCredentials(id),
+    startAuth: request => this.startAuth(request),
+    getAuthSession: id => this.getAuthSession(id),
+    finishAuth: id => this.finishAuth(id),
+    cancelAuth: id => this.cancelAuth(id),
   };
   readonly credentials: ICredentialManagementService = {
     getStatus: unavailable,
@@ -168,7 +171,7 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
   }
 
   setAccountEnabled(accountId: string, enabled: boolean): Promise<ServiceResult<void>> {
-    const account = this.snapshot.accounts.find((item) => item.id === accountId);
+    const account = this.snapshot.accounts.find(item => item.id === accountId);
     if (!account) {
       return Promise.resolve({
         ok: false,
@@ -188,7 +191,7 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
   }
 
   renameAccount(accountId: string, displayName: string): Promise<ServiceResult<void>> {
-    const account = this.snapshot.accounts.find((item) => item.id === accountId);
+    const account = this.snapshot.accounts.find(item => item.id === accountId);
     if (!account) {
       return Promise.resolve({
         ok: false,
@@ -222,8 +225,10 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
   }
 
   /** 演示数据没有目录：倍率无法计算落 `null`，其余字段从演示快照直接投影。 */
-  getUsagePlanDetail(accountId: string): ReturnType<IPolyQuotaService["getUsagePlanDetail"]> {
-    const account = this.snapshot.accounts.find((item) => item.id === accountId);
+  getUsagePlanDetail(
+    accountId: string,
+  ): ReturnType<IPolyQuotaService["getUsagePlanDetail"]> {
+    const account = this.snapshot.accounts.find(item => item.id === accountId);
     const usage = this.snapshot.usageByAccountId[accountId];
     if (!account || !usage) return Promise.resolve({ ok: true, value: null });
     return Promise.resolve({
@@ -299,6 +304,9 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
   }
 
   getSystemStatus(): ReturnType<IPolyQuotaService["getSystemStatus"]> {
-    return Promise.resolve({ ok: true, value: { proxyMode: "direct", proxyAddress: null } });
+    return Promise.resolve({
+      ok: true,
+      value: { proxyMode: "direct", proxyAddress: null },
+    });
   }
 }

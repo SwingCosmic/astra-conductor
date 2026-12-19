@@ -6,7 +6,10 @@
       method: post ? "POST" : "GET",
       ...(body === undefined
         ? {}
-        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+        : {
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }),
     });
     return response.json();
   };
@@ -20,7 +23,7 @@
       if (split >= 0) {
         const frame = buffer.slice(0, split);
         buffer = buffer.slice(split + 2);
-        const line = frame.split("\n").find((line) => line.startsWith("data: "));
+        const line = frame.split("\n").find(line => line.startsWith("data: "));
         if (line) return JSON.parse(line.slice(6));
       } else {
         const chunk = await reader.read();
@@ -38,9 +41,9 @@
   };
   const service = {
     getSnapshot: () => request("/api/v1/polyquota/snapshot"),
-    deleteAccount: (id) =>
+    deleteAccount: id =>
       request("/api/v1/accounts/" + encodeURIComponent(id) + "/delete", context, true),
-    saveSettings: (settings) => request("/api/v1/polyquota/settings/save", settings, true),
+    saveSettings: settings => request("/api/v1/polyquota/settings/save", settings, true),
   };
   const initialResult = await service.getSnapshot();
   if (!initialResult.ok) throw new Error(initialResult.error.code);
@@ -74,7 +77,7 @@
   const deadline = Date.now() + 5000;
   while (!document.querySelector(".app-shell")) {
     if (Date.now() > deadline) throw new Error("UI-not-mounted");
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise(resolve => setTimeout(resolve, 20));
   }
   const caps = await request("/api/v1/host/capabilities");
   if (!caps.ok || !caps.value.desktop || caps.value.notifications !== "host")

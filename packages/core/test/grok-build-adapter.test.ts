@@ -1,6 +1,10 @@
 import { httpServices } from "./service-helpers.js";
 import { describe, expect, it, vi } from "vitest";
-import { GrokBuildAdapter, type Account, type CredentialEnvelope } from "../src/internal.js";
+import {
+  GrokBuildAdapter,
+  type Account,
+  type CredentialEnvelope,
+} from "../src/internal.js";
 import {
   pollGrokDeviceToken,
   requestGrokDeviceCode,
@@ -20,29 +24,35 @@ function json(value: unknown, status = 200): Response {
 
 describe("Grok Build protocol", () => {
   it("uses the upstream device-code headers and validates the verification URL", async () => {
-    const fetchImpl = vi.fn(async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      expect(new Headers(init?.headers).get("x-grok-client-surface")).toBe("ui");
-      const body = new URLSearchParams(String(init?.body));
-      expect(body.get("referrer")).toBe("grok-build");
-      return json({
-        device_code: "device-1",
-        user_code: "ABCD-1234",
-        verification_uri: "https://auth.x.ai/activate",
-        verification_uri_complete: "https://auth.x.ai/activate?code=ABCD-1234",
-        interval: 5,
-        expires_in: 1800,
-      });
-    });
+    const fetchImpl = vi.fn(
+      async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        expect(new Headers(init?.headers).get("x-grok-client-surface")).toBe("ui");
+        const body = new URLSearchParams(String(init?.body));
+        expect(body.get("referrer")).toBe("grok-build");
+        return json({
+          device_code: "device-1",
+          user_code: "ABCD-1234",
+          verification_uri: "https://auth.x.ai/activate",
+          verification_uri_complete: "https://auth.x.ai/activate?code=ABCD-1234",
+          interval: 5,
+          expires_in: 1800,
+        });
+      },
+    );
     await expect(requestGrokDeviceCode(fetchImpl)).resolves.toMatchObject({
       userCode: "ABCD-1234",
       interval: 5,
     });
 
-    const pollFetch = vi.fn(async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      const body = new URLSearchParams(String(init?.body));
-      expect(body.get("grant_type")).toBe("urn:ietf:params:oauth:grant-type:device_code");
-      return json({ error: "authorization_pending" }, 400);
-    });
+    const pollFetch = vi.fn(
+      async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const body = new URLSearchParams(String(init?.body));
+        expect(body.get("grant_type")).toBe(
+          "urn:ietf:params:oauth:grant-type:device_code",
+        );
+        return json({ error: "authorization_pending" }, 400);
+      },
+    );
     await expect(pollGrokDeviceToken("device-1", pollFetch)).resolves.toEqual({
       ok: false,
       data: { error: "authorization_pending" },
@@ -60,7 +70,10 @@ describe("Grok Build protocol", () => {
     const adapter = new GrokBuildAdapter(
       httpServices(
         async (input, init) => {
-          calls.push({ url: String(input), body: new URLSearchParams(String(init?.body)) });
+          calls.push({
+            url: String(input),
+            body: new URLSearchParams(String(init?.body)),
+          });
           return json({ access_token: "new-access", expires_in: 7200 });
         },
         { now: () => now },
@@ -110,7 +123,7 @@ describe("Grok Build protocol", () => {
     let autoTopUpAvailable = true;
     const adapter = new GrokBuildAdapter(
       httpServices(
-        async (input) => {
+        async input => {
           const url = String(input);
           if (url.endsWith("/user?include=subscription")) {
             return json({ userId: "user-1", subscriptionTier: "SuperGrok Pro" });
@@ -176,6 +189,8 @@ describe("Grok Build protocol", () => {
       expiresAt: null,
       secrets: { accessToken: "access", refreshToken: "refresh" },
     });
-    expect(snapshotWithoutAutoTopUp.extras).toEqual([{ key: "extra-credits", value: "$12.34" }]);
+    expect(snapshotWithoutAutoTopUp.extras).toEqual([
+      { key: "extra-credits", value: "$12.34" },
+    ]);
   });
 });

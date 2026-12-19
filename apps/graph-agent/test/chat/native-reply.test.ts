@@ -4,7 +4,10 @@ import {
   type ReasoningDisplay,
   type ReplyDelta,
 } from "../../ui/src/services/native-chat-reply.js";
-import { appendDelta, finishContent } from "../../ui/src/components/test-chat/chat-content.js";
+import {
+  appendDelta,
+  finishContent,
+} from "../../ui/src/components/test-chat/chat-content.js";
 import type { MessageSegment } from "@lovekicher/omnichat/types/types/message.js";
 
 const full: ReasoningDisplay = { thinkingEnabled: true, mode: "full" };
@@ -36,7 +39,9 @@ describe("native test chat replies", () => {
         source = c;
       },
     });
-    const response = new Response(body, { headers: { "content-type": "text/event-stream" } });
+    const response = new Response(body, {
+      headers: { "content-type": "text/event-stream" },
+    });
     const b = bubble();
     const reading = readNativeReply("openai-chat", response, full, b.receive, signal);
     const initial = new TextEncoder().encode(
@@ -46,7 +51,7 @@ describe("native test chat replies", () => {
       ].join(""),
     );
     for (const byte of initial) source.enqueue(Uint8Array.of(byte));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 0));
     expect(b.segments).toMatchObject([
       { type: "ai-activity", data: { text: "已公开", state: "completed" } },
       { type: "stream", data: { markdown: "**答案**", isFinished: false } },
@@ -147,7 +152,11 @@ describe("native test chat replies", () => {
             delta: { type: "signature_delta", signature: "opaque" },
           },
           { type: "content_block_stop", index: 0 },
-          { type: "content_block_start", index: 1, content_block: { type: "text", text: "正文" } },
+          {
+            type: "content_block_start",
+            index: 1,
+            content_block: { type: "text", text: "正文" },
+          },
           { type: "message_stop" },
         ),
         { thinkingEnabled, mode: thinkingEnabled ? "full" : "none" },
@@ -194,7 +203,9 @@ describe("native test chat replies", () => {
     const ctrl = new AbortController();
     const cancel = readNativeReply(
       "openai-chat",
-      new Response(new ReadableStream(), { headers: { "content-type": "text/event-stream" } }),
+      new Response(new ReadableStream(), {
+        headers: { "content-type": "text/event-stream" },
+      }),
       full,
       b.receive,
       ctrl.signal,
@@ -221,7 +232,9 @@ describe("native test chat replies", () => {
           {
             candidates: [
               {
-                content: { parts: [{ text: "先想", thought: true, thoughtSignature: "opaque" }] },
+                content: {
+                  parts: [{ text: "先想", thought: true, thoughtSignature: "opaque" }],
+                },
                 index: 0,
               },
             ],
@@ -244,7 +257,11 @@ describe("native test chat replies", () => {
     // Gemini reports UPPER_SNAKE finish reasons and prompt blocks.
     for (const [event, display, notice] of [
       [chunk([{ text: "截断" }], "MAX_TOKENS"), full, "已达到输出长度上限"],
-      [{ promptFeedback: { blockReason: "SAFETY" } }, full, "模型服务过滤或拒绝了本次回答"],
+      [
+        { promptFeedback: { blockReason: "SAFETY" } },
+        full,
+        "模型服务过滤或拒绝了本次回答",
+      ],
     ] as const) {
       const target = bubble();
       expect(
@@ -291,6 +308,8 @@ describe("native test chat replies", () => {
       off.receive,
       signal,
     );
-    expect(off.segments).toMatchObject([{ data: { markdown: "可见", isFinished: true } }]);
+    expect(off.segments).toMatchObject([
+      { data: { markdown: "可见", isFinished: true } },
+    ]);
   });
 });

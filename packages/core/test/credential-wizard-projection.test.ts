@@ -331,7 +331,11 @@ describe("computeCredentialWizardProjection", () => {
 
     expect(
       computeCredentialWizardProjection(
-        base({ migrationState: "private", activeBackend: "private", keyCleanupPending: true }),
+        base({
+          migrationState: "private",
+          activeBackend: "private",
+          keyCleanupPending: true,
+        }),
       ),
     ).toMatchObject({
       flow: "return-private",
@@ -345,7 +349,11 @@ describe("computeCredentialWizardProjection", () => {
 
     expect(
       computeCredentialWizardProjection(
-        base({ migrationState: "private", activeBackend: "private", sessionCleanupPending: true }),
+        base({
+          migrationState: "private",
+          activeBackend: "private",
+          sessionCleanupPending: true,
+        }),
       ),
     ).toMatchObject({
       flow: "return-private",

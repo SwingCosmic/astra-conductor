@@ -72,18 +72,34 @@ export interface INewApiService {
     input: NewApiCreateAccountRequest,
     signal?: AbortSignal,
   ): Promise<ServiceResult<PublicConnection>>;
-  getUsage(input: NewApiAccountRequest, signal?: AbortSignal): Promise<ServiceResult<NewApiUsage>>;
+  getUsage(
+    input: NewApiAccountRequest,
+    signal?: AbortSignal,
+  ): Promise<ServiceResult<NewApiUsage>>;
   listKeys(
     input: NewApiListKeysRequest,
     signal?: AbortSignal,
   ): Promise<ServiceResult<NewApiKeyPage>>;
-  selectKey(input: NewApiSelectKeyRequest, signal?: AbortSignal): Promise<ServiceResult<void>>;
+  selectKey(
+    input: NewApiSelectKeyRequest,
+    signal?: AbortSignal,
+  ): Promise<ServiceResult<void>>;
 }
 
-function offeringRequest(row: Record<string, unknown>, extra: string[]): NewApiOfferingRequest {
+function offeringRequest(
+  row: Record<string, unknown>,
+  extra: string[],
+): NewApiOfferingRequest {
   exact(
     row,
-    ["providerId", "offeringId", "instanceId", "contextId", "expectedProviderRevision", ...extra],
+    [
+      "providerId",
+      "offeringId",
+      "instanceId",
+      "contextId",
+      "expectedProviderRevision",
+      ...extra,
+    ],
     "newApi",
   );
   return {
@@ -93,7 +109,10 @@ function offeringRequest(row: Record<string, unknown>, extra: string[]): NewApiO
     expectedProviderRevision: customRevision(row.expectedProviderRevision),
   };
 }
-function accountRequest(row: Record<string, unknown>, extra: string[] = []): NewApiAccountRequest {
+function accountRequest(
+  row: Record<string, unknown>,
+  extra: string[] = [],
+): NewApiAccountRequest {
   if (
     typeof row.expectedRecordRevision !== "string" ||
     !/^[\x21-\x7e]{1,256}$/.test(row.expectedRecordRevision)
@@ -106,11 +125,13 @@ function accountRequest(row: Record<string, unknown>, extra: string[] = []): New
   };
 }
 function accessToken(value: unknown): string {
-  if (typeof value !== "string" || !/^[\x21-\x7e]{1,4096}$/.test(value)) return fail("accessToken");
+  if (typeof value !== "string" || !/^[\x21-\x7e]{1,4096}$/.test(value))
+    return fail("accessToken");
   return value;
 }
 function positive(value: unknown, name: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) return fail(name);
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1)
+    return fail(name);
   return value;
 }
 export const newApiPath = "/api/v1/graph-agent/new-api";
@@ -121,7 +142,7 @@ export const newApiOperations = {
     newApiPath + "/offering/keys",
     {
       body,
-      parseInput: (value) => {
+      parseInput: value => {
         const row = object(value, "newApi");
         return {
           ...offeringRequest(row, ["accessToken", "page"]),
@@ -136,9 +157,12 @@ export const newApiOperations = {
     newApiPath + "/offering/create-account",
     {
       body,
-      parseInput: (value) => {
+      parseInput: value => {
         const row = object(value, "newApi");
-        if (typeof row.operationId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(row.operationId))
+        if (
+          typeof row.operationId !== "string" ||
+          !/^[a-zA-Z0-9_-]{1,128}$/.test(row.operationId)
+        )
           return fail("operationId");
         const token = accessToken(row.accessToken);
         if (
@@ -150,7 +174,12 @@ export const newApiOperations = {
         )
           return fail("displayName");
         return {
-          ...offeringRequest(row, ["accessToken", "tokenId", "operationId", "displayName"]),
+          ...offeringRequest(row, [
+            "accessToken",
+            "tokenId",
+            "operationId",
+            "displayName",
+          ]),
           accessToken: token,
           tokenId: positive(row.tokenId, "tokenId"),
           operationId: row.operationId,
@@ -159,31 +188,43 @@ export const newApiOperations = {
       },
     },
   ),
-  getUsage: apiOperation<NewApiAccountRequest, NewApiUsage>("POST", newApiPath + "/usage", {
-    body,
-    parseInput: (value) => accountRequest(object(value, "newApi")),
-  }),
-  listKeys: apiOperation<NewApiListKeysRequest, NewApiKeyPage>("POST", newApiPath + "/keys", {
-    body,
-    parseInput: (value) => {
-      const row = object(value, "newApi");
-      return {
-        ...accountRequest(row, ["accessToken", "page"]),
-        accessToken: accessToken(row.accessToken),
-        page: positive(row.page, "page"),
-      };
+  getUsage: apiOperation<NewApiAccountRequest, NewApiUsage>(
+    "POST",
+    newApiPath + "/usage",
+    {
+      body,
+      parseInput: value => accountRequest(object(value, "newApi")),
     },
-  }),
-  selectKey: apiOperation<NewApiSelectKeyRequest, void>("POST", newApiPath + "/select-key", {
-    body,
-    voidResult: true,
-    parseInput: (value) => {
-      const row = object(value, "newApi");
-      return {
-        ...accountRequest(row, ["accessToken", "tokenId"]),
-        accessToken: accessToken(row.accessToken),
-        tokenId: positive(row.tokenId, "tokenId"),
-      };
+  ),
+  listKeys: apiOperation<NewApiListKeysRequest, NewApiKeyPage>(
+    "POST",
+    newApiPath + "/keys",
+    {
+      body,
+      parseInput: value => {
+        const row = object(value, "newApi");
+        return {
+          ...accountRequest(row, ["accessToken", "page"]),
+          accessToken: accessToken(row.accessToken),
+          page: positive(row.page, "page"),
+        };
+      },
     },
-  }),
+  ),
+  selectKey: apiOperation<NewApiSelectKeyRequest, void>(
+    "POST",
+    newApiPath + "/select-key",
+    {
+      body,
+      voidResult: true,
+      parseInput: value => {
+        const row = object(value, "newApi");
+        return {
+          ...accountRequest(row, ["accessToken", "tokenId"]),
+          accessToken: accessToken(row.accessToken),
+          tokenId: positive(row.tokenId, "tokenId"),
+        };
+      },
+    },
+  ),
 };

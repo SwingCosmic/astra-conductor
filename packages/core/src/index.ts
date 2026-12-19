@@ -2,7 +2,12 @@
 export const coreRuntime = "node" as const;
 
 export { toPublicAccount, toPublicUsage } from "./public-api.js";
-export { AppError, toPublicError, type AppErrorCode, type PublicErrorDto } from "./errors.js";
+export {
+  AppError,
+  toPublicError,
+  type AppErrorCode,
+  type PublicErrorDto,
+} from "./errors.js";
 export type {
   AuthMethod,
   CredentialState,

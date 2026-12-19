@@ -18,11 +18,17 @@ describe("Antigravity protocol", () => {
           const url = String(input);
           requests.push({ url, init });
           if (url.includes("oauth2.googleapis.com/token")) {
-            return json({ access_token: "access", refresh_token: "refresh", expires_in: 3600 });
+            return json({
+              access_token: "access",
+              refresh_token: "refresh",
+              expires_in: 3600,
+            });
           }
           if (url.includes("userinfo")) return json({ email: "user@example.test" });
           if (url.includes("loadCodeAssist")) {
-            const body = JSON.parse(String(init?.body)) as { metadata: Record<string, unknown> };
+            const body = JSON.parse(String(init?.body)) as {
+              metadata: Record<string, unknown>;
+            };
             expect(body.metadata).toMatchObject({ ideType: 9, pluginType: 2 });
             expect(typeof body.metadata.platform).toBe("number");
             return json({
@@ -36,13 +42,18 @@ describe("Antigravity protocol", () => {
         { now: () => now },
       ),
     );
-    const authorization = adapter.createBrowserAuthorization("http://localhost:43210/callback");
+    const authorization = adapter.createBrowserAuthorization(
+      "http://localhost:43210/callback",
+    );
     const url = new URL(authorization.url);
     expect(url.searchParams.get("scope")).not.toContain("openid");
     expect(url.searchParams.get("access_type")).toBe("offline");
     expect(url.searchParams.get("prompt")).toBe("consent");
 
-    const provisioning = await adapter.finishBrowserAuthorization(authorization, "code-1");
+    const provisioning = await adapter.finishBrowserAuthorization(
+      authorization,
+      "code-1",
+    );
     expect(provisioning.publicMetadata).toMatchObject({
       projectId: "project-1",
       tier: "Google AI Pro",
@@ -50,7 +61,7 @@ describe("Antigravity protocol", () => {
       oauthClient: "builtin",
     });
     expect(provisioning.credentials.secrets.refreshToken).toBe("refresh");
-    expect(requests.some((request) => request.url.includes("loadCodeAssist"))).toBe(true);
+    expect(requests.some(request => request.url.includes("loadCodeAssist"))).toBe(true);
   });
 
   it("keeps grouped five-hour and weekly quotas and leaves missing fractions unknown", async () => {
@@ -95,17 +106,23 @@ describe("Antigravity protocol", () => {
     // （`Antigravity Starter Quota`）与 Ultra 5x / 20x 的区分由原始 tier 名
     // 承载，目录侧用精确键 + 正则接住（见 providers-catalog 测试）。
     const cases: Array<[unknown, string, string?]> = [
-      ...["Antigravity Starter Quota", "Ultra 5x", "Ultra 20x"].map((name): [unknown, string] => [
-        { currentTier: { name } },
-        name,
-      ]),
+      ...["Antigravity Starter Quota", "Ultra 5x", "Ultra 20x"].map(
+        (name): [unknown, string] => [{ currentTier: { name } }, name],
+      ),
       [{ currentTier: { name: "Pro (Restricted)" } }, "Pro"],
-      [{ paidTier: { id: "g1-pro-tier" }, currentTier: { name: "Antigravity" } }, "g1-pro-tier"],
+      [
+        { paidTier: { id: "g1-pro-tier" }, currentTier: { name: "Antigravity" } },
+        "g1-pro-tier",
+      ],
       [{ paidTier: { id: "g1-pro-tier", name: "Antigravity" } }, "g1-pro-tier"],
       [{ paidTier: { id: "g1-pro-tier", name: "Renamed subscription" } }, "g1-pro-tier"],
       [{ paidTier: { id: "future-tier", name: "New plan" } }, "New plan"],
       [null, "Google AI Pro", "Google AI Pro"],
-      [{ currentTier: { id: "free-tier", name: "Antigravity" } }, "Google AI Pro", "Google AI Pro"],
+      [
+        { currentTier: { id: "free-tier", name: "Antigravity" } },
+        "Google AI Pro",
+        "Google AI Pro",
+      ],
       [null, "", "free-tier"],
       [{ currentTier: { name: "Free" } }, "Free", "Google AI Pro"],
       [{ paidTier: { name: "Ultra 5x" } }, "Ultra 5x", "Google AI Pro"],
@@ -113,10 +130,12 @@ describe("Antigravity protocol", () => {
     for (const [subscription, expected, previous] of cases) {
       const adapter = new AntigravityAdapter(
         httpServices(
-          async (input) => {
+          async input => {
             const url = String(input);
             if (url.includes("loadCodeAssist"))
-              return subscription ? json(subscription) : new Response(null, { status: 503 });
+              return subscription
+                ? json(subscription)
+                : new Response(null, { status: 503 });
             if (url.includes("retrieveUserQuotaSummary")) {
               return json({
                 groups: [
@@ -172,7 +191,8 @@ describe("Antigravity protocol", () => {
             expect(body.get("refresh_token")).toBe("refresh-old");
             return json({ access_token: "access-new", expires_in: 3600 });
           }
-          if (url.includes("loadCodeAssist")) return json({ currentTier: { name: "Starter" } });
+          if (url.includes("loadCodeAssist"))
+            return json({ currentTier: { name: "Starter" } });
           if (url.includes("retrieveUserQuotaSummary")) {
             return json({
               groups: [
@@ -229,7 +249,8 @@ describe("Antigravity protocol", () => {
         async (input, init) => {
           const url = String(input);
           requests.push({ url, userAgent: new Headers(init?.headers).get("User-Agent") });
-          if (url.includes("loadCodeAssist")) return json({ currentTier: { name: "Starter" } });
+          if (url.includes("loadCodeAssist"))
+            return json({ currentTier: { name: "Starter" } });
           if (url.includes("retrieveUserQuotaSummary")) {
             return json({
               groups: [
@@ -275,7 +296,10 @@ describe("Antigravity protocol", () => {
               models: {
                 "gemini-3.8-flash-tiered": {
                   displayName: "Gemini 3.1 Flash Lite",
-                  quotaInfo: { remainingFraction: 0.9, resetTime: "2026-09-27T12:00:00.000Z" },
+                  quotaInfo: {
+                    remainingFraction: 0.9,
+                    resetTime: "2026-09-27T12:00:00.000Z",
+                  },
                 },
                 opaque_20706: { quotaInfo: { remainingFraction: 1 } },
                 opaque_23310: {
@@ -286,11 +310,17 @@ describe("Antigravity protocol", () => {
                 tab_flash_lite_preview: { quotaInfo: { remainingFraction: 1 } },
                 "gemini-internal-preview": {
                   isInternal: true,
-                  quotaInfo: { remainingFraction: 0.9, resetTime: "2026-09-27T12:00:00.000Z" },
+                  quotaInfo: {
+                    remainingFraction: 0.9,
+                    resetTime: "2026-09-27T12:00:00.000Z",
+                  },
                 },
                 "gemini-2.5-flash": { quotaInfo: {} },
                 "claude-opus-4-6-thinking": {
-                  quotaInfo: { remainingFraction: 0.25, resetTime: "2026-09-27T12:00:00.000Z" },
+                  quotaInfo: {
+                    remainingFraction: 0.25,
+                    resetTime: "2026-09-27T12:00:00.000Z",
+                  },
                 },
                 "gpt-oss-120b-medium": { quotaInfo: { remainingFraction: 1 } },
               },
@@ -339,48 +369,60 @@ describe("Antigravity protocol", () => {
       },
     );
 
-    expect(snapshot.groups.map((group) => group.displayName)).toEqual([
+    expect(snapshot.groups.map(group => group.displayName)).toEqual([
       "Gemini Models",
       "Claude and GPT models",
       "其它",
     ]);
     const [gemini, thirdParty, other] = snapshot.groups;
-    expect(gemini?.quotas.map((q) => [q.windowSeconds, q.remainingPercentage])).toEqual([
+    expect(gemini?.quotas.map(q => [q.windowSeconds, q.remainingPercentage])).toEqual([
       [604800, 40],
       [18000, 60],
     ]);
-    expect(thirdParty?.quotas.map((q) => [q.windowSeconds, q.remainingPercentage])).toEqual([
-      [604800, 70],
-      [18000, 80],
-    ]);
+    expect(thirdParty?.quotas.map(q => [q.windowSeconds, q.remainingPercentage])).toEqual(
+      [
+        [604800, 70],
+        [18000, 80],
+      ],
+    );
     expect(other?.quotas).toMatchObject([
       { windowSeconds: null, remainingPercentage: 100, unlimited: false },
     ]);
     // Starter 档：gemini_models (w=0.25, min=40%) 与 claude_and_gpt_models (w=0.1, min=70%) 加权平均，other_models 排除。
-    expect(snapshot.overallRemainingPercentage).toBeCloseTo((40 * 0.25 + 70 * 0.1) / 0.35, 4);
+    expect(snapshot.overallRemainingPercentage).toBeCloseTo(
+      (40 * 0.25 + 70 * 0.1) / 0.35,
+      4,
+    );
     // retrieveUserQuotaSummary must use the OmniRoute 1.4.4 CLI fingerprint; IDE calls use >= 2.5.5.
-    const summaryReq = requests.find((r) => r.url.includes("retrieveUserQuotaSummary"));
+    const summaryReq = requests.find(r => r.url.includes("retrieveUserQuotaSummary"));
     expect(summaryReq?.userAgent).toMatch(
       /^antigravity\/cli\/1\.4\.4 \(aidev_client; os_type=\w+; arch=\w+; cl=1003595037; auth_method=consumer\)$/,
     );
-    const modelsReq = requests.find((r) => r.url.includes("fetchAvailableModels"));
+    const modelsReq = requests.find(r => r.url.includes("fetchAvailableModels"));
     expect(modelsReq?.userAgent).toBe("antigravity/ide/2.5.5 darwin/arm64");
   });
 
   it("synthesizes family groups from model quotas when the summary RPC is unavailable", async () => {
     const adapter = new AntigravityAdapter(
       httpServices(
-        async (input) => {
+        async input => {
           const url = String(input);
-          if (url.includes("loadCodeAssist")) return json({ currentTier: { name: "Starter" } });
+          if (url.includes("loadCodeAssist"))
+            return json({ currentTier: { name: "Starter" } });
           if (url.includes("fetchAvailableModels")) {
             return json({
               models: {
                 "gemini-3.1-flash-lite": {
-                  quotaInfo: { remainingFraction: 0.8, resetTime: "2026-09-27T12:00:00.000Z" },
+                  quotaInfo: {
+                    remainingFraction: 0.8,
+                    resetTime: "2026-09-27T12:00:00.000Z",
+                  },
                 },
                 "claude-sonnet-4-6": {
-                  quotaInfo: { remainingFraction: 0.6, resetTime: "2026-09-27T12:00:00.000Z" },
+                  quotaInfo: {
+                    remainingFraction: 0.6,
+                    resetTime: "2026-09-27T12:00:00.000Z",
+                  },
                 },
               },
             });
@@ -415,14 +457,18 @@ describe("Antigravity protocol", () => {
       },
     );
 
-    expect(snapshot.groups.map((group) => group.displayName)).toEqual([
+    expect(snapshot.groups.map(group => group.displayName)).toEqual([
       "Gemini Models",
       "Claude and GPT models",
     ]);
     for (const [index, fraction] of [80, 60].entries()) {
       expect(snapshot.groups[index]?.quotas).toMatchObject([
         { windowSeconds: 604800, remainingPercentage: null },
-        { windowSeconds: 18000, remainingPercentage: fraction, detail: "按组内模型最低剩余量估算" },
+        {
+          windowSeconds: 18000,
+          remainingPercentage: fraction,
+          detail: "按组内模型最低剩余量估算",
+        },
       ]);
     }
   });
@@ -468,7 +514,11 @@ describe("Antigravity protocol", () => {
         ],
       },
     );
-    expect(groups.map((g) => g.displayName)).toEqual(["Gemini Models", "Gemini 4 Argon", "其它"]);
+    expect(groups.map(g => g.displayName)).toEqual([
+      "Gemini Models",
+      "Gemini 4 Argon",
+      "其它",
+    ]);
     expect(groups[0]?.quotas).toMatchObject([
       { remainingPercentage: 100, unlimited: false },
       { remainingPercentage: 50, windowSeconds: 18000 },
@@ -489,10 +539,11 @@ describe("Antigravity protocol", () => {
     const requestedUrls: string[] = [];
     const failingAdapter = new AntigravityAdapter(
       httpServices(
-        async (input) => {
+        async input => {
           const url = String(input);
           requestedUrls.push(url);
-          if (url.includes("loadCodeAssist")) return json({ paidTier: { name: "Google AI Pro" } });
+          if (url.includes("loadCodeAssist"))
+            return json({ paidTier: { name: "Google AI Pro" } });
           if (url.startsWith("https://cloudcode-pa.googleapis.com/")) {
             return json({
               groups: [
@@ -537,18 +588,21 @@ describe("Antigravity protocol", () => {
     await expect(failingAdapter.fetchUsage(account, envelope)).rejects.toThrow(
       /Antigravity quota summary is unavailable/,
     );
-    const quotaUrls = requestedUrls.filter((url) => !url.includes("loadCodeAssist"));
+    const quotaUrls = requestedUrls.filter(url => !url.includes("loadCodeAssist"));
     expect(quotaUrls.length).toBe(6);
     expect(
-      quotaUrls.every((url) => url.startsWith("https://daily-cloudcode-pa.googleapis.com/")),
+      quotaUrls.every(url =>
+        url.startsWith("https://daily-cloudcode-pa.googleapis.com/"),
+      ),
     ).toBe(true);
 
     let summaryCalls = 0;
     const recoveringAdapter = new AntigravityAdapter(
       httpServices(
-        async (input) => {
+        async input => {
           const url = String(input);
-          if (url.includes("loadCodeAssist")) return json({ paidTier: { name: "Google AI Pro" } });
+          if (url.includes("loadCodeAssist"))
+            return json({ paidTier: { name: "Google AI Pro" } });
           if (url.includes("retrieveUserQuotaSummary")) {
             summaryCalls += 1;
             if (summaryCalls === 1) return new Response(null, { status: 503 });
@@ -557,7 +611,11 @@ describe("Antigravity protocol", () => {
                 {
                   displayName: "Gemini Models",
                   buckets: [
-                    { bucketId: "gemini-weekly", window: "weekly", remainingFraction: 0.9 },
+                    {
+                      bucketId: "gemini-weekly",
+                      window: "weekly",
+                      remainingFraction: 0.9,
+                    },
                     { bucketId: "gemini-5h", window: "5h", remainingFraction: 0.7 },
                   ],
                 },
@@ -571,6 +629,6 @@ describe("Antigravity protocol", () => {
     );
     const snapshot = await recoveringAdapter.fetchUsage(account, envelope);
     expect(summaryCalls).toBe(2);
-    expect(snapshot.groups[0]?.quotas.map((q) => q.remainingPercentage)).toEqual([90, 70]);
+    expect(snapshot.groups[0]?.quotas.map(q => q.remainingPercentage)).toEqual([90, 70]);
   });
 });

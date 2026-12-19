@@ -1,6 +1,10 @@
 import { AppError } from "../../errors.js";
 import type { AuthMethod } from "../../models.js";
-import type { AuthFlowStart, AuthStartOptions, ProviderAuthFlow } from "../../auth/types.js";
+import type {
+  AuthFlowStart,
+  AuthStartOptions,
+  ProviderAuthFlow,
+} from "../../auth/types.js";
 import type { OpencodeGoAccountProvisioner, OpencodeGoAdapter } from "./adapter.js";
 
 interface OpencodeGoAuthFlowDeps {

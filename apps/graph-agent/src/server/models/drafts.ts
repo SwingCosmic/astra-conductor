@@ -76,10 +76,16 @@ function validateDraftChanges(
       if (
         !values?.length ||
         new Set(values).size !== values.length ||
-        values.some((value) => !modelModalities.some((item) => item === value))
+        values.some(value => !modelModalities.some(item => item === value))
       )
-        throw new ContractValidationError("请至少选择一种有效模态，且不能重复", change.field);
-      if (change.field === "outputModalities" && values[0] !== primaryModalities(activeType).output)
+        throw new ContractValidationError(
+          "请至少选择一种有效模态，且不能重复",
+          change.field,
+        );
+      if (
+        change.field === "outputModalities" &&
+        values[0] !== primaryModalities(activeType).output
+      )
         throw new ContractValidationError("主输出由模型类型决定", change.field);
     }
     if (change.field === "operations" && change.operation === "set")
@@ -95,7 +101,10 @@ function validateDraftChanges(
       endpoint(targetProtocol).result === "task" &&
       change.value !== "poll"
     )
-      throw new ContractValidationError("任务端点的结果返回方式固定为进度查询", "asyncMode");
+      throw new ContractValidationError(
+        "任务端点的结果返回方式固定为进度查询",
+        "asyncMode",
+      );
   }
 
   for (const change of input.parameterChanges) {
@@ -110,7 +119,10 @@ function validateDraftChanges(
 }
 export class ModelDrafts {
   constructor(
-    private readonly options: Pick<ModelServiceOptions, "http" | "repository" | "visibilityRef">,
+    private readonly options: Pick<
+      ModelServiceOptions,
+      "http" | "repository" | "visibilityRef"
+    >,
     private readonly bindings: ModelBindings,
     private readonly catalog: ModelCatalog,
     private readonly views: ModelViews,
@@ -165,7 +177,9 @@ export class ModelDrafts {
 
       if (before.presence === "missing" && !record) {
         const catalog = this.catalog.readAccountCatalog(account);
-        const inCatalog = catalog?.models.some((m) => m.modelId === input.selection.modelId);
+        const inCatalog = catalog?.models.some(
+          m => m.modelId === input.selection.modelId,
+        );
         if (!inCatalog) {
           throw new AppError(
             "not-found",
@@ -177,7 +191,10 @@ export class ModelDrafts {
       const activeType = input.modelType ?? before.modelType;
       const activeOperation = validateDraftChanges(input, activeType, targetProtocol);
 
-      if (input.expectedPackRevision && input.expectedPackRevision !== this.repo.state().active)
+      if (
+        input.expectedPackRevision &&
+        input.expectedPackRevision !== this.repo.state().active
+      )
         settingsConflict();
 
       const doc: ModelConfigDocument = record ? structuredClone(record.document) : {};
@@ -214,7 +231,11 @@ export class ModelDrafts {
         if (input.family !== undefined) {
           throw new ContractValidationError("模型家族仅可在公共配置中修改", "family");
         }
-      } else if (input.family === undefined || input.family === null || !input.family.trim()) {
+      } else if (
+        input.family === undefined ||
+        input.family === null ||
+        !input.family.trim()
+      ) {
         delete doc.family;
       } else {
         const trimmed = input.family.trim();
@@ -225,14 +246,16 @@ export class ModelDrafts {
       }
       const offeringDoc =
         input.scope === "account"
-          ? this.repo.get(this.bindings.configKey(input.selection, account.offeringId, true))
-              ?.document
+          ? this.repo.get(
+              this.bindings.configKey(input.selection, account.offeringId, true),
+            )?.document
           : undefined;
       const inheritedLayer =
         targetProtocol === "shared"
           ? offeringDoc?.shared
           : (offeringDoc?.endpointOverrides?.[targetProtocol] ?? offeringDoc?.shared);
-      const targetPreset = input.presetKey === undefined ? before.presetKey : input.presetKey;
+      const targetPreset =
+        input.presetKey === undefined ? before.presetKey : input.presetKey;
       if (targetPreset === null) {
         delete layer.presetKey;
         delete layer.presetSnapshot;
@@ -247,7 +270,8 @@ export class ModelDrafts {
         if (snapshot) {
           layer.presetKey = targetPreset;
           layer.presetSnapshot = snapshot;
-          if (targetPreset === before.presetKey) layer.presetOverRemote ??= before.presetOverRemote;
+          if (targetPreset === before.presetKey)
+            layer.presetOverRemote ??= before.presetOverRemote;
         } else if (input.presetKey) {
           throw new AppError("validation", "该预置不支持所选模型操作");
         }
@@ -267,7 +291,7 @@ export class ModelDrafts {
         else Object.assign(layer.facts, { [c.field]: c.value });
       }
       for (const c of input.priceChanges) {
-        prices = prices.filter((p) => priceKey(p) !== priceKey(c.key));
+        prices = prices.filter(p => priceKey(p) !== priceKey(c.key));
         if (c.operation === "set")
           prices.push({ ...c.key, unit: priceUnit(c.key.unit), amount: c.amount });
       }
@@ -305,7 +329,7 @@ export class ModelDrafts {
         if (selected === null) delete doc.endpoints;
         else doc.endpoints = { mode: "custom", selected };
       } else if (nextModelType && nextModelType !== record?.modelType && doc.endpoints) {
-        const compatible = doc.endpoints.selected.filter((p) =>
+        const compatible = doc.endpoints.selected.filter(p =>
           endpoint(p).supportedModelTypes.includes(nextModelType),
         );
         if (compatible.length) doc.endpoints = { mode: "custom", selected: compatible };
@@ -324,9 +348,14 @@ export class ModelDrafts {
       validateParameters(after, after.parameters);
 
       const activeLayer =
-        targetProtocol === "shared" ? doc.shared : doc.endpointOverrides?.[targetProtocol];
+        targetProtocol === "shared"
+          ? doc.shared
+          : doc.endpointOverrides?.[targetProtocol];
       if (activeLayer?.presetSnapshot && notify) {
-        activeLayer.presetSnapshot.applied = appliedPresetFields(after, activeLayer.presetSnapshot);
+        activeLayer.presetSnapshot.applied = appliedPresetFields(
+          after,
+          activeLayer.presetSnapshot,
+        );
         this.repo.save(key, pub ? null : identity(account), nextModelType, doc);
       }
     });
@@ -345,7 +374,8 @@ export class ModelDrafts {
         : this.bindings.validateRefSelection(input, input.selection);
     if (
       input.change.operation === "upsert" &&
-      this.bindings.getPolicy(account.provider, account.offeringId)?.requiresEndpointDeclaration
+      this.bindings.getPolicy(account.provider, account.offeringId)
+        ?.requiresEndpointDeclaration
     )
       throw new ContractValidationError("此接入点仅支持目录已声明的端点", "endpoints");
 
@@ -364,7 +394,9 @@ export class ModelDrafts {
           delete doc.endpoints;
         }
       } else {
-        const ep = input.selection.protocol ? endpoint(input.selection.protocol) : undefined;
+        const ep = input.selection.protocol
+          ? endpoint(input.selection.protocol)
+          : undefined;
         const confirmedType = input.change.modelType ?? ep?.modelType ?? nextModelType;
         if (ep && confirmedType && !ep.supportedModelTypes.includes(confirmedType)) {
           throw new ContractValidationError("模型类型与所选端点不匹配", "modelType");
@@ -394,14 +426,17 @@ export class ModelDrafts {
         } else if (ep) {
           const catalog = this.catalog.readAccountCatalog(account);
           const inCatalog = catalog?.models.some(
-            (m) =>
+            m =>
               m.modelId === input.selection.modelId &&
               Object.hasOwn(m.observedBy, ep.protocolFamily),
           );
           if (!inCatalog) {
             const existingSelected = doc.endpoints?.selected ?? [];
             if (!existingSelected.includes(ep.protocol)) {
-              doc.endpoints = { mode: "custom", selected: [...existingSelected, ep.protocol] };
+              doc.endpoints = {
+                mode: "custom",
+                selected: [...existingSelected, ep.protocol],
+              };
             }
           }
         }
@@ -455,7 +490,8 @@ export class ModelDrafts {
     targetProtocol: "shared" | EndpointProtocol,
     layer: StoredOverrideLayer,
   ) {
-    const presetChanged = input.presetKey !== undefined && before.presetKey !== input.presetKey;
+    const presetChanged =
+      input.presetKey !== undefined && before.presetKey !== input.presetKey;
     if (presetChanged && (input.applyPresetOverRemote || input.presetOverRemote))
       throw new AppError("validation", "更换参考型号的保存不能同时提交覆盖远端目录");
     if (presetChanged) {
@@ -470,7 +506,8 @@ export class ModelDrafts {
             targetProtocol === "shared"
               ? row.document.shared
               : row.document.endpointOverrides?.[targetProtocol];
-          if (!targetLayer || targetLayer.presetKey || !targetLayer.presetOverRemote) continue;
+          if (!targetLayer || targetLayer.presetKey || !targetLayer.presetOverRemote)
+            continue;
           delete targetLayer.presetOverRemote;
           this.repo.save(
             {
@@ -487,7 +524,7 @@ export class ModelDrafts {
       }
     } else if (input.presetOverRemote) {
       layer.presetOverRemote = [
-        ...new Set(input.presetOverRemote.filter((field) => field !== "operations")),
+        ...new Set(input.presetOverRemote.filter(field => field !== "operations")),
       ];
     } else if (input.applyPresetOverRemote && before.presetKey) {
       const chosen = new Set(before.presetOverRemote);
@@ -534,21 +571,23 @@ export class ModelDrafts {
             (targetProtocol !== "shared" &&
               cardScope.protocol &&
               cardScope.protocol !== targetProtocol) ||
-            (cardScope.upstreamModelId && cardScope.upstreamModelId !== input.selection.modelId) ||
+            (cardScope.upstreamModelId &&
+              cardScope.upstreamModelId !== input.selection.modelId) ||
             (cardScope.planKey && cardScope.planKey !== plan))
         )
           throw new AppError("validation", "价卡声明的渠道或操作与当前绑定不符");
         const previous = this.repo.card(refs[plan]);
         for (const { key: priceKeyValue, line, index } of basicCardRows(card)) {
           const id = priceKey(priceKeyValue);
-          const own = prices.find((p) => priceKey(p) === id);
-          if (!own || input.priceChanges.some((c) => priceKey(c.key) === id)) continue;
+          const own = prices.find(p => priceKey(p) === id);
+          if (!own || input.priceChanges.some(c => priceKey(c.key) === id)) continue;
           if (own.amount !== line.amount) {
-            prices = prices.filter((p) => priceKey(p) !== id);
+            prices = prices.filter(p => priceKey(p) !== id);
             mark("price:" + plan + ":" + id, "clear");
           } else if (previous) {
-            const original = basicCardRows(previous).find((r) => priceKey(r.key) === id);
-            if (original) card.chargeLines[index] = { ...line, amount: original.line.amount };
+            const original = basicCardRows(previous).find(r => priceKey(r.key) === id);
+            if (original)
+              card.chargeLines[index] = { ...line, amount: original.line.amount };
           }
         }
         refs[plan] = this.repo.saveCard(card);

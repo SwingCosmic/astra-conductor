@@ -3,7 +3,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 // Keep the approved pure vector SVG unchanged; rasterize it with the bundled Chromium renderer.
-const source = new URL("../../../docs/common/icon-design/graphagent.svg", import.meta.url);
+const source = new URL(
+  "../../../docs/common/icon-design/graphagent.svg",
+  import.meta.url,
+);
 const output = new URL("../assets/icons/", import.meta.url);
 const sizes = [16, 20, 24, 32, 40, 48, 64, 256];
 
@@ -70,7 +73,10 @@ function createDib(size, rgba) {
 
 async function generate() {
   const svg = await readFile(source);
-  const outlinedSvg = Buffer.from(createOutlinedSmallSvg(svg.toString("utf8"), 0.25), "utf8");
+  const outlinedSvg = Buffer.from(
+    createOutlinedSmallSvg(svg.toString("utf8"), 0.25),
+    "utf8",
+  );
   await mkdir(output, { recursive: true });
   const window = new BrowserWindow({
     show: false,
@@ -116,7 +122,10 @@ async function generate() {
       offset += data.length;
       if (size === 256) await writeFile(new URL("graphagent.png", output), data);
     }
-    await writeFile(new URL("graphagent.ico", output), Buffer.concat([header, ...images]));
+    await writeFile(
+      new URL("graphagent.ico", output),
+      Buffer.concat([header, ...images]),
+    );
     await writeFile(new URL("graphagent.svg", output), svg);
     console.log(`Generated GraphAgent icons in ${fileURLToPath(output)}`);
   } finally {
@@ -129,7 +138,7 @@ app
   .whenReady()
   .then(generate)
   .then(() => app.quit())
-  .catch((error) => {
+  .catch(error => {
     console.error(error);
     app.exit(1);
   });

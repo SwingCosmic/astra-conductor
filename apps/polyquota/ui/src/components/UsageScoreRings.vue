@@ -58,8 +58,7 @@ const weekly = computed(() =>
       v-for="item in [session, weekly]"
       :key="item.caption"
       class="usage-score-ring"
-      :class="`is-${item.band}`"
-    >
+      :class="`is-${item.band}`">
       <div class="usage-score-dial">
         <svg
           viewBox="0 0 120 120"
@@ -67,8 +66,7 @@ const weekly = computed(() =>
           :aria-label="`${item.caption}综合剩余`"
           aria-valuemin="0"
           aria-valuemax="100"
-          :aria-valuenow="item.valueNow"
-        >
+          :aria-valuenow="item.valueNow">
           <circle class="usage-score-track" cx="60" cy="60" :r="radius" />
           <circle
             class="usage-score-fill"
@@ -77,8 +75,7 @@ const weekly = computed(() =>
             cy="60"
             :r="radius"
             :stroke-dasharray="circumference"
-            :stroke-dashoffset="item.offset"
-          />
+            :stroke-dashoffset="item.offset" />
         </svg>
         <div class="usage-score-center">
           <span class="usage-score-value">{{ item.label }}</span>

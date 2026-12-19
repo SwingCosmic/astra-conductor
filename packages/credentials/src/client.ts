@@ -1,5 +1,11 @@
 import { createConnection, type Socket } from "node:net";
-import { createHmac, createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import {
+  createHmac,
+  createHash,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
 import {
   BrokerError,
   canonical,
@@ -13,7 +19,10 @@ import {
   unb64,
 } from "./format.js";
 import { ApiDecimal } from "./api-level.js";
-import { assertBrokerRuntimeCompatibility, BROKER_COMPATIBILITY } from "./compatibility.js";
+import {
+  assertBrokerRuntimeCompatibility,
+  BROKER_COMPATIBILITY,
+} from "./compatibility.js";
 
 export interface BrokerIdentity {
   vaultId: string;
@@ -65,9 +74,13 @@ class Frames {
     clearTimeout(pending.timer);
     const bytes = this.buffer.subarray(4, length + 4);
     this.buffer =
-      this.buffer.length === length + 4 ? Buffer.alloc(0) : this.buffer.subarray(length + 4);
+      this.buffer.length === length + 4
+        ? Buffer.alloc(0)
+        : this.buffer.subarray(length + 4);
     try {
-      pending.resolve(pending.compatibility ? parseCompatibilityJson(bytes) : parseJson(bytes));
+      pending.resolve(
+        pending.compatibility ? parseCompatibilityJson(bytes) : parseJson(bytes),
+      );
     } catch (error) {
       pending.reject(
         error instanceof BrokerError &&
@@ -112,7 +125,9 @@ export class BrokerClient {
     readonly generation: string,
   ) {}
   static async connect(
-    identity: BrokerIdentity | (Omit<BrokerIdentity, "accessToken"> & { verifier: Uint8Array }),
+    identity:
+      | BrokerIdentity
+      | (Omit<BrokerIdentity, "accessToken"> & { verifier: Uint8Array }),
   ): Promise<BrokerClient> {
     id(identity.vaultId);
     id(identity.clientId);
@@ -203,7 +218,8 @@ export class BrokerClient {
       socket.destroy();
       if (stage === "greeting" && error instanceof BrokerError) {
         if (error.code === "invalid-api-level") throw new BrokerError("api-incompatible");
-        if (error.code === "noncanonical-number") throw new BrokerError("protocol-incompatible");
+        if (error.code === "noncanonical-number")
+          throw new BrokerError("protocol-incompatible");
       }
       if (error instanceof BrokerError && error.code === "broker-disconnected")
         throw new BrokerError(`broker-handshake-${stage}-disconnected`);
@@ -214,7 +230,12 @@ export class BrokerClient {
     const run = async () => {
       const requestId = randomUUID();
       this.frames.write({ protocolVersion: 1, id: requestId, method, params });
-      const response = object(await this.frames.read(30_000), ["id", "ok", "result", "error"]);
+      const response = object(await this.frames.read(30_000), [
+        "id",
+        "ok",
+        "result",
+        "error",
+      ]);
       requireValue(response.id === requestId, "response-id-mismatch");
       if (response.ok !== true) {
         const code = response.error;

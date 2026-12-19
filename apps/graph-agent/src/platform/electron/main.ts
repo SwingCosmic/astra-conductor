@@ -19,7 +19,10 @@ import {
   createElectronDirectoryPicker,
   type CredentialCipherPort,
 } from "@astra-conductor/core/internal";
-import { createStartupRecoveryApp, type StartupRecoveryHandle } from "@astra-conductor/core/http";
+import {
+  createStartupRecoveryApp,
+  type StartupRecoveryHandle,
+} from "@astra-conductor/core/http";
 import { createGraphServices, type GraphServices } from "../../server/services.js";
 import { createGraphHonoApp } from "../../server/create-hono-app.js";
 import { createGraphAgentUpgradePlan } from "../../server/startup/graph-agent-upgrader.js";
@@ -52,7 +55,9 @@ else {
   let window: BrowserWindow | undefined;
   let services: GraphServices | undefined;
   let startupGate: StartupGateController | undefined;
-  let recoveryHandle: { handle: StartupRecoveryHandle; closeExtra: () => void } | undefined;
+  let recoveryHandle:
+    | { handle: StartupRecoveryHandle; closeExtra: () => void }
+    | undefined;
   let release: (() => void) | undefined;
   let detachAppearance: (() => void) | undefined;
   let closing = false;
@@ -92,11 +97,11 @@ else {
       };
       const cipher: CredentialCipherPort = {
         isAvailable: async () => safeStorage.isEncryptionAvailable(),
-        encrypt: async (plaintext) => {
+        encrypt: async plaintext => {
           requireCipher();
           return safeStorage.encryptString(plaintext);
         },
-        decrypt: async (ciphertext) => {
+        decrypt: async ciphertext => {
           requireCipher();
           return {
             plaintext: safeStorage.decryptString(Buffer.from(ciphertext)),
@@ -124,10 +129,12 @@ else {
             const privateStorage = {
               ...base,
               settings: {
-                get: (key: string) => appSettings.settings.get(key) ?? vaultFile.settings.get(key),
+                get: (key: string) =>
+                  appSettings.settings.get(key) ?? vaultFile.settings.get(key),
                 save: appSettings.settings.save,
               },
-              transaction: <T>(op: () => T) => base.transaction(() => appSettings.transaction(op)),
+              transaction: <T>(op: () => T) =>
+                base.transaction(() => appSettings.transaction(op)),
               close: () => {
                 base.close();
                 appSettings.close();
@@ -148,7 +155,7 @@ else {
           }
           return recoveryHandle.handle.app;
         },
-        execute: async (emitter) => {
+        execute: async emitter => {
           await disposeRecovery();
           const host = createGraphBrokerHost(directory, false, httpFetch);
           const runner = new StartupUpgradeRunner(
@@ -165,7 +172,7 @@ else {
                   host,
                   http: { fetch: httpFetch },
                   cipher,
-                  files: { readText: (filename) => readFile(filename, "utf8") },
+                  files: { readText: filename => readFile(filename, "utf8") },
                   callbackServer: { start: startOAuthCallbackServer },
                   authorization: {
                     present: async ({ url }) => {
@@ -180,7 +187,7 @@ else {
                 services = created;
                 nativeTheme.themeSource = created.appearance.getPreference().mode;
                 detachAppearance?.();
-                detachAppearance = created.appearance.onChanged((preference) => {
+                detachAppearance = created.appearance.onChanged(preference => {
                   nativeTheme.themeSource = preference.mode;
                 });
                 return createGraphHonoApp(created);
@@ -192,7 +199,7 @@ else {
       });
 
       const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-      protocol.handle(scheme, (request) => {
+      protocol.handle(scheme, request => {
         const url = new URL(request.url);
         const source = request.headers.get("origin");
         if (
@@ -230,7 +237,7 @@ else {
         if (new URL(url).protocol === "https:") void shell.openExternal(url);
         return { action: "deny" };
       });
-      window.webContents.on("will-navigate", (event) => event.preventDefault());
+      window.webContents.on("will-navigate", event => event.preventDefault());
       await window.loadURL(`${origin}/`);
     })
     .catch(async (error: unknown) => {
@@ -241,14 +248,15 @@ else {
       release = undefined;
       dialog.showErrorBox(
         "GraphAgent",
-        error instanceof MigrationProfileUpgradeRequired || error instanceof GraphProfileInUse
+        error instanceof MigrationProfileUpgradeRequired ||
+          error instanceof GraphProfileInUse
           ? error.message
           : "应用启动失败，请检查本机组件、数据目录与安全存储后重试。",
       );
       app.exit(1);
     });
   app.on("window-all-closed", () => app.quit());
-  app.on("before-quit", (event) => {
+  app.on("before-quit", event => {
     if (closing) return;
     event.preventDefault();
     closing = true;

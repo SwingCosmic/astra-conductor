@@ -45,18 +45,22 @@ const prices = computed(() => {
     if (!row) {
       const unit = rateUnitLabels[p.unit] ?? p.unit;
       const duration = p.durationSeconds == null ? "" : ` · ${p.durationSeconds} 秒`;
-      row = { tier: p.tier ?? "默认", unit: `${p.currency} / ${unit}${duration}`, amounts: {} };
+      row = {
+        tier: p.tier ?? "默认",
+        unit: `${p.currency} / ${unit}${duration}`,
+        amounts: {},
+      };
       rows.set(key, row);
     }
     kinds.add(p.kind);
     row.amounts[p.kind] = p.amount;
   }
-  return { rows: [...rows.values()], kinds: basicPriceKinds.filter((k) => kinds.has(k)) };
+  return { rows: [...rows.values()], kinds: basicPriceKinds.filter(k => kinds.has(k)) };
 });
 
 const declarations = computed(() => [
   ...new Map(
-    (props.detail.endpointDeclarations ?? []).map((d) => [
+    (props.detail.endpointDeclarations ?? []).map(d => [
       JSON.stringify([d.key, d.method, d.path, d.address, d.adaptation]),
       d,
     ]),
@@ -66,8 +70,8 @@ const declarations = computed(() => [
 function condition(when: RateCondition): string {
   return [
     when.above !== undefined ? `输入 tokens > ${when.above.toLocaleString()}` : "",
-    when.weekdays?.map((day) => "周" + "一二三四五六日"[day - 1]).join("、"),
-    when.windows?.map((w) => w.join("–")).join("、"),
+    when.weekdays?.map(day => "周" + "一二三四五六日"[day - 1]).join("、"),
+    when.windows?.map(w => w.join("–")).join("、"),
     when.timeZone,
   ]
     .filter(Boolean)
@@ -75,7 +79,7 @@ function condition(when: RateCondition): string {
 }
 
 function lineLabel(lineId: string): string {
-  const line = props.detail.catalogRateCard?.chargeLines.find((l) => l.lineId === lineId);
+  const line = props.detail.catalogRateCard?.chargeLines.find(l => l.lineId === lineId);
   if (!line) return lineId;
   return modelMeterLabels[line.meter] ?? line.meter;
 }
@@ -96,11 +100,15 @@ function formatValue(key: string, value: unknown): string {
   if (Array.isArray(value)) {
     if (!value.length) return "无";
     return value
-      .map((item) => {
+      .map(item => {
         const str = String(item);
         if (key === "effortLevels") return formatEffortLabel(str);
         if (key === "unsupportedParameters") {
-          return parameterLabels[str as keyof typeof parameterLabels] ?? valueLabels[str] ?? str;
+          return (
+            parameterLabels[str as keyof typeof parameterLabels] ??
+            valueLabels[str] ??
+            str
+          );
         }
         return valueLabels[str] ?? str;
       })
@@ -117,7 +125,11 @@ const facts = computed(() =>
   ),
 );
 
-function declarationCode(d: { displayName: string; method?: string | null; path?: string | null }) {
+function declarationCode(d: {
+  displayName: string;
+  method?: string | null;
+  path?: string | null;
+}) {
   const method = d.method?.trim() ?? "";
   const path = d.path?.trim() && d.path.trim() !== d.displayName ? d.path.trim() : "";
   return [method, path].filter(Boolean).join(" ");
@@ -131,8 +143,7 @@ function declarationCode(d: { displayName: string; method?: string | null; path?
         v-if="declarations.length"
         variant="subtle"
         title="上游协议端点声明"
-        :summary="`${declarations.length} 项`"
-      >
+        :summary="`${declarations.length} 项`">
         <div class="evidence-scroll">
           <div v-for="(d, i) in declarations" :key="i" class="evidence-endpoint">
             <div class="evidence-endpoint-head">
@@ -156,16 +167,14 @@ function declarationCode(d: { displayName: string; method?: string | null; path?
       </CollapsiblePanel>
       <p
         v-else-if="detail.endpointDeclarationState === 'not-returned'"
-        class="setting-hint evidence-empty-hint"
-      >
+        class="setting-hint evidence-empty-hint">
         上游目录未返回协议端点声明
       </p>
 
       <CollapsiblePanel
         v-if="facts.length || detail.fieldConflicts.length"
         variant="subtle"
-        title="目录字段来源与跨源差异"
-      >
+        title="目录字段来源与跨源差异">
         <template #summary>
           {{ facts.length }} 项
           <span v-if="detail.fieldConflicts.length" class="mini-badge is-warning">
@@ -205,8 +214,7 @@ function declarationCode(d: { displayName: string; method?: string | null; path?
         v-if="detail.catalogRateCard"
         variant="subtle"
         title="上游渠道报价"
-        :summary="`${detail.catalogRateCard.currency} · ${detail.catalogRateCard.chargeLines.length} 项计费`"
-      >
+        :summary="`${detail.catalogRateCard.currency} · ${detail.catalogRateCard.chargeLines.length} 项计费`">
         <div class="evidence-scroll">
           <table>
             <thead>
@@ -228,7 +236,8 @@ function declarationCode(d: { displayName: string; method?: string | null; path?
             <div v-if="rule.mode === 'replace'" class="evidence-rule">
               <strong>{{ condition(rule.when) || "条件覆盖" }}</strong>
               <span v-for="(value, id) in rule.setAmounts" :key="id">
-                {{ lineLabel(String(id)) }}：{{ value }} {{ detail.catalogRateCard.currency }}
+                {{ lineLabel(String(id)) }}：{{ value }}
+                {{ detail.catalogRateCard.currency }}
               </span>
             </div>
           </template>
@@ -239,22 +248,25 @@ function declarationCode(d: { displayName: string; method?: string | null; path?
         v-else-if="prices.rows.length"
         variant="subtle"
         title="上游渠道报价"
-        :summary="`${prices.rows.length} 组`"
-      >
+        :summary="`${prices.rows.length} 组`">
         <div class="evidence-scroll">
           <table class="evidence-prices">
             <thead>
               <tr>
                 <th>分组 / 档位</th>
                 <th>单位</th>
-                <th v-for="kind in prices.kinds" :key="kind">{{ priceKindLabels[kind] }}</th>
+                <th v-for="kind in prices.kinds" :key="kind">
+                  {{ priceKindLabels[kind] }}
+                </th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="(row, i) in prices.rows" :key="i">
                 <th scope="row">{{ row.tier }}</th>
                 <td>{{ row.unit }}</td>
-                <td v-for="kind in prices.kinds" :key="kind">{{ row.amounts[kind] ?? "—" }}</td>
+                <td v-for="kind in prices.kinds" :key="kind">
+                  {{ row.amounts[kind] ?? "—" }}
+                </td>
               </tr>
             </tbody>
           </table>

@@ -349,7 +349,10 @@ function demoUsage(): Record<string, PublicUsage | null> {
       overallRemainingPercentage: 72,
       groups: [
         group("default", [
-          percentQuota("session (5h)", 28, { windowSeconds: 18_000, resetAt: inMinutes(180) }),
+          percentQuota("session (5h)", 28, {
+            windowSeconds: 18_000,
+            resetAt: inMinutes(180),
+          }),
           percentQuota("weekly (7d)", 19, {
             windowSeconds: 604_800,
             resetAt: inMinutes(4 * 24 * 60),
@@ -373,7 +376,10 @@ function demoUsage(): Record<string, PublicUsage | null> {
       overallRemainingPercentage: 8,
       groups: [
         group("default", [
-          percentQuota("session (5h)", 88, { windowSeconds: 18_000, resetAt: inMinutes(95) }),
+          percentQuota("session (5h)", 88, {
+            windowSeconds: 18_000,
+            resetAt: inMinutes(95),
+          }),
           percentQuota("weekly (7d)", 92, {
             windowSeconds: 604_800,
             resetAt: inMinutes(2 * 24 * 60),
@@ -433,7 +439,11 @@ function demoUsage(): Record<string, PublicUsage | null> {
       resetCredits: {
         kind: "itemized",
         items: [
-          { id: "demo-reset-hourly", type: "five-hour", expiresAt: inMinutes(45 * 24 * 60) },
+          {
+            id: "demo-reset-hourly",
+            type: "five-hour",
+            expiresAt: inMinutes(45 * 24 * 60),
+          },
           { id: "demo-reset-weekly", type: "weekly", expiresAt: inMinutes(9 * 24 * 60) },
         ],
       },
@@ -450,7 +460,10 @@ function demoUsage(): Record<string, PublicUsage | null> {
       overallRemainingPercentage: 45,
       groups: [
         group("default", [
-          percentQuota("weekly", 55, { windowSeconds: 604_800, resetAt: inMinutes(5 * 24 * 60) }),
+          percentQuota("weekly", 55, {
+            windowSeconds: 604_800,
+            resetAt: inMinutes(5 * 24 * 60),
+          }),
           percentQuota("agentic-coding", 47, { displayName: "Agentic Coding" }),
           percentQuota("grok-web-app", 30, { displayName: "Grok Web App" }),
         ]),
@@ -471,7 +484,10 @@ function demoUsage(): Record<string, PublicUsage | null> {
       overallRemainingPercentage: 88,
       groups: [
         group("default", [
-          percentQuota("weekly", 12, { windowSeconds: 604_800, resetAt: inMinutes(6 * 24 * 60) }),
+          percentQuota("weekly", 12, {
+            windowSeconds: 604_800,
+            resetAt: inMinutes(6 * 24 * 60),
+          }),
           percentQuota("agentic-coding", 8, { displayName: "Agentic Coding" }),
         ]),
       ],
@@ -487,7 +503,12 @@ function demoUsage(): Record<string, PublicUsage | null> {
       groups: [
         ...[
           { key: "gemini_models", name: "Gemini Models", weekly: 45, fiveHour: 70 },
-          { key: "claude_and_gpt_models", name: "Claude and GPT models", weekly: 60, fiveHour: 30 },
+          {
+            key: "claude_and_gpt_models",
+            name: "Claude and GPT models",
+            weekly: 60,
+            fiveHour: 30,
+          },
         ].map(({ key, name, weekly, fiveHour }) =>
           group(
             key,
@@ -528,7 +549,10 @@ function demoUsage(): Record<string, PublicUsage | null> {
       overallRemainingPercentage: 76,
       groups: [
         group("default", [
-          percentQuota("session (5h)", 24, { windowSeconds: 18_000, resetAt: inMinutes(210) }),
+          percentQuota("session (5h)", 24, {
+            windowSeconds: 18_000,
+            resetAt: inMinutes(210),
+          }),
           percentQuota("weekly (7d)", 33, {
             windowSeconds: 604_800,
             resetAt: inMinutes(5 * 24 * 60),
@@ -552,7 +576,10 @@ function demoUsage(): Record<string, PublicUsage | null> {
       groups: [
         group("default", [
           percentQuota("session", 36, { windowSeconds: 18_000, resetAt: inMinutes(150) }),
-          percentQuota("weekly", 22, { windowSeconds: 604_800, resetAt: inMinutes(3 * 24 * 60) }),
+          percentQuota("weekly", 22, {
+            windowSeconds: 604_800,
+            resetAt: inMinutes(3 * 24 * 60),
+          }),
           percentQuota("monthly", 0, {
             windowSeconds: 30 * 86_400,
             resetAt: inMinutes(20 * 24 * 60),
@@ -615,7 +642,11 @@ export function createDemoSnapshot(): PolyQuotaSnapshot {
       scoredAccountCount: 9,
     },
     operations: [],
-    settings: { pollingEnabled: false, pollingIntervalMinutes: 15, taskbarProgressEnabled: true },
+    settings: {
+      pollingEnabled: false,
+      pollingIntervalMinutes: 15,
+      taskbarProgressEnabled: true,
+    },
     scheduler: {
       status: "disabled",
       intervalMinutes: 15,
@@ -644,14 +675,14 @@ export function consumeDemoResetCredit(
   if (credits.kind === "itemized") {
     if (redemption.kind !== "item") return null;
     // items 是 readonly 数组，替换引用而不是原地 splice。
-    const next = credits.items.filter((item) => item.id !== redemption.itemId);
+    const next = credits.items.filter(item => item.id !== redemption.itemId);
     if (next.length === credits.items.length) return null;
     credits.items = next;
     remaining = next.length;
   } else {
     if (redemption.kind !== "aggregate") return null;
     const bucket = redemption.type
-      ? credits.totals.find((total) => total.type === redemption.type)
+      ? credits.totals.find(total => total.type === redemption.type)
       : (credits.totals[0] ?? null);
     if (!bucket || bucket.total <= 0) return null;
     bucket.total -= 1;

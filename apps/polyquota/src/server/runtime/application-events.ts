@@ -23,7 +23,10 @@ export class ApplicationEvents implements ApplicationEventSource {
     return this.listeners.size;
   }
 
-  subscribe(listener: (event: ApplicationEvent) => void, closed?: () => void): () => void {
+  subscribe(
+    listener: (event: ApplicationEvent) => void,
+    closed?: () => void,
+  ): () => void {
     if (this.closed) {
       closed?.();
       return () => undefined;

@@ -34,7 +34,11 @@ const pages: Record<Family, unknown> = {
 /** One entry per protocol: its family, a local path and a valid body that needs no plan choice. */
 const chatEntries: Record<
   NativeChatProtocol,
-  { family: Family; path: (stream: boolean) => string; body: () => Record<string, unknown> }
+  {
+    family: Family;
+    path: (stream: boolean) => string;
+    body: () => Record<string, unknown>;
+  }
 > = {
   "openai-chat": {
     family: "openai",
@@ -54,12 +58,12 @@ const chatEntries: Record<
   // Gemini names the model in the path and selects streaming through the action.
   "gemini-generate-content": {
     family: "gemini",
-    path: (stream) => geminiChatPath(model, stream),
+    path: stream => geminiChatPath(model, stream),
     body: () => ({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }),
   },
 };
 const protocolOf = (family: Family) =>
-  protocols.find((protocol) => chatEntries[protocol].family === family)!;
+  protocols.find(protocol => chatEntries[protocol].family === family)!;
 const shell = (family: Family, type: string, message: string) =>
   family === "anthropic"
     ? { type: "error", error: { type, message } }
@@ -71,7 +75,7 @@ const prepareHeaders = (prepareId: string, extra: Record<string, string> = {}) =
 });
 
 async function nativeEntry(http?: HttpPort) {
-  const recorded = recordingHttp(async (attempt) =>
+  const recorded = recordingHttp(async attempt =>
     attempt.method === "GET"
       ? Response.json(
           pages[
@@ -97,7 +101,7 @@ async function nativeEntry(http?: HttpPort) {
           {
             name: "Site",
             offeringId: "site",
-            routes: protocols.map((protocol) => ({
+            routes: protocols.map(protocol => ({
               protocol,
               baseUrl: roots[chatEntries[protocol].family],
             })),
@@ -119,7 +123,8 @@ async function nativeEntry(http?: HttpPort) {
   ).value as PublicConnection;
   const models = "/api/v1/graph-agent/models/";
   const snapshot = async () =>
-    (await (await graph.app.request(models + "snapshot")).json()).value as GraphModelSnapshot;
+    (await (await graph.app.request(models + "snapshot")).json())
+      .value as GraphModelSnapshot;
   const registered = (
     await (
       await graph.command(models + "entries/edit", {
@@ -143,7 +148,7 @@ async function nativeEntry(http?: HttpPort) {
         modelId: model,
       },
       expectedSettingsRevision: registered.settingsRevision,
-      expectedBindingRevision: account.routes.find((route) => route.protocol === protocol)!
+      expectedBindingRevision: account.routes.find(route => route.protocol === protocol)!
         .bindingRevision,
     });
   const post = async (
@@ -166,19 +171,23 @@ async function nativeEntry(http?: HttpPort) {
       },
     });
   const familyRoute = (family: Family) =>
-    account.routes.find((route) => route.protocolFamily === family)!;
+    account.routes.find(route => route.protocolFamily === family)!;
   const getDirectory = async (family: Family, query?: Record<string, string>) => {
     const current = await snapshot();
     const versionPath = protocolFamilyDescriptors[family].nativeVersionPath;
     const search = query ? "?" + new URLSearchParams(query).toString() : "";
-    return graph.app.request(`/api/v1/graph-agent/proxy/${family}${versionPath}/models${search}`, {
-      headers: {
-        "X-GraphAgent-Instance-Id": current.stamp.instanceId,
-        "X-GraphAgent-Context-Id": current.backend.contextId,
-        "X-GraphAgent-Account-Id": account.accountId,
-        "X-GraphAgent-Family-Binding-Revision": familyRoute(family).familyBindingRevision!,
+    return graph.app.request(
+      `/api/v1/graph-agent/proxy/${family}${versionPath}/models${search}`,
+      {
+        headers: {
+          "X-GraphAgent-Instance-Id": current.stamp.instanceId,
+          "X-GraphAgent-Context-Id": current.backend.contextId,
+          "X-GraphAgent-Account-Id": account.accountId,
+          "X-GraphAgent-Family-Binding-Revision":
+            familyRoute(family).familyBindingRevision!,
+        },
       },
-    });
+    );
   };
   return { graph, attempts: recorded.attempts, prepare, post, getDirectory };
 }
@@ -187,18 +196,20 @@ describe("native proxy entries", () => {
   it("routes the four chat POSTs and answers removed directory GETs with 404 in the family shell", async () => {
     const { attempts, getDirectory, post } = await nativeEntry();
     for (const protocol of protocols) {
-      for (const stream of protocol === "gemini-generate-content" ? [false, true] : [false]) {
+      for (const stream of protocol === "gemini-generate-content"
+        ? [false, true]
+        : [false]) {
         expect((await post(protocol, { stream })).status, protocol).toBe(200);
       }
     }
-    expect(attempts.map((attempt) => attempt.url)).toEqual([
+    expect(attempts.map(attempt => attempt.url)).toEqual([
       roots.openai + "/chat/completions",
       roots.openai + "/responses",
       roots.anthropic + "/messages",
       roots.gemini + "/models/native%2Fmodel:generateContent",
       roots.gemini + "/models/native%2Fmodel:streamGenerateContent?alt=sse",
     ]);
-    expect(attempts.map((attempt) => attempt.method)).toEqual(Array(5).fill("POST"));
+    expect(attempts.map(attempt => attempt.method)).toEqual(Array(5).fill("POST"));
     for (const family of families) {
       const response = await getDirectory(family);
       expect(response.status, family).toBe(404);
@@ -211,7 +222,8 @@ describe("native proxy entries", () => {
 
   it("answers unknown families, actions, methods and unopened endpoints in the family shell without outbound attempts", async () => {
     const { attempts, graph } = await nativeEntry();
-    const notFound = (family: Family, message: string) => shell(family, "not_found_error", message);
+    const notFound = (family: Family, message: string) =>
+      shell(family, "not_found_error", message);
     const send = (method: string, path: string) =>
       graph.app.request(path, {
         method,
@@ -219,7 +231,11 @@ describe("native proxy entries", () => {
         ...(method === "GET" ? {} : { body: "{}" }),
       });
     const cases: readonly [string, string, unknown][] = [
-      ["GET", "/api/v1/graph-agent/proxy/unknown/v1/models", notFound("openai", "未知协议族")],
+      [
+        "GET",
+        "/api/v1/graph-agent/proxy/unknown/v1/models",
+        notFound("openai", "未知协议族"),
+      ],
       // Embeddings are a registered endpoint of the openai family that the product did not open.
       [
         "POST",
@@ -231,7 +247,11 @@ describe("native proxy entries", () => {
         "/api/v1/graph-agent/proxy/openai/v1/chat/completions",
         notFound("openai", "未知协议端点"),
       ],
-      ["POST", "/api/v1/graph-agent/proxy/openai/v1/models", notFound("openai", "未知协议端点")],
+      [
+        "POST",
+        "/api/v1/graph-agent/proxy/openai/v1/models",
+        notFound("openai", "未知协议端点"),
+      ],
       [
         "DELETE",
         "/api/v1/graph-agent/proxy/anthropic/v1/messages",
@@ -242,7 +262,11 @@ describe("native proxy entries", () => {
         "/api/v1/graph-agent/proxy/anthropic/v1/messages/count_tokens",
         notFound("anthropic", "未知协议端点"),
       ],
-      ["PUT", "/api/v1/graph-agent/proxy/gemini/v1beta/models", notFound("gemini", "未知协议端点")],
+      [
+        "PUT",
+        "/api/v1/graph-agent/proxy/gemini/v1beta/models",
+        notFound("gemini", "未知协议端点"),
+      ],
     ];
     for (const [method, path, body] of cases) {
       const response = await send(method, path);
@@ -267,7 +291,7 @@ describe("native proxy entries", () => {
 
   it.each(families)(
     "limits %s chat bodies by the bytes actually read and keeps the ID for entry failures",
-    async (family) => {
+    async family => {
       const protocol = protocolOf(family);
       const encoder = new TextEncoder();
       const { attempts, graph, prepare } = await nativeEntry();
@@ -287,7 +311,9 @@ describe("native proxy entries", () => {
       const tooLarge = shell(family, "invalid_request_error", "请求体超过大小限制");
       // A declared length above the limit is refused before the body is read.
       const declared = await graph.app.request(
-        streamed({ "content-length": String(4 * 1024 * 1024 + 1) }, [encoder.encode("{}")]),
+        streamed({ "content-length": String(4 * 1024 * 1024 + 1) }, [
+          encoder.encode("{}"),
+        ]),
       );
       expect(declared.status).toBe(400);
       expect(await declared.json()).toEqual(tooLarge);
@@ -327,7 +353,10 @@ describe("native proxy entries", () => {
     let cancelled = false;
     const upstream = recordingHttp(async () => {
       if (script === "denied")
-        return new Response(fictionalSecret, { status: 429, headers: { "retry-after": "17" } });
+        return new Response(fictionalSecret, {
+          status: 429,
+          headers: { "retry-after": "17" },
+        });
       if (script === "stream")
         return new Response(
           new ReadableStream<Uint8Array>({
@@ -344,7 +373,11 @@ describe("native proxy entries", () => {
     }, [fictionalSecret]);
     const { graph, post, prepare } = await nativeEntry(upstream.http);
     const attempts = upstream.attempts;
-    const streaming = { model, messages: [{ role: "user", content: "hi" }], stream: true };
+    const streaming = {
+      model,
+      messages: [{ role: "user", content: "hi" }],
+      stream: true,
+    };
 
     // 1. An entry failure keeps the ID: the next well-formed request with it succeeds.
     const kept = (await prepare("openai-chat")).prepareId!;
@@ -379,10 +412,15 @@ describe("native proxy entries", () => {
     // 4. A failure after publication only ends the stream; nothing is sent again.
     script = "stream";
     const abort = new AbortController();
-    const stream = await post("openai-chat", { body: streaming, init: { signal: abort.signal } });
+    const stream = await post("openai-chat", {
+      body: streaming,
+      init: { signal: abort.signal },
+    });
     expect(stream.status).toBe(200);
     const reader = stream.body!.getReader();
-    expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: {"choices":[]}\n\n');
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe(
+      'data: {"choices":[]}\n\n',
+    );
     abort.abort();
     await vi.waitFor(() => expect(cancelled).toBe(true));
     expect(attempts).toHaveLength(3);
@@ -420,9 +458,9 @@ describe("native proxy entries", () => {
       init: { headers: { "anthropic-version": "2024-01-01" } },
     });
     expect(mismatch.status).toBe(400);
-    expect(((await mismatch.json()) as { error: { message: string } }).error.message).toBe(
-      "协议版本与当前绑定不符",
-    );
+    expect(
+      ((await mismatch.json()) as { error: { message: string } }).error.message,
+    ).toBe("协议版本与当前绑定不符");
     expect((await post("anthropic-messages", { prepareId: consumed })).status).toBe(409);
     expect(attempts).toHaveLength(1);
     // The bound version itself is accepted and reaches the upstream.
@@ -450,7 +488,9 @@ describe("native proxy entries", () => {
 
     const pending = await prepare("openai-chat");
     graph.services.chat.stop();
-    expect((await post("openai-chat", { prepareId: pending.prepareId })).status).toBe(409);
+    expect((await post("openai-chat", { prepareId: pending.prepareId })).status).toBe(
+      409,
+    );
     expect(attempts).toHaveLength(1);
   });
 });

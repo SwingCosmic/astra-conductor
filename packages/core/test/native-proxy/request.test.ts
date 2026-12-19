@@ -70,9 +70,16 @@ const baseParams: ModelParameters = {
 
 describe("prepareModelChat and native request preparation", () => {
   it("compiles once into an isolated preview and internal plan without placeholder auth headers", () => {
-    const compiled = prepareModelChat(baseAccount, baseRoute, "demo", baseParams, undefined, {
-      facts: { reasoningMode: "effort", effortLevels: ["low", "high"] },
-    });
+    const compiled = prepareModelChat(
+      baseAccount,
+      baseRoute,
+      "demo",
+      baseParams,
+      undefined,
+      {
+        facts: { reasoningMode: "effort", effortLevels: ["low", "high"] },
+      },
+    );
     expect(compiled.preview.headers.authorization).toBe("<redacted>");
     expect(compiled.plan.ruleHeaders).toEqual({ "x-custom-rule": "keep" });
     expect(compiled.plan.ruleHeaders).not.toHaveProperty("Authorization");
@@ -88,17 +95,20 @@ describe("prepareModelChat and native request preparation", () => {
 
   it("reads bounded JSON, extracts family version header, and rejects foreign version headers", async () => {
     const chat = protocolRegistry.resolveNativeChat("anthropic-messages");
-    const req = new Request("http://local/api/v1/graph-agent/proxy/anthropic/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json; charset=utf-8",
-        "anthropic-version": "2023-06-01",
+    const req = new Request(
+      "http://local/api/v1/graph-agent/proxy/anthropic/v1/messages",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "anthropic-version": "2023-06-01",
+        },
+        body: JSON.stringify({
+          model: "demo",
+          messages: [{ role: "user", content: "hi" }],
+        }),
       },
-      body: JSON.stringify({
-        model: "demo",
-        messages: [{ role: "user", content: "hi" }],
-      }),
-    });
+    );
     const parsed = await readNativeChat(chat, req, {});
     expect(parsed.protocol).toBe("anthropic-messages");
     expect(parsed.version).toBe("2023-06-01");
@@ -114,7 +124,10 @@ describe("prepareModelChat and native request preparation", () => {
           "content-type": "application/json",
           "anthropic-version": "2023-06-01",
         },
-        body: JSON.stringify({ model: "demo", messages: [{ role: "user", content: "hi" }] }),
+        body: JSON.stringify({
+          model: "demo",
+          messages: [{ role: "user", content: "hi" }],
+        }),
       },
     );
     await expect(readNativeChat(openAi, foreign, {})).rejects.toMatchObject({
@@ -140,9 +153,16 @@ describe("prepareModelChat and native request preparation", () => {
   });
 
   it("reuses exact bytes when unchanged, re-encodes once when restored, and rejects stale bindings", async () => {
-    const compiled = prepareModelChat(baseAccount, baseRoute, "demo", baseParams, undefined, {
-      facts: { reasoningMode: "effort", effortLevels: ["low", "high"] },
-    });
+    const compiled = prepareModelChat(
+      baseAccount,
+      baseRoute,
+      "demo",
+      baseParams,
+      undefined,
+      {
+        facts: { reasoningMode: "effort", effortLevels: ["low", "high"] },
+      },
+    );
     const entry = protocolRegistry.resolveNativeChat("openai-chat");
 
     const rawUnchanged =
@@ -164,7 +184,10 @@ describe("prepareModelChat and native request preparation", () => {
       new Request("http://local/openai/v1/chat/completions", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: "demo", messages: [{ role: "user", content: "hi" }] }),
+        body: JSON.stringify({
+          model: "demo",
+          messages: [{ role: "user", content: "hi" }],
+        }),
       }),
       {},
     );
@@ -263,16 +286,28 @@ describe("nativeAuthRecovery and RefreshCoordinator retryOn", () => {
 
   it("allows recovery only on unpublished, unaborted upstream 401", () => {
     expect(
-      nativeAuthRecovery(new UpstreamStatus(401, null), { published: false, aborted: false }),
+      nativeAuthRecovery(new UpstreamStatus(401, null), {
+        published: false,
+        aborted: false,
+      }),
     ).toBe(true);
     expect(
-      nativeAuthRecovery(new UpstreamStatus(401, null), { published: true, aborted: false }),
+      nativeAuthRecovery(new UpstreamStatus(401, null), {
+        published: true,
+        aborted: false,
+      }),
     ).toBe(false);
     expect(
-      nativeAuthRecovery(new UpstreamStatus(401, null), { published: false, aborted: true }),
+      nativeAuthRecovery(new UpstreamStatus(401, null), {
+        published: false,
+        aborted: true,
+      }),
     ).toBe(false);
     expect(
-      nativeAuthRecovery(new UpstreamStatus(403, null), { published: false, aborted: false }),
+      nativeAuthRecovery(new UpstreamStatus(403, null), {
+        published: false,
+        aborted: false,
+      }),
     ).toBe(false);
     expect(
       nativeAuthRecovery(new AppError("authentication", "local mismatch"), {
@@ -300,14 +335,14 @@ describe("nativeAuthRecovery and RefreshCoordinator retryOn", () => {
     const seen: string[] = [];
     const result = await coordinator.withModelCredential(
       account,
-      async (env) => {
+      async env => {
         seen.push(env.secrets.accessToken!);
         if (seen.length === 1) throw new UpstreamStatus(401, null);
         return "ok";
       },
       undefined,
       {
-        retryOn: (error) => nativeAuthRecovery(error, { published: false, aborted: false }),
+        retryOn: error => nativeAuthRecovery(error, { published: false, aborted: false }),
       },
     );
     expect(result).toBe("ok");
@@ -324,7 +359,8 @@ describe("nativeAuthRecovery and RefreshCoordinator retryOn", () => {
         },
         undefined,
         {
-          retryOn: (error) => nativeAuthRecovery(error, { published: false, aborted: false }),
+          retryOn: error =>
+            nativeAuthRecovery(error, { published: false, aborted: false }),
         },
       ),
     ).rejects.toMatchObject({ code: "authentication" });
@@ -340,7 +376,8 @@ describe("nativeAuthRecovery and RefreshCoordinator retryOn", () => {
           throw new AppError("validation", "bad body");
         },
         {
-          retryOn: (error) => nativeAuthRecovery(error, { published: false, aborted: false }),
+          retryOn: error =>
+            nativeAuthRecovery(error, { published: false, aborted: false }),
         },
       ),
     ).rejects.toMatchObject({ code: "validation" });

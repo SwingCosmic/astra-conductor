@@ -17,7 +17,7 @@ describe("catalog field precedence", () => {
       { source: "gemini", facts: { effortLevels: [], contextWindow: 0 } },
       { source: "site-catalog", facts: { contextWindow: null } },
     ] as const;
-    const input = rows.map((row) => ({
+    const input = rows.map(row => ({
       source: row.source,
       facts: {
         contextWindow: row.facts.contextWindow,
@@ -77,7 +77,11 @@ describe("catalog field precedence", () => {
         bindingRevision: "g",
         facts: { contextWindow: 64000 },
       },
-      openai: { rawModelId: "same-model", bindingRevision: "o", facts: { contextWindow: 64000 } },
+      openai: {
+        rawModelId: "same-model",
+        bindingRevision: "o",
+        facts: { contextWindow: 64000 },
+      },
     });
     expect(agreed.fieldDiffs).toBeUndefined();
   });
@@ -125,7 +129,9 @@ describe("catalog field precedence", () => {
 
 describe("account membership", () => {
   it("drops legacy public snapshots and invalidates site permissions on credential rotation", () => {
-    const entries = [{ modelId: "visible", displayName: "Visible", facts: {}, prices: [] }];
+    const entries = [
+      { modelId: "visible", displayName: "Visible", facts: {}, prices: [] },
+    ];
     const common = { entries, fetchedAt: "2026-01-01", catalogRevision: "revision" };
     const legacy = mergeAccountCatalog(undefined, [
       { ...common, source: "openrouter-catalog", bindingRevision: null },

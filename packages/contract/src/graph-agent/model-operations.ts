@@ -66,15 +66,20 @@ function label(value: unknown, path: string, max = 256): string {
 }
 function count(value: unknown, path: string) {
   if (value === null) return null;
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) return fail(path);
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1)
+    return fail(path);
   return value;
 }
-function enumValue<T extends string>(value: unknown, values: readonly T[], path: string): T {
+function enumValue<T extends string>(
+  value: unknown,
+  values: readonly T[],
+  path: string,
+): T {
   if (typeof value !== "string" || !values.includes(value as T)) return fail(path);
   return value as T;
 }
-const operations = modelTypeDescriptors.map((item) => item.operation);
-const modelTypes = modelTypeDescriptors.map((item) => item.modelType);
+const operations = modelTypeDescriptors.map(item => item.operation);
+const modelTypes = modelTypeDescriptors.map(item => item.modelType);
 export function parseModelParameters(input: unknown): ModelParameters {
   const row = object(input, "parameters");
   delete row.returnFullReasoning;
@@ -124,7 +129,9 @@ export function parseModelParameters(input: unknown): ModelParameters {
   )
     fail("speed");
   return {
-    ...(typeof row.thinkingEnabled === "boolean" && { thinkingEnabled: row.thinkingEnabled }),
+    ...(typeof row.thinkingEnabled === "boolean" && {
+      thinkingEnabled: row.thinkingEnabled,
+    }),
     effort: row.effort === null ? null : label(row.effort, "effort", 64),
     contextWindow: count(row.contextWindow, "contextWindow"),
     maxOutputTokens: count(row.maxOutputTokens, "maxOutputTokens"),
@@ -141,7 +148,13 @@ export function parseModelParameters(input: unknown): ModelParameters {
       : {}),
     ...(row.language != null ? { language: label(row.language, "language", 64) } : {}),
     ...(row.timestampGranularities != null
-      ? { timestampGranularities: label(row.timestampGranularities, "timestampGranularities", 64) }
+      ? {
+          timestampGranularities: label(
+            row.timestampGranularities,
+            "timestampGranularities",
+            64,
+          ),
+        }
       : {}),
     ...(row.size != null ? { size: label(row.size, "size", 128) } : {}),
     ...(row.quality != null ? { quality: label(row.quality, "quality", 128) } : {}),
@@ -151,13 +164,19 @@ export function parseModelParameters(input: unknown): ModelParameters {
     ...(row.durationSeconds != null
       ? { durationSeconds: count(row.durationSeconds, "durationSeconds") }
       : {}),
-    ...(row.dimensions != null ? { dimensions: count(row.dimensions, "dimensions") } : {}),
+    ...(row.dimensions != null
+      ? { dimensions: count(row.dimensions, "dimensions") }
+      : {}),
     ...(row.topK != null ? { topK: count(row.topK, "topK") } : {}),
   };
 }
 function selection(input: unknown): ModelSelection {
   const row = object(input, "selection");
-  exact(row, ["accountId", "providerId", "protocol", "protocolFamily", "modelId"], "selection");
+  exact(
+    row,
+    ["accountId", "providerId", "protocol", "protocolFamily", "modelId"],
+    "selection",
+  );
   return {
     accountId: parseAccountId(row.accountId),
     providerId: label(row.providerId, "providerId"),
@@ -167,7 +186,11 @@ function selection(input: unknown): ModelSelection {
 }
 function modelRefSelection(input: unknown): ModelRefSelection {
   const row = object(input, "selection");
-  exact(row, ["accountId", "providerId", "protocol", "protocolFamily", "modelId"], "selection");
+  exact(
+    row,
+    ["accountId", "providerId", "protocol", "protocolFamily", "modelId"],
+    "selection",
+  );
   return {
     accountId: parseAccountId(row.accountId),
     providerId: label(row.providerId, "providerId"),
@@ -181,7 +204,10 @@ function bound(row: Record<string, unknown>): BoundModelCommand {
   return {
     ...parseCommandContext(row),
     selection: selection(row.selection),
-    expectedBindingRevision: label(row.expectedBindingRevision, "expectedBindingRevision"),
+    expectedBindingRevision: label(
+      row.expectedBindingRevision,
+      "expectedBindingRevision",
+    ),
   };
 }
 function modelCommandBase(row: Record<string, unknown>) {
@@ -189,7 +215,10 @@ function modelCommandBase(row: Record<string, unknown>) {
     ...parseCommandContext(row),
     selection: modelRefSelection(row.selection),
     ...(row.expectedBindingRevision !== undefined && {
-      expectedBindingRevision: label(row.expectedBindingRevision, "expectedBindingRevision"),
+      expectedBindingRevision: label(
+        row.expectedBindingRevision,
+        "expectedBindingRevision",
+      ),
     }),
   };
 }
@@ -200,7 +229,13 @@ const boundKeys = [
   "expectedBindingRevision",
   "expectedSettingsRevision",
 ];
-const endpointSelectionKeys = [...contextKeys, "accountId", "providerId", "modelId", "scope"];
+const endpointSelectionKeys = [
+  ...contextKeys,
+  "accountId",
+  "providerId",
+  "modelId",
+  "scope",
+];
 function endpointSelectionTarget(row: Record<string, unknown>) {
   return {
     ...parseCommandContext(row),
@@ -219,7 +254,7 @@ function parseEndpointSelection(value: unknown): SaveEndpointSelectionRequest["c
     endpoints: boundedArray(
       item.endpoints,
       (v): EndpointProtocol => resolveEndpointProtocol(v),
-      (p) => p,
+      p => p,
       "endpoints",
     ),
   };
@@ -259,15 +294,21 @@ export function modelFactValue(
     case "unsupportedParameters":
       if (value === null) return null;
       if (!Array.isArray(value) || value.length > 64) return fail(field);
-      return value.map((item) =>
-        field === "operations" ? enumValue(item, operations, field) : label(item, field, 64),
+      return value.map(item =>
+        field === "operations"
+          ? enumValue(item, operations, field)
+          : label(item, field, 64),
       );
     case "defaultEffort":
       return value === null ? null : label(value, field, 64);
     case "structuredOutput":
       return enumValue(value, ["unsupported", "json", "schema", "unknown"], field);
     case "reasoningOutputMode":
-      return enumValue(value, ["full", "summary", "activity-only", "none", "unknown"], field);
+      return enumValue(
+        value,
+        ["full", "summary", "activity-only", "none", "unknown"],
+        field,
+      );
     case "reasoningMode":
       return enumValue(value, ["none", "effort", "native-state", "unknown"], field);
     case "vision":
@@ -324,7 +365,11 @@ function change(input: unknown): ModelFieldChange {
   const name = field as keyof ModelFacts;
   return operation === "clear"
     ? { field: name, operation }
-    : ({ field: name, operation, value: modelFactValue(name, row.value) } as ModelFieldChange);
+    : ({
+        field: name,
+        operation,
+        value: modelFactValue(name, row.value),
+      } as ModelFieldChange);
 }
 function price(input: unknown): ModelPriceChange {
   const row = object(input, "priceChanges");
@@ -337,13 +382,18 @@ function price(input: unknown): ModelPriceChange {
   const item = object(row.key, "priceKey");
   exact(item, ["kind", "currency", "unit", "tier", "durationSeconds"], "priceKey");
   const key: ModelPriceKey = {
-    kind: enumValue(item.kind, ["input", "output", "cache-read", "cache-write"] as const, "kind"),
+    kind: enumValue(
+      item.kind,
+      ["input", "output", "cache-read", "cache-write"] as const,
+      "kind",
+    ),
     currency: label(item.currency, "currency", 16),
     unit: label(item.unit, "unit", 64),
     tier: item.tier === null ? null : label(item.tier, "tier", 64),
     durationSeconds: count(item.durationSeconds, "durationSeconds"),
   };
-  if (!/^[A-Z]{3}$/.test(key.currency) && operation === "set") return fail("priceKey.currency");
+  if (!/^[A-Z]{3}$/.test(key.currency) && operation === "set")
+    return fail("priceKey.currency");
   if (operation === "clear") return { operation, key };
   const amount = row.amount === null ? null : label(row.amount, "amount", 48);
   if (amount !== null && !/^\d{1,28}(?:\.\d{1,24})?$/.test(amount)) return fail("amount");
@@ -365,8 +415,11 @@ function optionalDraftBindingFields(row: Record<string, unknown>) {
   const modelType =
     row.modelType === undefined ? undefined : parseModelType(row.modelType, "modelType");
   const operation =
-    row.operation === undefined ? undefined : enumValue(row.operation, operations, "operation");
-  if (modelType && operation && operation !== operationForModelType(modelType)) fail("operation");
+    row.operation === undefined
+      ? undefined
+      : enumValue(row.operation, operations, "operation");
+  if (modelType && operation && operation !== operationForModelType(modelType))
+    fail("operation");
   return {
     ...(operation !== undefined && { operation }),
     ...(row.ioProfile !== undefined && { ioProfile: label(row.ioProfile, "ioProfile") }),
@@ -438,7 +491,8 @@ function parameterChange(input: unknown): ModelParameterChange {
     field === "timestampGranularities"
   )
     return { field, operation, value: label(row.value, field, 128) };
-  if (field === "stopSequences") return { field, operation, value: label(row.value, field, 512) };
+  if (field === "stopSequences")
+    return { field, operation, value: label(row.value, field, 512) };
   if (field === "speed") {
     if (typeof row.value !== "number" || !Number.isFinite(row.value) || row.value <= 0)
       return fail(field);
@@ -480,7 +534,9 @@ function command<I extends CommandContext, O>(
   parse: (row: Record<string, unknown>) => I,
 ) {
   return {
-    ...apiOperation<ModelCommandInput<I>, O>("POST", root + path, { body: (input) => input }),
+    ...apiOperation<ModelCommandInput<I>, O>("POST", root + path, {
+      body: input => input,
+    }),
     routePath: root + path,
     parseInput(input: unknown) {
       const row = object(input, "modelCommand");
@@ -511,7 +567,7 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
     "applyPresetOverRemote",
     "presetOverRemote",
   ],
-  (row) => ({
+  row => ({
     ...modelCommandBase(row),
     expectedSettingsRevision: baseline(row),
     ...(row.target !== undefined && { target: parseDraftTarget(row.target) }),
@@ -521,17 +577,17 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
     ...(row.endpointSelection !== undefined && {
       endpointSelection: parseEndpointSelection(row.endpointSelection),
     }),
-    changes: boundedArray(row.changes, change, (c) => c.field, "changes"),
+    changes: boundedArray(row.changes, change, c => c.field, "changes"),
     priceChanges: boundedArray(
       row.priceChanges,
       price,
-      (c) => JSON.stringify(c.key),
+      c => JSON.stringify(c.key),
       "priceChanges",
     ),
     parameterChanges: boundedArray(
       row.parameterChanges,
       parameterChange,
-      (c) => c.field,
+      c => c.field,
       "parameterChanges",
     ),
     ...(row.expectedPackRevision !== undefined && {
@@ -548,7 +604,9 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
     }),
     ...(row.rateCard !== undefined && {
       rateCard:
-        row.rateCard === null ? null : (object(row.rateCard, "rateCard") as unknown as RateCard),
+        row.rateCard === null
+          ? null
+          : (object(row.rateCard, "rateCard") as unknown as RateCard),
     }),
     ...(row.applyPresetOverRemote !== undefined && {
       applyPresetOverRemote: row.applyPresetOverRemote === true,
@@ -556,8 +614,8 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
     ...(row.presetOverRemote !== undefined && {
       presetOverRemote: boundedArray(
         row.presetOverRemote,
-        (item) => label(item, "presetOverRemote", 64),
-        (item) => item,
+        item => label(item, "presetOverRemote", 64),
+        item => item,
         "presetOverRemote",
       ),
     }),
@@ -565,7 +623,7 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
 );
 const listModelsOperation = {
   ...apiOperation<ListModelsRequest, ModelListPage>("POST", root + "list", {
-    body: (input) => input,
+    body: input => input,
   }),
   routePath: root + "list",
   parseInput(input: unknown): ListModelsRequest {
@@ -622,7 +680,9 @@ const listModelsOperation = {
       ...(row.protocolFamily !== undefined && {
         protocolFamily: enumValue(row.protocolFamily, protocolFamilies, "protocolFamily"),
       }),
-      ...(row.protocol !== undefined && { protocol: resolveEndpointProtocol(row.protocol) }),
+      ...(row.protocol !== undefined && {
+        protocol: resolveEndpointProtocol(row.protocol),
+      }),
       ...(row.status !== undefined && {
         status: enumValue(
           row.status,
@@ -630,7 +690,9 @@ const listModelsOperation = {
           "status",
         ),
       }),
-      ...(row.modelType !== undefined && { modelType: parseModelType(row.modelType, "modelType") }),
+      ...(row.modelType !== undefined && {
+        modelType: parseModelType(row.modelType, "modelType"),
+      }),
       ...(search !== undefined && { search }),
       ...(page !== undefined && { page }),
       ...(pageSize !== undefined && { pageSize }),
@@ -639,12 +701,16 @@ const listModelsOperation = {
 };
 const readModelDetailOperation = {
   ...apiOperation<ReadModelDetailRequest, ModelDetailView>("POST", root + "detail", {
-    body: (input) => input,
+    body: input => input,
   }),
   routePath: root + "detail",
   parseInput(input: unknown): ReadModelDetailRequest {
     const row = object(input, "readModelDetail");
-    exact(row, ["providerId", "offeringId", "accountId", "scope", "modelId"], "readModelDetail");
+    exact(
+      row,
+      ["providerId", "offeringId", "accountId", "scope", "modelId"],
+      "readModelDetail",
+    );
     return {
       providerId: label(row.providerId, "providerId"),
       offeringId: label(row.offeringId, "offeringId"),
@@ -656,13 +722,16 @@ const readModelDetailOperation = {
 };
 export const graphModelOperations = {
   getSnapshot: apiOperation<void, GraphModelSnapshot>("GET", root + "snapshot"),
-  listChatCandidates: apiOperation<void, ChatCandidatesSnapshot>("GET", root + "chat-candidates"),
+  listChatCandidates: apiOperation<void, ChatCandidatesSnapshot>(
+    "GET",
+    root + "chat-candidates",
+  ),
   listModels: listModelsOperation,
   readModelDetail: readModelDetailOperation,
   estimateModelCost: command<EstimateModelCostRequest, BillingEstimate>(
     "pricing/estimate",
     [...contextKeys, "rateCard", "workload"],
-    (row) => ({
+    row => ({
       ...parseCommandContext(row),
       rateCard: object(row.rateCard, "rateCard") as unknown as RateCard,
       workload: object(row.workload, "workload") as unknown as BillingWorkload,
@@ -672,7 +741,7 @@ export const graphModelOperations = {
     ...apiOperation<ModelCommandInput<SaveModelDraftRequest>, ModelEntryView>(
       "POST",
       root + "draft/preview",
-      { body: (input) => input },
+      { body: input => input },
     ),
     routePath: root + "draft/preview",
     parseInput: draftOperation.parseInput,
@@ -680,7 +749,7 @@ export const graphModelOperations = {
   matchOpenRouter: command<MatchOpenRouterRequest, OpenRouterMatches>(
     "catalogs/match-openrouter",
     [...boundKeys, "scope", "vendor", "modelType", "operation", "draftRevision"],
-    (row) => ({
+    row => ({
       ...modelCommandBase(row),
       expectedSettingsRevision: baseline(row),
       scope: enumValue(row.scope, ["account", "offering"] as const, "scope"),
@@ -694,14 +763,20 @@ export const graphModelOperations = {
   changeModelPack: command<ChangeModelPackRequest, GraphModelSnapshot>(
     "packs/change",
     [...contextKeys, "expectedSettingsRevision", "action", "pack"],
-    (row) => {
-      const action = enumValue(row.action, ["import", "update", "rollback"] as const, "action");
+    row => {
+      const action = enumValue(
+        row.action,
+        ["import", "update", "rollback"] as const,
+        "action",
+      );
       if ((action === "import") !== (row.pack !== undefined)) return fail("pack");
       return {
         ...parseCommandContext(row),
         expectedSettingsRevision: baseline(row),
         action,
-        ...(action === "import" && { pack: object(row.pack, "pack") as unknown as ModelPack }),
+        ...(action === "import" && {
+          pack: object(row.pack, "pack") as unknown as ModelPack,
+        }),
       };
     },
   ),
@@ -716,8 +791,11 @@ export const graphModelOperations = {
       "expectedBindingRevision",
       "expectedFamilyBindingRevision",
     ],
-    (row) => {
-      const scope = { ...parseCommandContext(row), accountId: parseAccountId(row.accountId) };
+    row => {
+      const scope = {
+        ...parseCommandContext(row),
+        accountId: parseAccountId(row.accountId),
+      };
       if (
         row.expectedFamilyBindingRevision === undefined &&
         row.expectedBindingRevision === undefined &&
@@ -737,7 +815,11 @@ export const graphModelOperations = {
           return fail("expectedFamilyBindingRevision");
         return {
           ...scope,
-          protocolFamily: enumValue(row.protocolFamily, protocolFamilies, "protocolFamily"),
+          protocolFamily: enumValue(
+            row.protocolFamily,
+            protocolFamilies,
+            "protocolFamily",
+          ),
           expectedFamilyBindingRevision: label(
             row.expectedFamilyBindingRevision,
             "expectedFamilyBindingRevision",
@@ -747,16 +829,23 @@ export const graphModelOperations = {
       return {
         ...scope,
         protocol: resolveEndpointProtocol(row.protocol, row.protocolFamily),
-        expectedBindingRevision: label(row.expectedBindingRevision, "expectedBindingRevision"),
+        expectedBindingRevision: label(
+          row.expectedBindingRevision,
+          "expectedBindingRevision",
+        ),
       };
     },
   ),
   editManualModel: command<EditManualModelRequest, GraphModelSnapshot>(
     "entries/edit",
     [...boundKeys, "change", "endpointSelection"],
-    (row) => {
+    row => {
       const item = object(row.change, "change");
-      const operation = enumValue(item.operation, ["upsert", "remove"] as const, "operation");
+      const operation = enumValue(
+        item.operation,
+        ["upsert", "remove"] as const,
+        "operation",
+      );
       exact(
         item,
         operation === "upsert"
@@ -784,7 +873,7 @@ export const graphModelOperations = {
   selectPreset: command<SelectPresetRequest, GraphModelSnapshot>(
     "presets/select",
     [...boundKeys, "presetKey"],
-    (row) => ({
+    row => ({
       ...bound(row),
       expectedSettingsRevision: baseline(row),
       presetKey: row.presetKey === null ? null : label(row.presetKey, "presetKey"),
@@ -793,7 +882,7 @@ export const graphModelOperations = {
   editModelOverrides: command<EditModelOverrideRequest, GraphModelSnapshot>(
     "overrides/edit",
     [...boundKeys, "changes", "priceChanges"],
-    (row) => {
+    row => {
       if (
         !Array.isArray(row.changes) ||
         !Array.isArray(row.priceChanges) ||
@@ -804,11 +893,16 @@ export const graphModelOperations = {
       const changes = row.changes.map(change),
         priceChanges = row.priceChanges.map(price);
       if (
-        new Set(changes.map((c) => c.field)).size !== changes.length ||
-        new Set(priceChanges.map((c) => JSON.stringify(c.key))).size !== priceChanges.length
+        new Set(changes.map(c => c.field)).size !== changes.length ||
+        new Set(priceChanges.map(c => JSON.stringify(c.key))).size !== priceChanges.length
       )
         return fail("duplicate changes");
-      return { ...bound(row), expectedSettingsRevision: baseline(row), changes, priceChanges };
+      return {
+        ...bound(row),
+        expectedSettingsRevision: baseline(row),
+        changes,
+        priceChanges,
+      };
     },
   ),
   readEndpointSelection: command<ReadEndpointSelectionRequest, ModelEndpointSupport>(
@@ -819,7 +913,7 @@ export const graphModelOperations = {
   saveEndpointSelection: command<SaveEndpointSelectionRequest, GraphModelSnapshot>(
     "endpoint-selection/save",
     [...endpointSelectionKeys, "expectedSettingsRevision", "choice"],
-    (row) => ({
+    row => ({
       ...endpointSelectionTarget(row),
       expectedSettingsRevision: baseline(row),
       choice: parseEndpointSelection(row.choice),
@@ -828,7 +922,7 @@ export const graphModelOperations = {
   previewRequest: command<PreviewModelRequest, ModelRequestPreview>(
     "request-preview",
     [...boundKeys, "operation", "parameters", "draft"],
-    (row) => ({
+    row => ({
       ...bound(row),
       expectedSettingsRevision: baseline(row),
       operation: enumValue(row.operation, operations, "operation"),
@@ -852,7 +946,7 @@ function eventStamp(value: unknown) {
 }
 export const graphModelEventChannel: EventChannel<GraphModelChangedEvent> = {
   type: "changed",
-  accepts: (value) => !!eventStamp(value),
+  accepts: value => !!eventStamp(value),
   parse(value, resync) {
     const row = value as Partial<GraphModelChangedEvent>;
     return {

@@ -1,4 +1,7 @@
-import type { IServiceTransport, IProductServiceLifecycle } from "@astra-conductor/contract/common";
+import type {
+  IServiceTransport,
+  IProductServiceLifecycle,
+} from "@astra-conductor/contract/common";
 
 export class ServiceClientBase implements IProductServiceLifecycle {
   private disposed = false;
@@ -16,7 +19,10 @@ export class ServiceClientBase implements IProductServiceLifecycle {
         bound.add(key);
         const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
         if (typeof descriptor?.value === "function") {
-          Object.defineProperty(this, key, { ...descriptor, value: descriptor.value.bind(this) });
+          Object.defineProperty(this, key, {
+            ...descriptor,
+            value: descriptor.value.bind(this),
+          });
         }
       }
     }

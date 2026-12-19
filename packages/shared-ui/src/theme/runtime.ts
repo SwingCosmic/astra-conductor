@@ -1,5 +1,15 @@
-import { computed, readonly, ref, type ComputedRef, type DeepReadonly, type Ref } from "vue";
-import type { AppearancePreference, IAppearanceService } from "@astra-conductor/contract/common";
+import {
+  computed,
+  readonly,
+  ref,
+  type ComputedRef,
+  type DeepReadonly,
+  type Ref,
+} from "vue";
+import type {
+  AppearancePreference,
+  IAppearanceService,
+} from "@astra-conductor/contract/common";
 import {
   DEFAULT_DARK_THEME_ID,
   DEFAULT_LIGHT_THEME_ID,
@@ -93,7 +103,9 @@ let cleanupMediaListener: (() => void) | null = null;
 let mutationEpoch = 0;
 
 export function getAppearanceStorageKey(product: ProductThemeScope): string {
-  return product === "graph-agent" ? "graphagent.appearance.v1" : "polyquota.appearance.v1";
+  return product === "graph-agent"
+    ? "graphagent.appearance.v1"
+    : "polyquota.appearance.v1";
 }
 
 export function sanitizeThemePreference(raw: unknown): ThemePreference {
@@ -121,9 +133,11 @@ export function resolveTheme(
   systemScheme: ResolvedColorScheme,
 ): ResolvedThemeState {
   const sanitized = sanitizeThemePreference(preference);
-  const scheme: ResolvedColorScheme = sanitized.mode === "system" ? systemScheme : sanitized.mode;
+  const scheme: ResolvedColorScheme =
+    sanitized.mode === "system" ? systemScheme : sanitized.mode;
   const themeId: ThemeId = scheme === "dark" ? sanitized.darkTheme : sanitized.lightTheme;
-  const fallbackId: ThemeId = scheme === "dark" ? DEFAULT_DARK_THEME_ID : DEFAULT_LIGHT_THEME_ID;
+  const fallbackId: ThemeId =
+    scheme === "dark" ? DEFAULT_DARK_THEME_ID : DEFAULT_LIGHT_THEME_ID;
   const preset = getThemePreset(themeId) ?? getThemePreset(fallbackId)!;
   return {
     scheme,
@@ -157,7 +171,9 @@ function normalizePersistenceAdapter(
   adapter: AppearancePersistenceAdapter | IAppearanceService | null | undefined,
 ): AppearancePersistenceAdapter | null {
   if (!adapter) return null;
-  return isAppearanceService(adapter) ? createAppearancePersistenceAdapter(adapter) : adapter;
+  return isAppearanceService(adapter)
+    ? createAppearancePersistenceAdapter(adapter)
+    : adapter;
 }
 
 function resolveDefaultStorage(): StorageLike | null {
@@ -174,7 +190,8 @@ function resolveDefaultRoot(): HTMLElement | null {
 }
 
 function resolveDefaultMatchMedia(): ((query: string) => MediaQueryList) | null {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function")
+    return null;
   return window.matchMedia.bind(window);
 }
 
@@ -223,7 +240,9 @@ function applyThemeToRoot(): ResolvedThemeState {
         root.setAttribute("data-color-scheme", resolved.scheme);
         root.setAttribute("data-theme", resolved.themeId);
       })
-      .catch((error: unknown) => console.error("Unable to load theme", resolved.themeId, error));
+      .catch((error: unknown) =>
+        console.error("Unable to load theme", resolved.themeId, error),
+      );
   }
   return resolved;
 }
@@ -250,7 +269,8 @@ export function initTheme(options: InitThemeOptions): InitThemeHandle {
   cleanupMediaListener = null;
 
   productRef.value = options.product;
-  activeStorage = options.storage === undefined ? resolveDefaultStorage() : options.storage;
+  activeStorage =
+    options.storage === undefined ? resolveDefaultStorage() : options.storage;
   activeRoot = options.root === undefined ? resolveDefaultRoot() : options.root;
   if (options.persistence !== undefined) {
     activePersistence = normalizePersistenceAdapter(options.persistence);

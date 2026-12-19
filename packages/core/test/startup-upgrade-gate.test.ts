@@ -61,7 +61,11 @@ function createRegistry(): ProviderRegistry {
     .value(CoreServices.callbackServer, { start: unavailable })
     .value(CoreServices.authorization, { present: async () => "awaiting-user" })
     .value(CoreServices.logger, silentLogger)
-    .value(CoreServices.vault, { load: unavailable, save: unavailable, saveAccount: unavailable });
+    .value(CoreServices.vault, {
+      load: unavailable,
+      save: unavailable,
+      saveAccount: unavailable,
+    });
   return new ProviderRegistry(createProviderContributions(services));
 }
 
@@ -80,12 +84,18 @@ function makeLegacySubscriptionV3(
     credential: {
       offeringId,
       authMethod:
-        provider === "glm" ? "api-key" : provider === "claude" ? "cli-import" : "browser-oauth",
+        provider === "glm"
+          ? "api-key"
+          : provider === "claude"
+            ? "cli-import"
+            : "browser-oauth",
       stableIdentity: `stable-${id}`,
       claims: {},
       expiresAt: null,
       secrets:
-        provider === "glm" ? { apiKey: `sk-${id}-secret` } : { accessToken: `tok-${id}-secret` },
+        provider === "glm"
+          ? { apiKey: `sk-${id}-secret` }
+          : { accessToken: `tok-${id}-secret` },
     },
   };
   return {
@@ -144,14 +154,14 @@ function createMockBroker(
   options: { writable?: boolean; failOnIdOnce?: string } = {},
 ) {
   const records = new Map<string, BrokerCredential>(
-    initial.map((item) => [item.description.credentialId, structuredClone(item)]),
+    initial.map(item => [item.description.credentialId, structuredClone(item)]),
   );
   let writable = options.writable ?? true;
   let failedOnce = false;
 
   const client: BrokerUpgradeClient = {
     async listCredentials(): Promise<CredentialDescription[]> {
-      return [...records.values()].map((r) => structuredClone(r.description));
+      return [...records.values()].map(r => structuredClone(r.description));
     },
     async getCredential(credentialId: string): Promise<BrokerCredential> {
       const found = records.get(credentialId);
@@ -169,7 +179,10 @@ function createMockBroker(
       if (!writable) throw new BrokerError("forbidden");
       const current = records.get(credentialId);
       if (!current) throw new BrokerError("not-found");
-      if (observedRevision !== undefined && current.description.revision !== observedRevision) {
+      if (
+        observedRevision !== undefined &&
+        current.description.revision !== observedRevision
+      ) {
         throw new BrokerError("stale-revision");
       }
       if (options.failOnIdOnce === credentialId && !failedOnce) {
@@ -219,7 +232,8 @@ function createMockBroker(
           revision: nextRev,
           contentType: result.commit.contentType ?? current.description.contentType,
           payloadFormatVersion:
-            result.commit.payloadFormatVersion ?? current.description.payloadFormatVersion,
+            result.commit.payloadFormatVersion ??
+            current.description.payloadFormatVersion,
           metadata: nextMetadata,
         },
         payload: result.commit.payload ?? current.payload,
@@ -262,12 +276,14 @@ function createMockBroker(
 describe("StartupGateController", () => {
   it("gates business routes with 503 startup-initializing vs upgrade-in-progress and swaps atomically on activation", async () => {
     let releaseInit!: () => void;
-    const initGate = new Promise<void>((resolve) => {
+    const initGate = new Promise<void>(resolve => {
       releaseInit = resolve;
     });
 
     const businessApp = new Hono();
-    businessApp.get("/api/v1/providers", (c) => c.json({ ok: true, value: { ready: true } }));
+    businessApp.get("/api/v1/providers", c =>
+      c.json({ ok: true, value: { ready: true } }),
+    );
     businessApp.get("/api/v1/events", () => {
       const encoder = new TextEncoder();
       const stream = new ReadableStream<Uint8Array>({
@@ -294,7 +310,10 @@ describe("StartupGateController", () => {
     // During initializing: status is initializing and business API returns 503 startup-initializing
     const statusRes = await gate.app.request("/api/v1/startup/upgrade");
     expect(statusRes.status).toBe(200);
-    expect(await statusRes.json()).toMatchObject({ ok: true, value: { phase: "initializing" } });
+    expect(await statusRes.json()).toMatchObject({
+      ok: true,
+      value: { phase: "initializing" },
+    });
 
     const blockedBiz = await gate.app.request("/api/v1/providers");
     expect(blockedBiz.status).toBe(503);
@@ -333,7 +352,8 @@ describe("StartupGateController", () => {
 
     // Retry while idle returns 409
     expect(
-      (await gate.app.request("/api/v1/startup/upgrade/retry", { method: "POST" })).status,
+      (await gate.app.request("/api/v1/startup/upgrade/retry", { method: "POST" }))
+        .status,
     ).toBe(409);
     gate.dispose();
   });
@@ -342,21 +362,23 @@ describe("StartupGateController", () => {
     let switched = false;
     const onExit = vi.fn();
     const recoveryApp = new Hono();
-    recoveryApp.get("/api/v1/credential-sharing/status", (c) =>
+    recoveryApp.get("/api/v1/credential-sharing/status", c =>
       c.json({ ok: true, value: { mode: "recovery" } }),
     );
-    recoveryApp.post("/api/v1/credential-sharing/switch-to-private", (c) => {
+    recoveryApp.post("/api/v1/credential-sharing/switch-to-private", c => {
       switched = true;
       return c.json({ ok: true, value: null });
     });
 
     const businessApp = new Hono();
-    businessApp.get("/api/v1/providers", (c) => c.json({ ok: true, value: { active: "private" } }));
+    businessApp.get("/api/v1/providers", c =>
+      c.json({ ok: true, value: { active: "private" } }),
+    );
 
     const gate = new StartupGateController({
       onExit,
       getRecoveryApp: () => recoveryApp,
-      execute: async (emitter) => {
+      execute: async emitter => {
         if (!switched) {
           const blocked: StartupUpgradeStatus = {
             phase: "blocked",
@@ -397,16 +419,21 @@ describe("StartupGateController", () => {
     expect(await recStatus.json()).toEqual({ ok: true, value: { mode: "recovery" } });
 
     // Triggering switch-to-private automatically retriggers startup gate -> ready!
-    const switchRes = await gate.app.request("/api/v1/credential-sharing/switch-to-private", {
-      method: "POST",
-    });
+    const switchRes = await gate.app.request(
+      "/api/v1/credential-sharing/switch-to-private",
+      {
+        method: "POST",
+      },
+    );
     expect(switchRes.status).toBe(200);
     await gate.ready;
     expect(gate.getStatus().phase).toBe("idle");
     expect((await gate.app.request("/api/v1/providers")).status).toBe(200);
 
     // Exit returns 409 once idle
-    expect((await gate.app.request("/api/v1/startup/exit", { method: "POST" })).status).toBe(409);
+    expect(
+      (await gate.app.request("/api/v1/startup/exit", { method: "POST" })).status,
+    ).toBe(409);
     gate.dispose();
   });
 });
@@ -433,7 +460,7 @@ describe("Shared Broker relay upgrade, write-permission gate, and dual-key dedup
       usageOnly: true,
       includeCustomProviders: false,
     });
-    expect(pqProbe.upgradeTargets.map((d) => d.credentialId)).toEqual([
+    expect(pqProbe.upgradeTargets.map(d => d.credentialId)).toEqual([
       "sub-ag",
       "sub-codex",
       "sub-glm",
@@ -445,9 +472,13 @@ describe("Shared Broker relay upgrade, write-permission gate, and dual-key dedup
     // Write probe must not bump revisions!
     expect(mock.records.get("sub-ag")!.description.revision).toBe("1");
 
-    const pqRes = await upgradeSharedBrokerCredentials(mock.client, pqProbe.upgradeTargets, {
-      providers,
-    });
+    const pqRes = await upgradeSharedBrokerCredentials(
+      mock.client,
+      pqProbe.upgradeTargets,
+      {
+        providers,
+      },
+    );
     expect(pqRes).toEqual({ upgradedCount: 3, skippedCount: 0 });
 
     expect(mock.records.get("sub-codex")!.description.metadata).toMatchObject({
@@ -463,9 +494,15 @@ describe("Shared Broker relay upgrade, write-permission gate, and dual-key dedup
       dataVersion: "2",
     });
     // Non-subscription records untouched (still v1); future v3 record untouched
-    expect(mock.records.get("key-gemini")!.description.metadata.dataVersion).toBeUndefined();
-    expect(mock.records.get("key-deepseek")!.description.metadata.dataVersion).toBeUndefined();
-    expect(mock.records.get("key-custom")!.description.metadata.dataVersion).toBeUndefined();
+    expect(
+      mock.records.get("key-gemini")!.description.metadata.dataVersion,
+    ).toBeUndefined();
+    expect(
+      mock.records.get("key-deepseek")!.description.metadata.dataVersion,
+    ).toBeUndefined();
+    expect(
+      mock.records.get("key-custom")!.description.metadata.dataVersion,
+    ).toBeUndefined();
     expect(mock.records.get("sub-future")!.description.metadata.dataVersion).toBe("3");
 
     // 2. GraphAgent starts next -> skips 3 already-v2 subscription records and v3, upgrades ONLY remaining 3
@@ -474,16 +511,20 @@ describe("Shared Broker relay upgrade, write-permission gate, and dual-key dedup
       usageOnly: false,
       includeCustomProviders: true,
     });
-    expect(gaProbe.upgradeTargets.map((d) => d.credentialId)).toEqual([
+    expect(gaProbe.upgradeTargets.map(d => d.credentialId)).toEqual([
       "key-custom",
       "key-deepseek",
       "key-gemini",
     ]);
     expect(gaProbe.skippedHigherVersionCount).toBe(1);
 
-    const gaRes = await upgradeSharedBrokerCredentials(mock.client, gaProbe.upgradeTargets, {
-      providers,
-    });
+    const gaRes = await upgradeSharedBrokerCredentials(
+      mock.client,
+      gaProbe.upgradeTargets,
+      {
+        providers,
+      },
+    );
     expect(gaRes).toEqual({ upgradedCount: 3, skippedCount: 0 });
     expect(mock.records.get("key-gemini")!.description.metadata).toMatchObject({
       provider: "google",
@@ -534,15 +575,19 @@ describe("Shared Broker relay upgrade, write-permission gate, and dual-key dedup
 
     // First record already v2, second still v1
     expect(mock.records.get("a-first")!.description.metadata.dataVersion).toBe("2");
-    expect(mock.records.get("b-second")!.description.metadata.dataVersion).toBeUndefined();
+    expect(
+      mock.records.get("b-second")!.description.metadata.dataVersion,
+    ).toBeUndefined();
 
     // Retry re-probes -> only b-second remains, succeeds cleanly
     const probe2 = await probeSharedCredentialsForUpgrade(mock.client, {
       providers,
       usageOnly: true,
     });
-    expect(probe2.upgradeTargets.map((d) => d.credentialId)).toEqual(["b-second"]);
-    await upgradeSharedBrokerCredentials(mock.client, probe2.upgradeTargets, { providers });
+    expect(probe2.upgradeTargets.map(d => d.credentialId)).toEqual(["b-second"]);
+    await upgradeSharedBrokerCredentials(mock.client, probe2.upgradeTargets, {
+      providers,
+    });
 
     const decodedSecond = decodeSharedCredential(mock.records.get("b-second")!);
     expect(decodedSecond.account.provider).toBe("anthropic");
@@ -563,7 +608,9 @@ describe("Shared Broker relay upgrade, write-permission gate, and dual-key dedup
         includeCustomProviders: true,
       }),
     ).rejects.toThrow("缺少写入权限");
-    expect(mock.records.get("key-gemini")!.description.metadata.dataVersion).toBeUndefined();
+    expect(
+      mock.records.get("key-gemini")!.description.metadata.dataVersion,
+    ).toBeUndefined();
 
     mock.setWritable(true);
     const res = await ensureSharedCredentialsUpgradedOnAttach(mock.client, {
@@ -672,7 +719,7 @@ describe("StartupUpgradeRunner backup and rollback", () => {
         credentialItems: 0,
         backupFiles: [{ sourcePath: targetFile, relativeName: "settings.json" }],
       }),
-      runLocalUpgrade: async (ctx) => {
+      runLocalUpgrade: async ctx => {
         writeFileSync(targetFile, JSON.stringify({ key: "corrupted-halfway" }), "utf8");
         ctx.reportProgress("halfway", 1);
         throw new Error("simulated disk failure");
@@ -681,19 +728,26 @@ describe("StartupUpgradeRunner backup and rollback", () => {
     });
 
     const outcome = await runner.run({
-      emit: (status) => statuses.push(status),
+      emit: status => statuses.push(status),
     });
 
     expect(outcome.kind).toBe("failed");
     if (outcome.kind === "failed") {
       expect(outcome.status.backupDir).toMatch(/^provider-identity-v2-/);
       expect(outcome.status.error?.code).toBe("migration-failed");
-      const manifestPath = path.join(dir, "backups", outcome.status.backupDir!, "manifest.json");
+      const manifestPath = path.join(
+        dir,
+        "backups",
+        outcome.status.backupDir!,
+        "manifest.json",
+      );
       expect(existsSync(manifestPath)).toBe(true);
       const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
         files: Array<{ relativeName: string; sha256: string }>;
       };
-      const expectedHash = createHash("sha256").update(Buffer.from(originalContent)).digest("hex");
+      const expectedHash = createHash("sha256")
+        .update(Buffer.from(originalContent))
+        .digest("hex");
       expect(manifest.files).toEqual([
         expect.objectContaining({ relativeName: "settings.json", sha256: expectedHash }),
       ]);

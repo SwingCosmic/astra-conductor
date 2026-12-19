@@ -34,7 +34,13 @@ export const unknownModelFacts: ModelFacts = {
   maxCandidates: null,
 };
 export function priceIdentity(key: ModelPriceKey): string {
-  return JSON.stringify([key.kind, key.currency, key.unit, key.tier, key.durationSeconds]);
+  return JSON.stringify([
+    key.kind,
+    key.currency,
+    key.unit,
+    key.tier,
+    key.durationSeconds,
+  ]);
 }
 export interface ModelFactLayer {
   facts: Partial<ModelFacts>;
@@ -56,7 +62,10 @@ export function resolveModelFacts(layers: ModelFactLayer[]): {
         Object.assign(fields[field], { value: layer.facts[field], source: layer.source });
     }
     for (const { amount, ...key } of layer.prices)
-      prices.set(priceIdentity(key), { key, amount: { value: amount, source: layer.source } });
+      prices.set(priceIdentity(key), {
+        key,
+        amount: { value: amount, source: layer.source },
+      });
   }
   return { fields, prices: [...prices.values()] };
 }

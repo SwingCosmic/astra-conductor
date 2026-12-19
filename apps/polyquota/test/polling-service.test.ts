@@ -5,7 +5,10 @@ import {
   type RefreshCoordinator,
   type RefreshOutcome,
 } from "@astra-conductor/core/internal";
-import { PollingService, type SystemNotificationPort } from "../src/server/polling-service.js";
+import {
+  PollingService,
+  type SystemNotificationPort,
+} from "../src/server/polling-service.js";
 
 const account: Account = {
   id: "account-1",
@@ -61,13 +64,17 @@ describe("PollingService notifications", () => {
     let finishRefresh!: (value: RefreshOutcome) => void;
     const refresh = vi.fn(
       () =>
-        new Promise<RefreshOutcome>((resolve) => {
+        new Promise<RefreshOutcome>(resolve => {
           finishRefresh = resolve;
         }),
     );
-    const polling = new PollingService(storage, { refresh } as unknown as RefreshCoordinator, {
-      deliver: vi.fn().mockResolvedValue(true),
-    });
+    const polling = new PollingService(
+      storage,
+      { refresh } as unknown as RefreshCoordinator,
+      {
+        deliver: vi.fn().mockResolvedValue(true),
+      },
+    );
 
     const activeRefresh = polling.refresh(account.id);
     let drained = false;

@@ -47,14 +47,12 @@ watch(
     class="provider-mark"
     :class="[`provider-mark--${size}`, plateClass]"
     :data-icon-kind="hasIcon ? resolvedIcon?.kind : 'fallback'"
-    aria-hidden="true"
-  >
+    aria-hidden="true">
     <BrandGlyph
       v-if="hasIcon && props.icon"
       class="provider-mark__glyph"
       :icon="props.icon"
-      @error="failed = true"
-    />
+      @error="failed = true" />
     <template v-else>{{ fallbackChar }}</template>
   </span>
 </template>

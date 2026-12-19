@@ -35,7 +35,7 @@ const emit = defineEmits<{ change: [card: RateCard | null] }>();
 const service = inject(graphServiceKey)!;
 
 const uid = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) =>
+  Array.from(crypto.getRandomValues(new Uint8Array(8)), n =>
     n.toString(16).padStart(2, "0"),
   ).join("");
 const copy = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -56,8 +56,10 @@ const holidays = ref<Record<string, string>>({});
 
 const calendarIds = computed(() => [
   ...new Set(
-    card.value?.overrides.flatMap((r) =>
-      r.mode === "replace" && r.when.excludeCalendarRef ? [r.when.excludeCalendarRef] : [],
+    card.value?.overrides.flatMap(r =>
+      r.mode === "replace" && r.when.excludeCalendarRef
+        ? [r.when.excludeCalendarRef]
+        : [],
     ) ?? [],
   ),
 ]);
@@ -65,7 +67,7 @@ const calendarIds = computed(() => [
 const hasTimeRules = computed(
   () =>
     card.value?.overrides.some(
-      (r) =>
+      r =>
         r.mode === "replace" &&
         (!!r.when.windows?.length ||
           !!r.when.weekdays?.length ||
@@ -77,7 +79,7 @@ const hasTimeRules = computed(
 const hasQualityOrRegionRules = computed(
   () =>
     card.value?.overrides.some(
-      (r) => r.mode === "replace" && (!!r.when.quality || !!r.when.region),
+      r => r.mode === "replace" && (!!r.when.quality || !!r.when.region),
     ) ?? false,
 );
 
@@ -111,7 +113,7 @@ const overagePolicyOptions: RichSelectOption[] = [
   { value: "charge", label: "按量计费" },
 ];
 const chargeLineOptions = computed<RichSelectOption[]>(() =>
-  (card.value?.chargeLines ?? []).map((l) => ({
+  (card.value?.chargeLines ?? []).map(l => ({
     value: l.lineId,
     label: moneyMeters[l.meter] ?? l.meter,
   })),
@@ -126,7 +128,9 @@ const isSubscription = computed(
 
 function toggleDay(rule: Extract<RateRule, { mode: "replace" }>, day: number) {
   const selected = rule.when.weekdays ?? [];
-  const next = selected.includes(day) ? selected.filter((n) => n !== day) : [...selected, day];
+  const next = selected.includes(day)
+    ? selected.filter(n => n !== day)
+    : [...selected, day];
   rule.when.weekdays = next.length ? next : undefined;
   publish();
 }
@@ -161,7 +165,7 @@ watch(
 );
 watch(
   () => props.value,
-  (v) => {
+  v => {
     card.value = v ? copy(v) : null;
     result.value = null;
     trial++;
@@ -171,8 +175,8 @@ watch(
 
 const meters = computed(() => [
   ...new Set([
-    ...(card.value?.chargeLines.map((l) => l.meter) ?? []),
-    ...(card.value?.overrides.flatMap((r) =>
+    ...(card.value?.chargeLines.map(l => l.meter) ?? []),
+    ...(card.value?.overrides.flatMap(r =>
       r.mode === "replace" && r.when.meter ? [r.when.meter] : [],
     ) ?? []),
   ]),
@@ -208,7 +212,13 @@ function publish() {
   const candidate = copy(card.value);
   for (const rule of candidate.overrides) {
     if (rule.mode !== "replace") continue;
-    for (const field of ["meter", "region", "quality", "timeZone", "excludeCalendarRef"] as const) {
+    for (const field of [
+      "meter",
+      "region",
+      "quality",
+      "timeZone",
+      "excludeCalendarRef",
+    ] as const) {
       if (rule.when[field] === "") delete rule.when[field];
     }
   }
@@ -224,7 +234,7 @@ function dateInput(s?: string | null) {
 }
 
 function setTime(field: "effectiveFrom" | "effectiveUntil", s: string) {
-  update((c) => {
+  update(c => {
     if (s) c[field] = new Date(s).toISOString();
     else delete c[field];
   });
@@ -243,7 +253,7 @@ function initialize() {
 }
 
 function addRule(mode: "replace" | "graduated") {
-  update((c) => {
+  update(c => {
     const line = c.chargeLines[0];
     if (!line) return;
     c.overrides.push(
@@ -276,8 +286,8 @@ function number(e: Event) {
 const val = (e: Event) => (e.target as HTMLInputElement).value;
 
 function removeLine(id: string) {
-  update((c) => {
-    c.chargeLines = c.chargeLines.filter((l) => l.lineId !== id);
+  update(c => {
+    c.chargeLines = c.chargeLines.filter(l => l.lineId !== id);
     c.overrides = c.overrides.flatMap((r): RateRule[] => {
       if (r.mode === "graduated") return r.lineId === id ? [] : [r];
       delete r.setAmounts[id];
@@ -348,15 +358,18 @@ async function estimate() {
       card
         ? `${card.currency} · ${card.chargeLines.length} 条收费行${card.overrides.length ? ` · ${card.overrides.length} 条规则` : ''}`
         : '支持阶梯、峰谷时段、订阅权益与试算'
-    "
-  >
+    ">
     <div class="rate-card-body">
       <div v-if="!card" class="rate-card-empty">
         <p class="setting-hint">
           当前仅使用基础 token
           单价。如需配置按张、按次、峰谷时段、阶梯单价或订阅包含额度，可新建条件价卡。
         </p>
-        <button :disabled="readonly" type="button" class="outline-action" @click="initialize">
+        <button
+          :disabled="readonly"
+          type="button"
+          class="outline-action"
+          @click="initialize">
           <AppIcon name="plus" :size="14" /> 新建条件价卡
         </button>
       </div>
@@ -377,24 +390,21 @@ async function estimate() {
                       access: ($event || undefined) as 'api' | 'subscription' | undefined,
                     };
                     publish();
-                  "
-                />
+                  " />
               </ConfigField>
               <ConfigField label="价卡币种">
                 <input
                   v-model.trim="card.currency"
                   maxlength="3"
                   list="price-currencies"
-                  @change="publish"
-                />
+                  @change="publish" />
               </ConfigField>
             </div>
             <button
               v-if="resettable"
               type="button"
               class="link-action"
-              @click="emit('change', null)"
-            >
+              @click="emit('change', null)">
               恢复继承
             </button>
           </div>
@@ -404,23 +414,20 @@ async function estimate() {
             variant="inline"
             title="生效时间与价卡标识"
             :default-open="!!card.effectiveFrom || !!card.effectiveUntil"
-            :summary="card.effectiveFrom || card.effectiveUntil ? '已限时' : '长期有效'"
-          >
+            :summary="card.effectiveFrom || card.effectiveUntil ? '已限时' : '长期有效'">
             <div class="nested-advanced-body">
               <div class="editor-two-col">
                 <ConfigField label="生效时间">
                   <input
                     type="datetime-local"
                     :value="dateInput(card.effectiveFrom)"
-                    @change="setTime('effectiveFrom', val($event))"
-                  />
+                    @change="setTime('effectiveFrom', val($event))" />
                 </ConfigField>
                 <ConfigField label="截至时间">
                   <input
                     type="datetime-local"
                     :value="dateInput(card.effectiveUntil)"
-                    @change="setTime('effectiveUntil', val($event))"
-                  />
+                    @change="setTime('effectiveUntil', val($event))" />
                 </ConfigField>
               </div>
               <small class="setting-hint">价卡 ID：{{ card.rateCardId }}</small>
@@ -433,20 +440,21 @@ async function estimate() {
               <button
                 type="button"
                 class="outline-action compact-btn"
-                @click="update((c) => c.chargeLines.push(newLine()))"
-              >
+                @click="update(c => c.chargeLines.push(newLine()))">
                 <AppIcon name="plus" :size="13" /> 添加收费行
               </button>
             </div>
 
-            <div v-for="line in card.chargeLines" :key="line.lineId" class="rate-line-card">
+            <div
+              v-for="line in card.chargeLines"
+              :key="line.lineId"
+              class="rate-line-card">
               <div class="rate-row">
                 <ConfigField label="计量项">
                   <input
                     v-model.trim="line.meter"
                     list="rate-meter-options"
-                    @change="onMeterChange(line)"
-                  />
+                    @change="onMeterChange(line)" />
                 </ConfigField>
                 <ConfigField label="金额" :unit="card.currency || 'USD'">
                   <input
@@ -456,16 +464,14 @@ async function estimate() {
                     @input="
                       line.amount = val($event) || null;
                       publish();
-                    "
-                  />
+                    " />
                 </ConfigField>
                 <ConfigField label="计费分母">
                   <input
                     v-model.number="line.per.quantity"
                     type="number"
                     min="1"
-                    @change="publish"
-                  />
+                    @change="publish" />
                 </ConfigField>
                 <ConfigField label="单位">
                   <input v-model.trim="line.per.unit" @change="publish" />
@@ -476,8 +482,7 @@ async function estimate() {
                   aria-label="移除计量项"
                   title="移除计量项"
                   :disabled="card.chargeLines.length === 1"
-                  @click="removeLine(line.lineId)"
-                >
+                  @click="removeLine(line.lineId)">
                   <AppIcon name="trash" :size="14" />
                 </button>
               </div>
@@ -491,8 +496,7 @@ async function estimate() {
                   line.rounding?.mode === 'ceil'
                     ? `向上取整 · 步长 ${line.rounding.step ?? 1}`
                     : '精确计量'
-                "
-              >
+                ">
                 <div class="rate-row nested-advanced-body">
                   <ConfigField label="取整">
                     <RichSelect
@@ -501,10 +505,11 @@ async function estimate() {
                       :disabled="readonly"
                       @select="
                         line.rounding =
-                          $event === 'ceil' ? { mode: 'ceil', step: 1 } : { mode: 'exact' };
+                          $event === 'ceil'
+                            ? { mode: 'ceil', step: 1 }
+                            : { mode: 'exact' };
                         publish();
-                      "
-                    />
+                      " />
                   </ConfigField>
                   <ConfigField v-if="line.rounding?.mode === 'ceil'" label="取整范围">
                     <RichSelect
@@ -512,18 +517,17 @@ async function estimate() {
                       :options="roundingScopeOptions"
                       :disabled="readonly"
                       @select="
-                        line.rounding.scope = $event === 'per-item' ? 'per-item' : 'total';
+                        line.rounding.scope =
+                          $event === 'per-item' ? 'per-item' : 'total';
                         publish();
-                      "
-                    />
+                      " />
                   </ConfigField>
                   <ConfigField v-if="line.rounding?.mode === 'ceil'" label="取整步长">
                     <input
                       v-model.number="line.rounding.step"
                       type="number"
                       min="1"
-                      @change="publish"
-                    />
+                      @change="publish" />
                   </ConfigField>
                 </div>
               </CollapsiblePanel>
@@ -531,7 +535,9 @@ async function estimate() {
           </div>
 
           <datalist id="rate-meter-options">
-            <option v-for="(name, key) in moneyMeters" :key="key" :value="key">{{ name }}</option>
+            <option v-for="(name, key) in moneyMeters" :key="key" :value="key">
+              {{ name }}
+            </option>
           </datalist>
 
           <div class="rate-subsection">
@@ -541,32 +547,33 @@ async function estimate() {
                 <button
                   type="button"
                   class="outline-action compact-btn"
-                  @click="addRule('replace')"
-                >
+                  @click="addRule('replace')">
                   <AppIcon name="plus" :size="13" /> 添加条件覆盖
                 </button>
                 <button
                   type="button"
                   class="outline-action compact-btn"
-                  @click="addRule('graduated')"
-                >
+                  @click="addRule('graduated')">
                   <AppIcon name="plus" :size="13" /> 添加累进阶梯
                 </button>
               </div>
             </div>
 
-            <div v-for="(rule, ri) in card.overrides" :key="rule.ruleId" class="rate-rule">
+            <div
+              v-for="(rule, ri) in card.overrides"
+              :key="rule.ruleId"
+              class="rate-rule">
               <div class="section-head-row">
                 <strong
-                  >{{ rule.mode === "replace" ? "条件覆盖" : "累进阶梯" }} {{ ri + 1 }}</strong
+                  >{{ rule.mode === "replace" ? "条件覆盖" : "累进阶梯" }}
+                  {{ ri + 1 }}</strong
                 >
                 <button
                   type="button"
                   class="icon-action-btn danger-text"
                   aria-label="移除规则"
                   title="移除规则"
-                  @click="update((c) => c.overrides.splice(ri, 1))"
-                >
+                  @click="update(c => c.overrides.splice(ri, 1))">
                   <AppIcon name="trash" :size="14" />
                 </button>
               </div>
@@ -578,15 +585,13 @@ async function estimate() {
                       :model-value="Object.keys(rule.setAmounts)[0] ?? ''"
                       :options="chargeLineOptions"
                       :disabled="readonly"
-                      @select="setTarget(rule, $event)"
-                    />
+                      @select="setTarget(rule, $event)" />
                   </ConfigField>
                   <ConfigField
                     v-for="id in Object.keys(rule.setAmounts)"
                     :key="id"
                     label="覆盖金额"
-                    :unit="card.currency || 'USD'"
-                  >
+                    :unit="card.currency || 'USD'">
                     <input
                       :value="rule.setAmounts[id] ?? ''"
                       inputmode="decimal"
@@ -594,29 +599,33 @@ async function estimate() {
                       @input="
                         rule.setAmounts[id] = val($event) || null;
                         publish();
-                      "
-                    />
+                      " />
                   </ConfigField>
                   <ConfigField label="质量">
                     <input
                       v-model.trim="rule.when.quality"
                       placeholder="例如 HD"
-                      @change="publish"
-                    />
+                      @change="publish" />
                   </ConfigField>
                   <ConfigField label="时区">
                     <input
                       v-model.trim="rule.when.timeZone"
                       placeholder="Asia/Shanghai"
-                      @change="publish"
-                    />
+                      @change="publish" />
                   </ConfigField>
                 </div>
 
                 <div class="time-windows-block">
-                  <div v-for="(win, wi) in rule.when.windows" :key="wi" class="window-row">
-                    <label>开始 <input v-model="win[0]" type="time" @change="publish" /></label>
-                    <label>结束 <input v-model="win[1]" type="time" @change="publish" /></label>
+                  <div
+                    v-for="(win, wi) in rule.when.windows"
+                    :key="wi"
+                    class="window-row">
+                    <label
+                      >开始 <input v-model="win[0]" type="time" @change="publish"
+                    /></label>
+                    <label
+                      >结束 <input v-model="win[1]" type="time" @change="publish"
+                    /></label>
                     <button
                       type="button"
                       class="icon-action-btn danger-text"
@@ -625,8 +634,7 @@ async function estimate() {
                       @click="
                         rule.when.windows!.splice(wi, 1);
                         publish();
-                      "
-                    >
+                      ">
                       <AppIcon name="trash" :size="14" />
                     </button>
                   </div>
@@ -636,8 +644,7 @@ async function estimate() {
                     @click="
                       (rule.when.windows ??= []).push(['09:00', '17:00']);
                       publish();
-                    "
-                  >
+                    ">
                     <AppIcon name="plus" :size="13" /> 添加时段
                   </button>
                 </div>
@@ -646,16 +653,14 @@ async function estimate() {
                   class="nested-advanced-box"
                   variant="inline"
                   title="更多匹配条件（用量阈值、地区、星期、排除日历）"
-                  :default-open="hasExtraRuleFilters(rule)"
-                >
+                  :default-open="hasExtraRuleFilters(rule)">
                   <div class="nested-advanced-body">
                     <div class="rate-row">
                       <ConfigField label="计量条件">
                         <input
                           v-model="rule.when.meter"
                           list="rate-meter-options"
-                          @change="publish"
-                        />
+                          @change="publish" />
                       </ConfigField>
                       <ConfigField label="大于">
                         <input
@@ -665,8 +670,7 @@ async function estimate() {
                           @change="
                             rule.when.above = number($event);
                             publish();
-                          "
-                        />
+                          " />
                       </ConfigField>
                       <ConfigField label="至少">
                         <input
@@ -676,22 +680,19 @@ async function estimate() {
                           @change="
                             rule.when.atLeast = number($event);
                             publish();
-                          "
-                        />
+                          " />
                       </ConfigField>
                       <ConfigField label="地区">
                         <input
                           v-model.trim="rule.when.region"
                           placeholder="不限"
-                          @change="publish"
-                        />
+                          @change="publish" />
                       </ConfigField>
                       <ConfigField label="排除日历">
                         <input
                           v-model.trim="rule.when.excludeCalendarRef"
                           placeholder="例如 cn-holidays"
-                          @change="publish"
-                        />
+                          @change="publish" />
                       </ConfigField>
                     </div>
                     <fieldset class="tag-field">
@@ -700,8 +701,7 @@ async function estimate() {
                         <input
                           type="checkbox"
                           :checked="rule.when.weekdays?.includes(di + 1)"
-                          @change="toggleDay(rule, di + 1)"
-                        />
+                          @change="toggleDay(rule, di + 1)" />
                         周{{ day }}
                       </label>
                     </fieldset>
@@ -718,10 +718,11 @@ async function estimate() {
                       :disabled="readonly"
                       @select="
                         rule.applyTo =
-                          $event === 'accountBillingCycle' ? 'accountBillingCycle' : undefined;
+                          $event === 'accountBillingCycle'
+                            ? 'accountBillingCycle'
+                            : undefined;
                         publish();
-                      "
-                    />
+                      " />
                   </ConfigField>
                   <ConfigField label="阶梯计量项">
                     <RichSelect
@@ -731,8 +732,7 @@ async function estimate() {
                       @select="
                         rule.lineId = $event;
                         publish();
-                      "
-                    />
+                      " />
                   </ConfigField>
                 </div>
 
@@ -745,8 +745,7 @@ async function estimate() {
                       @change="
                         band.upToInclusive = number($event) ?? null;
                         publish();
-                      "
-                    />
+                      " />
                   </ConfigField>
                   <ConfigField label="本档金额" :unit="card.currency || 'USD'">
                     <input
@@ -755,8 +754,7 @@ async function estimate() {
                       @input="
                         band.amount = val($event) || null;
                         publish();
-                      "
-                    />
+                      " />
                   </ConfigField>
                   <button
                     type="button"
@@ -767,8 +765,7 @@ async function estimate() {
                     @click="
                       rule.bands.splice(bi, 1);
                       publish();
-                    "
-                  >
+                    ">
                     <AppIcon name="trash" :size="14" />
                   </button>
                 </div>
@@ -778,8 +775,7 @@ async function estimate() {
                   @click="
                     rule.bands.push({ upToInclusive: null, amount: null });
                     publish();
-                  "
-                >
+                  ">
                   <AppIcon name="plus" :size="13" /> 添加档位
                 </button>
               </template>
@@ -795,16 +791,14 @@ async function estimate() {
               card.subscriptionFee || card.entitlements.length
                 ? `${card.entitlements.length} 项权益`
                 : '按量计费默认关闭'
-            "
-          >
+            ">
             <div class="nested-advanced-body">
               <div v-if="card.subscriptionFee" class="rate-row">
                 <ConfigField label="订阅固定费" :unit="card.currency || 'USD'">
                   <input
                     v-model.trim="card.subscriptionFee.amount"
                     inputmode="decimal"
-                    @input="publish"
-                  />
+                    @input="publish" />
                 </ConfigField>
                 <ConfigField label="收费周期">
                   <RichSelect
@@ -814,8 +808,7 @@ async function estimate() {
                     @select="
                       card.subscriptionFee.period = $event as 'month' | 'year';
                       publish();
-                    "
-                  />
+                    " />
                 </ConfigField>
                 <button
                   type="button"
@@ -825,8 +818,7 @@ async function estimate() {
                   @click="
                     delete card.subscriptionFee;
                     publish();
-                  "
-                >
+                  ">
                   <AppIcon name="trash" :size="14" />
                 </button>
               </div>
@@ -837,22 +829,23 @@ async function estimate() {
                 @click="
                   card.subscriptionFee = { amount: '0', period: 'month' };
                   publish();
-                "
-              >
+                ">
                 <AppIcon name="plus" :size="13" /> 添加订阅固定费
               </button>
 
               <div v-for="(ent, ei) in card.entitlements" :key="ei" class="rate-row">
                 <ConfigField label="权益计量项">
-                  <input v-model="ent.meter" list="rate-meter-options" @change="publish" />
+                  <input
+                    v-model="ent.meter"
+                    list="rate-meter-options"
+                    @change="publish" />
                 </ConfigField>
                 <ConfigField label="包含数量">
                   <input
                     v-model.number="ent.included.quantity"
                     type="number"
                     min="0"
-                    @change="publish"
-                  />
+                    @change="publish" />
                 </ConfigField>
                 <ConfigField label="单位">
                   <input v-model="ent.included.unit" @change="publish" />
@@ -867,8 +860,7 @@ async function estimate() {
                         ? { period: 'account-billing-month', timeZone: 'UTC' }
                         : undefined;
                       publish();
-                    "
-                  />
+                    " />
                 </ConfigField>
                 <ConfigField v-if="ent.reset" label="账期时区">
                   <input v-model.trim="ent.reset.timeZone" @change="publish" />
@@ -881,16 +873,14 @@ async function estimate() {
                     @select="
                       ent.overagePolicy = $event as 'block' | 'charge';
                       publish();
-                    "
-                  />
+                    " />
                 </ConfigField>
                 <button
                   type="button"
                   class="icon-action-btn danger-text"
                   aria-label="移除权益"
                   title="移除权益"
-                  @click="update((c) => c.entitlements.splice(ei, 1))"
-                >
+                  @click="update(c => c.entitlements.splice(ei, 1))">
                   <AppIcon name="trash" :size="14" />
                 </button>
               </div>
@@ -898,15 +888,14 @@ async function estimate() {
                 type="button"
                 class="outline-action compact-btn"
                 @click="
-                  update((c) =>
+                  update(c =>
                     c.entitlements.push({
                       meter: 'requests',
                       included: { quantity: 1, unit: 'request' },
                       overagePolicy: 'block',
                     }),
                   )
-                "
-              >
+                ">
                 <AppIcon name="plus" :size="13" /> 添加权益
               </button>
             </div>
@@ -920,8 +909,7 @@ async function estimate() {
               type="button"
               class="outline-action compact-btn"
               :disabled="busy"
-              @click="estimate"
-            >
+              @click="estimate">
               试算费用
             </button>
           </div>
@@ -936,67 +924,64 @@ async function estimate() {
                   if (number($event) === undefined) delete quantities[m];
                   else quantities[m] = number($event)!;
                   result = null;
-                "
-              />
+                " />
             </ConfigField>
             <ConfigField
               v-for="e in card.entitlements"
               :key="'rem-' + e.meter"
-              :label="'剩余额度 · ' + (moneyMeters[e.meter] ?? e.meter)"
-            >
+              :label="'剩余额度 · ' + (moneyMeters[e.meter] ?? e.meter)">
               <input
                 v-model.number="remaining[e.meter]"
                 type="number"
                 min="0"
-                @input="result = null"
-              />
+                @input="result = null" />
             </ConfigField>
-            <ConfigField v-for="id in calendarIds" :key="'cal-' + id" :label="id + ' · 排除日期'">
+            <ConfigField
+              v-for="id in calendarIds"
+              :key="'cal-' + id"
+              :label="id + ' · 排除日期'">
               <textarea
                 v-model="holidays[id]"
                 rows="2"
                 placeholder="YYYY-MM-DD，每行一个日期"
-                @input="result = null"
-              />
+                @input="result = null" />
             </ConfigField>
             <ConfigField
               v-for="m in card.chargeLines
-                .filter((l) =>
+                .filter(l =>
                   card!.overrides.some(
-                    (r) =>
+                    r =>
                       r.mode === 'graduated' &&
                       r.applyTo === 'accountBillingCycle' &&
                       r.lineId === l.lineId,
                   ),
                 )
-                .map((l) => l.meter)"
+                .map(l => l.meter)"
               :key="'prior-' + m"
-              :label="'账期已有用量 · ' + (moneyMeters[m] ?? m)"
-            >
+              :label="'账期已有用量 · ' + (moneyMeters[m] ?? m)">
               <input
                 :value="prior[m]"
                 type="number"
                 min="0"
                 @input="
-                  number($event) === undefined ? delete prior[m] : (prior[m] = number($event)!)
-                "
-              />
+                  number($event) === undefined
+                    ? delete prior[m]
+                    : (prior[m] = number($event)!)
+                " />
             </ConfigField>
             <ConfigField
               v-for="m in card.chargeLines
-                .filter((l) => l.rounding?.scope === 'per-item')
-                .map((l) => l.meter)"
+                .filter(l => l.rounding?.scope === 'per-item')
+                .map(l => l.meter)"
               :key="'item-' + m"
-              :label="'逐项用量 · ' + (moneyMeters[m] ?? m)"
-            >
+              :label="'逐项用量 · ' + (moneyMeters[m] ?? m)">
               <input v-model="itemQuantities[m]" placeholder="逗号分隔，如 1, 2, 3" />
             </ConfigField>
             <CollapsiblePanel
               class="trial-extra-conditions"
               variant="inline"
               title="试算上下文（时间、质量、地区）"
-              :default-open="hasTimeRules || hasQualityOrRegionRules"
-            >
+              :default-open="hasTimeRules || hasQualityOrRegionRules">
               <div class="rate-row trial-extra-body">
                 <ConfigField label="计费时间">
                   <input v-model="when" type="datetime-local" @change="result = null" />
@@ -1021,7 +1006,10 @@ async function estimate() {
             </div>
             <ul class="trial-result-lines">
               <li v-for="l in result.lines" :key="l.lineId">
-                <span>{{ moneyMeters[l.meter] ?? l.meter }} · {{ l.quantity ?? "未知用量" }}</span>
+                <span
+                  >{{ moneyMeters[l.meter] ?? l.meter }} ·
+                  {{ l.quantity ?? "未知用量" }}</span
+                >
                 <strong>{{ l.amount ?? "未知金额" }} {{ result.currency }}</strong>
                 <small v-if="l.rules.length">命中 {{ l.rules.join("、") }}</small>
               </li>

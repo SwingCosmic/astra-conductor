@@ -126,7 +126,8 @@ export async function readNativeChat(
   registry: ProtocolRegistry = protocolRegistry,
 ): Promise<ParsedNativeChat> {
   if (
-    request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json"
+    request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+    "application/json"
   ) {
     throw invalidNative("原生聊天接口需要 JSON 请求");
   }
@@ -151,7 +152,11 @@ export async function readNativeChat(
   });
   // A version header belongs to one family; another family's header cannot describe this entry.
   for (const other of registry.nativeFamilies()) {
-    if (other !== entry.family && other.versionHeader && request.headers.has(other.versionHeader)) {
+    if (
+      other !== entry.family &&
+      other.versionHeader &&
+      request.headers.has(other.versionHeader)
+    ) {
       throw invalidNative("协议版本与当前绑定不符");
     }
   }
@@ -208,7 +213,9 @@ export function prepareNativeChat(
     upstreamModelId: prepared.plan.upstreamModelId,
     method: "POST" as const,
     contentType: "application/json",
-    responseTypes: parsed.stream ? ["text/event-stream", "application/json"] : ["application/json"],
+    responseTypes: parsed.stream
+      ? ["text/event-stream", "application/json"]
+      : ["application/json"],
     bytes,
   });
 }

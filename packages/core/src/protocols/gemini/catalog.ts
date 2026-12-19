@@ -12,7 +12,9 @@ import type { FamilyCatalogProtocol } from "../types.js";
 function parseGeminiModel(value: unknown): DiscoveredModel {
   const m = catalogRecord(value);
   const rawName = catalogLabel(m.name ?? m.id) ?? invalidCatalog();
-  const normalizedId = rawName.startsWith("models/") ? rawName.slice("models/".length) : rawName;
+  const normalizedId = rawName.startsWith("models/")
+    ? rawName.slice("models/".length)
+    : rawName;
   const modelId = catalogLabel(normalizedId) ?? invalidCatalog();
   const facts: Partial<ModelFacts> = {};
   if (
@@ -69,7 +71,7 @@ export const geminiCatalog: FamilyCatalogProtocol = {
   source: "gemini",
   family: "gemini",
   maxBytes: 4 * 1024 * 1024,
-  page: (cursor) => {
+  page: cursor => {
     const query: Record<string, string> = cursor ? { pageToken: cursor } : {};
     return { relativePath: "models", query };
   },

@@ -9,7 +9,9 @@ import type { ProviderOfferingModelPolicy } from "../model-policy.js";
 export const codexRouteConfig: OfferingRouteConfig = {
   mode: "fixed",
   allowedProtocols: ["openai-responses"],
-  defaults: [{ protocol: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex" }],
+  defaults: [
+    { protocol: "openai-responses", baseUrl: "https://chatgpt.com/backend-api/codex" },
+  ],
 };
 
 export const openAiApiKeyRouteConfig: OfferingRouteConfig = {
@@ -33,7 +35,11 @@ export const codexModelPolicy: ProviderOfferingModelPolicy = {
   catalogMode: "vendor",
 
   transformModelFacts(facts, { operation, protocol }) {
-    if (operation !== "chat" || protocol !== "openai-responses" || facts.reasoningOutputMode) {
+    if (
+      operation !== "chat" ||
+      protocol !== "openai-responses" ||
+      facts.reasoningOutputMode
+    ) {
       return facts;
     }
     return { ...facts, reasoningOutputMode: "summary" };
@@ -51,8 +57,8 @@ export const codexModelPolicy: ProviderOfferingModelPolicy = {
     const items = data.models ?? data.data;
     if (!Array.isArray(items)) return { ...page, entries: null };
     const entries = items
-      .filter((entry) => record(entry).visibility !== "hide")
-      .map((entry) => {
+      .filter(entry => record(entry).visibility !== "hide")
+      .map(entry => {
         const item = record(entry);
         return {
           ...item,
@@ -68,7 +74,10 @@ export const codexModelPolicy: ProviderOfferingModelPolicy = {
       plan.parameters.temperature != null ||
       plan.parameters.topP != null
     ) {
-      throw new AppError("validation", "Codex 订阅接口不接受最大输出 token、温度或 top P");
+      throw new AppError(
+        "validation",
+        "Codex 订阅接口不接受最大输出 token、温度或 top P",
+      );
     }
     const forbiddenFields = [
       ...new Set([
@@ -98,11 +107,14 @@ export const codexModelPolicy: ProviderOfferingModelPolicy = {
 
   transformProtocolRequest(draft) {
     if (
-      ["max_output_tokens", "temperature", "top_p"].some((field) =>
+      ["max_output_tokens", "temperature", "top_p"].some(field =>
         Object.hasOwn(draft.body, field),
       )
     ) {
-      throw new AppError("validation", "Codex 订阅接口不接受最大输出 token、温度或 top P");
+      throw new AppError(
+        "validation",
+        "Codex 订阅接口不接受最大输出 token、温度或 top P",
+      );
     }
     const instructions =
       typeof draft.body.instructions === "string" && draft.body.instructions.trim()
@@ -141,7 +153,11 @@ export const openAiApiKeyModelPolicy: ProviderOfferingModelPolicy = {
   routeConfig: openAiApiKeyRouteConfig,
 
   transformModelFacts(facts, { operation, protocol }) {
-    if (operation !== "chat" || protocol !== "openai-responses" || facts.reasoningOutputMode) {
+    if (
+      operation !== "chat" ||
+      protocol !== "openai-responses" ||
+      facts.reasoningOutputMode
+    ) {
       return facts;
     }
     if (facts.reasoningMode === "effort" || facts.reasoningMode === "native-state") {
@@ -155,8 +171,15 @@ export const openAiApiKeyModelPolicy: ProviderOfferingModelPolicy = {
     if (ctx.exactVendorPreset && !ctx.exactVendorPreset.operations.includes("chat")) {
       return { state: "disabled", reason: "该官方型号属于其他操作" };
     }
-    if (!ctx.manual && !ctx.exactVendorPreset && !ctx.remoteOperations?.includes("chat")) {
-      return { state: "disabled", reason: "目录仅返回型号 ID，请在此账号和端点手工确认聊天用途" };
+    if (
+      !ctx.manual &&
+      !ctx.exactVendorPreset &&
+      !ctx.remoteOperations?.includes("chat")
+    ) {
+      return {
+        state: "disabled",
+        reason: "目录仅返回型号 ID，请在此账号和端点手工确认聊天用途",
+      };
     }
     return availability;
   },

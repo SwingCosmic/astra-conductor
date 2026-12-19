@@ -32,7 +32,9 @@ describe("resolveEffectiveThinking", () => {
   });
 
   it("lets the user override win, including an explicitly empty effort", () => {
-    expect(resolveEffectiveThinking(endpoint(), { thinkingEnabled: false, effort: null })).toEqual({
+    expect(
+      resolveEffectiveThinking(endpoint(), { thinkingEnabled: false, effort: null }),
+    ).toEqual({
       thinkingEnabled: false,
       effort: null,
     });
@@ -40,7 +42,9 @@ describe("resolveEffectiveThinking", () => {
       thinkingEnabled: true,
       effort: "high",
     });
-    expect(resolveEffectiveThinking(endpoint(), { thinkingEnabled: true, effort: null })).toEqual({
+    expect(
+      resolveEffectiveThinking(endpoint(), { thinkingEnabled: true, effort: null }),
+    ).toEqual({
       thinkingEnabled: true,
       effort: null,
     });
@@ -58,7 +62,9 @@ describe("resolveEffectiveThinking", () => {
       effort: null,
     });
     expect(
-      resolveEffectiveThinking(endpoint({ reasoningMode: "native-state" }), { effort: "high" }),
+      resolveEffectiveThinking(endpoint({ reasoningMode: "native-state" }), {
+        effort: "high",
+      }),
     ).toEqual({
       thinkingEnabled: true,
       effort: null,

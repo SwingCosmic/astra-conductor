@@ -49,7 +49,9 @@ export function resolveAccountDisplay(
   const display = account.displayName.trim();
   const hasName = isConnection
     ? Boolean(display) && display !== masked && display !== LEGACY_API_KEY_PLACEHOLDER
-    : account.publicMetadata?.customDisplayName === true && Boolean(display) && display !== masked;
+    : account.publicMetadata?.customDisplayName === true &&
+      Boolean(display) &&
+      display !== masked;
   if (hasName) {
     return {
       primary: display,
@@ -69,7 +71,10 @@ export function preserveCustomDisplayName(
   incomingDisplayName: string,
   incomingMetadata: PublicMetadata,
 ): { displayName: string; publicMetadata: PublicMetadata } {
-  if (existing?.publicMetadata?.customDisplayName === true && existing.displayName.trim()) {
+  if (
+    existing?.publicMetadata?.customDisplayName === true &&
+    existing.displayName.trim()
+  ) {
     return {
       displayName: existing.displayName,
       publicMetadata: { ...incomingMetadata, customDisplayName: true },

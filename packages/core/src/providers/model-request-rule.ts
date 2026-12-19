@@ -42,9 +42,14 @@ const topLevelReservedKeys = new Set([
   "store",
 ]);
 
-function isPlainJsonObject(value: JsonValue | undefined): value is Record<string, JsonValue> {
+function isPlainJsonObject(
+  value: JsonValue | undefined,
+): value is Record<string, JsonValue> {
   return (
-    value !== null && value !== undefined && typeof value === "object" && !Array.isArray(value)
+    value !== null &&
+    value !== undefined &&
+    typeof value === "object" &&
+    !Array.isArray(value)
   );
 }
 
@@ -85,7 +90,9 @@ export function mergeRuleBodies(
       throw new AppError("validation", "请求规则字段类型冲突：" + key);
     }
     result[key] =
-      isPlainJsonObject(old) && isPlainJsonObject(value) ? mergeRuleBodies(old, value) : value;
+      isPlainJsonObject(old) && isPlainJsonObject(value)
+        ? mergeRuleBodies(old, value)
+        : value;
   }
   return result;
 }
@@ -138,10 +145,10 @@ export const applyUserRuleDefaults: PolicyTransform<RequestPlan, RequestPlanCont
 };
 
 /** Step 2z: Apply user aliases, modelTemplate, target checks, and consumedParameters. */
-export const applyUserAliasesAndTemplate: PolicyTransform<RequestPlan, RequestPlanContext> = (
-  plan,
-  context,
-) => {
+export const applyUserAliasesAndTemplate: PolicyTransform<
+  RequestPlan,
+  RequestPlanContext
+> = (plan, context) => {
   const { rule } = resolveEffectiveModelRule(plan.localModelId, context.requestRule);
   if (!rule) return plan;
 
@@ -155,20 +162,27 @@ export const applyUserAliasesAndTemplate: PolicyTransform<RequestPlan, RequestPl
 
   if (rule.modelTemplate) {
     const window = rule.windowLabels?.[String(plan.parameters.contextWindow)];
-    id = rule.modelTemplate.replace(/\{(model|effort|windowLabel)\}/g, (_match, key: string) => {
-      const value =
-        key === "model"
-          ? id
-          : key === "effort"
-            ? plan.chat?.thinkingActive && plan.parameters.effort
-            : window;
-      if (!value) throw new AppError("validation", "模型名称模板缺少有效参数：" + key);
-      return value;
-    });
+    id = rule.modelTemplate.replace(
+      /\{(model|effort|windowLabel)\}/g,
+      (_match, key: string) => {
+        const value =
+          key === "model"
+            ? id
+            : key === "effort"
+              ? plan.chat?.thinkingActive && plan.parameters.effort
+              : window;
+        if (!value) throw new AppError("validation", "模型名称模板缺少有效参数：" + key);
+        return value;
+      },
+    );
     if (!rule.targets?.includes(id)) {
       throw new AppError("validation", "请求映射目标不在已登记的型号中");
     }
-  } else if (id !== plan.upstreamModelId && rule.targets?.length && !rule.targets.includes(id)) {
+  } else if (
+    id !== plan.upstreamModelId &&
+    rule.targets?.length &&
+    !rule.targets.includes(id)
+  ) {
     throw new AppError("validation", "请求映射目标不在已登记的型号中");
   }
 
@@ -187,12 +201,18 @@ export const applyUserAliasesAndTemplate: PolicyTransform<RequestPlan, RequestPl
 };
 
 /** Step 3z: Merge familyPolicy.body -> endpoint rule.body -> byModel.body and extension headers. */
-export const applyUserExtensions: PolicyTransform<ProtocolRequestDraft, ProtocolRequestContext> = (
-  draft,
-  context,
-) => {
-  const { rule } = resolveEffectiveModelRule(context.plan.localModelId, context.requestRule);
-  const combinedExtensions = mergeRuleBodies(context.route.familyPolicy?.body, rule?.body);
+export const applyUserExtensions: PolicyTransform<
+  ProtocolRequestDraft,
+  ProtocolRequestContext
+> = (draft, context) => {
+  const { rule } = resolveEffectiveModelRule(
+    context.plan.localModelId,
+    context.requestRule,
+  );
+  const combinedExtensions = mergeRuleBodies(
+    context.route.familyPolicy?.body,
+    rule?.body,
+  );
   const nextBody = Object.keys(combinedExtensions).length
     ? mergeModelExtensions(draft.body, combinedExtensions, 0)
     : draft.body;
@@ -207,7 +227,8 @@ export const applyUserExtensions: PolicyTransform<ProtocolRequestDraft, Protocol
     }
     nextHeaders[name] = value;
   }
-  nextHeaders.accept = nextBody.stream === true ? "text/event-stream" : "application/json";
+  nextHeaders.accept =
+    nextBody.stream === true ? "text/event-stream" : "application/json";
 
   return {
     ...draft,
@@ -229,7 +250,9 @@ export interface CompileModelRequestPlanInput {
 }
 
 /** Step 1 + Step 2: Compile a RequestPlan via the deterministic policy transform chain. */
-export function compileModelRequestPlan(input: CompileModelRequestPlanInput): RequestPlan {
+export function compileModelRequestPlan(
+  input: CompileModelRequestPlanInput,
+): RequestPlan {
   const facts = input.facts ?? {};
   const basePlan = buildBaseRequestPlan(
     input.localModelId,
@@ -249,7 +272,7 @@ export function compileModelRequestPlan(input: CompileModelRequestPlanInput): Re
 
   const transforms: (PolicyTransform<RequestPlan, RequestPlanContext> | undefined)[] = [
     applyUserRuleDefaults,
-    ...(input.extraPolicies ?? []).map((p) => p.transformRequestPlan),
+    ...(input.extraPolicies ?? []).map(p => p.transformRequestPlan),
     input.policy?.transformRequestPlan,
     applyUserAliasesAndTemplate,
   ];
@@ -269,7 +292,8 @@ export function compileModelRequestPlan(input: CompileModelRequestPlanInput): Re
   }
 
   // The hint is dropped only when a policy already demands the endpoint's own off value.
-  const disable = protocolRegistry.findNativeChat(input.route.protocol)?.endpoint.nativeDisable;
+  const disable = protocolRegistry.findNativeChat(input.route.protocol)?.endpoint
+    .nativeDisable;
   const hasNativeThinkingDisable =
     disable !== undefined &&
     isDeepStrictEqual(compiled.constraints.requiredFields[disable.field], disable.value);
@@ -285,7 +309,9 @@ export function compileModelRequestPlan(input: CompileModelRequestPlanInput): Re
     });
   }
 
-  return warnings.length === compiled.warnings.length ? compiled : { ...compiled, warnings };
+  return warnings.length === compiled.warnings.length
+    ? compiled
+    : { ...compiled, warnings };
 }
 
 /** Legacy helper preserved for direct callers; pure static aliases no longer require targets. */

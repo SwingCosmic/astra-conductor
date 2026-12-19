@@ -23,7 +23,7 @@ async function ephemeralPort() {
     probe.listen(0, "127.0.0.1", ok);
   });
   const port = probe.address().port;
-  await new Promise((ok) => probe.close(ok));
+  await new Promise(ok => probe.close(ok));
   return port;
 }
 async function runPass(expected) {
@@ -33,13 +33,17 @@ async function runPass(expected) {
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(
     exe,
-    ["--remote-debugging-address=127.0.0.1", "--remote-debugging-port=" + port, "--disable-gpu"],
+    [
+      "--remote-debugging-address=127.0.0.1",
+      "--remote-debugging-port=" + port,
+      "--disable-gpu",
+    ],
     { env, windowsHide: true, stdio: "ignore" },
   );
   let exited = false;
   const finished = new Promise((ok, fail) => {
     child.once("error", fail);
-    child.once("exit", (code) => {
+    child.once("exit", code => {
       exited = true;
       ok(code);
     });
@@ -50,9 +54,11 @@ async function runPass(expected) {
     let page;
     while (!page && !exited && Date.now() < until) {
       const tabs = await fetch(base + "/json/list", { signal: AbortSignal.timeout(1000) })
-        .then((r) => r.json())
+        .then(r => r.json())
         .catch(() => []);
-      page = tabs.find((t) => t.type === "page" && t.url.startsWith("graph-agent-app://app"));
+      page = tabs.find(
+        t => t.type === "page" && t.url.startsWith("graph-agent-app://app"),
+      );
       if (!page) await wait(150);
     }
     assert(page, "Packaged application did not load its renderer");
@@ -73,7 +79,9 @@ async function runPass(expected) {
           const exception = r.result?.exceptionDetails;
           if (exception || r.error)
             fail(
-              new Error(exception?.exception?.description ?? exception?.text ?? r.error.message),
+              new Error(
+                exception?.exception?.description ?? exception?.text ?? r.error.message,
+              ),
             );
           else ok(r.result?.result?.value);
         };

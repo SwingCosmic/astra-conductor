@@ -23,10 +23,14 @@ function invalid(): never {
   throw new ContractValidationError("Invalid request body");
 }
 
-async function body(context: Context, keys?: readonly string[]): Promise<Record<string, unknown>> {
+async function body(
+  context: Context,
+  keys?: readonly string[],
+): Promise<Record<string, unknown>> {
   const text = await context.req.text();
   if (!text) return {};
-  if (!/^application\/json(?:\s*;|$)/i.test(context.req.header("content-type") ?? "")) invalid();
+  if (!/^application\/json(?:\s*;|$)/i.test(context.req.header("content-type") ?? ""))
+    invalid();
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -35,7 +39,7 @@ async function body(context: Context, keys?: readonly string[]): Promise<Record<
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) invalid();
   const record = value as Record<string, unknown>;
-  if (keys && Object.keys(record).some((key) => !keys.includes(key))) invalid();
+  if (keys && Object.keys(record).some(key => !keys.includes(key))) invalid();
   return record;
 }
 
@@ -47,11 +51,15 @@ export function createHonoApp(runtime: PolyQuotaRuntime): Hono {
     "*",
     bodyLimit({
       maxSize: 65_536,
-      onError: (c) =>
+      onError: c =>
         c.json(
           {
             ok: false,
-            error: { code: "validation", message: "Request body is too large", retryable: false },
+            error: {
+              code: "validation",
+              message: "Request body is too large",
+              retryable: false,
+            },
           },
           400,
         ),
@@ -63,7 +71,11 @@ export function createHonoApp(runtime: PolyQuotaRuntime): Hono {
       return c.json(
         {
           ok: false,
-          error: { code: "service-unavailable", message: "服务正在停止", retryable: true },
+          error: {
+            code: "service-unavailable",
+            message: "服务正在停止",
+            retryable: true,
+          },
         },
         503,
       );
@@ -73,9 +85,12 @@ export function createHonoApp(runtime: PolyQuotaRuntime): Hono {
     const converted = publicError(error);
     return c.json({ ok: false, error: converted }, errorStatus(converted));
   });
-  app.notFound((c) =>
+  app.notFound(c =>
     c.json(
-      { ok: false, error: { code: "not-found", message: "接口不存在", retryable: false } },
+      {
+        ok: false,
+        error: { code: "not-found", message: "接口不存在", retryable: false },
+      },
       404,
     ),
   );
@@ -84,7 +99,7 @@ export function createHonoApp(runtime: PolyQuotaRuntime): Hono {
     path: string,
     operation: (c: Context) => unknown | Promise<unknown>,
   ): void => {
-    productRoutes.on(method, path, async (c) => {
+    productRoutes.on(method, path, async c => {
       const value = await runtime.track(async () => {
         if (method === "GET") await body(c, []);
         return operation(c);
@@ -102,7 +117,7 @@ export function createHonoApp(runtime: PolyQuotaRuntime): Hono {
   const credentials = migrationHttpService(runtime.credentialSharing, runtime.providers);
   app.route("/", createCredentialRoutes(credentials, commonOptions));
   app.route("/", createAppearanceRoutes(runtime.appearance, { track: runtime.track }));
-  app.get("/api/v1/events", async (c) => {
+  app.get("/api/v1/events", async c => {
     await empty(c);
     return eventStream(runtime, c.req.raw.signal, true);
   });
@@ -113,35 +128,35 @@ export function createHonoApp(runtime: PolyQuotaRuntime): Hono {
     revision: service.getRevision(),
   }));
   route("GET", "/api/v1/host/capabilities", () => runtime.host.capabilities);
-  route("POST", "/api/v1/host/window/show", async (c) => {
+  route("POST", "/api/v1/host/window/show", async c => {
     await empty(c);
     if (!runtime.host.capabilities.desktop)
       throw new AppError("desktop-unavailable", "当前宿主不提供桌面窗口");
     runtime.host.showWindow();
   });
   route("GET", "/api/v1/polyquota/snapshot", () => service.getSnapshot());
-  route("POST", "/api/v1/polyquota/accounts/:accountId/refresh", async (c) => {
+  route("POST", "/api/v1/polyquota/accounts/:accountId/refresh", async c => {
     const accountId = parseAccountId(c.req.param("accountId"));
     await empty(c);
     return service.refreshAccount(accountId);
   });
-  route("POST", "/api/v1/polyquota/accounts/refresh-all", async (c) => {
+  route("POST", "/api/v1/polyquota/accounts/refresh-all", async c => {
     await empty(c);
     return service.refreshAll();
   });
-  route("GET", "/api/v1/polyquota/accounts/:accountId/plan-detail", (c) => {
+  route("GET", "/api/v1/polyquota/accounts/:accountId/plan-detail", c => {
     const accountId = parseAccountId(c.req.param("accountId"));
     return service.getUsagePlanDetail(accountId);
   });
-  route("POST", "/api/v1/polyquota/reset-credits/redeem", async (c) => {
+  route("POST", "/api/v1/polyquota/reset-credits/redeem", async c => {
     const request = parseRedeemResetCreditRequest(await body(c));
     return service.redeemResetCredit(request.accountId, request.redemption);
   });
-  route("POST", "/api/v1/polyquota/settings/save", async (c) =>
+  route("POST", "/api/v1/polyquota/settings/save", async c =>
     service.saveSettings(parseSettings(await body(c))),
   );
   route("GET", "/api/v1/polyquota/system-status", () => service.getSystemStatus());
-  route("POST", "/api/v1/notifications/:notificationId/acknowledge", async (c) => {
+  route("POST", "/api/v1/notifications/:notificationId/acknowledge", async c => {
     const id = parseSessionId(c.req.param("notificationId"));
     const { status } = await body(c, ["status"]);
     if (status !== "delivered" && status !== "failed" && status !== "denied") invalid();

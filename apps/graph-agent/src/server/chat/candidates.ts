@@ -73,7 +73,12 @@ export class ChatCandidates {
       }
     }
 
-    return { providerNameById, providerIconKeyById, providerCustomIconById, offeringNameByKey };
+    return {
+      providerNameById,
+      providerIconKeyById,
+      providerCustomIconById,
+      offeringNameByKey,
+    };
   }
   private projectModels(
     account: Account,
@@ -86,7 +91,7 @@ export class ChatCandidates {
   ) {
     const candidateModels: ChatCandidateModel[] = [];
     const { accountRows, offeringRows } = readModelRows(this.repo, account);
-    const catalogMap = new Map((catalog?.models ?? []).map((m) => [m.modelId, m]));
+    const catalogMap = new Map((catalog?.models ?? []).map(m => [m.modelId, m]));
     const allIds = new Set<string>(catalogMap.keys());
     for (const [id, row] of accountRows.entries()) {
       if (row.document.manual?.visibilityRef === vis) allIds.add(id);
@@ -159,8 +164,10 @@ export class ChatCandidates {
           effortLevels,
           defaultEffort,
           defaultThinkingEnabled,
-          contextWindow: entry.parameters.contextWindow ?? entry.fields.contextWindow.value,
-          maxOutputTokens: entry.parameters.maxOutputTokens ?? entry.fields.maxOutputTokens.value,
+          contextWindow:
+            entry.parameters.contextWindow ?? entry.fields.contextWindow.value,
+          maxOutputTokens:
+            entry.parameters.maxOutputTokens ?? entry.fields.maxOutputTokens.value,
           parameters: entry.parameters,
         });
       }
@@ -170,9 +177,10 @@ export class ChatCandidates {
       const matches = pack.byExactId.get(modelId) ?? [];
       const displayName =
         localRow?.document.displayName ??
-        [catModel?.displayName, matches.length === 1 ? matches[0]?.displayName : undefined].find(
-          (n) => n?.trim() && n !== modelId,
-        ) ??
+        [
+          catModel?.displayName,
+          matches.length === 1 ? matches[0]?.displayName : undefined,
+        ].find(n => n?.trim() && n !== modelId) ??
         modelDisplayName(modelId, pack.familyNames);
 
       const familyInfo = resolveModelFamilyInfo({
@@ -200,11 +208,15 @@ export class ChatCandidates {
     const pack = this.repo.activePack(state.active);
     const vis = this.options.visibilityRef();
     const visible = this.options.visible();
-    const { providerNameById, providerIconKeyById, providerCustomIconById, offeringNameByKey } =
-      await this.providerLabels();
+    const {
+      providerNameById,
+      providerIconKeyById,
+      providerCustomIconById,
+      offeringNameByKey,
+    } = await this.providerLabels();
     const accounts = this.options.storage.accounts
       .list()
-      .filter((a) => !visible || visible.has(a.id));
+      .filter(a => !visible || visible.has(a.id));
 
     const result: ChatCandidateAccount[] = [];
     for (const account of accounts) {
@@ -220,10 +232,12 @@ export class ChatCandidates {
 
       const access = this.bindings.access(account);
       const refresh =
-        mode === "manual-only" ? disabled("该接入点无远程目录接口，请手工登记模型") : access;
+        mode === "manual-only"
+          ? disabled("该接入点无远程目录接口，请手工登记模型")
+          : access;
       const display = resolveAccountDisplay(
         account,
-        isLocalKeyAccount(account, (id) => this.options.registry.findOffering(id)),
+        isLocalKeyAccount(account, id => this.options.registry.findOffering(id)),
       );
 
       const candidateModels =
@@ -235,7 +249,7 @@ export class ChatCandidates {
               this.bindings.availableEndpointsFor(
                 account,
                 routes,
-                new Set(real.map((r) => r.protocol)),
+                new Set(real.map(r => r.protocol)),
               ),
               vis,
               state,
@@ -252,7 +266,8 @@ export class ChatCandidates {
         providerTemplateKind: customIconMeta?.templateKind ?? null,
         offeringId: account.offeringId,
         offeringDisplayName:
-          offeringNameByKey.get(`${account.provider}:${account.offeringId}`) ?? account.offeringId,
+          offeringNameByKey.get(`${account.provider}:${account.offeringId}`) ??
+          account.offeringId,
         accountId: account.id,
         accountDisplayName: display.primary,
         discoveryMode: mode,

@@ -53,7 +53,11 @@ export function transferFixture() {
     tag: cipher.getAuthTag().toString("base64url"),
   };
   const bytes = Buffer.from(JSON.stringify(pack));
-  const keyCheckCipher = createCipheriv("aes-256-gcm", Buffer.alloc(32, 9), Buffer.alloc(12, 4));
+  const keyCheckCipher = createCipheriv(
+    "aes-256-gcm",
+    Buffer.alloc(32, 9),
+    Buffer.alloc(12, 4),
+  );
   keyCheckCipher.setAAD(
     Buffer.from(
       canonical([
@@ -101,7 +105,9 @@ describe("broker protocol formats", () => {
     ])
       expect(() => parseJson(Buffer.from(input))).toThrow();
     expect(() => parseJson(Buffer.from([0xc0, 0x80]))).toThrow();
-    expect(parseJson(Buffer.from('{"a":[1,"文😀",null]}'))).toEqual({ a: [1, "文😀", null] });
+    expect(parseJson(Buffer.from('{"a":[1,"文😀",null]}'))).toEqual({
+      a: [1, "文😀", null],
+    });
   });
   it("canonicalizes nested objects with UTF16 property order and safe integer restriction", () => {
     expect(canonical({ z: true, a: { "😀": 1, "\ufffd": 2 }, n: -0 })).toBe(
@@ -111,7 +117,9 @@ describe("broker protocol formats", () => {
   });
   it("authenticates identity, digest, parameters, key and transfer payload", () => {
     const f = transferFixture();
-    expect(unpackTransfer(f.bytes, f.migrationKey, f.versionBytes, f.version)).toEqual(f.snapshot);
+    expect(unpackTransfer(f.bytes, f.migrationKey, f.versionBytes, f.version)).toEqual(
+      f.snapshot,
+    );
     expect(() =>
       unpackTransfer(
         f.bytes,
@@ -121,7 +129,10 @@ describe("broker protocol formats", () => {
       ),
     ).toThrow();
     expect(() =>
-      unpackTransfer(f.bytes, f.migrationKey, f.versionBytes, { ...f.version, vaultId: "other" }),
+      unpackTransfer(f.bytes, f.migrationKey, f.versionBytes, {
+        ...f.version,
+        vaultId: "other",
+      }),
     ).toThrow();
     f.pack.header.cipher.tagLength = 96;
     const bytes = Buffer.from(JSON.stringify(f.pack));
@@ -136,6 +147,8 @@ describe("broker protocol formats", () => {
     );
     const corrupt = Buffer.from(f.bytes);
     corrupt[50] ^= 1;
-    expect(() => unpackTransfer(corrupt, f.migrationKey, f.versionBytes, f.version)).toThrow();
+    expect(() =>
+      unpackTransfer(corrupt, f.migrationKey, f.versionBytes, f.version),
+    ).toThrow();
   });
 });

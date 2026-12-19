@@ -75,7 +75,11 @@ export {
   createProviderContributions,
   customTemplatePolicies,
 } from "./contributions.js";
-export { deepSeekDescriptor, deepSeekModelPolicy, deepSeekRouteConfig } from "./deepseek/index.js";
+export {
+  deepSeekDescriptor,
+  deepSeekModelPolicy,
+  deepSeekRouteConfig,
+} from "./deepseek/index.js";
 export {
   codexModelPolicy,
   codexRouteConfig,

@@ -59,8 +59,18 @@ export class GraphModelService {
     this.catalog = new ModelCatalog(options, this.bindings);
     this.views = new ModelViews(options, this.bindings, this.catalog);
     this.candidates = new ChatCandidates(options, this.bindings, this.catalog);
-    this.endpoints = new ModelEndpointSelection(options, this.bindings, this.catalog, this.views);
-    this.matches = new OpenRouterMatches(options, this.bindings, this.catalog, this.views);
+    this.endpoints = new ModelEndpointSelection(
+      options,
+      this.bindings,
+      this.catalog,
+      this.views,
+    );
+    this.matches = new OpenRouterMatches(
+      options,
+      this.bindings,
+      this.catalog,
+      this.views,
+    );
     this.drafts = new ModelDrafts(
       options,
       this.bindings,
@@ -164,7 +174,10 @@ export class GraphModelService {
 
   estimateModelCost(input: EstimateModelCostRequest) {
     this.options.providers.assertContext(input);
-    return estimateCharge(parseRateCard(input.rateCard), parseBillingWorkload(input.workload));
+    return estimateCharge(
+      parseRateCard(input.rateCard),
+      parseBillingWorkload(input.workload),
+    );
   }
 
   assertContext(context: CommandContext) {
@@ -186,7 +199,11 @@ export class GraphModelService {
       throw new AppError("capability-unavailable", "所选端点暂不支持原生对话代理");
     }
     const protocol = sel.protocol;
-    const account = this.bindings.validateBoundSelection(input, sel, input.expectedBindingRevision);
+    const account = this.bindings.validateBoundSelection(
+      input,
+      sel,
+      input.expectedBindingRevision,
+    );
     const ep = endpoint(sel.protocol);
     if (ep.modelType !== "text-llm" || ep.operation !== "chat") {
       throw new AppError("capability-unavailable", "所选端点不支持文本对话");
@@ -197,8 +214,10 @@ export class GraphModelService {
     const real = this.bindings.realRoutes(account);
     const routes = this.bindings.catalogRoutes(account);
     const catalog = this.catalog.readAccountCatalog(account, routes);
-    const catModel = catalog?.models.find((m) => m.modelId === sel.modelId);
-    const localRow = this.repo.get(this.bindings.configKey(sel, account.offeringId, false));
+    const catModel = catalog?.models.find(m => m.modelId === sel.modelId);
+    const localRow = this.repo.get(
+      this.bindings.configKey(sel, account.offeringId, false),
+    );
     const commonRow = isPublicOffering(account.provider)
       ? this.repo.get(this.bindings.configKey(sel, account.offeringId, true))
       : undefined;
@@ -208,7 +227,7 @@ export class GraphModelService {
     const availableEndpoints = this.bindings.availableEndpointsFor(
       account,
       routes,
-      new Set(real.map((r) => r.protocol)),
+      new Set(real.map(r => r.protocol)),
     );
     const { support, evidence } = resolveEndpointSupport({
       modelId: sel.modelId,
@@ -224,7 +243,7 @@ export class GraphModelService {
       throw new AppError("capability-unavailable", "所选模型当前不可用于文本对话");
     }
 
-    if (!support.executableEndpoints.some((e) => e.protocol === sel.protocol)) {
+    if (!support.executableEndpoints.some(e => e.protocol === sel.protocol)) {
       throw new AppError("capability-unavailable", "当前端点未启用或缺少可执行连接");
     }
 
@@ -267,7 +286,10 @@ export class GraphModelService {
     const source = this.options.connectionProviders;
     const check = () => {
       const current = this.bindings.boundAccount(routeInput);
-      if (current.offeringId !== account.offeringId || identity(current) !== accountIdentity)
+      if (
+        current.offeringId !== account.offeringId ||
+        identity(current) !== accountIdentity
+      )
         settingsConflict();
     };
     return {

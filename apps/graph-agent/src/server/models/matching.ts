@@ -140,14 +140,20 @@ export function projectMatch(
     skipped: row.skipped.map(formatOpenRouterSkipped),
   };
   if (!types.includes(type)) return candidate;
-  const ep = input.selection.protocol ? modelEndpointDescriptor(input.selection.protocol) : null;
+  const ep = input.selection.protocol
+    ? modelEndpointDescriptor(input.selection.protocol)
+    : null;
   const primary = primaryModalities(type);
   for (const field of Object.keys(model.facts) as (keyof ModelFacts)[]) {
     const value = model.facts[field];
     if (value == null || field === "operations" || field === "vision") continue;
     const fieldLabel = factLabels[field] ?? field;
     if (factRole(type, field) !== "editable") {
-      candidate.skipped.push({ field, label: fieldLabel, reason: "不适用于当前模型类型" });
+      candidate.skipped.push({
+        field,
+        label: fieldLabel,
+        reason: "不适用于当前模型类型",
+      });
       continue;
     }
     if (field === "outputModalities" || field === "inputModalities") {
@@ -158,8 +164,12 @@ export function projectMatch(
           : ep
             ? [...ep.requiredInputs]
             : [primary.input];
-      if (!list.length || required.some((v) => !list.includes(v))) {
-        candidate.skipped.push({ field, label: fieldLabel, reason: "与当前输入输出组合不符" });
+      if (!list.length || required.some(v => !list.includes(v))) {
+        candidate.skipped.push({
+          field,
+          label: fieldLabel,
+          reason: "与当前输入输出组合不符",
+        });
         continue;
       }
       if (field === "outputModalities") {
@@ -167,7 +177,7 @@ export function projectMatch(
         candidate.changes.push({
           field,
           operation: "set",
-          value: [required[0], ...list.filter((v) => v !== required[0])],
+          value: [required[0], ...list.filter(v => v !== required[0])],
         });
         continue;
       }
@@ -178,7 +188,9 @@ export function projectMatch(
       value,
     } as OpenRouterCandidate["changes"][number]);
   }
-  for (const field of Object.keys(model.catalogParameters ?? {}) as (keyof ModelParameters)[]) {
+  for (const field of Object.keys(
+    model.catalogParameters ?? {},
+  ) as (keyof ModelParameters)[]) {
     const value = model.catalogParameters![field];
     const rule = entry.parameterTemplate.fields[field];
     if (
@@ -205,14 +217,17 @@ export function projectMatch(
   }
   const card = model.catalogRateCard;
   if (card) {
-    const lines = card.chargeLines.filter((line) => {
-      if (line.meter === "outputImageTokens") return input.operation === "image-generation";
+    const lines = card.chargeLines.filter(line => {
+      if (line.meter === "outputImageTokens")
+        return input.operation === "image-generation";
       if (line.meter === "inputImages")
-        return input.operation === "chat" && model.facts.inputModalities?.includes("image");
+        return (
+          input.operation === "chat" && model.facts.inputModalities?.includes("image")
+        );
       return true;
     });
-    const ids = new Set(lines.map((l) => l.lineId));
-    const overrides = card.overrides.flatMap((rule) => {
+    const ids = new Set(lines.map(l => l.lineId));
+    const overrides = card.overrides.flatMap(rule => {
       if (rule.mode !== "replace") return [];
       const setAmounts = Object.fromEntries(
         Object.entries(rule.setAmounts).filter(([key]) => ids.has(key)),
@@ -225,7 +240,10 @@ export function projectMatch(
         label: "图像计费项",
         reason: "不适用于当前操作",
       });
-    if (lines.length && (overrides.length || lines.length > candidate.priceChanges.length))
+    if (
+      lines.length &&
+      (overrides.length || lines.length > candidate.priceChanges.length)
+    )
       candidate.rateCard = { ...card, chargeLines: lines, overrides };
   }
   return candidate;
@@ -252,7 +270,7 @@ export function recordImport(
     update(
       "fact:" + c.field,
       !!candidate?.changes.some(
-        (x) =>
+        x =>
           x.field === c.field &&
           c.operation === "set" &&
           x.operation === "set" &&
@@ -263,7 +281,7 @@ export function recordImport(
     update(
       "parameter:" + c.field,
       !!candidate?.parameterChanges.some(
-        (x) =>
+        x =>
           x.field === c.field &&
           c.operation === "set" &&
           x.operation === "set" &&
@@ -274,7 +292,7 @@ export function recordImport(
     update(
       "price:" + plan + ":" + priceKey(c.key),
       !!candidate?.priceChanges.some(
-        (x) =>
+        x =>
           priceKey(x.key) === priceKey(c.key) &&
           x.operation === "set" &&
           c.operation === "set" &&
@@ -284,7 +302,9 @@ export function recordImport(
   if (input.rateCard !== undefined)
     update(
       "card:" + plan,
-      !!candidate?.rateCard && candidate.rateCard.rateCardId === input.rateCard?.rateCardId,
+      !!candidate?.rateCard &&
+        candidate.rateCard.rateCardId === input.rateCard?.rateCardId,
     );
-  if (layer.importSources && !Object.keys(layer.importSources).length) delete layer.importSources;
+  if (layer.importSources && !Object.keys(layer.importSources).length)
+    delete layer.importSources;
 }

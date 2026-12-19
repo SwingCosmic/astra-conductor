@@ -30,8 +30,9 @@ export default defineConfig({
         target: backend,
         changeOrigin: true,
         configure(proxy) {
-          proxy.on("proxyReq", (request) => {
-            if (request.hasHeader("origin")) request.setHeader("origin", new URL(backend).origin);
+          proxy.on("proxyReq", request => {
+            if (request.hasHeader("origin"))
+              request.setHeader("origin", new URL(backend).origin);
           });
         },
       },

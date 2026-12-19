@@ -1,7 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
 import type { ChatCandidatesSnapshot } from "@astra-conductor/contract/graph-agent";
 import type { HttpPort } from "@astra-conductor/core/internal";
-import { fixture, temporaryDirectory, cipher, prepareChat } from "../helpers/graph-server.js";
+import {
+  fixture,
+  temporaryDirectory,
+  cipher,
+  prepareChat,
+} from "../helpers/graph-server.js";
 async function createTestServer(fetchImpl: HttpPort["fetch"]) {
   const { app, command } = await fixture(await temporaryDirectory(), cipher(), {
     http: { fetch: fetchImpl },
@@ -28,8 +33,14 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
               routes: [
                 { protocol: "openai-responses", baseUrl: "https://multi.invalid/v1" },
                 { protocol: "anthropic-messages", baseUrl: "https://multi.invalid/v1" },
-                { protocol: "gemini-generate-content", baseUrl: "https://multi.invalid/v1beta" },
-                { protocol: "openai-images-generations", baseUrl: "https://multi.invalid/v1" },
+                {
+                  protocol: "gemini-generate-content",
+                  baseUrl: "https://multi.invalid/v1beta",
+                },
+                {
+                  protocol: "openai-images-generations",
+                  baseUrl: "https://multi.invalid/v1",
+                },
               ],
             },
           ],
@@ -61,9 +72,17 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
           expectedSettingsRevision: current.settingsRevision,
           selection: { providerId, accountId: accA.accountId, modelId: "shared-llm" },
           endpointSelection: {
-            endpoints: ["openai-responses", "anthropic-messages", "gemini-generate-content"],
+            endpoints: [
+              "openai-responses",
+              "anthropic-messages",
+              "gemini-generate-content",
+            ],
           },
-          change: { operation: "upsert", displayName: "Shared LLM", modelType: "text-llm" },
+          change: {
+            operation: "upsert",
+            displayName: "Shared LLM",
+            modelType: "text-llm",
+          },
         })
       ).status,
     ).toBe(200);
@@ -89,14 +108,14 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
 
     const body = (await candRes.json()).value as ChatCandidatesSnapshot;
     expect(body.accounts).toHaveLength(2);
-    const aView = body.accounts.find((a) => a.accountId === accA.accountId)!;
-    const bView = body.accounts.find((a) => a.accountId === accB.accountId)!;
+    const aView = body.accounts.find(a => a.accountId === accA.accountId)!;
+    const bView = body.accounts.find(a => a.accountId === accB.accountId)!;
 
     expect(aView.catalog.state).toBe("not-loaded");
-    expect(aView.models.map((m) => m.modelId)).toEqual(["shared-llm"]);
-    expect(bView.models.map((m) => m.modelId)).toEqual(["shared-llm"]);
+    expect(aView.models.map(m => m.modelId)).toEqual(["shared-llm"]);
+    expect(bView.models.map(m => m.modelId)).toEqual(["shared-llm"]);
     // Multi-endpoint text model exposes every registered native chat protocol; the image endpoint stays out.
-    expect(aView.models[0]!.endpoints.map((e) => e.protocol).sort()).toEqual([
+    expect(aView.models[0]!.endpoints.map(e => e.protocol).sort()).toEqual([
       "anthropic-messages",
       "gemini-generate-content",
       "openai-responses",
@@ -105,7 +124,7 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
 
   it("prepares Chat context, rejects out-of-range effort, enforces single-use X-GraphAgent-Prepare-Id, and ignores unrelated model edits during streaming", async () => {
     let releaseStream!: () => void;
-    const streamGate = new Promise<void>((r) => {
+    const streamGate = new Promise<void>(r => {
       releaseStream = r;
     });
     const receivedBodies: Record<string, unknown>[] = [];
@@ -141,7 +160,9 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
             {
               offeringId: "main",
               name: "Main",
-              routes: [{ protocol: "openai-chat", baseUrl: "https://chat-gw.invalid/v1" }],
+              routes: [
+                { protocol: "openai-chat", baseUrl: "https://chat-gw.invalid/v1" },
+              ],
             },
           ],
         })
@@ -158,14 +179,19 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
     expect(connRes.status).toBe(200);
     const conn = (await connRes.json()).value;
     let current = await snap();
-    const bindingRevision = current.accountCatalogs[0].endpoints[0].bindingRevision as string;
+    const bindingRevision = current.accountCatalogs[0].endpoints[0]
+      .bindingRevision as string;
     expect(
       (
         await command("/api/v1/graph-agent/models/entries/edit", {
           expectedSettingsRevision: current.settingsRevision,
           selection: { providerId, accountId: conn.accountId, modelId: "think-model" },
           endpointSelection: { endpoints: ["openai-chat"] },
-          change: { operation: "upsert", displayName: "Think Model", modelType: "text-llm" },
+          change: {
+            operation: "upsert",
+            displayName: "Think Model",
+            modelType: "text-llm",
+          },
         })
       ).status,
     ).toBe(200);
@@ -190,8 +216,16 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
       (
         await command("/api/v1/graph-agent/models/entries/edit", {
           expectedSettingsRevision: current.settingsRevision,
-          selection: { providerId, accountId: conn.accountId, modelId: "unrelated-model" },
-          change: { operation: "upsert", displayName: "Unrelated", modelType: "text-llm" },
+          selection: {
+            providerId,
+            accountId: conn.accountId,
+            modelId: "unrelated-model",
+          },
+          change: {
+            operation: "upsert",
+            displayName: "Unrelated",
+            modelType: "text-llm",
+          },
         })
       ).status,
     ).toBe(200);
@@ -236,17 +270,20 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
     expect(prep.prepareId).toBeTruthy();
 
     // Native proxy accepts ONLY X-GraphAgent-Prepare-Id and streams response
-    const streamRes = await app.request("/api/v1/graph-agent/proxy/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "X-GraphAgent-Prepare-Id": prep.prepareId!,
+    const streamRes = await app.request(
+      "/api/v1/graph-agent/proxy/openai/v1/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-GraphAgent-Prepare-Id": prep.prepareId!,
+        },
+        body: JSON.stringify({
+          ...prep.body,
+          stream: true,
+        }),
       },
-      body: JSON.stringify({
-        ...prep.body,
-        stream: true,
-      }),
-    });
+    );
     expect(streamRes.status).toBe(200);
     expect(receivedBodies[0]?.reasoning_effort).toBe("high");
 
@@ -254,7 +291,11 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
     await command("/api/v1/graph-agent/models/entries/edit", {
       expectedSettingsRevision: current.settingsRevision,
       selection: { providerId, accountId: conn.accountId, modelId: "unrelated-model" },
-      change: { operation: "upsert", displayName: "Unrelated Renamed", modelType: "text-llm" },
+      change: {
+        operation: "upsert",
+        displayName: "Unrelated Renamed",
+        modelType: "text-llm",
+      },
     });
 
     releaseStream();
@@ -289,7 +330,9 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
             {
               offeringId: "main",
               name: "Main",
-              routes: [{ protocol: "anthropic-messages", baseUrl: "https://relay.invalid/v1" }],
+              routes: [
+                { protocol: "anthropic-messages", baseUrl: "https://relay.invalid/v1" },
+              ],
             },
           ],
         })
@@ -306,7 +349,8 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
     expect(connRes.status).toBe(200);
     const accountId = (await connRes.json()).value.accountId as string;
     let current = await snap();
-    const bindingRevision = current.accountCatalogs[0].endpoints[0].bindingRevision as string;
+    const bindingRevision = current.accountCatalogs[0].endpoints[0]
+      .bindingRevision as string;
     for (const modelId of ["declared-llm", "undeclared-llm"]) {
       current = await snap();
       expect(
@@ -365,7 +409,8 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
   });
 
   it("lists Gemini GenerateContent endpoints and proxies them through the model-and-action path", async () => {
-    const received: { url: string; headers: Headers; body: Record<string, unknown> }[] = [];
+    const received: { url: string; headers: Headers; body: Record<string, unknown> }[] =
+      [];
     const candidate = {
       content: { parts: [{ text: "回答" }], role: "model" },
       index: 0,
@@ -374,7 +419,8 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
     const upstream = vi.fn<HttpPort["fetch"]>(async (url, init) => {
       const target = String(url);
       // The two actions differ in the case of their first letter after the stream prefix.
-      if (!/:(stream)?[gG]enerateContent/.test(target)) return Response.json({ models: [] });
+      if (!/:(stream)?[gG]enerateContent/.test(target))
+        return Response.json({ models: [] });
       received.push({
         url: target,
         headers: new Headers(init?.headers),
@@ -434,14 +480,19 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
       protocol: "gemini-generate-content" as const,
     };
     let current = await snap();
-    const bindingRevision = current.accountCatalogs[0].endpoints[0].bindingRevision as string;
+    const bindingRevision = current.accountCatalogs[0].endpoints[0]
+      .bindingRevision as string;
     expect(
       (
         await command("/api/v1/graph-agent/models/entries/edit", {
           expectedSettingsRevision: current.settingsRevision,
           selection,
           endpointSelection: { endpoints: ["gemini-generate-content"] },
-          change: { operation: "upsert", displayName: "Gemini Demo", modelType: "text-llm" },
+          change: {
+            operation: "upsert",
+            displayName: "Gemini Demo",
+            modelType: "text-llm",
+          },
         })
       ).status,
     ).toBe(200);
@@ -464,12 +515,13 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
     current = await snap();
 
     // Registering the protocol is enough for the endpoint to enter the Chat candidates.
-    const listed = (await (await app.request("/api/v1/graph-agent/models/chat-candidates")).json())
-      .value as ChatCandidatesSnapshot;
+    const listed = (
+      await (await app.request("/api/v1/graph-agent/models/chat-candidates")).json()
+    ).value as ChatCandidatesSnapshot;
     const listedEndpoints = listed.accounts
-      .find((a) => a.accountId === accountId)!
-      .models.find((m) => m.modelId === "gemini-demo")!.endpoints;
-    expect(listedEndpoints.map((e) => e.protocol)).toEqual(["gemini-generate-content"]);
+      .find(a => a.accountId === accountId)!
+      .models.find(m => m.modelId === "gemini-demo")!.endpoints;
+    expect(listedEndpoints.map(e => e.protocol)).toEqual(["gemini-generate-content"]);
 
     const input = {
       expectedSettingsRevision: current.settingsRevision,
@@ -493,7 +545,10 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
     const post = (path: string, body: unknown = sent, prepareId = prepared.prepareId!) =>
       app.request("/api/v1/graph-agent/proxy/gemini/v1beta/" + path, {
         method: "POST",
-        headers: { "content-type": "application/json", "X-GraphAgent-Prepare-Id": prepareId },
+        headers: {
+          "content-type": "application/json",
+          "X-GraphAgent-Prepare-Id": prepareId,
+        },
         body: JSON.stringify(body),
       });
     const local = "models/gemini-demo";
@@ -509,9 +564,9 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
     ] as const) {
       const rejected = await post(path, body);
       expect(rejected.status, path).toBe(400);
-      expect(((await rejected.json()) as { error: { message: string } }).error.message).toContain(
-        message,
-      );
+      expect(
+        ((await rejected.json()) as { error: { message: string } }).error.message,
+      ).toContain(message);
     }
     // No action at all never reaches the chat route.
     expect((await post("")).status).toBe(404);
@@ -525,11 +580,15 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
         "思考强度",
       ],
     ] as const) {
-      const rejected = await post(path, body, (await prepareChat(command, input)).prepareId);
-      expect(rejected.status, path).toBe(400);
-      expect(((await rejected.json()) as { error: { message: string } }).error.message).toContain(
-        message,
+      const rejected = await post(
+        path,
+        body,
+        (await prepareChat(command, input)).prepareId,
       );
+      expect(rejected.status, path).toBe(400);
+      expect(
+        ((await rejected.json()) as { error: { message: string } }).error.message,
+      ).toContain(message);
     }
     expect(received).toHaveLength(0);
 
@@ -549,14 +608,16 @@ describe("formal Chat mode candidates, prepare, and single-header native proxy",
     expect(single.status).toBe(200);
     expect(single.headers.get("content-type")).toBe("application/json");
     expect(await single.json()).toEqual({ candidates: [candidate] });
-    expect(received.map((r) => r.url)).toEqual([
+    expect(received.map(r => r.url)).toEqual([
       "https://relay.invalid/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
       "https://relay.invalid/v1beta/models/gemini-2.5-flash:generateContent",
     ]);
     for (const call of received) {
       expect(call.headers.get("x-goog-api-key")).toBe("sk-secret-do-not-leak");
       expect(call.headers.get("accept")).toContain(
-        call.url.includes("streamGenerateContent") ? "text/event-stream" : "application/json",
+        call.url.includes("streamGenerateContent")
+          ? "text/event-stream"
+          : "application/json",
       );
       expect(call.body).toEqual(sent);
     }

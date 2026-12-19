@@ -151,8 +151,10 @@ export class StartupUpgradeRunner<TActivated = unknown> {
   private readonly now: () => Date;
 
   constructor(private readonly plan: StartupUpgradePlan<TActivated>) {
-    this.targetBusinessVersion = plan.targetBusinessVersion ?? CURRENT_BUSINESS_DATA_VERSION;
-    this.targetCredentialVersion = plan.targetCredentialVersion ?? CURRENT_CREDENTIAL_DATA_VERSION;
+    this.targetBusinessVersion =
+      plan.targetBusinessVersion ?? CURRENT_BUSINESS_DATA_VERSION;
+    this.targetCredentialVersion =
+      plan.targetCredentialVersion ?? CURRENT_CREDENTIAL_DATA_VERSION;
     this.now = plan.now ?? (() => new Date());
   }
 
@@ -223,10 +225,14 @@ export class StartupUpgradeRunner<TActivated = unknown> {
       targetCredentialVersion: this.targetCredentialVersion,
       files: manifestFiles,
     };
-    writeFileSync(path.join(fullPath, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, {
-      encoding: "utf8",
-      mode: 0o600,
-    });
+    writeFileSync(
+      path.join(fullPath, "manifest.json"),
+      `${JSON.stringify(manifest, null, 2)}\n`,
+      {
+        encoding: "utf8",
+        mode: 0o600,
+      },
+    );
 
     return {
       backupDirName: name,
@@ -253,7 +259,9 @@ export class StartupUpgradeRunner<TActivated = unknown> {
     }
   }
 
-  async run(emitter: StartupUpgradeStatusEmitter): Promise<StartupUpgradeRunOutcome<TActivated>> {
+  async run(
+    emitter: StartupUpgradeStatusEmitter,
+  ): Promise<StartupUpgradeRunOutcome<TActivated>> {
     emitter.emit(this.buildStatus("initializing", 0, 0, ""), true);
 
     let probeResult: UpgradeProbeResult;
@@ -261,13 +269,19 @@ export class StartupUpgradeRunner<TActivated = unknown> {
       probeResult = await this.plan.probe();
     } catch (error) {
       if (error instanceof BusinessDataVersionTooNewError) {
-        const blockedStatus = this.buildStatus("blocked", 0, 0, "本地数据版本高于当前应用版本", {
-          error: {
-            code: "business-version-too-new",
-            message: error.message,
-            retryable: false,
+        const blockedStatus = this.buildStatus(
+          "blocked",
+          0,
+          0,
+          "本地数据版本高于当前应用版本",
+          {
+            error: {
+              code: "business-version-too-new",
+              message: error.message,
+              retryable: false,
+            },
           },
-        });
+        );
         emitter.emit(blockedStatus, true);
         return { kind: "blocked", status: blockedStatus };
       }
@@ -284,9 +298,15 @@ export class StartupUpgradeRunner<TActivated = unknown> {
 
     if (probeResult.blocked) {
       const total = Math.max(0, probeResult.businessItems + probeResult.credentialItems);
-      const blockedStatus = this.buildStatus("blocked", total, 0, "前置检查未通过，已暂停升级", {
-        error: probeResult.blocked,
-      });
+      const blockedStatus = this.buildStatus(
+        "blocked",
+        total,
+        0,
+        "前置检查未通过，已暂停升级",
+        {
+          error: probeResult.blocked,
+        },
+      );
       emitter.emit(blockedStatus, true);
       return { kind: "blocked", status: blockedStatus };
     }
@@ -295,7 +315,10 @@ export class StartupUpgradeRunner<TActivated = unknown> {
 
     if (total === 0) {
       try {
-        if (probeResult.needsSilentBusinessStamp && this.plan.stampSilentBusinessVersion) {
+        if (
+          probeResult.needsSilentBusinessStamp &&
+          this.plan.stampSilentBusinessVersion
+        ) {
           await this.plan.stampSilentBusinessVersion();
         }
         const activated = await this.plan.activate();
@@ -386,7 +409,10 @@ export class StartupUpgradeRunner<TActivated = unknown> {
           ...(backup ? { backupDir: backup.backupDirName } : {}),
           error: {
             code: "migration-failed",
-            message: sanitizeErrorMessage(error, "本地数据升级失败，已自动回滚至备份状态"),
+            message: sanitizeErrorMessage(
+              error,
+              "本地数据升级失败，已自动回滚至备份状态",
+            ),
             retryable: true,
           },
         },
@@ -399,17 +425,23 @@ export class StartupUpgradeRunner<TActivated = unknown> {
       try {
         await this.plan.runBrokerUpgrade(ctx);
       } catch (error) {
-        const failedStatus = this.buildStatus("failed", total, completed, "共享凭据升级中断", {
-          ...(backup ? { backupDir: backup.backupDirName } : {}),
-          error: {
-            code: "migration-failed",
-            message: sanitizeErrorMessage(
-              error,
-              "共享凭据升级中断，已完成条目已保留，可点击重试继续升级剩余条目",
-            ),
-            retryable: true,
+        const failedStatus = this.buildStatus(
+          "failed",
+          total,
+          completed,
+          "共享凭据升级中断",
+          {
+            ...(backup ? { backupDir: backup.backupDirName } : {}),
+            error: {
+              code: "migration-failed",
+              message: sanitizeErrorMessage(
+                error,
+                "共享凭据升级中断，已完成条目已保留，可点击重试继续升级剩余条目",
+              ),
+              retryable: true,
+            },
           },
-        });
+        );
         emitter.emit(failedStatus, true);
         return { kind: "failed", status: failedStatus };
       }
@@ -429,14 +461,20 @@ export class StartupUpgradeRunner<TActivated = unknown> {
       const activated = await this.plan.activate();
       return { kind: "ready", upgraded: true, activated };
     } catch (error) {
-      const failedStatus = this.buildStatus("failed", total, completed, "升级后激活服务失败", {
-        ...(backup ? { backupDir: backup.backupDirName } : {}),
-        error: {
-          code: "migration-failed",
-          message: sanitizeErrorMessage(error, "数据升级后启动服务失败，请重试"),
-          retryable: true,
+      const failedStatus = this.buildStatus(
+        "failed",
+        total,
+        completed,
+        "升级后激活服务失败",
+        {
+          ...(backup ? { backupDir: backup.backupDirName } : {}),
+          error: {
+            code: "migration-failed",
+            message: sanitizeErrorMessage(error, "数据升级后启动服务失败，请重试"),
+            retryable: true,
+          },
         },
-      });
+      );
       emitter.emit(failedStatus, true);
       return { kind: "failed", status: failedStatus };
     }

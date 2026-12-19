@@ -13,7 +13,9 @@ const directories: string[] = [];
 
 afterEach(async () => {
   await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
+    directories
+      .splice(0)
+      .map(directory => rm(directory, { recursive: true, force: true })),
   );
 });
 
@@ -24,9 +26,10 @@ function run(args: string[], cwd: string): Promise<void> {
     child.stdout.on("data", (chunk: Buffer) => output.push(chunk));
     child.stderr.on("data", (chunk: Buffer) => output.push(chunk));
     child.once("error", reject);
-    child.once("close", (code) => {
+    child.once("close", code => {
       if (code === 0) resolve();
-      else reject(new Error(`Consumer process exited ${code}:\n${Buffer.concat(output)}`));
+      else
+        reject(new Error(`Consumer process exited ${code}:\n${Buffer.concat(output)}`));
     });
   });
 }
@@ -35,13 +38,27 @@ describe("published credential SDK entrypoints", () => {
   it("builds independent JS and type entrypoints without loading the Windows host from the root", async () => {
     const consumer = await mkdtemp(path.join(tmpdir(), "credentials-consumer-test-"));
     directories.push(consumer);
-    const installed = path.join(consumer, "node_modules", "@astra-conductor", "credentials");
+    const installed = path.join(
+      consumer,
+      "node_modules",
+      "@astra-conductor",
+      "credentials",
+    );
     const output = path.join(installed, "dist");
     await mkdir(installed, { recursive: true });
-    await cp(path.join(packageDirectory, "package.json"), path.join(installed, "package.json"));
+    await cp(
+      path.join(packageDirectory, "package.json"),
+      path.join(installed, "package.json"),
+    );
     await writeFile(path.join(consumer, "package.json"), '{"type":"module"}\n');
     await run(
-      [compiler, "-p", path.join(packageDirectory, "tsconfig.build.json"), "--outDir", output],
+      [
+        compiler,
+        "-p",
+        path.join(packageDirectory, "tsconfig.build.json"),
+        "--outDir",
+        output,
+      ],
       consumer,
     );
 
@@ -100,7 +117,9 @@ describe("published credential SDK entrypoints", () => {
           strict: true,
           noEmit: true,
           types: ["node"],
-          typeRoots: [path.dirname(path.dirname(require.resolve("@types/node/package.json")))],
+          typeRoots: [
+            path.dirname(path.dirname(require.resolve("@types/node/package.json"))),
+          ],
         },
         files: ["consumer.ts"],
       }),

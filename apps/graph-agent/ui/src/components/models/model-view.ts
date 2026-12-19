@@ -40,7 +40,7 @@ export function useModelView() {
     loadError.value = "模型状态已更改，请重新读取。";
   }
   onMounted(() => {
-    unsubscribe = service.subscribe((event) => {
+    unsubscribe = service.subscribe(event => {
       const instance = event.stamp.instanceId;
       if (
         instance !== observedInstance ||

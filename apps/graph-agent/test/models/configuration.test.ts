@@ -149,7 +149,8 @@ describe("GraphAgent model configuration", () => {
       modelId: "gpt-4.1-mini",
     };
     const get = async () =>
-      (await (await first.app.request(prefix + "snapshot")).json()).value as GraphModelSnapshot;
+      (await (await first.app.request(prefix + "snapshot")).json())
+        .value as GraphModelSnapshot;
     const command = async (action: string, data: Record<string, unknown>) =>
       (await first.command(prefix + action, data)).json();
     const readDetail = (instance = first) =>
@@ -169,7 +170,11 @@ describe("GraphAgent model configuration", () => {
     });
     const bound = { selection, expectedBindingRevision: scope.expectedBindingRevision };
     const edit = (action: string, data: Record<string, unknown>) =>
-      command(action, { ...bound, expectedSettingsRevision: snap.settingsRevision, ...data });
+      command(action, {
+        ...bound,
+        expectedSettingsRevision: snap.settingsRevision,
+        ...data,
+      });
     const key = {
       kind: "input",
       currency: "USD",
@@ -223,17 +228,17 @@ describe("GraphAgent model configuration", () => {
     scenario = "empty";
     snap = (await command("catalogs/refresh", scope)).value;
     expect((await readDetail()).presence).toBe("missing");
-    expect((await readDetail()).endpointEntries["openai-chat"]?.actions.select.state).toBe(
-      "disabled",
-    );
+    expect(
+      (await readDetail()).endpointEntries["openai-chat"]?.actions.select.state,
+    ).toBe("disabled");
     snap = (
       await edit("entries/edit", {
         change: { operation: "upsert", displayName: "Manual deployment" },
       })
     ).value;
-    expect((await readDetail()).endpointEntries["openai-chat"]?.actions.select.state).toBe(
-      "enabled",
-    );
+    expect(
+      (await readDetail()).endpointEntries["openai-chat"]?.actions.select.state,
+    ).toBe("enabled");
     await first.services.stop();
     const restored = await fixture(directory, protection, { http: { fetch: upstream } });
     const next = await (await restored.app.request(prefix + "snapshot")).json();
@@ -261,7 +266,7 @@ describe("GraphAgent model configuration", () => {
   });
   it("coalesces concurrent refreshes and discards a response arriving after the endpoint changes", async () => {
     let release!: () => void;
-    const waiting = new Promise<void>((resolve) => {
+    const waiting = new Promise<void>(resolve => {
       release = resolve;
     });
     const upstream = vi.fn(async () => {
@@ -386,7 +391,9 @@ describe("v6 unified model storage and split list/detail APIs", () => {
       ).json()
     ).value as PublicConnection;
 
-    const refresh = await graph.command(prefix + "catalogs/refresh", { accountId: conn.accountId });
+    const refresh = await graph.command(prefix + "catalogs/refresh", {
+      accountId: conn.accountId,
+    });
     expect(refresh.status).toBe(200);
     const snap = (await refresh.json()).value as GraphModelSnapshot;
 
@@ -435,15 +442,18 @@ describe("v6 unified model storage and split list/detail APIs", () => {
     expect(sliced.items[0].modelId).toBe("chat-020");
 
     const configured = await graph.listModels({ ...baseReq, status: "configured" });
-    expect(configured.items.map((i) => i.modelId)).toEqual(["chat-000"]);
+    expect(configured.items.map(i => i.modelId)).toEqual(["chat-000"]);
 
     const anomalies = await graph.listModels({ ...baseReq, status: "anomaly" });
-    expect(anomalies.items.map((i) => i.modelId)).toContain("conflict-model");
+    expect(anomalies.items.map(i => i.modelId)).toContain("conflict-model");
 
     const unadapted = await graph.listModels({ ...baseReq, status: "unadapted" });
-    expect(unadapted.items.map((i) => i.modelId)).toEqual(["unadapted-only"]);
+    expect(unadapted.items.map(i => i.modelId)).toEqual(["unadapted-only"]);
 
-    const conflictDetail = await graph.readModelDetail({ ...baseReq, modelId: "conflict-model" });
+    const conflictDetail = await graph.readModelDetail({
+      ...baseReq,
+      modelId: "conflict-model",
+    });
     expect(conflictDetail.modelType).toBeNull();
     expect(conflictDetail.catalogAnomaly).toMatchObject({
       kind: "model-type-conflict",
@@ -491,7 +501,9 @@ describe("v6 unified model storage and split list/detail APIs", () => {
     ).value as PublicConnection;
 
     let snap = (
-      await (await graph.command(prefix + "catalogs/refresh", { accountId: conn.accountId })).json()
+      await (
+        await graph.command(prefix + "catalogs/refresh", { accountId: conn.accountId })
+      ).json()
     ).value as GraphModelSnapshot;
 
     const sel = {
@@ -526,9 +538,13 @@ describe("v6 unified model storage and split list/detail APIs", () => {
     let detail = await readDetail();
     expect(detail.overriddenProtocols).toEqual([]);
     expect(detail.endpointEntries["openai-chat"]!.fields.contextWindow.value).toBe(64000);
-    expect(detail.endpointEntries["openai-responses"]!.fields.contextWindow.value).toBe(64000);
+    expect(detail.endpointEntries["openai-responses"]!.fields.contextWindow.value).toBe(
+      64000,
+    );
     expect(detail.endpointEntries["openai-chat"]!.parameters.maxOutputTokens).toBe(4096);
-    expect(detail.endpointEntries["openai-responses"]!.parameters.maxOutputTokens).toBe(4096);
+    expect(detail.endpointEntries["openai-responses"]!.parameters.maxOutputTokens).toBe(
+      4096,
+    );
 
     // 2. Edit sparse per-protocol override on openai-responses only
     snap = (
@@ -547,7 +563,9 @@ describe("v6 unified model storage and split list/detail APIs", () => {
     detail = await readDetail();
     expect(detail.overriddenProtocols).toEqual(["openai-responses"]);
     expect(detail.endpointEntries["openai-chat"]!.fields.contextWindow.value).toBe(64000);
-    expect(detail.endpointEntries["openai-responses"]!.fields.contextWindow.value).toBe(128000);
+    expect(detail.endpointEntries["openai-responses"]!.fields.contextWindow.value).toBe(
+      128000,
+    );
 
     // 3. Clear per-protocol override, then clear shared overrides + modelType -> deletes empty model_configs row
     snap = (
@@ -644,7 +662,11 @@ describe("v6 unified model storage and split list/detail APIs", () => {
           },
           expectedSettingsRevision: snap.settingsRevision,
           endpointSelection: { endpoints: ["openai-responses"] },
-          change: { operation: "upsert", displayName: "Pinned Manual", modelType: "text-llm" },
+          change: {
+            operation: "upsert",
+            displayName: "Pinned Manual",
+            modelType: "text-llm",
+          },
         })
       ).json()
     ).value;
@@ -675,10 +697,10 @@ describe("v6 unified model storage and split list/detail APIs", () => {
     expect(detail.presence).toBe("manual");
     expect(detail.displayName).toBe("Pinned Manual");
     expect(detail.endpointSupport.mode).toBe("custom");
-    expect(detail.endpointSupport.selectedEndpoints.map((e) => e.protocol)).toEqual([
+    expect(detail.endpointSupport.selectedEndpoints.map(e => e.protocol)).toEqual([
       "openai-responses",
     ]);
-    expect(detail.endpointSupport.effectiveEndpoints.map((e) => e.protocol)).toEqual([
+    expect(detail.endpointSupport.effectiveEndpoints.map(e => e.protocol)).toEqual([
       "openai-responses",
     ]);
   });
@@ -693,7 +715,10 @@ describe("v6 unified model storage and split list/detail APIs", () => {
           const href = String(url);
           requestedUrls.push(href);
           if (href === "https://openrouter.ai/api/v1/models/user?output_modalities=all")
-            return Response.json({ data: authorized.map((id) => ({ id })) }, { status: keyStatus });
+            return Response.json(
+              { data: authorized.map(id => ({ id })) },
+              { status: keyStatus },
+            );
           expect(href).toBe("https://openrouter.ai/api/v1/models?output_modalities=all");
           return Response.json({
             data: [
@@ -722,13 +747,15 @@ describe("v6 unified model storage and split list/detail APIs", () => {
       ).json()
     ).value as PublicConnection;
 
-    const refresh = await graph.command(prefix + "catalogs/refresh", { accountId: conn.accountId });
+    const refresh = await graph.command(prefix + "catalogs/refresh", {
+      accountId: conn.accountId,
+    });
     expect(refresh.status).toBe(200);
     expect(requestedUrls.sort()).toEqual([
       "https://openrouter.ai/api/v1/models/user?output_modalities=all",
       "https://openrouter.ai/api/v1/models?output_modalities=all",
     ]);
-    expect(requestedUrls.some((u) => /\/v1\/models$/.test(u))).toBe(false);
+    expect(requestedUrls.some(u => /\/v1\/models$/.test(u))).toBe(false);
     const list = await graph.listModels({
       providerId: "openrouter",
       offeringId: "openrouter-api-key",
@@ -736,8 +763,9 @@ describe("v6 unified model storage and split list/detail APIs", () => {
       scope: "account",
     });
     expect(list.discoveryMode).toBe("vendor-full");
-    expect(list.items.map((i) => i.modelId)).toEqual(["openai/gpt-4.1-mini"]);
-    const reload = () => graph.command(prefix + "catalogs/refresh", { accountId: conn.accountId });
+    expect(list.items.map(i => i.modelId)).toEqual(["openai/gpt-4.1-mini"]);
+    const reload = () =>
+      graph.command(prefix + "catalogs/refresh", { accountId: conn.accountId });
     const ids = async () =>
       (
         await graph.listModels({
@@ -746,7 +774,7 @@ describe("v6 unified model storage and split list/detail APIs", () => {
           accountId: conn.accountId,
           scope: "account",
         })
-      ).items.map((i) => i.modelId);
+      ).items.map(i => i.modelId);
     keyStatus = 403;
     expect((await reload()).ok).toBe(false);
     expect(await ids()).toEqual(["openai/gpt-4.1-mini"]);

@@ -12,7 +12,7 @@ let debounce;
 
 function exited(process) {
   return new Promise((resolve, reject) => {
-    process.once("exit", (code) => resolve(code ?? 1));
+    process.once("exit", code => resolve(code ?? 1));
     process.once("error", reject);
   });
 }
@@ -28,7 +28,7 @@ function launch() {
     process.exitCode = 1;
     void stop();
   });
-  child.once("exit", (code) => {
+  child.once("exit", code => {
     if (!rebuilding && !stopping) {
       process.exitCode = code ?? 1;
       void stop();
@@ -52,11 +52,15 @@ async function rebuild() {
   try {
     while (queued && !stopping) {
       queued = false;
-      const build = spawn(process.execPath, [process.env.npm_execpath, "run", "build:main"], {
-        cwd: root,
-        stdio: "inherit",
-        windowsHide: true,
-      });
+      const build = spawn(
+        process.execPath,
+        [process.env.npm_execpath, "run", "build:main"],
+        {
+          cwd: root,
+          stdio: "inherit",
+          windowsHide: true,
+        },
+      );
       if ((await exited(build)) !== 0) {
         console.error("Server rebuild failed; keeping the current runtime");
         continue;

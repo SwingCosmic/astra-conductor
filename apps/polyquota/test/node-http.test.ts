@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { NodeHttpService } from "../src/platform/node/http-service.js";
 
 async function listen(server: Server): Promise<number> {
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("no address");
   return address.port;
@@ -48,7 +48,7 @@ describe("owned Node HTTP transport", () => {
       });
     } finally {
       await http.dispose();
-      await new Promise<void>((resolve) => upstream.close(() => resolve()));
+      await new Promise<void>(resolve => upstream.close(() => resolve()));
     }
   });
 
@@ -84,7 +84,9 @@ describe("owned Node HTTP transport", () => {
     });
     try {
       expect(
-        await (await proxied.fetch(`http://127.0.0.1:${upstreamPort}/through-proxy`)).json(),
+        await (
+          await proxied.fetch(`http://127.0.0.1:${upstreamPort}/through-proxy`)
+        ).json(),
       ).toEqual({ path: "/through-proxy" });
       expect(tunnels).toBe(1);
       expect(
@@ -96,8 +98,8 @@ describe("owned Node HTTP transport", () => {
       await Promise.all([proxied.dispose(), bypassed.dispose()]);
       for (const socket of sockets) socket.destroy();
       await Promise.all([
-        new Promise<void>((resolve) => proxy.close(() => resolve())),
-        new Promise<void>((resolve) => upstream.close(() => resolve())),
+        new Promise<void>(resolve => proxy.close(() => resolve())),
+        new Promise<void>(resolve => upstream.close(() => resolve())),
       ]);
     }
   });
@@ -111,13 +113,13 @@ describe("owned Node HTTP transport", () => {
       const rejected = expect(pending).rejects.toThrow();
       http.abort();
       await rejected;
-      expect(() => new NodeHttpService({ HTTPS_PROXY: "socks5://127.0.0.1:1080" })).toThrow(
-        "HTTP/HTTPS",
-      );
+      expect(
+        () => new NodeHttpService({ HTTPS_PROXY: "socks5://127.0.0.1:1080" }),
+      ).toThrow("HTTP/HTTPS");
     } finally {
       await http.dispose();
       upstream.closeAllConnections();
-      await new Promise<void>((resolve) => upstream.close(() => resolve()));
+      await new Promise<void>(resolve => upstream.close(() => resolve()));
     }
   });
 });

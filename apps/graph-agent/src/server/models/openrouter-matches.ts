@@ -23,7 +23,10 @@ export class OpenRouterMatches {
     return this.options.repository;
   }
 
-  private readonly matched = new Map<string, { target: string; candidate: OpenRouterCandidate }>();
+  private readonly matched = new Map<
+    string,
+    { target: string; candidate: OpenRouterCandidate }
+  >();
   private matchTarget(input: MatchOpenRouterRequest | SaveModelDraftRequest) {
     return JSON.stringify([
       input.instanceId,
@@ -67,10 +70,14 @@ export class OpenRouterMatches {
       this.repo
         .activePack()
         .byExactId.get(input.selection.modelId)
-        ?.find((p) => p.key === entry.presetKey)?.vendor ??
+        ?.find(p => p.key === entry.presetKey)?.vendor ??
       account.provider;
-    const matches = matchOpenRouterModels(snapshot.models, input.selection.modelId, vendor);
-    const candidates = matches.map((row) => projectMatch(row, entry, input));
+    const matches = matchOpenRouterModels(
+      snapshot.models,
+      input.selection.modelId,
+      vendor,
+    );
+    const candidates = matches.map(row => projectMatch(row, entry, input));
     for (const candidate of candidates) {
       this.matched.set(candidate.matchId, { candidate, target: this.matchTarget(input) });
       if (this.matched.size > 512) this.matched.delete(this.matched.keys().next().value!);

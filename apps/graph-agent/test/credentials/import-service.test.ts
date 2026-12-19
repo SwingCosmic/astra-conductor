@@ -81,18 +81,32 @@ async function fixture() {
   const directory = path.join(root, "graph");
   const transfer = transferFixture([record()]);
   await mkdir(path.join(vault, "versions", "version"), { recursive: true });
-  await writeFile(path.join(vault, "manifest.json"), JSON.stringify({ vaultId: "vault" }));
-  await writeFile(path.join(vault, "versions", "version", "migration.json"), transfer.bytes);
-  await writeFile(path.join(vault, "versions", "version", "version.json"), transfer.versionBytes);
+  await writeFile(
+    path.join(vault, "manifest.json"),
+    JSON.stringify({ vaultId: "vault" }),
+  );
+  await writeFile(
+    path.join(vault, "versions", "version", "migration.json"),
+    transfer.bytes,
+  );
+  await writeFile(
+    path.join(vault, "versions", "version", "version.json"),
+    transfer.versionBytes,
+  );
   const key = randomBytes(32);
   const cipher: CredentialCipherPort = {
     isAvailable: async () => true,
-    encrypt: async (plain) => {
+    encrypt: async plain => {
       const nonce = randomBytes(12);
       const cipher = createCipheriv("aes-256-gcm", key, nonce);
-      return Buffer.concat([nonce, cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+      return Buffer.concat([
+        nonce,
+        cipher.update(plain),
+        cipher.final(),
+        cipher.getAuthTag(),
+      ]);
     },
-    decrypt: async (encrypted) => {
+    decrypt: async encrypted => {
       const bytes = Buffer.from(encrypted);
       const decipher = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
       decipher.setAuthTag(bytes.subarray(-16));
@@ -205,7 +219,10 @@ describe("GraphAgent local migration binding", () => {
     });
     f.setInstallation("incompatible");
     await expect(
-      service.verifyImport({ vaultDirectory: f.vault, migrationKey: f.transfer.migrationKey }),
+      service.verifyImport({
+        vaultDirectory: f.vault,
+        migrationKey: f.transfer.migrationKey,
+      }),
     ).rejects.toThrow("component-incompatible");
     expect(f.host.connect).not.toHaveBeenCalled();
   });
@@ -227,7 +244,9 @@ describe("GraphAgent local migration binding", () => {
     await expect(service.confirmImport(preview.previewId)).rejects.toThrow(
       "import-preview-expired",
     );
-    expect((await readdir(f.directory)).filter((file) => file.endsWith(".key"))).toEqual([]);
+    expect((await readdir(f.directory)).filter(file => file.endsWith(".key"))).toEqual(
+      [],
+    );
     expect(f.host.connect).not.toHaveBeenCalled();
     expect(await service.getStatus()).toMatchObject({
       migrationState: "private",
@@ -268,7 +287,9 @@ describe("GraphAgent local migration binding", () => {
       migrationKey: f.transfer.migrationKey,
     });
     f.setOwner(false);
-    await expect(service.confirmImport(preview.previewId)).rejects.toThrow("sharing-not-active");
+    await expect(service.confirmImport(preview.previewId)).rejects.toThrow(
+      "sharing-not-active",
+    );
     expect(await service.getStatus()).toMatchObject({
       migrationState: "private",
       rememberedKey: false,
@@ -276,7 +297,9 @@ describe("GraphAgent local migration binding", () => {
     await service.cancelPreview();
     expect(f.host.revokeGrant).toHaveBeenCalledOnce();
     expect(f.host.forgetGrant).toHaveBeenCalledOnce();
-    expect((await readdir(f.directory)).filter((file) => file.endsWith(".key"))).toEqual([]);
+    expect((await readdir(f.directory)).filter(file => file.endsWith(".key"))).toEqual(
+      [],
+    );
   });
   it("reopens B2 without connecting, and migrates only when the local user requests it", async () => {
     const f = await fixture(),

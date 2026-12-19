@@ -58,7 +58,7 @@ function dto(row: ProviderRow): CustomProvider {
     revision: row.revision,
     offerings: offerings.map(({ familyRevisions: _, ...o }) => ({
       ...o,
-      routes: o.routes.map((r) => {
+      routes: o.routes.map(r => {
         const { bindingRevision: _, ...rest } = normalizeStoredRoute(r);
         return rest;
       }),
@@ -71,15 +71,15 @@ function revised(
   previous: StoredOffering[] = [],
   previousPolicies: CustomProviderDraft["familyPolicies"] = {},
 ): StoredOffering[] {
-  return draft.offerings.map((o) => {
-    const before = previous.find((x) => x.offeringId === o.offeringId);
+  return draft.offerings.map(o => {
+    const before = previous.find(x => x.offeringId === o.offeringId);
     const beforeRoutes = before?.routes.map(normalizeStoredRoute);
     const familyRevisions: NonNullable<StoredOffering["familyRevisions"]> = {};
     for (const route of o.routes) {
       const family = modelEndpointDescriptor(route.protocol).protocolFamily;
       if (familyRevisions[family]) continue;
       const old = beforeRoutes?.filter(
-        (r) =>
+        r =>
           endpointProtocols.includes(r.protocol) &&
           modelEndpointDescriptor(r.protocol).protocolFamily === family,
       );
@@ -104,21 +104,26 @@ function revised(
       familyRevisions,
       routes: o.routes.map((route: ModelRouteInput) => {
         const family = modelEndpointDescriptor(route.protocol).protocolFamily;
-        const old = beforeRoutes?.find((r) => r.protocol === route.protocol);
+        const old = beforeRoutes?.find(r => r.protocol === route.protocol);
         const chatOutputLimitField =
           route.protocol === "openai-chat"
-            ? (route.chatOutputLimitField ?? old?.chatOutputLimitField ?? "max_completion_tokens")
+            ? (route.chatOutputLimitField ??
+              old?.chatOutputLimitField ??
+              "max_completion_tokens")
             : undefined;
         function bindingRevision() {
           if (!old || !before) return randomUUID();
-          if (familyRevisions[family] !== storedFamilyRevision(providerId, before, family))
+          if (
+            familyRevisions[family] !== storedFamilyRevision(providerId, before, family)
+          )
             return randomUUID();
           if (old.baseUrl !== route.baseUrl || old.relativePath !== route.relativePath)
             return randomUUID();
           if (JSON.stringify(old.requestRule) !== JSON.stringify(route.requestRule))
             return randomUUID();
           if (old.chatOutputLimitField !== chatOutputLimitField) return randomUUID();
-          if (old.protocolVersion !== (route.protocolVersion ?? null)) return randomUUID();
+          if (old.protocolVersion !== (route.protocolVersion ?? null))
+            return randomUUID();
           return old.bindingRevision;
         }
         return {
@@ -140,7 +145,7 @@ function storedFamilyRevision(
   const peers = offering.routes
     .map(normalizeStoredRoute)
     .filter(
-      (r) =>
+      r =>
         endpointProtocols.includes(r.protocol) &&
         modelEndpointDescriptor(r.protocol).protocolFamily === family,
     );
@@ -152,7 +157,7 @@ function storedFamilyRevision(
     protocolFamily: family,
     baseUrl: first?.baseUrl ?? "",
     protocolVersion: first ? familyVersion(first) : "",
-    endpointRevisions: peers.map((r) => `${r.protocol}:${r.bindingRevision}`),
+    endpointRevisions: peers.map(r => `${r.protocol}:${r.bindingRevision}`),
     credentialRevision: "",
   });
 }
@@ -175,7 +180,7 @@ export class CustomProviders {
     const row = this.row(providerId);
     if (!row) return undefined;
     const offering = (JSON.parse(row.offerings_json) as StoredOffering[]).find(
-      (o) => o.offeringId === offeringId,
+      o => o.offeringId === offeringId,
     );
     if (!offering) return undefined;
     const policies = JSON.parse(row.family_policies_json) as NonNullable<
@@ -183,8 +188,8 @@ export class CustomProviders {
     >;
     return offering.routes
       .map(normalizeStoredRoute)
-      .filter((r) => endpointProtocols.includes(r.protocol))
-      .map((route) => {
+      .filter(r => endpointProtocols.includes(r.protocol))
+      .map(route => {
         const family = modelEndpointDescriptor(route.protocol).protocolFamily;
         return {
           ...route,
@@ -197,7 +202,7 @@ export class CustomProviders {
     const row = this.row(providerId);
     if (row?.template_kind !== "new-api") return undefined;
     return (JSON.parse(row.offerings_json) as StoredOffering[]).find(
-      (o) => o.offeringId === offeringId,
+      o => o.offeringId === offeringId,
     )?.siteBaseUrl;
   }
   revision(providerId: string): number | undefined {
@@ -223,7 +228,11 @@ export class CustomProviders {
         .all() as ProviderRow[]
     ).map(dto);
   }
-  create(value: unknown, operationId: unknown, verifiedProviderId?: string): CustomProvider {
+  create(
+    value: unknown,
+    operationId: unknown,
+    verifiedProviderId?: string,
+  ): CustomProvider {
     if (typeof operationId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(operationId))
       throw new AppError("validation", "创建操作标识无效");
     const draft = parseProviderDraft(value);
@@ -286,7 +295,9 @@ export class CustomProviders {
         JSON.parse(row.family_policies_json),
       );
       if (
-        this.references(id).some((ref) => !offerings.some((o) => o.offeringId === ref.offeringId))
+        this.references(id).some(
+          ref => !offerings.some(o => o.offeringId === ref.offeringId),
+        )
       )
         throw new AppError("conflict", "被账号引用的接入点需要先移走或解绑账号");
       this.db
@@ -314,7 +325,7 @@ export class CustomProviders {
       FROM accounts WHERE provider_id=? AND offering_id IS NOT NULL ORDER BY display_name,account_id`,
         )
         .all(id) as (Omit<CustomProviderReference, "enabled"> & { enabled: number })[]
-    ).map((row) => ({ ...row, enabled: !!row.enabled }));
+    ).map(row => ({ ...row, enabled: !!row.enabled }));
   }
   remove(id: string, expected: number): void {
     this.assertSiteAvailable(id);
@@ -341,7 +352,9 @@ export class CustomProviders {
       const row = this.row(input.providerId);
       if (!row) throw new AppError("not-found", "供应商不存在");
       const account = this.db
-        .prepare("SELECT provider_id,offering_id, revision FROM accounts WHERE account_id=?")
+        .prepare(
+          "SELECT provider_id,offering_id, revision FROM accounts WHERE account_id=?",
+        )
         .get(input.accountId) as
         | { provider_id: string; offering_id: string | null; revision: number }
         | undefined;
@@ -360,7 +373,9 @@ export class CustomProviders {
       if (input.offeringId && !this.routes(input.providerId, input.offeringId))
         throw new AppError("validation", "接入点不存在");
       this.db
-        .prepare("UPDATE accounts SET offering_id=?,revision=revision+1 WHERE account_id=?")
+        .prepare(
+          "UPDATE accounts SET offering_id=?,revision=revision+1 WHERE account_id=?",
+        )
         .run(input.offeringId, input.accountId);
     })();
     this.changed();

@@ -27,7 +27,9 @@ const emit = defineEmits<{ "update:open": [value: boolean] }>();
 
 const internalOpen = ref(props.defaultOpen);
 const isControlled = computed(() => props.open !== undefined);
-const isOpen = computed(() => (isControlled.value ? Boolean(props.open) : internalOpen.value));
+const isOpen = computed(() =>
+  isControlled.value ? Boolean(props.open) : internalOpen.value,
+);
 
 const shouldRenderBody = ref(!props.lazy || isOpen.value);
 const headerId = useId();
@@ -43,7 +45,7 @@ function clearUnmountTimer() {
 
 watch(
   isOpen,
-  (next) => {
+  next => {
     clearUnmountTimer();
     if (next) {
       shouldRenderBody.value = true;
@@ -91,18 +93,19 @@ defineExpose({ open: isOpen, setOpen, toggle });
 <template>
   <div
     class="collapsible-panel"
-    :class="[`collapsible-panel--${variant}`, { 'is-open': isOpen, 'is-disabled': disabled }]"
+    :class="[
+      `collapsible-panel--${variant}`,
+      { 'is-open': isOpen, 'is-disabled': disabled },
+    ]"
     data-collapsible
-    :data-open="String(isOpen)"
-  >
+    :data-open="String(isOpen)">
     <div v-if="$slots.header" class="collapsible-custom-header" :class="headerClass">
       <slot
         name="header"
         :open="isOpen"
         :toggle="toggle"
         :panel-id="panelId"
-        :header-id="headerId"
-      />
+        :header-id="headerId" />
     </div>
     <div v-else class="collapsible-header-row" :class="headerClass">
       <button
@@ -112,8 +115,7 @@ defineExpose({ open: isOpen, setOpen, toggle });
         :disabled="disabled"
         :aria-expanded="isOpen"
         :aria-controls="panelId"
-        @click="toggle"
-      >
+        @click="toggle">
         <span class="collapsible-title">
           <slot name="title">{{ title }}</slot>
         </span>
@@ -133,8 +135,7 @@ defineExpose({ open: isOpen, setOpen, toggle });
       class="collapsible-body"
       :aria-labelledby="$slots.header ? undefined : headerId"
       :aria-hidden="!isOpen"
-      @transitionend="onBodyTransitionEnd"
-    >
+      @transitionend="onBodyTransitionEnd">
       <div class="collapsible-inner" :class="bodyClass">
         <slot v-if="shouldRenderBody" />
       </div>

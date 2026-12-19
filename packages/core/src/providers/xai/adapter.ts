@@ -143,7 +143,8 @@ export class GrokBuildAdapter implements UsageProviderAdapter {
     while (this.clock.now().getTime() < authorization.expiresAtMs) {
       if (signal?.aborted) throw new AppError("authentication", "Grok Build 授权已取消");
       const result = await pollGrokDeviceToken(authorization.deviceCode, this.fetchImpl);
-      if (result.ok) return this.fromTokens(mapGrokBrowserTokens(result.data), "device-code");
+      if (result.ok)
+        return this.fromTokens(mapGrokBrowserTokens(result.data), "device-code");
       const code = typeof result.data.error === "string" ? result.data.error : "";
       if (code === "authorization_pending") {
         await delay(intervalMs, signal);
@@ -178,7 +179,8 @@ export class GrokBuildAdapter implements UsageProviderAdapter {
       return { envelope, changed: false };
     }
     const refreshToken = envelope.secrets.refreshToken;
-    if (!refreshToken) throw new AppError("authentication", "Grok Build refresh token 不可用");
+    if (!refreshToken)
+      throw new AppError("authentication", "Grok Build refresh token 不可用");
     const result = await refreshGrokBuildToken(
       refreshToken,
       account.publicMetadata,
@@ -188,7 +190,9 @@ export class GrokBuildAdapter implements UsageProviderAdapter {
     if ("error" in result) {
       throw new AppError("authentication", "Grok Build 授权已失效，请重新接入");
     }
-    const expiresAt = new Date(this.clock.now().getTime() + result.expiresIn * 1000).toISOString();
+    const expiresAt = new Date(
+      this.clock.now().getTime() + result.expiresIn * 1000,
+    ).toISOString();
     return {
       changed:
         result.accessToken !== envelope.secrets.accessToken ||
@@ -206,7 +210,10 @@ export class GrokBuildAdapter implements UsageProviderAdapter {
     };
   }
 
-  async fetchUsage(account: Account, envelope: CredentialEnvelope): Promise<UsageSnapshot> {
+  async fetchUsage(
+    account: Account,
+    envelope: CredentialEnvelope,
+  ): Promise<UsageSnapshot> {
     const result = await getGrokCliUsage(
       envelope.secrets.accessToken,
       {
@@ -219,7 +226,7 @@ export class GrokBuildAdapter implements UsageProviderAdapter {
     if ("message" in result) {
       throw new AppError("upstream", result.message ?? "Grok Build 用量请求失败", true);
     }
-    const quotas: UsageQuota[] = result.quotas.map((quota) => {
+    const quotas: UsageQuota[] = result.quotas.map(quota => {
       const used = Math.max(0, Math.min(100, quota.usedPercentage));
       return {
         key: quota.key,
@@ -259,7 +266,7 @@ export class GrokBuildAdapter implements UsageProviderAdapter {
       accountId: account.id,
       plan: result.plan,
       overallRemainingPercentage: quotas.length
-        ? Math.min(...quotas.map((quota) => quota.remainingPercentage ?? 100))
+        ? Math.min(...quotas.map(quota => quota.remainingPercentage ?? 100))
         : null,
       groups: [{ key: "default", displayName: null, quotas: includedQuotas(quotas) }],
       extras,
@@ -286,7 +293,9 @@ export class GrokBuildAdapter implements UsageProviderAdapter {
     const userId = stringMetadata(metadata.userId);
     const email = tokens.email ?? stringMetadata(metadata.email);
     const identity = principalId ?? userId ?? email ?? "grok-build";
-    const stableIdentity = principalType ? `${principalType}:${identity}` : `user:${identity}`;
+    const stableIdentity = principalType
+      ? `${principalType}:${identity}`
+      : `user:${identity}`;
     const label = tokens.name ?? email ?? userId ?? "Grok Build account";
     return {
       authMethod,
@@ -299,7 +308,9 @@ export class GrokBuildAdapter implements UsageProviderAdapter {
         version: 1,
         provider: "xai",
         authMethod,
-        expiresAt: new Date(this.clock.now().getTime() + tokens.expiresIn * 1000).toISOString(),
+        expiresAt: new Date(
+          this.clock.now().getTime() + tokens.expiresIn * 1000,
+        ).toISOString(),
         secrets: {
           accessToken: tokens.accessToken,
           refreshToken: tokens.refreshToken,
@@ -320,8 +331,15 @@ export class GrokBuildAccountProvisioner {
 
   async save(input: GrokProvisioningResult): Promise<Account> {
     const timestamp = this.now().toISOString();
-    const existing = this.storage.accounts.findByStableIdentity("xai", input.stableIdentity);
-    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
+    const existing = this.storage.accounts.findByStableIdentity(
+      "xai",
+      input.stableIdentity,
+    );
+    const preserved = preserveCustomDisplayName(
+      existing,
+      input.displayName,
+      input.publicMetadata,
+    );
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "xai",

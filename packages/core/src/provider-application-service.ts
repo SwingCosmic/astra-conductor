@@ -42,7 +42,10 @@ import {
   type ConnectionProviderSource,
 } from "./providers/model-routes.js";
 import type { ProviderRegistry } from "./providers/registry.js";
-import type { ProviderDescriptor, ProviderOfferingDescriptor } from "./providers/types.js";
+import type {
+  ProviderDescriptor,
+  ProviderOfferingDescriptor,
+} from "./providers/types.js";
 import { toPublicAccount } from "./public-api.js";
 import { RefreshCoordinator } from "./refresh-coordinator.js";
 
@@ -51,7 +54,10 @@ export interface CommonProviderApplicationOptions {
   credentials: CredentialService;
   auth: AuthCoordinator;
   registry: ProviderRegistry;
-  offeringFilter?: (offering: ProviderOfferingDescriptor, provider: ProviderDescriptor) => boolean;
+  offeringFilter?: (
+    offering: ProviderOfferingDescriptor,
+    provider: ProviderDescriptor,
+  ) => boolean;
   connectionProviders?: ConnectionProviderSource;
   allowLegacyConnections?: boolean;
   accountDeleted?(accountId: string): void;
@@ -83,10 +89,10 @@ function routesMatchConfigDefaults(
 ): boolean {
   if (submitted.length === 0) return true;
   if (submitted.length !== routeConfig.defaults.length) return false;
-  return routeConfig.defaults.every((d) => {
+  return routeConfig.defaults.every(d => {
     const expectedVersion = defaultProtocolVersion(d.protocol, d.protocolVersion);
     return submitted.some(
-      (r) =>
+      r =>
         r.protocol === d.protocol &&
         r.baseUrl === d.baseUrl &&
         (r.protocolVersion ?? null) === expectedVersion &&
@@ -109,7 +115,7 @@ export class CommonProviderApplicationService {
     this.routeSource = {
       newApiSite: (provider, offering) =>
         options.connectionProviders?.newApiSite?.(provider, offering),
-      templateKind: (provider) => options.connectionProviders?.templateKind?.(provider),
+      templateKind: provider => options.connectionProviders?.templateKind?.(provider),
       routes: (provider: string, offering: string) =>
         options.connectionProviders?.routes(provider, offering),
       accountRoutes: (
@@ -168,22 +174,24 @@ export class CommonProviderApplicationService {
   private isManagedLocalKeyAccount(
     account: Pick<Account, "provider" | "offeringId" | "authMethod">,
   ) {
-    return isLocalKeyAccount(account, (id) => this.options.registry.findOffering(id));
+    return isLocalKeyAccount(account, id => this.options.registry.findOffering(id));
   }
 
   private isOfferingAllowed(providerId: string, offeringId: string): boolean {
     const filter = this.options.offeringFilter;
     if (!filter) return true;
     if (isCustomProviderId(providerId)) return false;
-    const descriptor = this.options.registry.descriptors.find((d) => d.provider === providerId);
-    const offering = descriptor?.offerings.find((o) => o.id === offeringId);
+    const descriptor = this.options.registry.descriptors.find(
+      d => d.provider === providerId,
+    );
+    const offering = descriptor?.offerings.find(o => o.id === offeringId);
     return Boolean(descriptor && offering && filter(offering, descriptor));
   }
 
   private projectAccount(account: Account): PublicAccount {
     return toPublicAccount(account, null, {
       isCustom: isCustomProviderId(account.provider),
-      authMethodLabel: resolveAuthMethodLabel(account, (id) =>
+      authMethodLabel: resolveAuthMethodLabel(account, id =>
         this.options.registry.findOffering(id),
       ),
     });
@@ -247,7 +255,8 @@ export class CommonProviderApplicationService {
     const mutable =
       mutationAvailable && (backend.active === "private" || backend.active === "shared");
     let writable =
-      mutable && (backend.active === "private" || !!this.options.credentials.removeShared);
+      mutable &&
+      (backend.active === "private" || !!this.options.credentials.removeShared);
     try {
       this.options.assertWritable?.();
     } catch {
@@ -259,25 +268,29 @@ export class CommonProviderApplicationService {
     const accounts = this.options.storage.accounts
       .list()
       .filter(
-        (account) =>
+        account =>
           (visibleAccountIds?.has(account.id) ?? true) &&
           (this.options.connectionProviders || !isCustomProviderId(account.provider)) &&
           this.isOfferingAllowed(account.provider, account.offeringId),
       )
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
       // Management listings never decrypt credential payloads just to fill display fields.
-      .map((account) => this.projectAccount(account));
+      .map(account => this.projectAccount(account));
     const providers = this.options.registry.descriptors
-      .filter((d) => d.provider !== compatibleKeyId || this.legacyConnections)
-      .map((descriptor) => {
+      .filter(d => d.provider !== compatibleKeyId || this.legacyConnections)
+      .map(descriptor => {
         const offerings = this.options.offeringFilter
-          ? descriptor.offerings.filter((offering) =>
+          ? descriptor.offerings.filter(offering =>
               this.options.offeringFilter!(offering, descriptor),
             )
           : descriptor.offerings;
-        return offerings.length ? toPublicProviderDescriptor({ ...descriptor, offerings }) : null;
+        return offerings.length
+          ? toPublicProviderDescriptor({ ...descriptor, offerings })
+          : null;
       })
-      .filter((descriptor): descriptor is NonNullable<typeof descriptor> => descriptor !== null);
+      .filter(
+        (descriptor): descriptor is NonNullable<typeof descriptor> => descriptor !== null,
+      );
     return {
       schemaVersion: 1,
       instanceId: this.instanceId,
@@ -288,7 +301,7 @@ export class CommonProviderApplicationService {
       modelEndpoints: modelEndpointDescriptors,
       providers,
       accounts,
-      connections: accounts.map((account) => {
+      connections: accounts.map(account => {
         const stored = this.account(account.id);
         return {
           accountId: account.id,
@@ -306,14 +319,16 @@ export class CommonProviderApplicationService {
           ),
           actions: {
             editConnection:
-              account.provider === compatibleKeyId || this.isManagedLocalKeyAccount(account)
+              account.provider === compatibleKeyId ||
+              this.isManagedLocalKeyAccount(account)
                 ? writable
                   ? enabled
                   : disabled
                 : { state: "hidden" },
             renameAccount: mutable ? enabled : disabled,
             delete: writable ? enabled : disabled,
-            refreshCredentials: this.options.registry.getRefreshAccount(account)?.refreshCredentials
+            refreshCredentials: this.options.registry.getRefreshAccount(account)
+              ?.refreshCredentials
               ? mutable
                 ? enabled
                 : disabled
@@ -354,7 +369,9 @@ export class CommonProviderApplicationService {
       credentialRevision +
       "." +
       createHash("sha256")
-        .update(JSON.stringify([account.displayName, account.offeringId, account.updatedAt]))
+        .update(
+          JSON.stringify([account.displayName, account.offeringId, account.updatedAt]),
+        )
         .digest("hex")
     );
   }
@@ -379,7 +396,10 @@ export class CommonProviderApplicationService {
 
   async getConnection(accountId: string): Promise<PublicConnection> {
     this.assertActiveBackend();
-    const context = { instanceId: this.instanceId, contextId: this.getBackend().contextId };
+    const context = {
+      instanceId: this.instanceId,
+      contextId: this.getBackend().contextId,
+    };
     this.account(accountId);
     const envelope = await this.options.credentials.load(accountId);
     this.assertContext(context);
@@ -388,7 +408,10 @@ export class CommonProviderApplicationService {
 
   createConnection(input: CreateConnectionRequest): Promise<PublicConnection> {
     const request = parseConnectionRequest(input, "create");
-    const baseline = { instanceId: this.instanceId, contextId: this.getBackend().contextId };
+    const baseline = {
+      instanceId: this.instanceId,
+      contextId: this.getBackend().contextId,
+    };
     const id = connectionAccountId(request.operationId);
     return this.refresh.runAccountOperation(id, async () => {
       this.assertContext(baseline);
@@ -400,7 +423,10 @@ export class CommonProviderApplicationService {
       this.writable();
       // The operation's id is committed with the account, including in the shared broker.
       if (!this.legacyConnections && !request.providerId) {
-        throw new AppError("validation", "请创建自定义供应商并选择接入点，或选择官方 API");
+        throw new AppError(
+          "validation",
+          "请创建自定义供应商并选择接入点，或选择官方 API",
+        );
       }
       if (request.providerId) {
         const knownCustom =
@@ -412,7 +438,7 @@ export class CommonProviderApplicationService {
             knownOffering.provider === provider &&
             knownOffering.offering.supportsSubscriptionUsage === false &&
             knownOffering.offering.routeConfig !== undefined &&
-            knownOffering.offering.authMethods.some((m) => m.method === "api-key"),
+            knownOffering.offering.authMethods.some(m => m.method === "api-key"),
         );
         if (!knownCustom && !knownScopedApiKey) {
           throw new AppError("validation", "所选供应商接入点不存在");
@@ -421,7 +447,10 @@ export class CommonProviderApplicationService {
         if (routeConfig?.mode === "editable") {
           for (const route of request.routes) {
             if (!routeConfig.allowedProtocols.includes(route.protocol)) {
-              throw new AppError("validation", `所选协议不受当前接入点支持：${route.protocol}`);
+              throw new AppError(
+                "validation",
+                `所选协议不受当前接入点支持：${route.protocol}`,
+              );
             }
           }
         } else if (request.routes.length) {
@@ -454,9 +483,15 @@ export class CommonProviderApplicationService {
     });
   }
 
-  editConnection(accountId: string, input: EditConnectionRequest): Promise<PublicConnection> {
+  editConnection(
+    accountId: string,
+    input: EditConnectionRequest,
+  ): Promise<PublicConnection> {
     const request = parseConnectionRequest(input, "edit");
-    const baseline = { instanceId: this.instanceId, contextId: this.getBackend().contextId };
+    const baseline = {
+      instanceId: this.instanceId,
+      contextId: this.getBackend().contextId,
+    };
     return this.refresh.runAccountOperation(accountId, async () => {
       this.assertContext(baseline);
       this.writable();
@@ -466,22 +501,30 @@ export class CommonProviderApplicationService {
       }
       if (
         request.providerId &&
-        (account.provider !== request.providerId || account.offeringId !== request.offeringId)
+        (account.provider !== request.providerId ||
+          account.offeringId !== request.offeringId)
       ) {
         throw new AppError("conflict", "账号接入点已变更");
       }
-      if (account.provider !== compatibleKeyId && !this.isManagedLocalKeyAccount(account)) {
+      if (
+        account.provider !== compatibleKeyId &&
+        !this.isManagedLocalKeyAccount(account)
+      ) {
         throw new AppError("capability-unavailable", "订阅账号使用供应商固定的协议绑定");
       }
       if (this.connectionRevision(account) !== request.expectedRecordRevision) {
         throw new AppError("conflict", "连接已变更，请重新读取后编辑");
       }
       const expectedCredentialRevision =
-        this.options.credentials.recordRevision?.(accountId) ?? request.expectedRecordRevision;
+        this.options.credentials.recordRevision?.(accountId) ??
+        request.expectedRecordRevision;
       const previous = await (this.options.credentials.loadCurrent?.(accountId) ??
         this.options.credentials.load(accountId));
       this.assertContext(baseline);
-      if (this.connectionRevision(this.account(accountId)) !== request.expectedRecordRevision) {
+      if (
+        this.connectionRevision(this.account(accountId)) !==
+        request.expectedRecordRevision
+      ) {
         throw new AppError("conflict", "读取期间连接已变更");
       }
       return this.saveConnection(account, request, previous, expectedCredentialRevision);
@@ -495,7 +538,8 @@ export class CommonProviderApplicationService {
     expectedCredentialRevision = "new",
   ) {
     const apiKey = request.apiKey ?? previous?.secrets.apiKey;
-    const nextMaskedIdentifier = apiKey && previous ? maskApiKey(apiKey) : account.maskedIdentifier;
+    const nextMaskedIdentifier =
+      apiKey && previous ? maskApiKey(apiKey) : account.maskedIdentifier;
     if (
       !apiKey ||
       request.displayName.includes(apiKey) ||
@@ -517,7 +561,10 @@ export class CommonProviderApplicationService {
     if (editableScoped && routeConfig) {
       for (const route of request.routes) {
         if (!routeConfig.allowedProtocols.includes(route.protocol)) {
-          throw new AppError("validation", `所选协议不受当前接入点支持：${route.protocol}`);
+          throw new AppError(
+            "validation",
+            `所选协议不受当前接入点支持：${route.protocol}`,
+          );
         }
       }
     }
@@ -528,7 +575,9 @@ export class CommonProviderApplicationService {
       ? this.routeSource.accountRoutes?.(account.id)
       : undefined;
     const matchesDefaults =
-      editableScoped && routeConfig ? routesMatchConfigDefaults(request.routes, routeConfig) : true;
+      editableScoped && routeConfig
+        ? routesMatchConfigDefaults(request.routes, routeConfig)
+        : true;
     const localRoutes =
       editableScoped && !matchesDefaults && request.routes.length
         ? bindModelRoutes(
@@ -575,11 +624,12 @@ export class CommonProviderApplicationService {
     }
     if (!local) {
       const prior =
-        previous && resolveModelRoutes(account, previous, this.options.connectionProviders, policy);
+        previous &&
+        resolveModelRoutes(account, previous, this.options.connectionProviders, policy);
       for (const family of protocolFamilies) {
         const field = familyRevisionKey(family);
         const route = modelRoutes.find(
-          (r) => modelEndpointDescriptor(r.protocol).protocolFamily === family,
+          r => modelEndpointDescriptor(r.protocol).protocolFamily === family,
         );
         if (!route) {
           delete (metadata as Account["publicMetadata"])[field];
@@ -588,7 +638,7 @@ export class CommonProviderApplicationService {
         const same =
           previous?.secrets.apiKey === apiKey &&
           prior?.find(
-            (r) =>
+            r =>
               r.protocolFamily === family &&
               r.baseUrl === route.baseUrl &&
               r.protocolVersion === route.protocolVersion,
@@ -616,7 +666,10 @@ export class CommonProviderApplicationService {
         ...metadata,
         ...(keyRevision ? { credentialBindingRevision: keyRevision } : {}),
         ...Object.fromEntries(
-          modelRoutes.map((route) => [routeRevisionKey(route.protocol), route.bindingRevision]),
+          modelRoutes.map(route => [
+            routeRevisionKey(route.protocol),
+            route.bindingRevision,
+          ]),
         ),
       },
     };
@@ -624,7 +677,7 @@ export class CommonProviderApplicationService {
     if (local) {
       const previewSource: ConnectionProviderSource = {
         ...this.routeSource,
-        accountRoutes: (id) =>
+        accountRoutes: id =>
           id === account.id ? localRoutes : this.routeSource.accountRoutes?.(id),
       };
       resolveModelRoutes(updated, envelope, previewSource, policy);
@@ -648,14 +701,21 @@ export class CommonProviderApplicationService {
       previous.credentialBindingRevision === keyRevision &&
       nextMaskedIdentifier === account.maskedIdentifier
     ) {
-      if (this.getBackend().active === "shared" && this.options.credentials.setSharedDisplayName) {
+      if (
+        this.getBackend().active === "shared" &&
+        this.options.credentials.setSharedDisplayName
+      ) {
         await this.trySyncSharedDisplayName(updated.id, updated.displayName);
       }
       this.options.storage.accounts.save(updated);
       this.changed();
       return this.connection(updated, envelope);
     }
-    await this.options.credentials.saveAccount(updated, envelope, expectedCredentialRevision);
+    await this.options.credentials.saveAccount(
+      updated,
+      envelope,
+      expectedCredentialRevision,
+    );
     this.changed();
     return this.connection(updated, envelope);
   }
@@ -666,7 +726,10 @@ export class CommonProviderApplicationService {
   ): Promise<Account | undefined> {
     if (!this.options.credentials.setSharedDisplayName) return undefined;
     try {
-      const synced = await this.options.credentials.setSharedDisplayName(accountId, displayName);
+      const synced = await this.options.credentials.setSharedDisplayName(
+        accountId,
+        displayName,
+      );
       return synced ?? undefined;
     } catch (error) {
       if (error instanceof BrokerError && error.code === "secret-in-account-metadata") {
@@ -743,7 +806,10 @@ export class CommonProviderApplicationService {
   }
 
   setAccountEnabled(accountId: string, enabled: boolean): Promise<void> {
-    const baseline = { instanceId: this.instanceId, contextId: this.getBackend().contextId };
+    const baseline = {
+      instanceId: this.instanceId,
+      contextId: this.getBackend().contextId,
+    };
     return this.refresh.runAccountOperation(accountId, () => {
       this.assertContext(baseline);
       this.assertActiveBackend();
@@ -761,7 +827,10 @@ export class CommonProviderApplicationService {
 
   renameAccount(accountId: string, displayName: string): Promise<void> {
     const trimmed = parseAccountDisplayName(displayName);
-    const baseline = { instanceId: this.instanceId, contextId: this.getBackend().contextId };
+    const baseline = {
+      instanceId: this.instanceId,
+      contextId: this.getBackend().contextId,
+    };
     return this.refresh.runAccountOperation(accountId, async () => {
       this.assertContext(baseline);
       this.assertActiveBackend();
@@ -801,7 +870,9 @@ export class CommonProviderApplicationService {
       const wasCustom = account.publicMetadata.customDisplayName === true;
       const maskChanged = nextMaskedIdentifier !== account.maskedIdentifier;
       const localUnchanged =
-        account.displayName === nextDisplayName && wasCustom === customDisplayName && !maskChanged;
+        account.displayName === nextDisplayName &&
+        wasCustom === customDisplayName &&
+        !maskChanged;
 
       if (!localUnchanged) {
         const updatedAt = (this.options.now?.() ?? new Date()).toISOString();
@@ -839,7 +910,10 @@ export class CommonProviderApplicationService {
   }
 
   deleteAccount(accountId: string, expectedRecordRevision?: string): Promise<void> {
-    const baseline = { instanceId: this.instanceId, contextId: this.getBackend().contextId };
+    const baseline = {
+      instanceId: this.instanceId,
+      contextId: this.getBackend().contextId,
+    };
     return this.refresh.runAccountOperation(accountId, async () => {
       this.assertContext(baseline);
       this.writable();

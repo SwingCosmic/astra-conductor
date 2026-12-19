@@ -54,7 +54,9 @@ export function readDataVersionFile(profileDir: string): DataVersionRecord | nul
   try {
     parsed = JSON.parse(readFileSync(filename, "utf8"));
   } catch (error) {
-    throw new AppError("storage", "Failed to read data-version.json", false, { cause: error });
+    throw new AppError("storage", "Failed to read data-version.json", false, {
+      cause: error,
+    });
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new AppError("storage", "Invalid data-version.json payload");
@@ -70,7 +72,10 @@ export function readDataVersionFile(profileDir: string): DataVersionRecord | nul
     record.pendingPrivateCredentialUpgrade !== undefined &&
     typeof record.pendingPrivateCredentialUpgrade !== "boolean"
   ) {
-    throw new AppError("storage", "Invalid pendingPrivateCredentialUpgrade in data-version.json");
+    throw new AppError(
+      "storage",
+      "Invalid pendingPrivateCredentialUpgrade in data-version.json",
+    );
   }
   return {
     businessDataVersion: record.businessDataVersion,
@@ -98,7 +103,9 @@ export function writeDataVersionFile(
   const record: DataVersionRecord = {
     businessDataVersion: input.businessDataVersion,
     updatedAt: input.updatedAt ?? now().toISOString(),
-    ...(input.pendingPrivateCredentialUpgrade ? { pendingPrivateCredentialUpgrade: true } : {}),
+    ...(input.pendingPrivateCredentialUpgrade
+      ? { pendingPrivateCredentialUpgrade: true }
+      : {}),
   };
   const staged = `${filename}.${randomUUID()}.tmp`;
   let fd: number | null = null;
@@ -141,7 +148,7 @@ export function hasPolyQuotaBusinessFiles(profileDir: string): boolean {
   if (!existsSync(profileDir)) return false;
   if (existsSync(path.join(profileDir, "polyquota.db"))) return true;
   return readdirSync(profileDir).some(
-    (entry) => entry.startsWith("shared-business.") && entry.endsWith(".db"),
+    entry => entry.startsWith("shared-business.") && entry.endsWith(".db"),
   );
 }
 

@@ -10,7 +10,10 @@ import { openAiDescriptor } from "./openai/descriptor.js";
 import { codexModelPolicy, openAiApiKeyModelPolicy } from "./openai/model-policy.js";
 import { createOpenAiProvider } from "./openai/bundle.js";
 import { zaiDescriptor } from "./zai/descriptor.js";
-import { bigmodelCodingPlanModelPolicy, zaiCodingPlanModelPolicy } from "./zai/model-policy.js";
+import {
+  bigmodelCodingPlanModelPolicy,
+  zaiCodingPlanModelPolicy,
+} from "./zai/model-policy.js";
 import { createZaiProvider } from "./zai/bundle.js";
 import { xAiDescriptor } from "./xai/descriptor.js";
 import { grokBuildModelPolicy } from "./xai/model-policy.js";
@@ -33,7 +36,10 @@ import {
   kimiCodeGlobalModelPolicy,
 } from "./moonshot/model-policy.js";
 import { createMoonshotProvider } from "./moonshot/bundle.js";
-import { compatibleKeyDescriptor, compatibleKeyId } from "./compatible-api-key/descriptor.js";
+import {
+  compatibleKeyDescriptor,
+  compatibleKeyId,
+} from "./compatible-api-key/descriptor.js";
 import { openRouterDescriptor, openRouterModelPolicy } from "./openrouter/index.js";
 import { deepSeekDescriptor, deepSeekModelPolicy } from "./deepseek/index.js";
 import { genericModelPolicy } from "./custom-templates/generic.js";
@@ -93,7 +99,11 @@ const builtInProviderSpecs: readonly BuiltInProviderSpec[] = [
   },
   {
     descriptor: moonshotDescriptor,
-    modelPolicies: [kimiCodeCnModelPolicy, kimiCodeGlobalModelPolicy, kimiApiKeyModelPolicy],
+    modelPolicies: [
+      kimiCodeCnModelPolicy,
+      kimiCodeGlobalModelPolicy,
+      kimiApiKeyModelPolicy,
+    ],
     create: createMoonshotProvider,
   },
   {
@@ -107,18 +117,19 @@ const builtInProviderSpecs: readonly BuiltInProviderSpec[] = [
   { descriptor: openRouterDescriptor, modelPolicies: [openRouterModelPolicy] },
 ];
 
-export const builtInProviderDescriptors: readonly ProviderDescriptor[] = builtInProviderSpecs.map(
-  (spec) => spec.descriptor,
-);
+export const builtInProviderDescriptors: readonly ProviderDescriptor[] =
+  builtInProviderSpecs.map(spec => spec.descriptor);
 
-export const builtInProviderModelPolicies: ReadonlyMap<string, ProviderOfferingModelPolicy> =
-  new Map(
-    builtInProviderSpecs.flatMap((spec) =>
-      spec.modelPolicies.map(
-        (policy) => [`${spec.descriptor.provider}\0${policy.offeringId}`, policy] as const,
-      ),
+export const builtInProviderModelPolicies: ReadonlyMap<
+  string,
+  ProviderOfferingModelPolicy
+> = new Map(
+  builtInProviderSpecs.flatMap(spec =>
+    spec.modelPolicies.map(
+      policy => [`${spec.descriptor.provider}\0${policy.offeringId}`, policy] as const,
     ),
-  );
+  ),
+);
 
 export const customTemplatePolicies: Readonly<
   Record<"generic" | "new-api", ProviderOfferingModelPolicy>
@@ -135,8 +146,10 @@ export type ProviderContributionList = ProviderContribution[] & {
  * Collects all built-in provider contributions together with custom template
  * policies for `ProviderRegistry`.
  */
-export function createProviderContributions(services: ServiceResolver): ProviderContribution[] {
-  const list: ProviderContributionList = builtInProviderSpecs.map((spec) => {
+export function createProviderContributions(
+  services: ServiceResolver,
+): ProviderContribution[] {
+  const list: ProviderContributionList = builtInProviderSpecs.map(spec => {
     if (spec.create) {
       const contribution = spec.create(services);
       return spec.modelPolicies.length && !contribution.modelPolicies

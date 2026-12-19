@@ -96,8 +96,16 @@ describe("ClaudeAdapter", () => {
     expect(result.plan).toBe("max");
     expect(result.overallRemainingPercentage).toBe(60);
     expect(result.groups[0]?.quotas).toEqual([
-      expect.objectContaining({ key: "session", windowSeconds: 18_000, remainingPercentage: 75 }),
-      expect.objectContaining({ key: "weekly", windowSeconds: 604_800, remainingPercentage: 60 }),
+      expect.objectContaining({
+        key: "session",
+        windowSeconds: 18_000,
+        remainingPercentage: 75,
+      }),
+      expect.objectContaining({
+        key: "weekly",
+        windowSeconds: 604_800,
+        remainingPercentage: 60,
+      }),
     ]);
     expect(result.groups[1]).toMatchObject({
       key: "model-limits",

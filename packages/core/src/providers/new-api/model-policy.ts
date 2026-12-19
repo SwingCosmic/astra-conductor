@@ -37,10 +37,12 @@ export function projectNewApiFamilyModels(
   protocol: EndpointProtocol,
 ): DiscoveredModel[] {
   const descriptor = modelEndpointDescriptor(protocol);
-  return models.flatMap((model) => {
+  return models.flatMap(model => {
     const { endpointTypes, endpointDeclarations, ...entry } = model;
     if (endpointTypes === undefined && endpointDeclarations === undefined)
-      return descriptor.canDiscover ? [entry] : [{ ...entry, routeSupport: "unsupported" }];
+      return descriptor.canDiscover
+        ? [entry]
+        : [{ ...entry, routeSupport: "unsupported" }];
     // 写入声明字段之前缓存的目录只有协议键：按键补出声明，地址未知。
     const declarations =
       endpointDeclarations ??
@@ -51,7 +53,7 @@ export function projectNewApiFamilyModels(
       });
     const declared = declarations.length > 0;
     const supported = declared
-      ? declarations.some((item) => item.protocols.includes(protocol))
+      ? declarations.some(item => item.protocols.includes(protocol))
       : descriptor.chatExecutable;
     return [
       {
@@ -97,11 +99,13 @@ export const newApiModelPolicy: ProviderOfferingModelPolicy = {
     }
 
     const advertised = new Map<string, NewApiCatalogModel>();
-    const modelIds = new Set(candidates.map((item) => item.modelId));
+    const modelIds = new Set(candidates.map(item => item.modelId));
     // A different origin or tenant prefix may have different group prices and capabilities.
     // Its site catalog remains browseable independently, without enriching this relay.
     const siteRoot =
-      ctx.siteBaseUrl && candidates.length > 0 ? newApiSiteRoot(ctx.siteBaseUrl) : undefined;
+      ctx.siteBaseUrl && candidates.length > 0
+        ? newApiSiteRoot(ctx.siteBaseUrl)
+        : undefined;
     let stamp: { revision: string; observedAt: string } | undefined;
     let metadataUnavailable = false;
     let paths: ReadonlyMap<string, NewApiEndpointPath> = noEndpointPaths;
@@ -147,7 +151,7 @@ export const newApiModelPolicy: ProviderOfferingModelPolicy = {
     }
 
     const familyBindingRevision = ctx.route.familyBindingRevision ?? null;
-    const enriched: DiscoveredModel[] = candidates.map((model) => {
+    const enriched: DiscoveredModel[] = candidates.map(model => {
       const row = advertised.get(model.modelId);
       // Key evidence decides membership; the site row only fills in what the key did not declare.
       const declared = keyEndpoints.get(model.modelId);
@@ -194,7 +198,9 @@ export const newApiModelPolicy: ProviderOfferingModelPolicy = {
           : (row?.endpointDeclarations ?? []),
         endpointDeclarationState: declarationState,
         displayName:
-          model.displayName === model.modelId && row ? row.displayName : model.displayName,
+          model.displayName === model.modelId && row
+            ? row.displayName
+            : model.displayName,
         // Site catalog has higher priority than protocol key catalog for overlapping facts.
         facts: mergedFacts,
         // A large public price table remains available in the site catalog. Never truncate
@@ -214,28 +220,33 @@ export const newApiModelPolicy: ProviderOfferingModelPolicy = {
   transformRequestPlan(plan, { protocol, route, catalogModels }) {
     let next =
       protocol === "openai-chat"
-        ? { ...plan, outputLimitField: route.chatOutputLimitField ?? "max_completion_tokens" }
+        ? {
+            ...plan,
+            outputLimitField: route.chatOutputLimitField ?? "max_completion_tokens",
+          }
         : plan;
 
     if (!catalogModels?.length) return next;
 
     const requiredEndpoint = newApiContractKey(protocol);
     const eligible = catalogModels.filter(
-      (entry) =>
+      entry =>
         !entry.endpointTypes?.length ||
         !requiredEndpoint ||
         entry.endpointTypes.includes(requiredEndpoint),
     );
     if (!eligible.length) return next;
 
-    const exact = eligible.find((entry) => entry.modelId === next.upstreamModelId);
+    const exact = eligible.find(entry => entry.modelId === next.upstreamModelId);
     if (exact) {
       const mapped = exact.upstreamModelId ?? exact.modelId;
-      return mapped !== next.upstreamModelId ? { ...next, upstreamModelId: mapped } : next;
+      return mapped !== next.upstreamModelId
+        ? { ...next, upstreamModelId: mapped }
+        : next;
     }
 
     const suffix = "/" + next.upstreamModelId;
-    const suffixMatches = eligible.filter((entry) => entry.modelId.endsWith(suffix));
+    const suffixMatches = eligible.filter(entry => entry.modelId.endsWith(suffix));
     if (suffixMatches.length === 1) {
       const matched = suffixMatches[0]!;
       return { ...next, upstreamModelId: matched.upstreamModelId ?? matched.modelId };

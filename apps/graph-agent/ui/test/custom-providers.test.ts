@@ -1,7 +1,10 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import type { ServiceResult } from "@astra-conductor/contract/common";
-import type { CustomProvider, IGraphAgentService } from "@astra-conductor/contract/graph-agent";
+import type {
+  CustomProvider,
+  IGraphAgentService,
+} from "@astra-conductor/contract/graph-agent";
 import CustomProviderEditor from "../src/components/custom-providers/CustomProviderEditor.vue";
 import NewApiAccountDialog from "../src/components/custom-providers/NewApiAccountDialog.vue";
 import { graphServiceKey } from "../src/services/graph-agent-service";
@@ -91,8 +94,8 @@ describe("GraphAgent custom provider editor & New API account dialog", () => {
 
     // 勾选同一族下的 OpenAI Responses 与 OpenAI 图片生成，仍然只有 1 个 OpenAI 根地址输入框
     const chips = openaiCard.findAll(".endpoint-toggle-chip");
-    const responsesChip = chips.find((c) => c.text().includes("OpenAI Responses"))!;
-    const imagesChip = chips.find((c) => c.text().includes("OpenAI 图片生成"))!;
+    const responsesChip = chips.find(c => c.text().includes("OpenAI Responses"))!;
+    const imagesChip = chips.find(c => c.text().includes("OpenAI 图片生成"))!;
     await responsesChip.get('input[type="checkbox"]').setValue(true);
     await imagesChip.get('input[type="checkbox"]').setValue(true);
     expect(openaiCard.findAll('input[type="url"]')).toHaveLength(1);
@@ -104,11 +107,13 @@ describe("GraphAgent custom provider editor & New API account dialog", () => {
     // 添加 Anthropic 协议族并填写独立根地址
     const addAnthropicBtn = wrapper
       .findAll("button")
-      .find((b) => b.text().includes("Anthropic 协议族"))!;
+      .find(b => b.text().includes("Anthropic 协议族"))!;
     await addAnthropicBtn.trigger("click");
     const anthropicCard = wrapper.get('[data-family="anthropic"]');
     expect(anthropicCard.findAll('input[type="url"]')).toHaveLength(1);
-    await anthropicCard.get('input[type="url"]').setValue("https://anthropic-relay.example/v1");
+    await anthropicCard
+      .get('input[type="url"]')
+      .setValue("https://anthropic-relay.example/v1");
 
     await wrapper.get("form").trigger("submit");
     await flushPromises();
@@ -159,7 +164,9 @@ describe("GraphAgent custom provider editor & New API account dialog", () => {
     await wrapper
       .get('[data-family="openai"] input[type="url"]')
       .setValue("https://relay.example/v1");
-    const addFamily = wrapper.findAll("button").find((b) => b.text().includes("Jev 决策协议族"))!;
+    const addFamily = wrapper
+      .findAll("button")
+      .find(b => b.text().includes("Jev 决策协议族"))!;
     await addFamily.trigger("click");
     const jevCard = wrapper.get('[data-family="jev"]');
     // 未覆盖时芯片显示协议默认的资源名。
@@ -167,14 +174,20 @@ describe("GraphAgent custom provider editor & New API account dialog", () => {
     await jevCard.get('input[type="url"]').setValue("https://decision.example/api/alpha");
     // 以斜杠开头的写法不合法：字段下给出格式提示，保存被拦下。
     await jevCard.get('input[placeholder="systemone"]').setValue("/decisions");
-    expect(jevCard.get('input[placeholder="systemone"]').attributes("aria-invalid")).toBe("true");
+    expect(jevCard.get('input[placeholder="systemone"]').attributes("aria-invalid")).toBe(
+      "true",
+    );
     expect(jevCard.text()).toContain("路径后缀由斜杠分隔的路径段组成");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
     expect(createSpy).not.toHaveBeenCalled();
-    expect(wrapper.get('[role="alert"]').text()).toContain("路径后缀由斜杠分隔的路径段组成");
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      "路径后缀由斜杠分隔的路径段组成",
+    );
     await jevCard.get('input[placeholder="systemone"]').setValue("decisions");
-    expect(jevCard.get('input[placeholder="systemone"]').attributes("aria-invalid")).toBe("false");
+    expect(jevCard.get('input[placeholder="systemone"]').attributes("aria-invalid")).toBe(
+      "false",
+    );
     expect(jevCard.text()).toContain("留空使用协议默认的 systemone");
     expect(chip(jevCard)).toBe("decisions");
     expect(jevCard.text()).toContain("路径 decisions");
@@ -188,14 +201,14 @@ describe("GraphAgent custom provider editor & New API account dialog", () => {
     expect(createSpy).toHaveBeenCalledOnce();
     const payload = createSpy.mock.calls[0]![0];
     expect(payload.familyPolicies).toEqual({ jev: { authentication: "x-goog-api-key" } });
-    expect(payload.offerings[0]!.routes.find((route) => route.protocol === "jev-decision")).toEqual(
-      {
-        protocol: "jev-decision",
-        baseUrl: "https://decision.example/api/alpha",
-        protocolVersion: null,
-        relativePath: "decisions",
-      },
-    );
+    expect(
+      payload.offerings[0]!.routes.find(route => route.protocol === "jev-decision"),
+    ).toEqual({
+      protocol: "jev-decision",
+      baseUrl: "https://decision.example/api/alpha",
+      protocolVersion: null,
+      relativePath: "decisions",
+    });
     wrapper.unmount();
   });
 

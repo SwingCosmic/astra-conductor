@@ -11,13 +11,16 @@ export const APPEARANCE_SETTING_KEY = "appearance";
 const validModes: readonly AppearanceColorMode[] = ["system", "light", "dark"];
 const themeSlugPattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export function normalizeStoredAppearancePreference(value: unknown): AppearancePreference {
+export function normalizeStoredAppearancePreference(
+  value: unknown,
+): AppearancePreference {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { ...DEFAULT_APPEARANCE_PREFERENCE };
   }
   const record = value as Record<string, unknown>;
   const mode =
-    typeof record.mode === "string" && validModes.includes(record.mode as AppearanceColorMode)
+    typeof record.mode === "string" &&
+    validModes.includes(record.mode as AppearanceColorMode)
       ? (record.mode as AppearanceColorMode)
       : DEFAULT_APPEARANCE_PREFERENCE.mode;
   const lightTheme =
@@ -31,7 +34,9 @@ export function normalizeStoredAppearancePreference(value: unknown): AppearanceP
   return { mode, lightTheme, darkTheme };
 }
 
-export function readAppearancePreference(settings: SettingsRepository): AppearancePreference {
+export function readAppearancePreference(
+  settings: SettingsRepository,
+): AppearancePreference {
   return normalizeStoredAppearancePreference(settings.get(APPEARANCE_SETTING_KEY));
 }
 

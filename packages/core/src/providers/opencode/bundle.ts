@@ -18,7 +18,8 @@ export function createOpencodeProvider(services: ServiceResolver): ProviderContr
     account: {
       providerId: "opencode",
       supportedMethods: authFlow.supportedMethods,
-      startAuth: (offeringId, method, options) => authFlow.start(offeringId, method, options),
+      startAuth: (offeringId, method, options) =>
+        authFlow.start(offeringId, method, options),
     },
     usage: {
       providerId: "opencode",

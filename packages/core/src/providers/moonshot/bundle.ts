@@ -18,14 +18,18 @@ import {
 export function createMoonshotProvider(services: ServiceResolver): ProviderContribution {
   const storage = services.get(CoreServices.storage);
   const adapter = new KimiAdapter(services, storage);
-  const provisioner = new KimiAccountProvisioner(storage, services.get(CoreServices.vault));
+  const provisioner = new KimiAccountProvisioner(
+    storage,
+    services.get(CoreServices.vault),
+  );
   const authFlow = createKimiAuthFlow({ adapter, provisioner });
   return {
     descriptor: moonshotDescriptor,
     account: {
       providerId: "moonshot",
       supportedMethods: authFlow.supportedMethods,
-      startAuth: (offeringId, method, options) => authFlow.start(offeringId, method, options),
+      startAuth: (offeringId, method, options) =>
+        authFlow.start(offeringId, method, options),
       canUseCurrentCredentials: adapter.canUseCurrentCredentials,
       refreshCredentials: (account, envelope, options) =>
         adapter.refreshCredentials(account, envelope, options.force),
@@ -34,6 +38,10 @@ export function createMoonshotProvider(services: ServiceResolver): ProviderContr
       providerId: "moonshot",
       fetchUsage: (account, envelope) => adapter.fetchUsage(account, envelope),
     },
-    modelPolicies: [kimiCodeCnModelPolicy, kimiCodeGlobalModelPolicy, kimiApiKeyModelPolicy],
+    modelPolicies: [
+      kimiCodeCnModelPolicy,
+      kimiCodeGlobalModelPolicy,
+      kimiApiKeyModelPolicy,
+    ],
   };
 }

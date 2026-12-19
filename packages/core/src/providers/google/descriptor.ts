@@ -181,7 +181,9 @@ export const googleDescriptor: ProviderDescriptor = {
       supportsSubscriptionUsage: false,
       connectionKind: "editable-routes",
       routeConfig: geminiRouteConfig,
-      authMethods: [{ method: "api-key", interaction: "secret-form", sourceLabel: "API Key" }],
+      authMethods: [
+        { method: "api-key", interaction: "secret-form", sourceLabel: "API Key" },
+      ],
       plans: [],
     },
   ],

@@ -24,7 +24,7 @@ export const withProviderManagement = defineServiceSlice(
       private readonly authContexts = new Map<string, CommandContext>();
 
       readonly providers: IProviderService = {
-        getConnection: (accountId) =>
+        getConnection: accountId =>
           this.transport.request(providerOperations.getConnection, { accountId }),
         createConnection: (request, context) => {
           const baseline = context ?? this.providerContext;
@@ -46,14 +46,17 @@ export const withProviderManagement = defineServiceSlice(
             : Promise.resolve(missingContext());
         },
         getSnapshot: async () => {
-          const result = await this.transport.request(providerOperations.getSnapshot, undefined);
+          const result = await this.transport.request(
+            providerOperations.getSnapshot,
+            undefined,
+          );
           if (result.ok) {
             this.providerContext = {
               instanceId: result.value.instanceId,
               contextId: result.value.backend.contextId,
             };
             this.providerRecordRevisions = new Map(
-              result.value.connections.map((connection) => [
+              result.value.connections.map(connection => [
                 connection.accountId,
                 connection.recordRevision,
               ]),
@@ -61,7 +64,7 @@ export const withProviderManagement = defineServiceSlice(
           }
           return result;
         },
-        subscribe: (listener) => this.transport.subscribe(providerEventChannel, listener),
+        subscribe: listener => this.transport.subscribe(providerEventChannel, listener),
         startAuth: async (request, context) => {
           const baseline = context ?? this.providerContext;
           if (!baseline) return missingContext();
@@ -73,18 +76,26 @@ export const withProviderManagement = defineServiceSlice(
             this.authContexts.set(result.value.sessionId, { ...baseline });
           return result;
         },
-        getAuthSession: (sessionId) =>
+        getAuthSession: sessionId =>
           this.transport.request(providerOperations.getAuthSession, { sessionId }),
         finishAuth: (sessionId, context) => {
-          const baseline = context ?? this.authContexts.get(sessionId) ?? this.providerContext;
+          const baseline =
+            context ?? this.authContexts.get(sessionId) ?? this.providerContext;
           return baseline
-            ? this.transport.request(providerOperations.finishAuth, { sessionId, ...baseline })
+            ? this.transport.request(providerOperations.finishAuth, {
+                sessionId,
+                ...baseline,
+              })
             : Promise.resolve(missingContext());
         },
         cancelAuth: (sessionId, context) => {
-          const baseline = context ?? this.authContexts.get(sessionId) ?? this.providerContext;
+          const baseline =
+            context ?? this.authContexts.get(sessionId) ?? this.providerContext;
           return baseline
-            ? this.transport.request(providerOperations.cancelAuth, { sessionId, ...baseline })
+            ? this.transport.request(providerOperations.cancelAuth, {
+                sessionId,
+                ...baseline,
+              })
             : Promise.resolve(missingContext());
         },
         setAccountEnabled: (accountId, enabled, context) => {

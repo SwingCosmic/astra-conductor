@@ -21,7 +21,8 @@ import {
 const now = new Date("2026-09-24T00:00:00.000Z");
 
 function jwt(payload: Record<string, unknown>): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const encode = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
   return `${encode({ alg: "none" })}.${encode(payload)}.`;
 }
 
@@ -49,7 +50,9 @@ class FakeCipher implements CredentialCipherPort {
     return Buffer.from(`sealed:${Buffer.from(plaintext).toString("base64")}`);
   }
 
-  async decrypt(ciphertext: Uint8Array): Promise<{ plaintext: string; shouldReEncrypt: boolean }> {
+  async decrypt(
+    ciphertext: Uint8Array,
+  ): Promise<{ plaintext: string; shouldReEncrypt: boolean }> {
     const value = Buffer.from(ciphertext).toString();
     if (!value.startsWith("sealed:")) throw new Error("damaged ciphertext");
     return {
@@ -60,7 +63,7 @@ class FakeCipher implements CredentialCipherPort {
 }
 
 function catalogDescriptor(provider: string): ProviderContribution["descriptor"] {
-  const descriptor = providerCatalog.find((item) => item.provider === provider);
+  const descriptor = providerCatalog.find(item => item.provider === provider);
   if (!descriptor) throw new Error(`missing catalog descriptor: ${provider}`);
   return { ...descriptor, capabilities: ["account", "usage"] };
 }
@@ -85,7 +88,11 @@ function codexContribution(adapter: CodexAdapter): ProviderContribution {
   };
 }
 
-function account(id: string, enabled = true, authMethod: AuthMethod = "cli-import"): Account {
+function account(
+  id: string,
+  enabled = true,
+  authMethod: AuthMethod = "cli-import",
+): Account {
   return {
     id,
     provider: "openai",
@@ -170,7 +177,7 @@ describe("stage 3 core boundaries", () => {
     );
 
     expect(repeated.id).toBe(browserAccount.id);
-    expect(storage.accounts.list().map((item) => item.id)).toEqual([
+    expect(storage.accounts.list().map(item => item.id)).toEqual([
       browserAccount.id,
       deviceAccount.id,
       cliAccount.id,
@@ -202,13 +209,19 @@ describe("stage 3 core boundaries", () => {
 
     storage.credentials.save({ ...firstRecord, ciphertext: Buffer.from("damaged") });
     await expect(vault.load(first.id)).rejects.toMatchObject({ code: "secure-storage" });
-    expect(Buffer.from(storage.credentials.get(first.id)!.ciphertext).toString()).toBe("damaged");
+    expect(Buffer.from(storage.credentials.get(first.id)!.ciphertext).toString()).toBe(
+      "damaged",
+    );
 
     cipher.available = false;
-    await expect(vault.save(first, envelope(first.id, "replacement"))).rejects.toMatchObject({
+    await expect(
+      vault.save(first, envelope(first.id, "replacement")),
+    ).rejects.toMatchObject({
       code: "secure-storage",
     });
-    expect(Buffer.from(storage.credentials.get(first.id)!.ciphertext).toString()).toBe("damaged");
+    expect(Buffer.from(storage.credentials.get(first.id)!.ciphertext).toString()).toBe(
+      "damaged",
+    );
   });
 
   it("skips usage requests for an explicitly excluded subscription and an unknown API key offering", async () => {
@@ -216,7 +229,11 @@ describe("stage 3 core boundaries", () => {
     const vault = new CredentialVault(storage, new FakeCipher());
     const excluded = account("excluded");
     excluded.publicMetadata.supportsUsage = false;
-    const generic = { ...account("generic"), offeringId: "inference-only", authMethod: "api-key" };
+    const generic = {
+      ...account("generic"),
+      offeringId: "inference-only",
+      authMethod: "api-key",
+    };
     storage.accounts.save(excluded);
     storage.accounts.save(generic);
     const fetch = vi.fn().mockRejectedValue(new Error("Unexpected provider request"));
@@ -259,7 +276,8 @@ describe("stage 3 core boundaries", () => {
       }
       const authorization = new Headers(init?.headers).get("Authorization") ?? "";
       calls.push(`usage:${authorization}`);
-      if (authorization.includes("second")) return new Response("failure", { status: 500 });
+      if (authorization.includes("second"))
+        return new Response("failure", { status: 500 });
       return Response.json({
         plan_type: "plus",
         rate_limit: {
@@ -305,8 +323,10 @@ describe("stage 3 core boundaries", () => {
     expect(disabledOutcome.status).toBe("skipped");
     expect(storage.snapshots.get(first.id)?.plan).toBe("plus");
     expect(storage.snapshots.get(second.id)).toBeNull();
-    expect((await vault.load(second.id)).secrets.refreshToken).toContain("refresh-new-second");
-    expect(calls.some((call) => call.includes("disabled"))).toBe(false);
+    expect((await vault.load(second.id)).secrets.refreshToken).toContain(
+      "refresh-new-second",
+    );
+    expect(calls.some(call => call.includes("disabled"))).toBe(false);
     expect(JSON.stringify([firstOutcome, secondOutcome, logs])).not.toMatch(
       /access-new-first|refresh-new-first|access-new-second|refresh-new-second/,
     );
@@ -318,7 +338,10 @@ describe("stage 3 core boundaries", () => {
     const vault = new CredentialVault(storage, cipher, () => now);
     const oauthAccount = account("oauth-expired", true, "browser-oauth");
     storage.accounts.save(oauthAccount);
-    await vault.save(oauthAccount, envelope(oauthAccount.id, "oauth-expired", "browser-oauth"));
+    await vault.save(
+      oauthAccount,
+      envelope(oauthAccount.id, "oauth-expired", "browser-oauth"),
+    );
 
     const calls: string[] = [];
     const adapter = new CodexAdapter(
@@ -355,7 +378,9 @@ describe("stage 3 core boundaries", () => {
       status: "updated",
     });
     expect(calls).toEqual(["refresh", "Bearer access-oauth-new"]);
-    expect((await vault.load(oauthAccount.id)).secrets.refreshToken).toBe("refresh-oauth-new");
+    expect((await vault.load(oauthAccount.id)).secrets.refreshToken).toBe(
+      "refresh-oauth-new",
+    );
   });
 
   it("recovers from an OAuth usage 401 by forcing one token refresh", async () => {
@@ -406,7 +431,11 @@ describe("stage 3 core boundaries", () => {
     await expect(coordinator.refresh(oauthAccount.id)).resolves.toMatchObject({
       status: "updated",
     });
-    expect(calls).toEqual(["Bearer access-oauth-retry", "refresh", "Bearer access-retry-new"]);
+    expect(calls).toEqual([
+      "Bearer access-oauth-retry",
+      "refresh",
+      "Bearer access-retry-new",
+    ]);
   });
 
   it("forces and persists a manual OAuth credential refresh", async () => {
@@ -439,7 +468,9 @@ describe("stage 3 core boundaries", () => {
       tokenExpiresAt: new Date(now.getTime() + 120 * 60_000).toISOString(),
     });
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect((await vault.load(oauthAccount.id)).secrets.refreshToken).toBe("refresh-manual-new");
+    expect((await vault.load(oauthAccount.id)).secrets.refreshToken).toBe(
+      "refresh-manual-new",
+    );
   });
 
   it("uses duration-correct Codex window titles without duplicating labels", async () => {
@@ -502,7 +533,7 @@ describe("stage 3 core boundaries", () => {
           },
           usage: {
             providerId: "zai",
-            fetchUsage: async (current) => ({
+            fetchUsage: async current => ({
               accountId: current.id,
               plan: "lite",
               overallRemainingPercentage: null,
@@ -590,7 +621,7 @@ describe("stage 3 core boundaries", () => {
           },
           usage: {
             providerId: "zai",
-            fetchUsage: async (current) => {
+            fetchUsage: async current => {
               calls.push("usage");
               return {
                 accountId: current.id,
@@ -608,7 +639,9 @@ describe("stage 3 core boundaries", () => {
       { now: () => now },
     );
 
-    await expect(coordinator.refresh(glmAccount.id)).resolves.toMatchObject({ status: "updated" });
+    await expect(coordinator.refresh(glmAccount.id)).resolves.toMatchObject({
+      status: "updated",
+    });
     expect(calls).toEqual(["credentials", "usage"]);
   });
 
@@ -640,7 +673,10 @@ describe("stage 3 core boundaries", () => {
     };
     // 目录命中：displayName 优先，rawPlanLabel 不参与。
     expect(
-      toPublicUsage({ ...base, plan: "prolite", rawPlanLabel: "Pro Lite (legacy)" }, "codex"),
+      toPublicUsage(
+        { ...base, plan: "prolite", rawPlanLabel: "Pro Lite (legacy)" },
+        "codex",
+      ),
     ).toMatchObject({ planKey: "pro-100", planLabel: "Pro 100" });
     // 未命中但叶子上游提供了原始展示名：回退到 rawPlanLabel，planKey 显式 null。
     expect(
@@ -650,9 +686,9 @@ describe("stage 3 core boundaries", () => {
       ),
     ).toMatchObject({ planKey: null, planLabel: "Mystery Tier (Beta)" });
     // 未命中且无原始展示名：回退到原始标识串；空白 rawPlanLabel 视为缺失。
-    expect(toPublicUsage({ ...base, plan: "mystery_tier", rawPlanLabel: "  " }, "codex")).toEqual(
-      expect.objectContaining({ planKey: null, planLabel: "mystery_tier" }),
-    );
+    expect(
+      toPublicUsage({ ...base, plan: "mystery_tier", rawPlanLabel: "  " }, "codex"),
+    ).toEqual(expect.objectContaining({ planKey: null, planLabel: "mystery_tier" }));
     // 既未命中也无标识：planLabel 为 null（UI 走"未识别档位"可见提示）。
     expect(toPublicUsage({ ...base, plan: "" }, "codex")).toEqual(
       expect.objectContaining({ planKey: null, planLabel: null }),
@@ -669,11 +705,13 @@ describe("stage 3 core boundaries", () => {
       fetchedAt: now.toISOString(),
     };
     // 目录 legacy 条目（新旧并存）：planLegacy 随解析结果固化，UI 据此展示"旧版"。
-    expect(toPublicUsage({ ...base, plan: "SuperGrok Pro" }, "grok-build")).toMatchObject({
-      planKey: "supergrok-pro",
-      planLabel: "SuperGrok Pro",
-      planLegacy: true,
-    });
+    expect(toPublicUsage({ ...base, plan: "SuperGrok Pro" }, "grok-build")).toMatchObject(
+      {
+        planKey: "supergrok-pro",
+        planLabel: "SuperGrok Pro",
+        planLegacy: true,
+      },
+    );
     // 改版后 Premium 档上报 `GrokPro`：命中新档条目，不带 legacy 标记。
     expect(toPublicUsage({ ...base, plan: "GrokPro" }, "grok-build")).toMatchObject({
       planKey: "premium",
@@ -752,7 +790,12 @@ describe("stage 3 core boundaries", () => {
           value: "2",
           items: [
             { key: "weekly:0", kind: "weekly", expiresAt: null, actionToken: "c-1" },
-            { key: "five-hour:1", kind: "five-hour", expiresAt: null, actionToken: "c-2" },
+            {
+              key: "five-hour:1",
+              kind: "five-hour",
+              expiresAt: null,
+              actionToken: "c-2",
+            },
           ],
         },
       ],

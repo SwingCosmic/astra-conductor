@@ -1,5 +1,8 @@
 import { Hono } from "hono";
-import { nativeChatPaths, type NativeChatProtocol } from "@astra-conductor/contract/graph-agent";
+import {
+  nativeChatPaths,
+  type NativeChatProtocol,
+} from "@astra-conductor/contract/graph-agent";
 import {
   AppError,
   assertDistinctNativeRoutes,
@@ -36,7 +39,7 @@ export function createNativeProxyRoutes(services: GraphServices) {
       return formatNativeError(family, error);
     }
   };
-  const chats = (Object.keys(nativeChatPaths) as NativeChatProtocol[]).map((protocol) => ({
+  const chats = (Object.keys(nativeChatPaths) as NativeChatProtocol[]).map(protocol => ({
     method: "POST",
     path: nativeChatPaths[protocol],
     entry: protocolRegistry.resolveNativeChat(protocol),
@@ -44,12 +47,14 @@ export function createNativeProxyRoutes(services: GraphServices) {
   // Overlapping mounts would let the first registration win without any notice.
   assertDistinctNativeRoutes(chats.map(({ method, path }) => ({ method, path })));
   for (const { path, entry } of chats)
-    app.post(path, (c) => respond(c.req.raw, entry.family, entry, c.req.param()));
+    app.post(path, c => respond(c.req.raw, entry.family, entry, c.req.param()));
   for (const family of protocolRegistry.nativeFamilies()) {
     app.all(base + "/" + family.family + "/*", () =>
       formatNativeError(family, new AppError("not-found", "未知协议端点")),
     );
   }
-  app.all(base + "/*", () => formatNativeError(undefined, new AppError("not-found", "未知协议族")));
+  app.all(base + "/*", () =>
+    formatNativeError(undefined, new AppError("not-found", "未知协议族")),
+  );
   return app;
 }

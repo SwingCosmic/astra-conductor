@@ -101,7 +101,8 @@ export async function readJsonBody(
 ): Promise<Record<string, unknown>> {
   const text = await c.req.text();
   if (!text) return {};
-  if (!/^application\/json(?:\s*;|$)/i.test(c.req.header("content-type") ?? "")) invalid();
+  if (!/^application\/json(?:\s*;|$)/i.test(c.req.header("content-type") ?? ""))
+    invalid();
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -110,7 +111,7 @@ export async function readJsonBody(
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) invalid();
   const record = value as Record<string, unknown>;
-  if (keys && Object.keys(record).some((key) => !keys.includes(key))) invalid();
+  if (keys && Object.keys(record).some(key => !keys.includes(key))) invalid();
   return record;
 }
 async function command(c: Context, options: CommonRouteOptions, keys: readonly string[]) {
@@ -129,7 +130,7 @@ function routes(options: Pick<CommonRouteOptions, "track">) {
     path: string,
     operation: (c: Context) => Awaitable<unknown>,
   ) => {
-    app.on(method, path, async (c) => {
+    app.on(method, path, async c => {
       const execute = async () => {
         if (method === "GET") await readJsonBody(c, []);
         return operation(c);
@@ -148,10 +149,10 @@ export function createProviderRoutes(
 ): Hono {
   const { app, route } = routes(options);
   route("GET", "/api/v1/providers", () => service.getSnapshot());
-  route("GET", "/api/v1/accounts/:accountId/connection", (c) =>
+  route("GET", "/api/v1/accounts/:accountId/connection", c =>
     service.getConnection(parseAccountId(c.req.param("accountId"))),
   );
-  route("POST", "/api/v1/accounts/connections/create", async (c) =>
+  route("POST", "/api/v1/accounts/connections/create", async c =>
     service.createConnection(
       parseConnectionRequest(
         await command(c, options, [
@@ -167,7 +168,7 @@ export function createProviderRoutes(
       ),
     ),
   );
-  route("POST", "/api/v1/accounts/:accountId/connection/edit", async (c) =>
+  route("POST", "/api/v1/accounts/:accountId/connection/edit", async c =>
     service.editConnection(
       parseAccountId(c.req.param("accountId")),
       parseConnectionRequest(
@@ -183,30 +184,30 @@ export function createProviderRoutes(
       ),
     ),
   );
-  route("POST", "/api/v1/auth/sessions/start", async (c) =>
+  route("POST", "/api/v1/auth/sessions/start", async c =>
     service.startAuth(
       parseStartAuthRequest(
         await command(c, options, ["offeringId", "method", "apiKey", "options"]),
       ),
     ),
   );
-  route("GET", "/api/v1/auth/sessions/:sessionId", (c) =>
+  route("GET", "/api/v1/auth/sessions/:sessionId", c =>
     service.getAuthSession(parseSessionId(c.req.param("sessionId"))),
   );
   for (const action of ["finish", "cancel"] as const) {
-    route("POST", `/api/v1/auth/sessions/:sessionId/${action}`, async (c) => {
+    route("POST", `/api/v1/auth/sessions/:sessionId/${action}`, async c => {
       const id = parseSessionId(c.req.param("sessionId"));
       await command(c, options, []);
       return action === "finish" ? service.finishAuth(id) : service.cancelAuth(id);
     });
   }
-  route("POST", "/api/v1/accounts/:accountId/set-enabled", async (c) => {
+  route("POST", "/api/v1/accounts/:accountId/set-enabled", async c => {
     const id = parseAccountId(c.req.param("accountId"));
     const request = await command(c, options, ["enabled"]);
     if (typeof request.enabled !== "boolean") invalid();
     return service.setAccountEnabled(id, request.enabled);
   });
-  route("POST", "/api/v1/accounts/:accountId/rename", async (c) => {
+  route("POST", "/api/v1/accounts/:accountId/rename", async c => {
     const id = parseAccountId(c.req.param("accountId"));
     const request = await command(c, options, ["displayName"]);
     const displayName = parseAccountDisplayName(request.displayName);
@@ -214,7 +215,7 @@ export function createProviderRoutes(
       throw new AppError("capability-unavailable", "当前服务不支持重命名账号");
     return service.renameAccount(id, displayName);
   });
-  route("POST", "/api/v1/accounts/:accountId/delete", async (c) => {
+  route("POST", "/api/v1/accounts/:accountId/delete", async c => {
     const id = parseAccountId(c.req.param("accountId"));
     const request = await command(c, options, ["expectedRecordRevision"]);
     if (
@@ -226,7 +227,7 @@ export function createProviderRoutes(
       invalid();
     return service.deleteAccount(id, request.expectedRecordRevision);
   });
-  route("POST", "/api/v1/accounts/:accountId/refresh-credentials", async (c) => {
+  route("POST", "/api/v1/accounts/:accountId/refresh-credentials", async c => {
     const id = parseAccountId(c.req.param("accountId"));
     await command(c, options, []);
     return service.refreshCredentials(id);
@@ -240,7 +241,10 @@ export function createCredentialRoutes(
 ): Hono {
   const { app, route } = routes(options);
   const credentialCommand = async (c: Context, keys: readonly string[]) => {
-    const { operationId, ...request } = await command(c, options, [...keys, "operationId"]);
+    const { operationId, ...request } = await command(c, options, [
+      ...keys,
+      "operationId",
+    ]);
     if (operationId !== undefined) {
       if (operationId !== null) parseSessionId(operationId);
       if (operationId !== (service.currentOperationId?.() ?? null))
@@ -256,10 +260,11 @@ export function createCredentialRoutes(
     return value;
   };
   route("GET", "/api/v1/credential-sharing/status", () => service.getStatus());
-  route("POST", "/api/v1/credential-sharing/release-auth", async (c) => {
+  route("POST", "/api/v1/credential-sharing/release-auth", async c => {
     const request = await credentialCommand(c, ["enabled", "accountId"]);
     if (typeof request.enabled !== "boolean") invalid();
-    const accountId = request.accountId === null ? null : parseAccountId(request.accountId);
+    const accountId =
+      request.accountId === null ? null : parseAccountId(request.accountId);
     return service.setReleaseAuth
       ? service.setReleaseAuth(request.enabled, accountId)
       : unavailable();
@@ -279,13 +284,15 @@ export function createCredentialRoutes(
     retry: "retry",
   } as const;
   for (const [path, method] of Object.entries(actions))
-    route("POST", `/api/v1/credential-sharing/${path}`, async (c) => {
+    route("POST", `/api/v1/credential-sharing/${path}`, async c => {
       await credentialCommand(c, []);
       const action =
-        method === "cancelExport" ? (service.cancelExport ?? service.cancel) : service[method];
+        method === "cancelExport"
+          ? (service.cancelExport ?? service.cancel)
+          : service[method];
       return action ? action.call(service) : unavailable();
     });
-  route("POST", "/api/v1/credential-sharing/adopt", async (c) => {
+  route("POST", "/api/v1/credential-sharing/adopt", async c => {
     const request = parseAdoptVaultRequest(
       await credentialCommand(c, ["vaultDirectory", "clientId"]),
     );
@@ -293,7 +300,7 @@ export function createCredentialRoutes(
       ? service.adoptVault(request.vaultDirectory, request.clientId)
       : unavailable();
   });
-  route("POST", "/api/v1/credential-sharing/enable-shared", async (c) => {
+  route("POST", "/api/v1/credential-sharing/enable-shared", async c => {
     const request = await credentialCommand(c, ["confirmationId"]);
     const confirmation = request.confirmationId;
     if (
@@ -303,27 +310,38 @@ export function createCredentialRoutes(
       invalid();
     return service.enableShared ? service.enableShared(confirmation) : unavailable();
   });
-  route("POST", "/api/v1/credential-sharing/relocate", async (c) => {
-    const request = parseCredentialExportRequest(await credentialCommand(c, ["vaultDirectory"]));
+  route("POST", "/api/v1/credential-sharing/relocate", async c => {
+    const request = parseCredentialExportRequest(
+      await credentialCommand(c, ["vaultDirectory"]),
+    );
     return service.relocate ? service.relocate(request.vaultDirectory) : unavailable();
   });
-  route("POST", "/api/v1/credential-sharing/export", async (c) => {
-    const request = parseCredentialExportRequest(await credentialCommand(c, ["vaultDirectory"]));
+  route("POST", "/api/v1/credential-sharing/export", async c => {
+    const request = parseCredentialExportRequest(
+      await credentialCommand(c, ["vaultDirectory"]),
+    );
     return service.exportCredentials
       ? service.exportCredentials(request.vaultDirectory)
       : unavailable();
   });
-  route("POST", "/api/v1/credential-sharing/export/clear-target", async (c) => {
+  route("POST", "/api/v1/credential-sharing/export/clear-target", async c => {
     const input = await command(c, options, ["operationId", "vaultId"]);
     return service.clearExportTarget
-      ? service.clearExportTarget(parseSessionId(input.operationId), parseSessionId(input.vaultId))
+      ? service.clearExportTarget(
+          parseSessionId(input.operationId),
+          parseSessionId(input.vaultId),
+        )
       : unavailable();
   });
-  route("POST", "/api/v1/credential-sharing/export/restart", async (c) => {
-    const request = parseCredentialExportRequest(await credentialCommand(c, ["vaultDirectory"]));
-    return service.restartExport ? service.restartExport(request.vaultDirectory) : unavailable();
+  route("POST", "/api/v1/credential-sharing/export/restart", async c => {
+    const request = parseCredentialExportRequest(
+      await credentialCommand(c, ["vaultDirectory"]),
+    );
+    return service.restartExport
+      ? service.restartExport(request.vaultDirectory)
+      : unavailable();
   });
-  route("POST", "/api/v1/credential-sharing/return-to-private", async (c) => {
+  route("POST", "/api/v1/credential-sharing/return-to-private", async c => {
     const request = await credentialCommand(c, [
       "acceptIndependentRefreshRisk",
       "offlineSnapshotAt",
@@ -337,11 +355,13 @@ export function createCredentialRoutes(
       invalid();
     return service.returnToPrivate ? service.returnToPrivate(true, at) : unavailable();
   });
-  route("POST", "/api/v1/credential-sharing/rejoin-shared", async (c) => {
+  route("POST", "/api/v1/credential-sharing/rejoin-shared", async c => {
     const request = await credentialCommand(c, ["migrationKey"]);
-    return service.rejoinShared ? service.rejoinShared(key(request.migrationKey)) : unavailable();
+    return service.rejoinShared
+      ? service.rejoinShared(key(request.migrationKey))
+      : unavailable();
   });
-  route("POST", "/api/v1/credential-sharing/import/verify", async (c) => {
+  route("POST", "/api/v1/credential-sharing/import/verify", async c => {
     const request = await credentialCommand(c, ["vaultDirectory", "migrationKey"]);
     const { vaultDirectory } = parseCredentialExportRequest({
       vaultDirectory: request.vaultDirectory,
@@ -350,7 +370,7 @@ export function createCredentialRoutes(
       ? service.verifyImport(vaultDirectory, key(request.migrationKey))
       : unavailable();
   });
-  route("POST", "/api/v1/credential-sharing/import/confirm", async (c) => {
+  route("POST", "/api/v1/credential-sharing/import/confirm", async c => {
     const request = await credentialCommand(c, ["previewId"]);
     return service.confirmImport
       ? service.confirmImport(parseSessionId(request.previewId))
@@ -365,7 +385,7 @@ export function createAppearanceRoutes(
 ): Hono {
   const { app, route } = routes(options);
   route("GET", "/api/v1/appearance", () => service.getPreference());
-  route("POST", "/api/v1/appearance", async (c) => {
+  route("POST", "/api/v1/appearance", async c => {
     const preference = parseAppearancePreference(
       await readJsonBody(c, ["mode", "lightTheme", "darkTheme"]),
     );
@@ -376,7 +396,11 @@ export function createAppearanceRoutes(
 
 type HttpErrorStatus = 400 | 401 | 403 | 404 | 409 | 429 | 500 | 501 | 502 | 503;
 const brokerErrors: Record<string, readonly [HttpErrorStatus, string, boolean]> = {
-  "credential-identity-exists": [409, "同一供应商账号已存在，请刷新账号清单后重新授权", true],
+  "credential-identity-exists": [
+    409,
+    "同一供应商账号已存在，请刷新账号清单后重新授权",
+    true,
+  ],
   "credential-exists": [409, "共享记录已存在，请重新读取账号清单", true],
   forbidden: [403, "当前客户端没有此操作或记录的授权", false],
   "access-denied": [403, "当前客户端没有此记录的访问权限", false],
@@ -414,11 +438,17 @@ export function publicError(error: unknown): PublicError {
       message: error.message,
       retryable: false,
       ...(error.fieldPath
-        ? { fields: [{ path: error.fieldPath, code: "invalid-value", message: error.message }] }
+        ? {
+            fields: [
+              { path: error.fieldPath, code: "invalid-value", message: error.message },
+            ],
+          }
         : {}),
     };
   if (error instanceof BrokerError) {
-    const known = Object.hasOwn(brokerErrors, error.code) ? brokerErrors[error.code] : undefined;
+    const known = Object.hasOwn(brokerErrors, error.code)
+      ? brokerErrors[error.code]
+      : undefined;
     return known
       ? { code: error.code, message: known[1], retryable: known[2] }
       : {
@@ -428,7 +458,8 @@ export function publicError(error: unknown): PublicError {
         };
   }
   const converted = toPublicError(error);
-  return converted.code === "upstream" && converted.message === "Unexpected operation failure"
+  return converted.code === "upstream" &&
+    converted.message === "Unexpected operation failure"
     ? { code: "internal", message: "操作未能完成", retryable: false }
     : converted;
 }
@@ -462,11 +493,15 @@ export function errorStatus(error: PublicError): HttpErrorStatus {
  * for an unknown family. Local failures pass through the public projection; a controlled
  * upstream refusal keeps its status, its safe native type and its safe retry hint.
  */
-export function formatNativeError(family: NativeFamily | undefined, error: unknown): Response {
+export function formatNativeError(
+  family: NativeFamily | undefined,
+  error: unknown,
+): Response {
   const safe = publicError(error);
   const status = error instanceof UpstreamStatus ? error.status : errorStatus(safe);
   const detail: SafeErrorDetail = {
-    type: (error instanceof UpstreamStatus && error.nativeType) || defaultErrorType(status),
+    type:
+      (error instanceof UpstreamStatus && error.nativeType) || defaultErrorType(status),
     message: safe.message,
   };
   const headers = new Headers({ "cache-control": "no-store" });
@@ -474,7 +509,10 @@ export function formatNativeError(family: NativeFamily | undefined, error: unkno
     headers.set("retry-after", error.retryAfter);
   }
   if (status === 304) return new Response(null, { status, headers });
-  return Response.json(family?.formatError(detail) ?? { error: detail }, { status, headers });
+  return Response.json(family?.formatError(detail) ?? { error: detail }, {
+    status,
+    headers,
+  });
 }
 
 /** Apply once before mounting common and product subapps. */
@@ -485,17 +523,23 @@ export function installCommonMiddleware(
   const limit = (maxSize: number) =>
     bodyLimit({
       maxSize,
-      onError: (c) =>
+      onError: c =>
         c.json(
           {
             ok: false,
-            error: { code: "validation", message: "Request body is too large", retryable: false },
+            error: {
+              code: "validation",
+              message: "Request body is too large",
+              retryable: false,
+            },
           },
           400,
         ),
     });
   const standard = limit(65_536);
-  const custom = new Map(Object.entries(bodyLimits).map(([path, size]) => [path, limit(size)]));
+  const custom = new Map(
+    Object.entries(bodyLimits).map(([path, size]) => [path, limit(size)]),
+  );
   app.use("*", (c, next) => (custom.get(c.req.path) ?? standard)(c, next));
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");

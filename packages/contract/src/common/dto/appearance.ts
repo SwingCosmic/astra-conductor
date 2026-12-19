@@ -6,8 +6,9 @@ export interface AppearancePreference {
   darkTheme: string;
 }
 
-export const DEFAULT_APPEARANCE_PREFERENCE: Readonly<AppearancePreference> = Object.freeze({
-  mode: "system",
-  lightTheme: "default-light",
-  darkTheme: "default-dark",
-});
+export const DEFAULT_APPEARANCE_PREFERENCE: Readonly<AppearancePreference> =
+  Object.freeze({
+    mode: "system",
+    lightTheme: "default-light",
+    darkTheme: "default-dark",
+  });

@@ -5,11 +5,13 @@ import type {
   IStartupUpgradeService,
 } from "@astra-conductor/contract/common";
 
-export const providerServiceKey: InjectionKey<IProviderService> = Symbol("providerService");
+export const providerServiceKey: InjectionKey<IProviderService> =
+  Symbol("providerService");
 export const credentialServiceKey: InjectionKey<ICredentialManagementService> =
   Symbol("credentialService");
-export const startupUpgradeServiceKey: InjectionKey<IStartupUpgradeService> =
-  Symbol("startupUpgradeService");
+export const startupUpgradeServiceKey: InjectionKey<IStartupUpgradeService> = Symbol(
+  "startupUpgradeService",
+);
 export const providerUiOptionsKey: InjectionKey<{ sessionPrefix: string }> =
   Symbol("providerUiOptions");
 

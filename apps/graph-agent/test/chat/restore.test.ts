@@ -8,14 +8,22 @@ import {
   type PrepareChatResult,
   type PublicConnection,
 } from "@astra-conductor/contract/graph-agent";
-import { cipher, fictionalSecret, fixture, temporaryDirectory } from "../helpers/graph-server.js";
+import {
+  cipher,
+  fictionalSecret,
+  fixture,
+  temporaryDirectory,
+} from "../helpers/graph-server.js";
 import { recordingHttp } from "../helpers/recording-http.js";
 
 const upstreamModel = "team/flash";
 // Gemini resolves a local alias, so its path may carry either name.
 const geminiModel = "demo";
 const message = { role: "user", content: "hi" };
-const extensions = { signature: "fictional-signature", nested: { keep: true, list: [1, 2] } };
+const extensions = {
+  signature: "fictional-signature",
+  nested: { keep: true, list: [1, 2] },
+};
 
 /** A native body that already matches the plan, and the same body with its effort omitted. */
 const bodies: Record<
@@ -99,17 +107,22 @@ const tamperedEffort: Record<NativeChatProtocol, Record<string, unknown>> = {
   "openai-chat": { reasoning_effort: "low" },
   "openai-responses": { reasoning: { effort: "low", summary: "auto" } },
   "anthropic-messages": { output_config: { effort: "low" } },
-  "gemini-generate-content": { generationConfig: { thinkingConfig: { thinkingLevel: "LOW" } } },
+  "gemini-generate-content": {
+    generationConfig: { thinkingConfig: { thinkingLevel: "LOW" } },
+  },
 };
 
 /** The same JSON with irregular whitespace: unchanged bytes must reach the upstream as received. */
 const spaced = (body: Record<string, unknown>) =>
   JSON.stringify(body).replace(/,/g, ", ").replace(/:/g, ": ");
-const decode = (bytes: ArrayBuffer | null) => new TextDecoder().decode(bytes ?? undefined);
+const decode = (bytes: ArrayBuffer | null) =>
+  new TextDecoder().decode(bytes ?? undefined);
 
 async function effortFixture() {
   const upstream = recordingHttp(async () => Response.json({ ok: true }));
-  const graph = await fixture(await temporaryDirectory(), cipher(), { http: upstream.http });
+  const graph = await fixture(await temporaryDirectory(), cipher(), {
+    http: upstream.http,
+  });
   const provider = (
     await (
       await graph.command("/api/v1/graph-agent/custom-providers/create", {
@@ -127,7 +140,10 @@ async function effortFixture() {
               {
                 protocol: "gemini-generate-content",
                 baseUrl: "https://native.invalid/v1beta",
-                requestRule: { operation: "chat", aliases: { [geminiModel]: upstreamModel } },
+                requestRule: {
+                  operation: "chat",
+                  aliases: { [geminiModel]: upstreamModel },
+                },
               },
             ],
           },
@@ -148,12 +164,17 @@ async function effortFixture() {
   ).value as PublicConnection;
   const models = "/api/v1/graph-agent/models/";
   const snapshot = async () =>
-    (await (await graph.app.request(models + "snapshot")).json()).value as GraphModelSnapshot;
+    (await (await graph.app.request(models + "snapshot")).json())
+      .value as GraphModelSnapshot;
   for (const [modelId, endpoints] of [
     [upstreamModel, ["openai-chat", "openai-responses", "anthropic-messages"]],
     [geminiModel, ["gemini-generate-content"]],
   ] as const) {
-    const selection = { providerId: provider.providerId, accountId: account.accountId, modelId };
+    const selection = {
+      providerId: provider.providerId,
+      accountId: account.accountId,
+      modelId,
+    };
     for (const [route, body] of [
       [
         "entries/edit",
@@ -195,8 +216,9 @@ async function effortFixture() {
             modelId: bodies[protocol].model,
           },
           expectedSettingsRevision: (await snapshot()).settingsRevision,
-          expectedBindingRevision: account.routes.find((route) => route.protocol === protocol)!
-            .bindingRevision,
+          expectedBindingRevision: account.routes.find(
+            route => route.protocol === protocol,
+          )!.bindingRevision,
           thinking: { thinkingEnabled: true, effort: "high" },
         })
       ).json()
@@ -222,7 +244,7 @@ async function effortFixture() {
 describe("native effort restore", () => {
   it.each(Object.keys(bodies) as NativeChatProtocol[])(
     "%s forwards matching bytes unchanged and adds only the planned effort",
-    async (protocol) => {
+    async protocol => {
       const { attempts, send } = await effortFixture();
       const { complete, restored } = bodies[protocol];
       // The original bytes, whitespace included, reach the upstream untouched.
@@ -238,9 +260,9 @@ describe("native effort restore", () => {
         JSON.stringify({ ...complete, ...tamperedEffort[protocol] }),
       );
       expect(tampered.status).toBe(400);
-      expect(((await tampered.json()) as { error: { message: string } }).error.message).toBe(
-        "请求体中的思考强度与准备上下文不符",
-      );
+      expect(
+        ((await tampered.json()) as { error: { message: string } }).error.message,
+      ).toBe("请求体中的思考强度与准备上下文不符");
       expect(attempts).toHaveLength(2);
     },
   );
@@ -250,12 +272,14 @@ describe("native effort restore", () => {
     const text = spaced(bodies["gemini-generate-content"].complete);
     // The path may name the local alias or the mapped upstream model, encoded as one segment.
     expect(
-      (await send("gemini-generate-content", text, geminiChatPath(geminiModel, false))).status,
+      (await send("gemini-generate-content", text, geminiChatPath(geminiModel, false)))
+        .status,
     ).toBe(200);
     expect(
-      (await send("gemini-generate-content", text, geminiChatPath(upstreamModel, true))).status,
+      (await send("gemini-generate-content", text, geminiChatPath(upstreamModel, true)))
+        .status,
     ).toBe(200);
-    expect(attempts.map((attempt) => attempt.url)).toEqual([
+    expect(attempts.map(attempt => attempt.url)).toEqual([
       "https://native.invalid/v1beta/models/team%2Fflash:generateContent",
       "https://native.invalid/v1beta/models/team%2Fflash:streamGenerateContent?alt=sse",
     ]);
@@ -267,7 +291,9 @@ describe("native effort restore", () => {
 
   it("sends the off value DeepSeek's Responses template carries when thinking is off", async () => {
     const upstream = recordingHttp(async () => Response.json({ ok: true }));
-    const graph = await fixture(await temporaryDirectory(), cipher(), { http: upstream.http });
+    const graph = await fixture(await temporaryDirectory(), cipher(), {
+      http: upstream.http,
+    });
     const connection = (
       await (
         await graph.command("/api/v1/accounts/connections/create", {
@@ -283,7 +309,8 @@ describe("native effort restore", () => {
     const accountId = connection.accountId;
     const models = "/api/v1/graph-agent/models/";
     const snapshot = async () =>
-      (await (await graph.app.request(models + "snapshot")).json()).value as GraphModelSnapshot;
+      (await (await graph.app.request(models + "snapshot")).json())
+        .value as GraphModelSnapshot;
     const selection = {
       providerId: "deepseek",
       accountId,
@@ -293,11 +320,15 @@ describe("native effort restore", () => {
     const edited = await graph.command(models + "entries/edit", {
       expectedSettingsRevision: (await snapshot()).settingsRevision,
       selection,
-      change: { operation: "upsert", displayName: "DeepSeek Reasoner", modelType: "text-llm" },
+      change: {
+        operation: "upsert",
+        displayName: "DeepSeek Reasoner",
+        modelType: "text-llm",
+      },
     });
     expect(edited.status, await edited.clone().text()).toBe(200);
     const bindingRevision = connection.routes.find(
-      (route) => route.protocol === "openai-responses",
+      route => route.protocol === "openai-responses",
     )!.bindingRevision;
     const prepare = async () =>
       (
@@ -313,7 +344,10 @@ describe("native effort restore", () => {
     const post = (body: unknown, prepareId: string) =>
       graph.app.request(nativeChatPaths["openai-responses"], {
         method: "POST",
-        headers: { "content-type": "application/json", "X-GraphAgent-Prepare-Id": prepareId },
+        headers: {
+          "content-type": "application/json",
+          "X-GraphAgent-Prepare-Id": prepareId,
+        },
         body: JSON.stringify(body),
       });
     // The policy turns thinking off through the standard field; the template can be sent as it is.
@@ -321,7 +355,7 @@ describe("native effort restore", () => {
     const { reasoning, ...rest } = template.body;
     expect(reasoning).toEqual({ effort: "none" });
     expect((await post(template.body, template.prepareId!)).status).toBe(200);
-    expect(upstream.attempts.map((attempt) => attempt.url)).toEqual([
+    expect(upstream.attempts.map(attempt => attempt.url)).toEqual([
       "https://api.deepseek.com/responses",
     ]);
     // Removing the value or choosing another one is refused; nothing is filled in for the client.

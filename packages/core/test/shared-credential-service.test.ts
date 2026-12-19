@@ -44,8 +44,11 @@ const account: Account = {
 // These are previously published v1 records used to exercise read and rotation compatibility.
 const encodeSharedCredential = (account: Account, envelope: CredentialEnvelope) =>
   encodeCredential(account, envelope, true);
-const sharedCredentialMetadata = (account: Account, registry: ProviderRegistry, revision: string) =>
-  describeCredential(account, registry, revision, true);
+const sharedCredentialMetadata = (
+  account: Account,
+  registry: ProviderRegistry,
+  revision: string,
+) => describeCredential(account, registry, revision, true);
 const credential = (version: string): CredentialEnvelope => ({
   version: 1,
   accountId: account.id,
@@ -133,7 +136,9 @@ class FakeBroker {
           canonical(response.commit); // The broker wire encoder rejects explicit undefined fields.
           if (response.commit.payload) this.value.payload = response.commit.payload;
           Object.assign(this.value.description.metadata, response.commit.setMetadata);
-          this.value.description.revision = String(Number(this.value.description.revision) + 1);
+          this.value.description.revision = String(
+            Number(this.value.description.revision) + 1,
+          );
         }
         return {
           value: response.value,
@@ -165,7 +170,7 @@ function providers(
   return new ProviderRegistry([
     {
       descriptor: {
-        ...providerCatalog.find((item) => item.provider === "openai")!,
+        ...providerCatalog.find(item => item.provider === "openai")!,
         capabilities: ["account", "usage"],
       },
       account: {
@@ -175,7 +180,8 @@ function providers(
         startAuth: async () => {
           throw new Error("not used");
         },
-        refreshCredentials: (_account, envelope, options) => refresh(envelope, options.force),
+        refreshCredentials: (_account, envelope, options) =>
+          refresh(envelope, options.force),
       },
       usage: {
         providerId: "openai",
@@ -204,13 +210,16 @@ describe("shared credential backend", () => {
       second.refresh(account, refresh),
     ]);
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(results.map((result) => result.envelope.secrets.accessToken)).toEqual([
+    expect(results.map(result => result.envelope.secrets.accessToken)).toEqual([
       "access-C2",
       "access-C2",
     ]);
     expect(storage.credentials.get(account.id)).toBeNull();
     expect(broker.value.description.metadata.extension).toBe("preserved");
-    await first.refresh(account, async () => ({ envelope: credential("C3"), changed: true }));
+    await first.refresh(account, async () => ({
+      envelope: credential("C3"),
+      changed: true,
+    }));
     second.invalidate(account.id, broker.value.description.revision);
     expect((await second.load(account.id)).secrets.accessToken).toBe("access-C3");
   });
@@ -219,10 +228,16 @@ describe("shared credential backend", () => {
     const broker = new FakeBroker();
     let clock = Date.parse(now);
     const expiresAt = new Date(clock + 600_000).toISOString();
-    broker.value.payload = encodeSharedCredential(account, { ...credential("C1"), expiresAt });
+    broker.value.payload = encodeSharedCredential(account, {
+      ...credential("C1"),
+      expiresAt,
+    });
     const shared = new SharedCredentialService(broker, { now: () => new Date(clock) });
     expect(shared.knownExpiry(account.id)).toBeUndefined();
-    const [first, second] = await Promise.all([shared.load(account.id), shared.load(account.id)]);
+    const [first, second] = await Promise.all([
+      shared.load(account.id),
+      shared.load(account.id),
+    ]);
     expect(broker.reads).toBe(1);
     expect(broker.listCredentials).toHaveBeenCalledTimes(1);
     first.secrets.accessToken = "different";
@@ -243,7 +258,7 @@ describe("shared credential backend", () => {
     const broker = new FakeBroker();
     const shared = new SharedCredentialService(broker);
     let release!: (value: BrokerCredential) => void;
-    const pending = new Promise<BrokerCredential>((resolve) => {
+    const pending = new Promise<BrokerCredential>(resolve => {
       release = resolve;
     });
     const read = vi.spyOn(broker, "getCredential").mockImplementationOnce(() => pending);
@@ -262,7 +277,7 @@ describe("shared credential backend", () => {
 
   it("reuses revision-verified public projections at startup and fetches only a changed projection", async () => {
     const broker = new FakeBroker();
-    const registry = providers(async (envelope) => ({ envelope, changed: false }));
+    const registry = providers(async envelope => ({ envelope, changed: false }));
     const storage = new MemoryStorage();
     const options = { storage, providers: registry, persistProjectionRevisions: true };
     const first = new SharedCredentialService(broker, options);
@@ -301,19 +316,22 @@ describe("shared credential backend", () => {
 
   it("keeps a newer broker read when a committed lease response arrives late", async () => {
     const broker = new FakeBroker();
-    broker.value.payload = encodeSharedCredential(account, { ...credential("C1"), expiresAt: now });
+    broker.value.payload = encodeSharedCredential(account, {
+      ...credential("C1"),
+      expiresAt: now,
+    });
     let committed!: () => void;
     let release!: () => void;
-    const ready = new Promise<void>((resolve) => {
+    const ready = new Promise<void>(resolve => {
       committed = resolve;
     });
-    const response = new Promise<void>((resolve) => {
+    const response = new Promise<void>(resolve => {
       release = resolve;
     });
     const shared = new SharedCredentialService(
       {
         listCredentials: broker.listCredentials,
-        getCredential: (id) => broker.getCredential(id),
+        getCredential: id => broker.getCredential(id),
         createCredential: broker.createCredential,
         update: async (id, revision, run, _options) => {
           const result = await broker.update(id, revision, run);
@@ -344,7 +362,7 @@ describe("shared credential backend", () => {
   it("never starts the provider when the session is lost while waiting for a lease", async () => {
     const broker = new FakeBroker();
     let release!: () => void;
-    broker.tail = new Promise<void>((resolve) => {
+    broker.tail = new Promise<void>(resolve => {
       release = resolve;
     });
     const update = vi.spyOn(broker, "update");
@@ -379,7 +397,10 @@ describe("shared credential backend", () => {
     const other = {
       ...broker.value,
       description: { ...broker.value.description, credentialId: sibling.id },
-      payload: encodeSharedCredential(sibling, { ...credential("sibling"), accountId: sibling.id }),
+      payload: encodeSharedCredential(sibling, {
+        ...credential("sibling"),
+        accountId: sibling.id,
+      }),
     };
     broker.listCredentials.mockImplementation(async () => [
       broker.value.description,
@@ -387,7 +408,9 @@ describe("shared credential backend", () => {
     ]);
     const read = vi
       .spyOn(broker, "getCredential")
-      .mockImplementation(async (id) => structuredClone(id === account.id ? broker.value : other));
+      .mockImplementation(async id =>
+        structuredClone(id === account.id ? broker.value : other),
+      );
     const shared = new SharedCredentialService(broker);
     await Promise.all([shared.load(account.id), shared.load(sibling.id)]);
     broker.value.description.revision = "2";
@@ -395,13 +418,20 @@ describe("shared credential backend", () => {
     shared.invalidate(account.id, "2");
     await shared.load(sibling.id);
     expect((await shared.load(account.id)).secrets.accessToken).toBe("access-C2");
-    expect(read.mock.calls.map(([id]) => id)).toEqual([account.id, sibling.id, account.id]);
+    expect(read.mock.calls.map(([id]) => id)).toEqual([
+      account.id,
+      sibling.id,
+      account.id,
+    ]);
   });
 
   it("checks usage declarations and local providers before requesting any payload", async () => {
     const broker = new FakeBroker();
-    const registry = providers(async (envelope) => ({ envelope, changed: false }));
-    const shared = new SharedCredentialService(broker, { providers: registry, usageOnly: true });
+    const registry = providers(async envelope => ({ envelope, changed: false }));
+    const shared = new SharedCredentialService(broker, {
+      providers: registry,
+      usageOnly: true,
+    });
     for (const value of ["false", "TRUE", " true ", ""]) {
       broker.value.description.metadata.supportsUsage = value;
       expect(await shared.listAccounts()).toEqual([]);
@@ -427,7 +457,9 @@ describe("shared credential backend", () => {
       custom: "unknown",
     };
     value.payload = Buffer.from(JSON.stringify(payload)).toString("base64url");
-    expect(decodeSharedCredential(value).account.publicMetadata).toEqual({ workspaceId: "public" });
+    expect(decodeSharedCredential(value).account.publicMetadata).toEqual({
+      workspaceId: "public",
+    });
     payload.account.publicMetadata.workspaceId = "access-C1";
     value.payload = Buffer.from(JSON.stringify(payload)).toString("base64url");
     expect(() => decodeSharedCredential(value)).toThrow("secret-in-account-metadata");
@@ -477,7 +509,7 @@ describe("shared credential backend", () => {
         calls.push(force);
         return { envelope: force ? credential("C2") : current, changed: force };
       },
-      async (current) => {
+      async current => {
         expect(broker.leased).toBe(false);
         if (current.secrets.accessToken === "access-C1")
           throw new AppError("authentication", "Expired");
@@ -498,7 +530,9 @@ describe("shared credential backend", () => {
       usageOnly: true,
     });
     const coordinator = new RefreshCoordinator(storage, shared, registry);
-    await expect(coordinator.refresh(account.id)).resolves.toMatchObject({ status: "updated" });
+    await expect(coordinator.refresh(account.id)).resolves.toMatchObject({
+      status: "updated",
+    });
     expect(calls).toEqual([false, true]);
     expect(broker.updates).toBe(2);
     expect(storage.credentials.get(account.id)).toBeNull();
@@ -513,7 +547,10 @@ describe("shared credential backend", () => {
       }),
     ).rejects.toThrow("offline");
     expect(broker.value.description.revision).toBe("1");
-    await shared.refresh(account, async () => ({ envelope: credential("C2"), changed: true }));
+    await shared.refresh(account, async () => ({
+      envelope: credential("C2"),
+      changed: true,
+    }));
     expect(broker.value.description.revision).toBe("2");
   });
 
@@ -528,7 +565,7 @@ describe("shared credential backend", () => {
     });
     const registry = providers(
       refresh,
-      async (envelope) => {
+      async envelope => {
         if (unauthorized && envelope.secrets.accessToken === "access-C1")
           throw new AppError("authentication", "expired");
         return {
@@ -548,12 +585,16 @@ describe("shared credential backend", () => {
     credentials.useShared(shared);
     const coordinator = new RefreshCoordinator(storage, credentials, registry);
     for (let i = 0; i < 2; i++)
-      await expect(coordinator.refresh(account.id)).resolves.toMatchObject({ status: "updated" });
+      await expect(coordinator.refresh(account.id)).resolves.toMatchObject({
+        status: "updated",
+      });
     expect(broker.reads).toBe(1);
     expect(broker.updates).toBe(0);
     expect(broker.listCredentials).toHaveBeenCalledOnce();
     unauthorized = true;
-    await expect(coordinator.refresh(account.id)).resolves.toMatchObject({ status: "updated" });
+    await expect(coordinator.refresh(account.id)).resolves.toMatchObject({
+      status: "updated",
+    });
     await expect(coordinator.refreshCredentials(account.id)).resolves.toMatchObject({
       status: "updated",
     });
@@ -574,7 +615,10 @@ describe("shared credential backend", () => {
         rotated.push(current.secrets.accessToken!);
         return { envelope: credential("C" + (rotated.length + 1)), changed: true };
       });
-      const shared = new SharedCredentialService(broker, { storage, providers: registry });
+      const shared = new SharedCredentialService(broker, {
+        storage,
+        providers: registry,
+      });
       const vault = new SwitchingCredentialService(shared);
       vault.useShared(shared);
       return { shared, coordinator: new RefreshCoordinator(storage, vault, registry) };
@@ -586,8 +630,11 @@ describe("shared credential backend", () => {
     expect((await b.coordinator.refreshCredentials(account.id)).status).toBe("updated");
     const pending = a.coordinator.refreshCredentials(account.id);
     expect(a.coordinator.refreshCredentials(account.id)).toBe(pending);
-    const results = await Promise.all([pending, b.coordinator.refreshCredentials(account.id)]);
-    expect(results.map((result) => result.status).sort()).toEqual(["unchanged", "updated"]);
+    const results = await Promise.all([
+      pending,
+      b.coordinator.refreshCredentials(account.id),
+    ]);
+    expect(results.map(result => result.status).sort()).toEqual(["unchanged", "updated"]);
     expect(rotated).toEqual(["access-C1", "access-C2", "access-C3"]);
   });
 
@@ -609,7 +656,7 @@ describe("shared credential backend", () => {
 
   it.each(["token rotation", "display name change"])(
     "recovers a usage 401 during a peer %s",
-    async (change) => {
+    async change => {
       const broker = new FakeBroker();
       const storage = new MemoryStorage();
       storage.accounts.save(account);
@@ -621,7 +668,7 @@ describe("shared credential backend", () => {
       const used: string[] = [];
       const registry = providers(
         refresh,
-        async (envelope) => {
+        async envelope => {
           used.push(envelope.secrets.accessToken!);
           if (used.length === 1) {
             broker.value.description.revision = "2";
@@ -654,7 +701,9 @@ describe("shared credential backend", () => {
       const rotations = change === "token rotation" ? 0 : 1;
       expect(refresh).toHaveBeenCalledTimes(rotations);
       expect(broker.updates).toBe(rotations);
-      expect(broker.listCredentials).toHaveBeenCalledTimes(change === "token rotation" ? 2 : 1);
+      expect(broker.listCredentials).toHaveBeenCalledTimes(
+        change === "token rotation" ? 2 : 1,
+      );
     },
   );
 
@@ -680,7 +729,10 @@ describe("shared credential backend", () => {
     switching.useUnavailable();
     await expect(switching.load(account.id)).rejects.toThrow("共享凭据暂不可用");
     await expect(
-      switching.refresh(account, async () => ({ envelope: credential("unused"), changed: true })),
+      switching.refresh(account, async () => ({
+        envelope: credential("unused"),
+        changed: true,
+      })),
     ).rejects.toThrow("共享凭据暂不可用");
     expect(save).toHaveBeenCalledOnce();
   });

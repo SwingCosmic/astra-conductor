@@ -12,7 +12,8 @@ import { getCodexBackendIdentityHeaders } from "../../vendor/omniroute/open-sse/
  * 用量刷新由应用服务统一执行。
  */
 
-const CODEX_RESET_CREDITS_URL = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
+const CODEX_RESET_CREDITS_URL =
+  "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
 const CODEX_RESET_CREDIT_CONSUME_URL =
   "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume";
 const CODEX_RESET_CREDIT_TIMEOUT_MS = 15_000;
@@ -40,7 +41,9 @@ export interface RedeemCodexResetCreditOptions {
 type JsonRecord = Record<string, unknown>;
 
 function toRecord(value: unknown): JsonRecord {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : {};
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as JsonRecord)
+    : {};
 }
 
 function normalizeOutcome(value: unknown): string | null {
@@ -71,7 +74,10 @@ function extractStringField(record: JsonRecord, keys: string[]): string | null {
   return null;
 }
 
-function parseOptionalTimestamp(record: JsonRecord, keys: string[]): string | null | undefined {
+function parseOptionalTimestamp(
+  record: JsonRecord,
+  keys: string[],
+): string | null | undefined {
   for (const key of keys) {
     const value = record[key];
     if (value === null) return null;
@@ -86,16 +92,21 @@ function isUnavailableResetCredit(record: JsonRecord): boolean {
   );
   if (
     status &&
-    ["consumed", "redeeming", "redeemed", "used", "expired", "unavailable"].includes(status)
+    ["consumed", "redeeming", "redeemed", "used", "expired", "unavailable"].includes(
+      status,
+    )
   ) {
     return true;
   }
-  return record.consumed === true || record.redeemed === true || record.available === false;
+  return (
+    record.consumed === true || record.redeemed === true || record.available === false
+  );
 }
 
 function parseResetCredit(value: unknown): CodexResetCredit | null {
   const record = toRecord(value);
-  if (!record || Object.keys(record).length === 0 || isUnavailableResetCredit(record)) return null;
+  if (!record || Object.keys(record).length === 0 || isUnavailableResetCredit(record))
+    return null;
   const id = extractStringField(record, ["credit_id", "creditId", "id"]);
   if (!id) return null;
   const expiresAt = parseOptionalTimestamp(record, [
@@ -153,7 +164,10 @@ function parseAvailableResetCredits(payload: unknown): CodexResetCredit[] {
     .map(parseResetCredit)
     .filter((credit): credit is CodexResetCredit => credit !== null)
     .map((credit, index) => ({ credit, index }))
-    .sort((a, b) => expirySortValue(a.credit) - expirySortValue(b.credit) || a.index - b.index)
+    .sort(
+      (a, b) =>
+        expirySortValue(a.credit) - expirySortValue(b.credit) || a.index - b.index,
+    )
     .map(({ credit }) => credit);
 }
 
@@ -162,7 +176,7 @@ function selectFromListed(
   requestedCreditId?: string,
 ): CodexResetCredit {
   if (requestedCreditId) {
-    const selected = credits.find((credit) => credit.id === requestedCreditId);
+    const selected = credits.find(credit => credit.id === requestedCreditId);
     if (selected) return selected;
     throw new AppError("validation", "所选 Codex 重置额度已不可用，请刷新后确认");
   }
@@ -287,7 +301,8 @@ export async function redeemCodexResetCredit(
     fetchImpl,
     "Codex 使用请求结果未知，请刷新后确认是否已消耗",
   );
-  if (!consumed.response.ok) throw mapUpstreamFailure(consumed.response, consumed.payload);
+  if (!consumed.response.ok)
+    throw mapUpstreamFailure(consumed.response, consumed.payload);
 
   return parseConsumeOutcome(consumed.payload);
 }

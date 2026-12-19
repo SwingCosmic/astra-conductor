@@ -92,7 +92,10 @@ describe("vendored Codex browser OAuth", () => {
       "verifier-1",
     );
 
-    expect(fetchMock).toHaveBeenCalledWith(TOKEN_URL, expect.objectContaining({ method: "POST" }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      TOKEN_URL,
+      expect.objectContaining({ method: "POST" }),
+    );
     expect(tokens.refresh_token).toBe("refresh-1");
   });
 
@@ -138,7 +141,9 @@ describe("vendored Codex custom device authorization", () => {
         const url = String(input);
         calls.push(url);
         if (url === USERCODE_URL) {
-          expect(JSON.parse(String(init?.body))).toEqual({ client_id: CODEX_CONFIG.clientId });
+          expect(JSON.parse(String(init?.body))).toEqual({
+            client_id: CODEX_CONFIG.clientId,
+          });
           return jsonResponse({
             device_auth_id: "device-1",
             user_code: "ABCD-1234",
@@ -148,11 +153,16 @@ describe("vendored Codex custom device authorization", () => {
         if (url === POLL_URL) {
           pollCount += 1;
           if (pollCount === 1) return new Response("pending", { status: 403 });
-          return jsonResponse({ authorization_code: "code-1", code_verifier: "verifier-1" });
+          return jsonResponse({
+            authorization_code: "code-1",
+            code_verifier: "verifier-1",
+          });
         }
         const body = new URLSearchParams(String(init?.body));
         expect(url).toBe(TOKEN_URL);
-        expect(body.get("redirect_uri")).toBe("https://auth.openai.com/deviceauth/callback");
+        expect(body.get("redirect_uri")).toBe(
+          "https://auth.openai.com/deviceauth/callback",
+        );
         expect(body.get("code_verifier")).toBe("verifier-1");
         return jsonResponse({
           access_token: "access-1",
@@ -247,7 +257,11 @@ describe("vendored Codex refresh and usage requests", () => {
       });
     });
 
-    const usage = await getCodexUsage("access-1", { workspaceId: "workspace-1" }, fetchMock);
+    const usage = await getCodexUsage(
+      "access-1",
+      { workspaceId: "workspace-1" },
+      fetchMock,
+    );
 
     if (!("quotas" in usage)) throw new Error(usage.message);
     expect(usage.plan).toBe("plus");
@@ -344,7 +358,7 @@ describe("vendored Codex protocol support", () => {
       serializeRefresh("codex", async () => {
         active += 1;
         maxActive = Math.max(maxActive, active);
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        await new Promise(resolve => setTimeout(resolve, 5));
         active -= 1;
       });
 

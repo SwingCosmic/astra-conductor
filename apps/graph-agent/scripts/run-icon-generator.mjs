@@ -9,10 +9,10 @@ const child = spawn(
   [fileURLToPath(new URL("./generate-icons-electron.mjs", import.meta.url))],
   { env, stdio: "inherit", windowsHide: true, shell: false },
 );
-child.once("error", (error) => {
+child.once("error", error => {
   console.error(error);
   process.exitCode = 1;
 });
-child.once("exit", (code) => {
+child.once("exit", code => {
   process.exitCode = code ?? 1;
 });

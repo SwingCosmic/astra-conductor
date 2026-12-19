@@ -1,10 +1,16 @@
-import { modelEndpointDescriptor, type ModelRoute } from "@astra-conductor/contract/common";
+import {
+  modelEndpointDescriptor,
+  type ModelRoute,
+} from "@astra-conductor/contract/common";
 import { AppError } from "../errors.js";
 import type { Account, CredentialEnvelope } from "../models.js";
 import type { HttpPort } from "../ports.js";
 import { protocolRegistry, type ProtocolRegistry } from "../protocols/registry.js";
 import type { ProviderOfferingModelPolicy } from "../providers/model-policy.js";
-import { modelAuthorization, type ConnectionProviderSource } from "../providers/model-routes.js";
+import {
+  modelAuthorization,
+  type ConnectionProviderSource,
+} from "../providers/model-routes.js";
 import { approvedBinaryBytes, approvedProxyBytes } from "./body.js";
 import { readUpstreamStatus } from "./errors.js";
 import { assertMatchingNativeBinding, type NativeDispatch } from "./request.js";
@@ -44,7 +50,9 @@ export function createIdleTimer(idleTimeoutMs: number) {
     clearIdleTimer();
     if (idleTimeoutMs > 0 && Number.isFinite(idleTimeoutMs)) {
       idleTimer = setTimeout(() => {
-        idleAbort.abort(new AppError("network", "上游模型响应超时（长时间未收到数据）", true));
+        idleAbort.abort(
+          new AppError("network", "上游模型响应超时（长时间未收到数据）", true),
+        );
       }, idleTimeoutMs);
     }
   };
@@ -193,7 +201,8 @@ export async function transferNative(
     clearIdleTimer();
     if (
       options.requestSignal.aborted ||
-      (effectiveSignal.reason instanceof Error && effectiveSignal.reason.name === "AbortError")
+      (effectiveSignal.reason instanceof Error &&
+        effectiveSignal.reason.name === "AbortError")
     ) {
       try {
         downstream?.close();
@@ -226,7 +235,9 @@ export async function transferNative(
       clearIdleTimer();
       effectiveSignal.throwIfAborted();
       options.check();
-      options.open(new Response(Buffer.concat(chunks), { status: response.status, headers }));
+      options.open(
+        new Response(Buffer.concat(chunks), { status: response.status, headers }),
+      );
       finishOk();
     } else {
       options.check();

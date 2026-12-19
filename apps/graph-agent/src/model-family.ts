@@ -21,7 +21,10 @@ function familyWord(word: string, names: ReadonlyMap<string, string>) {
   return names.get(key) ?? names.get(stripVersionSuffix(key));
 }
 
-function matchesMultiWordFamily(tokens: readonly string[], familyTokens: readonly string[]) {
+function matchesMultiWordFamily(
+  tokens: readonly string[],
+  familyTokens: readonly string[],
+) {
   const first = familyTokens[0]!;
   for (let start = 0; start < tokens.length; start++) {
     const token = tokens[start]!;
@@ -52,7 +55,7 @@ export function modelFamily(
   id: string,
   presets: readonly { modelId: string; family?: string | null }[],
 ) {
-  const exact = presets.find((item) => item.modelId === id);
+  const exact = presets.find(item => item.modelId === id);
   if (exact) return exact.family ?? undefined;
   const names = familyNames(presets);
   const tokens = id
@@ -61,14 +64,14 @@ export function modelFamily(
     .split("-")
     .filter(Boolean);
   const multiWord = [...names.values()]
-    .map((name) => ({
+    .map(name => ({
       name,
       parts: name
         .toLowerCase()
         .split(/[\s-]+/)
         .filter(Boolean),
     }))
-    .filter((entry) => entry.parts.length > 1)
+    .filter(entry => entry.parts.length > 1)
     .sort((a, b) => b.parts.length - a.parts.length || b.name.length - a.name.length);
   for (const candidate of multiWord) {
     if (matchesMultiWordFamily(tokens, candidate.parts)) return candidate.name;

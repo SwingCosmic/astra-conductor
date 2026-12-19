@@ -107,7 +107,7 @@ export class ModelCatalog {
   async stop() {
     for (const observer of this.observers) observer(true);
     for (const task of this.tasks.values()) task.stop.abort();
-    await Promise.allSettled([...this.tasks.values()].map((t) => t.done));
+    await Promise.allSettled([...this.tasks.values()].map(t => t.done));
   }
 
   private accountCatalogKey(account: Account): AccountCatalogKey {
@@ -134,12 +134,15 @@ export class ModelCatalog {
     ]);
   }
 
-  private activeFamilyBindings(routes: readonly ModelRouteSummary[]): Map<ProtocolFamily, string> {
+  private activeFamilyBindings(
+    routes: readonly ModelRouteSummary[],
+  ): Map<ProtocolFamily, string> {
     const map = new Map<ProtocolFamily, string>();
     for (const r of routes) {
       if (r.familyCatalog === "none") continue;
       const family = r.protocolFamily ?? endpoint(r.protocol).protocolFamily;
-      if (r.familyBindingRevision && !map.has(family)) map.set(family, r.familyBindingRevision);
+      if (r.familyBindingRevision && !map.has(family))
+        map.set(family, r.familyBindingRevision);
     }
     return map;
   }
@@ -161,8 +164,10 @@ export class ModelCatalog {
         if (!protocol) continue;
         const descriptor = endpoint(protocol);
         const configured =
-          local.find((r) => r.protocol === protocol) ??
-          local.find((r) => endpoint(r.protocol).protocolFamily === descriptor.protocolFamily);
+          local.find(r => r.protocol === protocol) ??
+          local.find(
+            r => endpoint(r.protocol).protocolFamily === descriptor.protocolFamily,
+          );
         const relPath =
           configured?.protocol === protocol
             ? (configured.relativePath ?? descriptor.relativePath)
@@ -190,8 +195,14 @@ export class ModelCatalog {
     account: Account,
     routes: readonly ModelRouteSummary[] = this.bindings.realRoutes(account),
   ) {
-    const policy = this.bindings.getPolicy(account.provider, account.offeringId) ?? undefined;
-    return resolveCatalogDiscoveryMode(account, routes, this.options.connectionProviders, policy);
+    const policy =
+      this.bindings.getPolicy(account.provider, account.offeringId) ?? undefined;
+    return resolveCatalogDiscoveryMode(
+      account,
+      routes,
+      this.options.connectionProviders,
+      policy,
+    );
   }
 
   private expectedCatalogSources(
@@ -219,14 +230,18 @@ export class ModelCatalog {
     const key = this.accountCatalogKey(account);
     const ctxId = this.options.providers.getBackend().contextId;
 
-    return [...allSources].map((source) => {
+    return [...allSources].map(source => {
       const stored = catalog?.sources[source];
       const liveFailure =
         this.failures.get(this.accountTaskKey(ctxId, key, source)) ??
         (stored?.lastError
-          ? { code: stored.lastError.code, message: stored.lastError.message, retryable: true }
+          ? {
+              code: stored.lastError.code,
+              message: stored.lastError.message,
+              retryable: true,
+            }
           : null);
-      const count = (catalog?.models ?? []).filter((m) =>
+      const count = (catalog?.models ?? []).filter(m =>
         Object.hasOwn(m.observedBy, source),
       ).length;
       if (liveFailure && !stored?.catalogRevision) {
@@ -282,7 +297,7 @@ export class ModelCatalog {
     const visible = this.options.visible();
     const accounts = this.options.storage.accounts
       .list()
-      .filter((a) => !visible || visible.has(a.id));
+      .filter(a => !visible || visible.has(a.id));
 
     const accountCatalogs: AccountCatalogSummary[] = [];
     for (const account of accounts) {
@@ -297,10 +312,12 @@ export class ModelCatalog {
       const { catalogState, incomplete } = describeCatalogState(mode, catalog, sources);
 
       const families = [
-        ...new Set(routes.map((r) => r.protocolFamily ?? endpoint(r.protocol).protocolFamily)),
+        ...new Set(
+          routes.map(r => r.protocolFamily ?? endpoint(r.protocol).protocolFamily),
+        ),
       ];
       const access = this.bindings.access(account);
-      const endpoints: FamilyEndpointSummary[] = routes.map((r) => {
+      const endpoints: FamilyEndpointSummary[] = routes.map(r => {
         const desc = endpoint(r.protocol);
         return {
           protocol: r.protocol,
@@ -317,11 +334,13 @@ export class ModelCatalog {
       });
       const configuredRows = this.repo
         .listForOffering(account.provider, account.offeringId, account.id)
-        .filter((row) => row.accountIdentity === identity(account) && hasAnyUserConfig(row));
+        .filter(
+          row => row.accountIdentity === identity(account) && hasAnyUserConfig(row),
+        );
 
       const display = resolveAccountDisplay(
         account,
-        isLocalKeyAccount(account, (id) => this.options.registry.findOffering(id)),
+        isLocalKeyAccount(account, id => this.options.registry.findOffering(id)),
       );
       accountCatalogs.push({
         providerId: account.provider,
@@ -336,11 +355,13 @@ export class ModelCatalog {
         families,
         endpoints,
         refresh:
-          mode === "manual-only" ? disabled("该接入点无远程目录接口，请手工登记模型") : access,
+          mode === "manual-only"
+            ? disabled("该接入点无远程目录接口，请手工登记模型")
+            : access,
         register: policy?.requiresEndpointDeclaration
           ? disabled("此接入点仅支持目录已声明的端点")
           : access,
-        configuredModels: configuredRows.map((row) => ({
+        configuredModels: configuredRows.map(row => ({
           modelId: row.modelId,
           displayName: row.document.displayName ?? row.modelId,
         })),
@@ -371,7 +392,7 @@ export class ModelCatalog {
           iconKey: pack.familyIcons.get(key) ?? null,
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
-      presets: pack.presets.map((p) => ({
+      presets: pack.presets.map(p => ({
         key: p.key,
         vendor: p.vendor,
         modelId: p.modelId,
@@ -381,7 +402,7 @@ export class ModelCatalog {
         checkedAt: p.checkedAt,
         family: p.family ?? null,
         series: p.series,
-        operations: p.capabilities.map((c) => c.operation),
+        operations: p.capabilities.map(c => c.operation),
       })),
       accountCatalogs,
     };
@@ -389,11 +410,15 @@ export class ModelCatalog {
 
   async refreshCatalog(request: RefreshCatalogRequest): Promise<GraphModelSnapshot> {
     const account = this.bindings.visibleAccount(request);
-    const policy = this.bindings.getPolicy(account.provider, account.offeringId) ?? undefined;
+    const policy =
+      this.bindings.getPolicy(account.provider, account.offeringId) ?? undefined;
     const routes = this.bindings.realRoutes(account);
     const mode = this.discoveryMode(account, routes);
     if (mode === "manual-only") {
-      throw new AppError("capability-unavailable", "该接入点无远程目录接口，请手工登记模型");
+      throw new AppError(
+        "capability-unavailable",
+        "该接入点无远程目录接口，请手工登记模型",
+      );
     }
 
     // Determine which source(s) to refresh
@@ -402,7 +427,7 @@ export class ModelCatalog {
       targetSource = request.source;
     } else if ("expectedFamilyBindingRevision" in request) {
       const matched = routes.find(
-        (r) =>
+        r =>
           r.protocolFamily === request.protocolFamily &&
           r.familyBindingRevision === request.expectedFamilyBindingRevision,
       );
@@ -412,7 +437,7 @@ export class ModelCatalog {
       const matched = this.bindings
         .catalogRoutes(account)
         .find(
-          (r) =>
+          r =>
             r.protocol === request.protocol &&
             r.bindingRevision === request.expectedBindingRevision,
         );
@@ -447,7 +472,7 @@ export class ModelCatalog {
           const matched = this.bindings
             .catalogRoutes(current)
             .some(
-              (r) =>
+              r =>
                 r.protocol === request.protocol &&
                 r.bindingRevision === request.expectedBindingRevision,
             );
@@ -456,7 +481,7 @@ export class ModelCatalog {
           const matched = this.bindings
             .realRoutes(current)
             .some(
-              (r) =>
+              r =>
                 r.protocolFamily === request.protocolFamily &&
                 r.familyBindingRevision === request.expectedFamilyBindingRevision,
             );
@@ -469,7 +494,10 @@ export class ModelCatalog {
           this.readers.registry,
         );
         for (const [family, summary] of familyRoutes) {
-          if (currentRoutes.get(family)?.familyBindingRevision !== summary.familyBindingRevision)
+          if (
+            currentRoutes.get(family)?.familyBindingRevision !==
+            summary.familyBindingRevision
+          )
             throw new AppError("stale-binding", "目录所属协议族或绑定已更新");
         }
       };
@@ -483,7 +511,7 @@ export class ModelCatalog {
             routes,
             policy,
             this.readers,
-            (fn) => this.options.refresh.withModelCredential(account, fn, check),
+            fn => this.options.refresh.withModelCredential(account, fn, check),
             stop.signal,
             this.options.connectionProviders,
             targetSource,
@@ -491,10 +519,16 @@ export class ModelCatalog {
           check();
           stop.signal.throwIfAborted();
           for (const batch of batches)
-            this.failures.delete(this.accountTaskKey(request.contextId, storeKey, batch.source));
+            this.failures.delete(
+              this.accountTaskKey(request.contextId, storeKey, batch.source),
+            );
           for (const [src, error] of Object.entries(sourceErrors))
             this.failures.set(
-              this.accountTaskKey(request.contextId, storeKey, src as ModelCatalogSourceKind),
+              this.accountTaskKey(
+                request.contextId,
+                storeKey,
+                src as ModelCatalogSourceKind,
+              ),
               error,
             );
           if (!batches.length)
@@ -514,7 +548,7 @@ export class ModelCatalog {
           this.repo.saveAccountCatalog(storeKey, merged);
           this.failures.delete(taskKey);
         })
-        .catch((err) => {
+        .catch(err => {
           check();
           this.failures.set(taskKey, toPublicError(err));
           throw err;
@@ -537,11 +571,12 @@ export class ModelCatalog {
     const id = this.bindings.getPolicy(account.provider, account.offeringId)?.discovery
       ?.publicCatalog;
     const site = id ? this.readers.registry.resolve("catalog", id).source : undefined;
-    return catalog.models.map((m) => {
+    return catalog.models.map(m => {
       const siteExtras = (site ? m.sourceExtras?.[site] : undefined) as
         | { endpointTypes?: string[] }
         | undefined;
-      const endpointTypes = siteExtras?.endpointTypes ?? m.endpointDeclarations?.map((d) => d.key);
+      const endpointTypes =
+        siteExtras?.endpointTypes ?? m.endpointDeclarations?.map(d => d.key);
       return {
         modelId: m.modelId,
         ...(endpointTypes?.length ? { endpointTypes } : {}),

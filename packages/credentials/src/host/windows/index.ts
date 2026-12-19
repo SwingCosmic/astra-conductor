@@ -35,7 +35,7 @@ export function localBrokerPackageDirectory(brokerRoot: string): string {
   try {
     const previous = readdirSync(parent, { withFileTypes: true })
       .filter(
-        (entry) =>
+        entry =>
           entry.isDirectory() &&
           isComponentVersion(entry.name) &&
           existsSync(path.join(parent, entry.name, "component.json")),
@@ -131,7 +131,10 @@ export function runPrivate(
   timeout = 90_000,
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const child = spawn(executable, args, { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(executable, args, {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     const chunks: Buffer[] = [];
     const errorChunks: Buffer[] = [];
     let errorLength = 0;
@@ -146,7 +149,10 @@ export function runPrivate(
         reject(error);
       } else resolve(Buffer.concat(chunks));
     };
-    const timer = setTimeout(() => finish(new BrokerError("controller-timeout")), timeout);
+    const timer = setTimeout(
+      () => finish(new BrokerError("controller-timeout")),
+      timeout,
+    );
     child.on("error", () => finish(new BrokerError("controller-unavailable")));
     child.stdout.on("data", (chunk: Buffer) => {
       length += chunk.length;
@@ -159,7 +165,7 @@ export function runPrivate(
       if (errorLength <= 4096) errorChunks.push(chunk);
     });
     child.stdin.on("error", () => undefined);
-    child.on("close", (code) => {
+    child.on("close", code => {
       let errorCode = "controller-command-failed";
       if (code !== 0 && errorLength <= 4096) {
         try {
@@ -274,7 +280,9 @@ export async function verifyComponent(
   }
   assertComponentCompatibility(manifest);
   requireValue(
-    Array.isArray(manifest.files) && manifest.files.length > 0 && manifest.files.length <= 2000,
+    Array.isArray(manifest.files) &&
+      manifest.files.length > 0 &&
+      manifest.files.length <= 2000,
   );
   const files = new Set<string>();
   for (const value of manifest.files) {
@@ -284,8 +292,11 @@ export async function verifyComponent(
       relative
         .split("/")
         .every(
-          (part) =>
-            /^[a-zA-Z0-9_.-]+$/.test(part) && part !== "." && part !== ".." && !part.endsWith("."),
+          part =>
+            /^[a-zA-Z0-9_.-]+$/.test(part) &&
+            part !== "." &&
+            part !== ".." &&
+            !part.endsWith("."),
         ),
       "unsafe-component-path",
     );
@@ -317,7 +328,8 @@ export async function verifyComponent(
       if (entry.isDirectory()) await walk(path.join(current, entry.name), `${relative}/`);
       else
         requireValue(
-          entry.isFile() && (relative === "component.json" || files.has(relative.toLowerCase())),
+          entry.isFile() &&
+            (relative === "component.json" || files.has(relative.toLowerCase())),
           "unlisted-component-file",
         );
     }
@@ -359,7 +371,9 @@ export class WindowsBrokerHost implements BrokerHost {
     this.release = new BrokerRelease(
       localPackageDirectory,
       releaseFetch,
-      !existingAuthorizationOnly && process.platform === "win32" && process.arch === "x64",
+      !existingAuthorizationOnly &&
+        process.platform === "win32" &&
+        process.arch === "x64",
       releaseTokenProvider,
     );
   }
@@ -412,13 +426,15 @@ export class WindowsBrokerHost implements BrokerHost {
       details.installedVersion = text(installation.version);
       details.installationDirectory = directory;
       requireValue(
-        path.dirname(directory).toLowerCase() === path.join(this.home, "components").toLowerCase(),
+        path.dirname(directory).toLowerCase() ===
+          path.join(this.home, "components").toLowerCase(),
         "unsafe-installation-path",
       );
       const manifest = object(
         parseCompatibilityJson(await readFile(path.join(directory, "component.json"))),
       );
-      if (typeof manifest.version === "string") details.installedVersion = manifest.version;
+      if (typeof manifest.version === "string")
+        details.installedVersion = manifest.version;
       try {
         details.installedApiLevel = apiLevelText(manifest.apiRevision);
       } catch {
@@ -481,10 +497,12 @@ export class WindowsBrokerHost implements BrokerHost {
       output.fill(0);
     }
   }
-  async status(vault: string): Promise<{ serviceState: string; brokerOwnership: string }> {
+  async status(
+    vault: string,
+  ): Promise<{ serviceState: string; brokerOwnership: string }> {
     try {
       const grant = [...this.live.values()].find(
-        (item) => item.vault.toLowerCase() === path.resolve(vault).toLowerCase(),
+        item => item.vault.toLowerCase() === path.resolve(vault).toLowerCase(),
       );
       if (grant) {
         const endpoint = await this.registeredEndpoint(vault, grant.clientId);
@@ -509,7 +527,10 @@ export class WindowsBrokerHost implements BrokerHost {
       }
       const result = object(await this.controller("status", ["--vault", vault]));
       if (result.runtime === null)
-        return { serviceState: text(result.offlineState), brokerOwnership: "NOT_CHECKED" };
+        return {
+          serviceState: text(result.offlineState),
+          brokerOwnership: "NOT_CHECKED",
+        };
       const runtime = object(result.runtime);
       return {
         serviceState: text(runtime.serviceStatus),
@@ -531,7 +552,8 @@ export class WindowsBrokerHost implements BrokerHost {
     const installation = await this.inspect();
     if (
       !installation.installedApiLevel ||
-      ApiDecimal.parse(installation.installedApiLevel).compare(ApiDecimal.parse("3.1")) < 0
+      ApiDecimal.parse(installation.installedApiLevel).compare(ApiDecimal.parse("3.1")) <
+        0
     ) {
       // Older controllers can still create unused paths or resume this client's own grant.
       if (observedVaultId) {
@@ -564,7 +586,10 @@ export class WindowsBrokerHost implements BrokerHost {
     const current = id(result.vaultId);
     if (result.retiredVaultId) {
       const old = id(result.retiredVaultId);
-      requireValue(old !== current && /^[0-9a-f]{32}$/.test(old), "vault-identity-mismatch");
+      requireValue(
+        old !== current && /^[0-9a-f]{32}$/.test(old),
+        "vault-identity-mismatch",
+      );
       await this.forgetVaultGrants(old);
     }
     return current;
@@ -576,7 +601,12 @@ export class WindowsBrokerHost implements BrokerHost {
           await this.forgetGrant(old, file.slice(old.length + 1, -6));
       }
   }
-  async clearExportTarget(vault: string, clientId: string, operationId: string, vaultId: string) {
+  async clearExportTarget(
+    vault: string,
+    clientId: string,
+    operationId: string,
+    vaultId: string,
+  ) {
     requireValue(
       !this.existingAuthorizationOnly && /^[0-9a-f]{32}$/.test(vaultId),
       "access-denied",
@@ -611,7 +641,13 @@ export class WindowsBrokerHost implements BrokerHost {
     const installed = await this.inspect();
     return this.release.withPackage(
       async (directory, hash) => {
-        await this.controller("install-local", ["--source", directory], undefined, directory, hash);
+        await this.controller(
+          "install-local",
+          ["--source", directory],
+          undefined,
+          directory,
+          hash,
+        );
       },
       !cachedOnly,
       installed.installState === "installed" ? installed.installedVersion : null,
@@ -645,7 +681,13 @@ export class WindowsBrokerHost implements BrokerHost {
     const stage = await mkdtemp(path.join(tmpdir(), "astra-broker-uninstall-"));
     try {
       await cp(installed.installationDirectory, stage, { recursive: true });
-      await this.controller("uninstall", [], undefined, stage, text(registration.manifestHash));
+      await this.controller(
+        "uninstall",
+        [],
+        undefined,
+        stage,
+        text(registration.manifestHash),
+      );
     } finally {
       await rm(stage, { recursive: true, force: true, maxRetries: 3 });
     }
@@ -673,7 +715,10 @@ export class WindowsBrokerHost implements BrokerHost {
   }
   async forgetGrant(vaultId: string, clientId: string): Promise<void> {
     const file = this.clientFile(vaultId, clientId);
-    const pending = [this.grants.get(file + ":grant"), this.grants.get(file + ":upgrade")];
+    const pending = [
+      this.grants.get(file + ":grant"),
+      this.grants.get(file + ":upgrade"),
+    ];
     this.clearAuthorization(file);
     await Promise.allSettled(pending);
     await rm(file, { force: true });
@@ -779,16 +824,20 @@ export class WindowsBrokerHost implements BrokerHost {
         readFile(path.join(root, "manifest.json")),
       ]);
       if (maintenance || journal) return;
-      requireValue(location.toLowerCase() === root.toLowerCase(), "vault-identity-mismatch");
+      requireValue(
+        location.toLowerCase() === root.toLowerCase(),
+        "vault-identity-mismatch",
+      );
       const manifest = object(parseJson(manifestBytes));
       const vaultId = id(manifest.vaultId);
       const file = this.clientFile(vaultId, clientId);
-      const [registrationBytes, runtimeBytes, installation, ciphertext] = await Promise.all([
-        readFile(path.join(this.home, "vaults", vaultId + ".json")),
-        readFile(path.join(root, "runtime", "endpoint.json")),
-        readFile(path.join(this.home, "installation.json")),
-        readFile(file),
-      ]);
+      const [registrationBytes, runtimeBytes, installation, ciphertext] =
+        await Promise.all([
+          readFile(path.join(this.home, "vaults", vaultId + ".json")),
+          readFile(path.join(root, "runtime", "endpoint.json")),
+          readFile(path.join(this.home, "installation.json")),
+          readFile(file),
+        ]);
       const ownerSid = text(manifest.ownerSid);
       const registration = object(parseJson(registrationBytes));
       requireValue(
@@ -802,7 +851,10 @@ export class WindowsBrokerHost implements BrokerHost {
       // Process start ticks in this local hint can exceed JS safe integers. Only the generation
       // is used, and is checked against the mutually authenticated protocol greeting below.
       const runtime = object(JSON.parse(runtimeBytes.toString("utf8")));
-      if (!runtime.generation || ["FAILED", "STOPPED", "STARTING"].includes(String(runtime.state)))
+      if (
+        !runtime.generation ||
+        ["FAILED", "STOPPED", "STARTING"].includes(String(runtime.state))
+      )
         return;
       const generation = id(runtime.generation);
       const fingerprint = createHash("sha256")
@@ -828,7 +880,11 @@ export class WindowsBrokerHost implements BrokerHost {
     }
   }
 
-  private async openPipe(endpoint: RegisteredEndpoint, verifier: Buffer, instanceId: string) {
+  private async openPipe(
+    endpoint: RegisteredEndpoint,
+    verifier: Buffer,
+    instanceId: string,
+  ) {
     const signingKey = Buffer.from(verifier);
     let connection: BrokerClient;
     try {
@@ -879,7 +935,10 @@ export class WindowsBrokerHost implements BrokerHost {
       let connection = pipe;
       const checked = await this.registeredEndpoint(vault, clientId);
       requireValue(checked?.fingerprint === fingerprint, "client-identity-mismatch");
-      requireValue(generation === this.authorizationGenerations.get(file), "access-denied");
+      requireValue(
+        generation === this.authorizationGenerations.get(file),
+        "access-denied",
+      );
       const current = this.live.get(file);
       requireValue(!reused || current === grant, "client-identity-mismatch");
       if (current && current !== grant) {
@@ -931,7 +990,9 @@ export class WindowsBrokerHost implements BrokerHost {
           const stillCurrent = async () => {
             const latest = await this.registeredEndpoint(vault, clientId);
             requireValue(
-              !closed && this.live.get(file) === held && latest?.fingerprint === fingerprint,
+              !closed &&
+                this.live.get(file) === held &&
+                latest?.fingerprint === fingerprint,
               "client-identity-mismatch",
             );
           };
@@ -1004,7 +1065,8 @@ export class WindowsBrokerHost implements BrokerHost {
           throw error;
       }
     }
-    const existingOnly = this.existingAuthorizationOnly || options?.existingGrantOnly === true;
+    const existingOnly =
+      this.existingAuthorizationOnly || options?.existingGrantOnly === true;
     const webManifest = existingOnly
       ? object(parseJson(await readFile(path.join(vault, "manifest.json"))))
       : undefined;
@@ -1015,11 +1077,14 @@ export class WindowsBrokerHost implements BrokerHost {
       );
     const registration =
       webManifest ??
-      object(await this.controller("register-vault", ["--vault", vault, "--no-relocate"]));
+      object(
+        await this.controller("register-vault", ["--vault", vault, "--no-relocate"]),
+      );
     const vaultId = id(registration.vaultId);
     requireValue(
       existingOnly ||
-        path.resolve(text(registration.root)).toLowerCase() === path.resolve(vault).toLowerCase(),
+        path.resolve(text(registration.root)).toLowerCase() ===
+          path.resolve(vault).toLowerCase(),
       "vault-identity-mismatch",
     );
     const file = this.clientFile(vaultId, clientId);

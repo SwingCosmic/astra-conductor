@@ -50,12 +50,18 @@ function normalizeChatOptions(
 ): ModelChatOptions {
   if (!outputModeOrOptions) return {};
   if (typeof outputModeOrOptions === "string") {
-    return { outputMode: outputModeOrOptions, facts: { reasoningOutputMode: outputModeOrOptions } };
+    return {
+      outputMode: outputModeOrOptions,
+      facts: { reasoningOutputMode: outputModeOrOptions },
+    };
   }
   if (outputModeOrOptions.outputMode && !outputModeOrOptions.facts?.reasoningOutputMode) {
     return {
       ...outputModeOrOptions,
-      facts: { ...outputModeOrOptions.facts, reasoningOutputMode: outputModeOrOptions.outputMode },
+      facts: {
+        ...outputModeOrOptions.facts,
+        reasoningOutputMode: outputModeOrOptions.outputMode,
+      },
     };
   }
   return outputModeOrOptions;
@@ -128,7 +134,7 @@ function compileChatRequest(
     prompt,
   };
   const draft = applyPolicyChain(baseDraft, draftContext, [
-    ...(options.extraPolicies ?? []).map((p) => p.transformProtocolRequest),
+    ...(options.extraPolicies ?? []).map(p => p.transformProtocolRequest),
     policy?.transformProtocolRequest,
     applyUserExtensions,
   ]);
@@ -274,8 +280,8 @@ function blocks(value: unknown, type: string): string {
   if (!Array.isArray(value)) return "";
   return value
     .map(object)
-    .filter((item) => item.type === type && typeof item.text === "string")
-    .map((item) => item.text)
+    .filter(item => item.type === type && typeof item.text === "string")
+    .map(item => item.text)
     .join("");
 }
 
@@ -287,8 +293,8 @@ function responsesText(value: unknown): string {
   if (!Array.isArray(response.output)) return "";
   return response.output
     .map(object)
-    .filter((item) => item.type === "message" && item.role === "assistant")
-    .map((item) => blocks(item.content, "output_text"))
+    .filter(item => item.type === "message" && item.role === "assistant")
+    .map(item => blocks(item.content, "output_text"))
     .join("");
 }
 
@@ -297,21 +303,27 @@ function readReply(protocol: EndpointProtocol, value: unknown): string {
   if (protocol === "anthropic-messages") return blocks(result.content, "text");
   if (protocol === "openai-responses") return responsesText(result);
   if (protocol === "gemini-generate-content") {
-    const candidate = object(Array.isArray(result.candidates) ? result.candidates[0] : null);
-    if (candidate.finishReason === "SAFETY" || candidate.finishReason === "PROHIBITED_CONTENT") {
+    const candidate = object(
+      Array.isArray(result.candidates) ? result.candidates[0] : null,
+    );
+    if (
+      candidate.finishReason === "SAFETY" ||
+      candidate.finishReason === "PROHIBITED_CONTENT"
+    ) {
       return replyError("模型服务过滤了本次回答");
     }
     const content = object(candidate.content);
     if (!Array.isArray(content.parts)) return "";
     return content.parts
       .map(object)
-      .filter((part) => part.thought !== true && typeof part.text === "string")
-      .map((part) => part.text as string)
+      .filter(part => part.thought !== true && typeof part.text === "string")
+      .map(part => part.text as string)
       .join("");
   }
   const choice = object(Array.isArray(result.choices) ? result.choices[0] : null);
   const message = object(choice.message);
-  if (choice.finish_reason === "content_filter") return replyError("模型服务过滤了本次回答");
+  if (choice.finish_reason === "content_filter")
+    return replyError("模型服务过滤了本次回答");
   if (typeof message.content === "string") return message.content;
   if (typeof message.refusal === "string") return message.refusal;
   return blocks(message.content, "text");
@@ -333,7 +345,9 @@ export interface ModelChatResult {
 }
 
 function count(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : undefined;
 }
 
 export function measuredReply(
@@ -349,7 +363,9 @@ export function measuredReply(
   const response = object(value);
   const usage = object(response.usage ?? response.usageMetadata);
   const inputDetails = object(usage.input_tokens_details ?? usage.prompt_tokens_details);
-  const outputDetails = object(usage.output_tokens_details ?? usage.completion_tokens_details);
+  const outputDetails = object(
+    usage.output_tokens_details ?? usage.completion_tokens_details,
+  );
   const cacheReadTokens = count(
     inputDetails.cached_tokens ??
       usage.cache_read_input_tokens ??
@@ -359,14 +375,18 @@ export function measuredReply(
   const cacheWriteTokens = count(
     usage.cache_creation_input_tokens ?? inputDetails.cache_write_tokens,
   );
-  let inputTokens = count(usage.input_tokens ?? usage.prompt_tokens ?? usage.promptTokenCount);
+  let inputTokens = count(
+    usage.input_tokens ?? usage.prompt_tokens ?? usage.promptTokenCount,
+  );
   if (route.protocol === "anthropic-messages" && inputTokens !== undefined) {
     inputTokens = count(inputTokens + (cacheReadTokens ?? 0) + (cacheWriteTokens ?? 0));
   }
   const outputTokens = count(
     usage.output_tokens ?? usage.completion_tokens ?? usage.candidatesTokenCount,
   );
-  const reasoningTokens = count(outputDetails.reasoning_tokens ?? usage.thoughtsTokenCount);
+  const reasoningTokens = count(
+    outputDetails.reasoning_tokens ?? usage.thoughtsTokenCount,
+  );
   const baseUsage: ModelChatUsage = {
     ...(inputTokens !== undefined && { inputTokens }),
     ...(outputTokens !== undefined && { outputTokens }),
@@ -385,7 +405,7 @@ export function measuredReply(
           route,
           rawResponse: value,
         },
-        options.policies.map((p) => p?.transformUsage),
+        options.policies.map(p => p?.transformUsage),
       )
     : baseUsage;
 
@@ -399,12 +419,17 @@ export function measuredReply(
   const raw = charge.amount ?? usage.cost;
   const currency = charge.currency ?? usage.currency;
   const amount = decimalAmount(raw);
-  if (typeof currency === "string" && /^[A-Z]{3}$/.test(currency) && amount !== undefined) {
+  if (
+    typeof currency === "string" &&
+    /^[A-Z]{3}$/.test(currency) &&
+    amount !== undefined
+  ) {
     const id = charge.event_id ?? response.id;
     result.actualCharge = {
       amount,
       currency,
-      ...(typeof id === "string" && /^[a-zA-Z0-9_:-]{1,128}$/.test(id) && { eventId: id }),
+      ...(typeof id === "string" &&
+        /^[a-zA-Z0-9_:-]{1,128}$/.test(id) && { eventId: id }),
     };
   }
   if (typeof response.id === "string" && /^[a-zA-Z0-9_:-]{1,128}$/.test(response.id)) {
@@ -440,12 +465,15 @@ async function readResponse(
       for (const frame of frames) {
         const data = frame
           .split(/\r?\n/)
-          .filter((line) => line.startsWith("data:"))
-          .map((line) => line.slice(5).trimStart())
+          .filter(line => line.startsWith("data:"))
+          .map(line => line.slice(5).trimStart())
           .join("\n");
         if (!data || data === "[DONE]") continue;
         const event = object(json(data));
-        if (event.type === "response.output_text.delta" && typeof event.delta === "string") {
+        if (
+          event.type === "response.output_text.delta" &&
+          typeof event.delta === "string"
+        ) {
           deltas += event.delta;
         }
         if (event.type === "response.completed") {
@@ -459,7 +487,9 @@ async function readResponse(
             rawResponse: event.response,
           };
         }
-        if (["error", "response.failed", "response.incomplete"].includes(String(event.type))) {
+        if (
+          ["error", "response.failed", "response.incomplete"].includes(String(event.type))
+        ) {
           return replyError("模型服务未完成本次回答");
         }
       }
@@ -554,12 +584,13 @@ export async function sendModelChatDetailed(
 
     // A gateway can echo request headers in a success payload as well as in an error.
     for (const secret of Object.values(envelope.secrets)) {
-      if (typeof secret === "string" && secret) text = text.replaceAll(secret, "<redacted>");
+      if (typeof secret === "string" && secret)
+        text = text.replaceAll(secret, "<redacted>");
     }
 
     const containsSecret = (value: string) =>
       Object.values(envelope.secrets).some(
-        (secret) => typeof secret === "string" && secret && value.includes(secret),
+        secret => typeof secret === "string" && secret && value.includes(secret),
       );
 
     if (result.actualCharge?.eventId && containsSecret(result.actualCharge.eventId)) {

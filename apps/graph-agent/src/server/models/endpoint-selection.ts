@@ -51,7 +51,7 @@ export class ModelEndpointSelection {
   ): EndpointProtocol[] | null {
     if (choice === null) return null;
     const routes = this.bindings.catalogRoutes(account);
-    const real = new Set(this.bindings.realRoutes(account).map((r) => r.protocol));
+    const real = new Set(this.bindings.realRoutes(account).map(r => r.protocol));
     const availableEndpoints = this.bindings.availableEndpointsFor(account, routes, real);
     const detail = this.views.readModelDetail({
       providerId: account.provider,
@@ -61,7 +61,8 @@ export class ModelEndpointSelection {
       modelId,
     });
     const activeType = forcedModelType ?? detail.modelType;
-    const batchSupported = detail.sharedEntry?.fields.batchSupported.value === "supported";
+    const batchSupported =
+      detail.sharedEntry?.fields.batchSupported.value === "supported";
     const support = computeModelEndpointSupport({
       modelType: activeType,
       batchSupported,
@@ -73,8 +74,11 @@ export class ModelEndpointSelection {
       throw new ContractValidationError("至少选择一个协议端点", "endpoints");
     }
     for (const protocol of choice.endpoints) {
-      if (!support.compatibleEndpoints.some((ep) => ep.protocol === protocol)) {
-        throw new ContractValidationError("所选协议端点与模型类型或接入点不兼容", "endpoints");
+      if (!support.compatibleEndpoints.some(ep => ep.protocol === protocol)) {
+        throw new ContractValidationError(
+          "所选协议端点与模型类型或接入点不兼容",
+          "endpoints",
+        );
       }
     }
     return [...choice.endpoints];
@@ -84,7 +88,10 @@ export class ModelEndpointSelection {
     this.bindings.settings(input);
     const account = this.bindings.visibleAccount(input);
     const pub = input.scope === "offering";
-    if (account.provider !== input.providerId || (pub && !isPublicOffering(account.provider)))
+    if (
+      account.provider !== input.providerId ||
+      (pub && !isPublicOffering(account.provider))
+    )
       throw new ContractValidationError("接入点与账号不匹配", "endpoints");
     this.repo.edit(input.expectedSettingsRevision, () => {
       const selected = this.validateEndpointSelection(
@@ -101,7 +108,12 @@ export class ModelEndpointSelection {
       } else {
         doc.endpoints = { mode: "custom", selected };
       }
-      this.repo.save(key, pub ? null : identity(account), existing?.modelType ?? null, doc);
+      this.repo.save(
+        key,
+        pub ? null : identity(account),
+        existing?.modelType ?? null,
+        doc,
+      );
     });
     this.catalog.changed("model-settings");
     return this.catalog.getSnapshot();

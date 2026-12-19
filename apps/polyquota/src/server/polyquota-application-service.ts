@@ -68,7 +68,7 @@ function reconcileRedeemedResetItems(
   if (!credits || credits.kind !== "itemized") {
     return { snapshot, remainingResetCredits: null };
   }
-  const items = credits.items.filter((item) => !redeemedIds.has(item.id));
+  const items = credits.items.filter(item => !redeemedIds.has(item.id));
   return {
     snapshot:
       items.length === credits.items.length
@@ -131,7 +131,10 @@ export class PolyQuotaApplicationService {
   }
   private assertPrivate(): void {
     if (this.options.isShared?.())
-      throw new AppError("conflict", "共享模式暂不支持新增、删除或重新授权，请先返回内置存储");
+      throw new AppError(
+        "conflict",
+        "共享模式暂不支持新增、删除或重新授权，请先返回内置存储",
+      );
   }
 
   authSessionChanged(sessionId: string): void {
@@ -143,7 +146,10 @@ export class PolyQuotaApplicationService {
 
   async getAuthSession(sessionId: string): Promise<PublicAuthSession> {
     const { account, ...state } = this.auth.getSession(sessionId);
-    return { ...state, ...(account ? { account: await this.toPublicAccount(account) } : {}) };
+    return {
+      ...state,
+      ...(account ? { account: await this.toPublicAccount(account) } : {}),
+    };
   }
 
   getSettings(): Settings {
@@ -151,7 +157,8 @@ export class PolyQuotaApplicationService {
     return {
       pollingEnabled: this.storage.settings.get("pollingEnabled") !== false,
       pollingIntervalMinutes: typeof interval === "number" ? interval : 15,
-      taskbarProgressEnabled: this.storage.settings.get("taskbarProgressEnabled") !== false,
+      taskbarProgressEnabled:
+        this.storage.settings.get("taskbarProgressEnabled") !== false,
     };
   }
 
@@ -162,28 +169,33 @@ export class PolyQuotaApplicationService {
       const accounts = this.storage.accounts
         .list()
         .filter(
-          (account) =>
+          account =>
             (visible?.has(account.id) ?? true) &&
             supportsSubscriptionUsage(account, this.options.registry),
         )
         .sort(
           (left, right) =>
-            left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
+            left.createdAt.localeCompare(right.createdAt) ||
+            left.id.localeCompare(right.id),
         );
       const usageByAccountId = Object.fromEntries(
-        accounts.map((account) => {
+        accounts.map(account => {
           const snapshot = this.storage.snapshots.get(account.id);
-          return [account.id, snapshot ? toPublicUsage(snapshot, account.offeringId) : null];
+          return [
+            account.id,
+            snapshot ? toPublicUsage(snapshot, account.offeringId) : null,
+          ];
         }),
       );
       const settings = this.getSettings();
       const operations = [...this.operations.values()].sort(
         (left, right) =>
-          left.startedAt.localeCompare(right.startedAt) || left.id.localeCompare(right.id),
+          left.startedAt.localeCompare(right.startedAt) ||
+          left.id.localeCompare(right.id),
       );
       const scheduler = this.requireScheduler().getState();
       const publicAccounts = await Promise.all(
-        accounts.map((account) => this.toPublicAccount(account)),
+        accounts.map(account => this.toPublicAccount(account)),
       );
       if (revision !== this.revision) continue;
       // 套餐解析点上移：目录匹配只在这里经 core 的唯一实现完成，解析结果
@@ -195,17 +207,18 @@ export class PolyQuotaApplicationService {
         revision,
         generatedAt: this.now().toISOString(),
         providers: this.options.registry.descriptors
-          .filter((descriptor) => descriptor.capabilities.includes("usage"))
-          .map((descriptor) => {
+          .filter(descriptor => descriptor.capabilities.includes("usage"))
+          .map(descriptor => {
             const offerings = descriptor.offerings.filter(
-              (offering) => offering.supportsSubscriptionUsage !== false,
+              offering => offering.supportsSubscriptionUsage !== false,
             );
             return offerings.length
               ? toPublicProviderDescriptor({ ...descriptor, offerings })
               : null;
           })
           .filter(
-            (descriptor): descriptor is NonNullable<typeof descriptor> => descriptor !== null,
+            (descriptor): descriptor is NonNullable<typeof descriptor> =>
+              descriptor !== null,
           ),
         accounts: publicAccounts,
         usageByAccountId,
@@ -251,8 +264,8 @@ export class PolyQuotaApplicationService {
       () =>
         this.polling
           .refresh(accountId)
-          .then((outcome) => this.reconcilePendingResetCreditUses(outcome))
-          .then((outcome) => {
+          .then(outcome => this.reconcilePendingResetCreditUses(outcome))
+          .then(outcome => {
             this.logPlanResolution(outcome);
             return toRefreshOutcome(outcome, this.offeringIdOf(accountId));
           }),
@@ -264,7 +277,8 @@ export class PolyQuotaApplicationService {
   async getUsagePlanDetail(accountId: string): Promise<PublicUsagePlanDetail | null> {
     if (this.options.visibleAccountIds?.()?.has(accountId) === false) return null;
     const account = this.storage.accounts.get(accountId);
-    if (!account || !supportsSubscriptionUsage(account, this.options.registry)) return null;
+    if (!account || !supportsSubscriptionUsage(account, this.options.registry))
+      return null;
     const snapshot = this.storage.snapshots.get(accountId);
     if (!snapshot) return null;
     return resolvePlanDetail(account, snapshot);
@@ -284,12 +298,14 @@ export class PolyQuotaApplicationService {
         outcomes: (
           await (this.options.visibleAccountIds?.()
             ? Promise.all(
-                [...this.options.visibleAccountIds()!].map((id) => this.polling.refresh(id)),
+                [...this.options.visibleAccountIds()!].map(id =>
+                  this.polling.refresh(id),
+                ),
               )
             : this.polling.refreshAll())
         )
-          .map((outcome) => this.reconcilePendingResetCreditUses(outcome))
-          .map((outcome) => {
+          .map(outcome => this.reconcilePendingResetCreditUses(outcome))
+          .map(outcome => {
             this.logPlanResolution(outcome);
             return toRefreshOutcome(outcome, this.offeringIdOf(outcome.accountId));
           }),
@@ -324,7 +340,8 @@ export class PolyQuotaApplicationService {
           !supportsSubscriptionUsage(account, this.options.registry)
         )
           throw new AppError("permission", "此账号没有可用的订阅用量能力");
-        if (!account.enabled) throw new AppError("permission", "请先启用该账号再使用重置额度");
+        if (!account.enabled)
+          throw new AppError("permission", "请先启用该账号再使用重置额度");
         const envelope = await this.vault.load(accountId);
         const usage = this.options.registry.requireUsage(account.provider);
         if (!usage.redeemResetCard) {
@@ -373,7 +390,9 @@ export class PolyQuotaApplicationService {
     this.assertPrivate();
     this.options.mutations?.assertAvailable();
     const found = this.options.registry.findOffering(request.offeringId);
-    const descriptor = found ? this.options.registry.getDescriptor(found.provider) : undefined;
+    const descriptor = found
+      ? this.options.registry.getDescriptor(found.provider)
+      : undefined;
     if (
       !found ||
       !descriptor ||
@@ -523,7 +542,8 @@ export class PolyQuotaApplicationService {
 
   private async toPublicAccount(account: Account): Promise<PublicAccount> {
     const expiry = this.vault.knownExpiry?.(account.id);
-    if (expiry !== undefined || this.options.isShared?.()) return toPublicAccount(account, expiry);
+    if (expiry !== undefined || this.options.isShared?.())
+      return toPublicAccount(account, expiry);
     try {
       const credentials = await this.vault.load(account.id);
       return toPublicAccount(account, credentials.expiresAt);
@@ -591,7 +611,7 @@ export class PolyQuotaApplicationService {
     usageByAccountId: Record<string, PublicUsage | null>,
   ): PublicCompositeRemaining {
     return computeCompositeRemaining(
-      accounts.map((account) => ({
+      accounts.map(account => ({
         enabled: account.enabled,
         provider: account.provider,
         offeringId: account.offeringId,
@@ -613,7 +633,7 @@ export class PolyQuotaApplicationService {
     if (!credits || credits.kind !== "itemized") return outcome;
 
     for (const itemId of [...pending]) {
-      if (!credits.items.some((item) => item.id === itemId)) {
+      if (!credits.items.some(item => item.id === itemId)) {
         pending.delete(itemId);
       }
     }
@@ -629,7 +649,10 @@ export class PolyQuotaApplicationService {
 }
 
 /** 档位解析明细投影：目录匹配是 core 唯一实现，原始字段原样透出。 */
-function resolvePlanDetail(account: Account, snapshot: UsageSnapshot): PublicUsagePlanDetail {
+function resolvePlanDetail(
+  account: Account,
+  snapshot: UsageSnapshot,
+): PublicUsagePlanDetail {
   const matched = matchOfferingPlan(account.offeringId, snapshot.plan);
   return {
     accountId: account.id,
@@ -645,7 +668,10 @@ function resolvePlanDetail(account: Account, snapshot: UsageSnapshot): PublicUsa
   };
 }
 
-function toRefreshOutcome(outcome: RefreshOutcome, offeringId: string | null): RefreshOutcomeDto {
+function toRefreshOutcome(
+  outcome: RefreshOutcome,
+  offeringId: string | null,
+): RefreshOutcomeDto {
   if (outcome.status === "updated") {
     return {
       status: "updated",

@@ -48,7 +48,9 @@ const configuredOffering = computed(
   () => !!props.offeringId && props.offeringId !== "compatible-api-key",
 );
 const providerIdentity = () =>
-  configuredOffering.value ? { providerId: props.providerId, offeringId: props.offeringId } : {};
+  configuredOffering.value
+    ? { providerId: props.providerId, offeringId: props.offeringId }
+    : {};
 const editableRoutes = computed(() =>
   props.routeConfig ? props.routeConfig.mode === "editable" : !configuredOffering.value,
 );
@@ -72,9 +74,11 @@ interface ProtocolFamilyGroup {
 }
 
 const protocolItems = computed<ProtocolItem[]>(() =>
-  allowedProtocols.value.map((protocol) => {
+  allowedProtocols.value.map(protocol => {
     const descriptor = modelEndpointDescriptor(protocol);
-    const defaultRoute = props.routeConfig?.defaults.find((item) => item.protocol === protocol);
+    const defaultRoute = props.routeConfig?.defaults.find(
+      item => item.protocol === protocol,
+    );
     return {
       protocol,
       label: descriptor.label,
@@ -84,7 +88,10 @@ const protocolItems = computed<ProtocolItem[]>(() =>
 );
 
 const familyGroups = computed<ProtocolFamilyGroup[]>(() => {
-  const groups = new Map<ProtocolFamily, { protocol: EndpointProtocol; label: string }[]>();
+  const groups = new Map<
+    ProtocolFamily,
+    { protocol: EndpointProtocol; label: string }[]
+  >();
   for (const protocol of allowedProtocols.value) {
     const descriptor = modelEndpointDescriptor(protocol);
     const list = groups.get(descriptor.protocolFamily) ?? [];
@@ -92,8 +99,8 @@ const familyGroups = computed<ProtocolFamilyGroup[]>(() => {
     groups.set(descriptor.protocolFamily, list);
   }
   return [...groups.entries()].map(([family, protocols]) => {
-    const defaultRoute = props.routeConfig?.defaults.find((item) =>
-      protocols.some((entry) => entry.protocol === item.protocol),
+    const defaultRoute = props.routeConfig?.defaults.find(item =>
+      protocols.some(entry => entry.protocol === item.protocol),
     );
     return {
       family,
@@ -124,7 +131,7 @@ const preservedRoutes = ref<
 const revision = ref("");
 const reloadNeeded = ref(false);
 // Non-localhost HTTP Web hosts also support getRandomValues.
-const operationId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+const operationId = Array.from(crypto.getRandomValues(new Uint8Array(16)), n =>
   n.toString(16).padStart(2, "0"),
 ).join("");
 const busy = ref(false);
@@ -154,18 +161,19 @@ function applyDefaults(): void {
   const allowedSet = new Set(allowedProtocols.value);
   for (const group of familyGroups.value) {
     const familyDefaults = defaults.filter(
-      (item) =>
+      item =>
         allowedSet.has(item.protocol) &&
         modelEndpointDescriptor(item.protocol).protocolFamily === group.family,
     );
     if (familyDefaults.length) {
       familyUrls.value[group.family] = familyDefaults[0]!.baseUrl;
       for (const entry of group.protocols) {
-        const match = familyDefaults.find((item) => item.protocol === entry.protocol);
+        const match = familyDefaults.find(item => item.protocol === entry.protocol);
         enabledProtocols.value[entry.protocol] = Boolean(match);
         if (match) {
           urls.value[entry.protocol] = match.baseUrl;
-          if (match.protocolVersion) versions.value[entry.protocol] = match.protocolVersion;
+          if (match.protocolVersion)
+            versions.value[entry.protocol] = match.protocolVersion;
         }
       }
     } else {
@@ -180,16 +188,20 @@ if (!props.accountId) applyDefaults();
 
 const anthropicDefaultVersion = computed(
   () =>
-    props.routeConfig?.defaults.find((item) => item.protocol === "anthropic-messages")
+    props.routeConfig?.defaults.find(item => item.protocol === "anthropic-messages")
       ?.protocolVersion ?? "2023-06-01",
 );
 
 const showAnthropicVersion = computed(() => {
-  if (!editableRoutes.value || !allowedProtocols.value.includes("anthropic-messages")) return false;
+  if (!editableRoutes.value || !allowedProtocols.value.includes("anthropic-messages"))
+    return false;
   if (groupByFamily.value) {
-    const group = familyGroups.value.find((item) => item.family === "anthropic");
+    const group = familyGroups.value.find(item => item.family === "anthropic");
     if (!group || !(familyUrls.value.anthropic ?? "").trim()) return false;
-    return group.protocols.length === 1 || Boolean(enabledProtocols.value["anthropic-messages"]);
+    return (
+      group.protocols.length === 1 ||
+      Boolean(enabledProtocols.value["anthropic-messages"])
+    );
   }
   return Boolean((urls.value["anthropic-messages"] ?? "").trim());
 });
@@ -209,7 +221,9 @@ function buildRoutes(): ModelRouteInput[] {
           protocol: entry.protocol,
           baseUrl,
           protocolVersion: versions.value[entry.protocol]?.trim() || null,
-          ...(preserved?.requestRule !== undefined ? { requestRule: preserved.requestRule } : {}),
+          ...(preserved?.requestRule !== undefined
+            ? { requestRule: preserved.requestRule }
+            : {}),
           ...(preserved?.chatOutputLimitField !== undefined
             ? { chatOutputLimitField: preserved.chatOutputLimitField }
             : {}),
@@ -229,11 +243,15 @@ function buildRoutes(): ModelRouteInput[] {
       protocol,
       baseUrl,
       protocolVersion: versions.value[protocol]?.trim() || null,
-      ...(preserved?.requestRule !== undefined ? { requestRule: preserved.requestRule } : {}),
+      ...(preserved?.requestRule !== undefined
+        ? { requestRule: preserved.requestRule }
+        : {}),
       ...(preserved?.chatOutputLimitField !== undefined
         ? { chatOutputLimitField: preserved.chatOutputLimitField }
         : {}),
-      ...(preserved?.relativePath !== undefined ? { relativePath: preserved.relativePath } : {}),
+      ...(preserved?.relativePath !== undefined
+        ? { relativePath: preserved.relativePath }
+        : {}),
     });
   }
   return routes;
@@ -255,7 +273,10 @@ async function load() {
     if (disposed) return;
     if (!result.ok) throw new Error(result.error.message);
     const connection = result.value;
-    if (connection.contextId !== context.contextId || connection.instanceId !== context.instanceId)
+    if (
+      connection.contextId !== context.contextId ||
+      connection.instanceId !== context.instanceId
+    )
       throw new Error("凭据后端已切换，请重新打开连接。");
     revision.value = connection.recordRevision;
     name.value = connection.displayName;
@@ -280,7 +301,9 @@ async function load() {
           ...(route.chatOutputLimitField !== undefined
             ? { chatOutputLimitField: route.chatOutputLimitField }
             : {}),
-          ...(route.relativePath !== undefined ? { relativePath: route.relativePath } : {}),
+          ...(route.relativePath !== undefined
+            ? { relativePath: route.relativePath }
+            : {}),
         };
       }
     }
@@ -352,7 +375,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <FormDialog :title="accountId ? '编辑 API 连接' : '添加 API 连接'" @close="emit('close')">
+  <FormDialog
+    :title="accountId ? '编辑 API 连接' : '添加 API 连接'"
+    @close="emit('close')">
     <p v-if="offeringLabel" class="setting-hint">{{ offeringLabel }}</p>
     <form @submit.prevent="save">
       <fieldset class="dialog-form-panel" :disabled="busy">
@@ -367,8 +392,7 @@ onBeforeUnmount(() => {
           :required="!accountId"
           autocomplete="new-password"
           spellcheck="false"
-          :placeholder="accountId ? '留空以保留已保存的密钥' : ''"
-        />
+          :placeholder="accountId ? '留空以保留已保存的密钥' : ''" />
       </fieldset>
       <fieldset v-if="editableRoutes" class="dialog-form-panel" :disabled="busy">
         <legend>协议基础地址</legend>
@@ -381,17 +405,14 @@ onBeforeUnmount(() => {
               v-model="familyUrls[group.family]"
               type="url"
               :placeholder="group.example"
-              spellcheck="false"
-            />
+              spellcheck="false" />
             <div
               v-if="group.protocols.length > 1 && familyUrls[group.family]?.trim()"
-              class="protocol-check-list"
-            >
+              class="protocol-check-list">
               <label
                 v-for="entry in group.protocols"
                 :key="entry.protocol"
-                class="protocol-check-item"
-              >
+                class="protocol-check-item">
                 <input v-model="enabledProtocols[entry.protocol]" type="checkbox" />
                 <span>{{ entry.label }}</span>
               </label>
@@ -406,8 +427,7 @@ onBeforeUnmount(() => {
               v-model="urls[item.protocol]"
               type="url"
               :placeholder="item.example"
-              spellcheck="false"
-            />
+              spellcheck="false" />
           </template>
         </template>
         <template v-if="showAnthropicVersion">
@@ -415,8 +435,7 @@ onBeforeUnmount(() => {
           <input
             id="anthropic-version"
             v-model="versions['anthropic-messages']"
-            :placeholder="anthropicDefaultVersion"
-          />
+            :placeholder="anthropicDefaultVersion" />
         </template>
       </fieldset>
       <p v-if="error" class="form-message" role="alert">{{ error }}</p>
@@ -424,13 +443,15 @@ onBeforeUnmount(() => {
         v-if="accountId && (reloadNeeded || !revision) && !busy"
         class="outline-action"
         type="button"
-        @click="load"
-      >
+        @click="load">
         重新载入连接
       </button>
       <footer>
         <button type="button" @click="emit('close')">取消</button>
-        <button class="primary-action" type="submit" :disabled="busy || reloadNeeded || !valid">
+        <button
+          class="primary-action"
+          type="submit"
+          :disabled="busy || reloadNeeded || !valid">
           保存连接
         </button>
       </footer>

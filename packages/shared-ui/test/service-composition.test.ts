@@ -31,7 +31,10 @@ function fakeTransport(): IServiceTransport {
       _operation: ApiOperation<I, O>,
       _input: I,
     ): Promise<ServiceResult<O>> => ({ ok: true, value: undefined as O }),
-    subscribe: vi.fn(<T>(_channel: EventChannel<T>, _listener: (event: T) => void) => () => {}),
+    subscribe: vi.fn(
+      <T>(_channel: EventChannel<T>, _listener: (event: T) => void) =>
+        () => {},
+    ),
     waitForEvents: vi.fn(async () => ({ ok: true as const, value: undefined })),
     dispose: vi.fn(),
   };
@@ -100,7 +103,11 @@ describe("service slice composition", () => {
       },
       {
         path: "/api/v1/credential-sharing/export/restart",
-        body: { vaultDirectory: "C:/new-vault", instanceId: "host", contextId: "private" },
+        body: {
+          vaultDirectory: "C:/new-vault",
+          instanceId: "host",
+          contextId: "private",
+        },
       },
     ]);
     client.dispose();
@@ -152,9 +159,9 @@ describe("service slice composition", () => {
   });
 
   it("rejects repeated ownership, lifecycle overrides and factories that ignore their base", () => {
-    expect(() => mixin(ServiceClientBase, withProviderManagement, withProviderManagement)).toThrow(
-      "multiple owners: providers",
-    );
+    expect(() =>
+      mixin(ServiceClientBase, withProviderManagement, withProviderManagement),
+    ).toThrow("multiple owners: providers");
     const lifecycle = defineServiceSlice(
       ["dispose"],
       (Base: typeof ServiceClientBase) => class extends Base {},
@@ -255,7 +262,10 @@ describe("service slice composition", () => {
     class Client extends mixin(ServiceClientBase, withAppearance) {}
     const client = new Client(transport);
     expect(await client.appearance.getPreference()).toEqual({ ok: true, value: saved });
-    expect(await client.appearance.savePreference(saved)).toEqual({ ok: true, value: saved });
+    expect(await client.appearance.savePreference(saved)).toEqual({
+      ok: true,
+      value: saved,
+    });
     expect(calls).toEqual([
       { method: "GET", path: "/api/v1/appearance" },
       { method: "POST", path: "/api/v1/appearance", body: saved },
@@ -378,15 +388,24 @@ describe("shared fetch and event transport", () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockResolvedValue(Response.json({ ok: true, value: null }));
-    const transport = new FetchServiceTransport({ baseUrl: "https://app.test/api", fetchImpl });
+    const transport = new FetchServiceTransport({
+      baseUrl: "https://app.test/api",
+      fetchImpl,
+    });
     const nullable = apiOperation<void, string | null>("GET", "/api/v1/test");
     const mutation = apiOperation<{ value: number }, void>("POST", "/api/v1/test", {
-      body: (value) => value,
+      body: value => value,
       voidResult: true,
     });
-    expect(await transport.request(nullable, undefined)).toEqual({ ok: true, value: null });
+    expect(await transport.request(nullable, undefined)).toEqual({
+      ok: true,
+      value: null,
+    });
     fetchImpl.mockResolvedValue(Response.json({ ok: true, value: null }));
-    expect(await transport.request(mutation, { value: 1 })).toEqual({ ok: true, value: undefined });
+    expect(await transport.request(mutation, { value: 1 })).toEqual({
+      ok: true,
+      value: undefined,
+    });
     expect(fetchImpl.mock.calls[1]?.[1]).toMatchObject({
       method: "POST",
       cache: "no-store",

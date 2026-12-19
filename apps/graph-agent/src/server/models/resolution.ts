@@ -27,7 +27,12 @@ import type {
   ModelPriceField,
   ModelPriceKey,
 } from "@astra-conductor/contract/graph-agent";
-import { matchPreset, type PackPreset, type PresetSnapshot, type ValidatedPack } from "./pack.js";
+import {
+  matchPreset,
+  type PackPreset,
+  type PresetSnapshot,
+  type ValidatedPack,
+} from "./pack.js";
 import {
   applyPolicyChain,
   getBuiltInModelPolicy,
@@ -68,7 +73,11 @@ export function extractEntryFacts(entry: ModelEntryView): Partial<ModelFacts> {
   return facts;
 }
 
-const none: ModelParameters = { maxOutputTokens: null, contextWindow: null, effort: null };
+const none: ModelParameters = {
+  maxOutputTokens: null,
+  contextWindow: null,
+  effort: null,
+};
 export const enabled = { state: "enabled" } as const;
 export const disabled = (reason: string) => ({ state: "disabled", reason }) as const;
 export const scopeKey = (op: string, profile: string) => JSON.stringify([op, profile]);
@@ -117,15 +126,15 @@ export function basicCardRows(card: RateCard) {
       },
     ];
   });
-  return eligible.filter((row) => {
-    const same = eligible.filter((other) => other.key.kind === row.key.kind);
+  return eligible.filter(row => {
+    const same = eligible.filter(other => other.key.kind === row.key.kind);
     return same.length === 1 || row.line.lineId === row.key.kind;
   });
 }
 function applyBasicPrices(card: RateCard, prices: ModelPriceField[]): RateCard {
   const chargeLines = card.chargeLines.slice();
   for (const { index, key, line } of basicCardRows(card)) {
-    const price = prices.find((p) => priceKey(p.key) === priceKey(key));
+    const price = prices.find(p => priceKey(p.key) === priceKey(key));
     if (price && line.amount !== price.amount.value)
       chargeLines[index] = { ...line, amount: price.amount.value };
   }
@@ -134,7 +143,7 @@ function applyBasicPrices(card: RateCard, prices: ModelPriceField[]): RateCard {
 }
 function baseCard(prices: ModelPriceField[], id: string): RateCard | null {
   const lines = prices.filter(
-    (p) =>
+    p =>
       priceUnit(p.key.unit) === "1M tokens" &&
       p.key.tier === null &&
       (p.key.durationSeconds === null ||
@@ -144,11 +153,11 @@ function baseCard(prices: ModelPriceField[], id: string): RateCard | null {
   if (
     !lines.length ||
     !/^[A-Z]{3}$/.test(lines[0].key.currency) ||
-    new Set(lines.map((l) => l.key.currency)).size !== 1
+    new Set(lines.map(l => l.key.currency)).size !== 1
   )
     return null;
   for (const kind of ["input", "output"] as const) {
-    if (!lines.some((p) => p.key.kind === kind))
+    if (!lines.some(p => p.key.kind === kind))
       lines.push({
         key: {
           kind,
@@ -170,7 +179,7 @@ function baseCard(prices: ModelPriceField[], id: string): RateCard | null {
     rateCardId: id,
     revision: quoteDigest(lines),
     currency: lines[0].key.currency,
-    chargeLines: lines.map((p) => ({
+    chargeLines: lines.map(p => ({
       lineId:
         p.key.durationSeconds === null
           ? p.key.kind
@@ -194,12 +203,12 @@ function seriesFacts(
 ) {
   if (!preset?.inherit) return undefined;
   const parent = pack.byKey.get(preset.inherit.presetKey);
-  const inherited = parent?.capabilities.find((c) => c.operation === operation);
+  const inherited = parent?.capabilities.find(c => c.operation === operation);
   if (!parent || !inherited) return undefined;
   const facts = Object.fromEntries(
     preset.inherit.fields
-      .filter((k) => Object.hasOwn(inherited.facts, k))
-      .map((k) => [k, inherited.facts[k]]),
+      .filter(k => Object.hasOwn(inherited.facts, k))
+      .map(k => [k, inherited.facts[k]]),
   ) as Partial<ModelFacts>;
   return { revision: parent.revision, checkedAt: parent.checkedAt, facts };
 }
@@ -208,7 +217,7 @@ export function snapshotPreset(
   operation: ProviderOperation,
   pack: ValidatedPack,
 ): PresetSnapshot | undefined {
-  const cap = preset.capabilities.find((c) => c.operation === operation);
+  const cap = preset.capabilities.find(c => c.operation === operation);
   if (!cap) return undefined;
   const series = seriesFacts(preset, operation, pack);
   return {
@@ -216,7 +225,7 @@ export function snapshotPreset(
     series,
     template: pack.templates.get(cap.parameterTemplateRef)!,
     cards: cap.rateCardRefs.map(
-      (ref) => pack.rates.get(JSON.stringify([ref.rateCardId, ref.revision]))!,
+      ref => pack.rates.get(JSON.stringify([ref.rateCardId, ref.revision]))!,
     ),
     applied: { facts: [], parameters: [], prices: [], ratePlans: [] },
   };
@@ -234,15 +243,15 @@ export function appliedPresetFields(
       .filter(([, source]) => source === "preset")
       .map(([key]) => key),
     prices: entry.prices
-      .filter((row) => row.amount.source?.kind === "preset")
-      .map((row) => priceKey(row.key)),
+      .filter(row => row.amount.source?.kind === "preset")
+      .map(row => priceKey(row.key)),
     ratePlans: Object.entries(entry.rateCards)
       .filter(
         ([key, card]) =>
           !entry.accountOverrides.rateCards?.[key] &&
           !entry.offeringOverrides.rateCards?.[key] &&
           snapshot.cards.some(
-            (c) => c.rateCardId === card.rateCardId && c.revision === card.revision,
+            c => c.rateCardId === card.rateCardId && c.revision === card.revision,
           ),
       )
       .map(([key]) => key),
@@ -265,7 +274,9 @@ function mergeOverrideLayers(
     }
   }
   const layerPrices = (layer?: StoredOverrideLayer) =>
-    ratePlanKey === "default" ? (layer?.prices ?? []) : (layer?.planPrices?.[ratePlanKey] ?? []);
+    ratePlanKey === "default"
+      ? (layer?.prices ?? [])
+      : (layer?.planPrices?.[ratePlanKey] ?? []);
   const priceMap = new Map<string, ModelOverrides["prices"][number]>();
   for (const p of [...layerPrices(base), ...layerPrices(override)]) {
     priceMap.set(priceKey(p), p);
@@ -328,13 +339,17 @@ export function projectEntry(
           });
   const providerDescriptor =
     policyContext?.registry?.getDescriptor(selection.providerId) ??
-    providerCatalog.find((item) => item.provider === selection.providerId);
-  const offeringDescriptor = providerDescriptor?.offerings.find((item) => item.id === offeringId);
+    providerCatalog.find(item => item.provider === selection.providerId);
+  const offeringDescriptor = providerDescriptor?.offerings.find(
+    item => item.id === offeringId,
+  );
   const matchesVendor = (vendor: string) =>
     vendor.toLowerCase() === selection.providerId.toLowerCase();
 
   const localShared = local?.document.shared;
-  const localEp = targetProtocol ? local?.document.endpointOverrides?.[targetProtocol] : undefined;
+  const localEp = targetProtocol
+    ? local?.document.endpointOverrides?.[targetProtocol]
+    : undefined;
   const commonShared = common?.document.shared;
   const commonEp = targetProtocol
     ? common?.document.endpointOverrides?.[targetProtocol]
@@ -369,7 +384,10 @@ export function projectEntry(
       : "missing";
 
   const remoteFacts = catalogModel
-    ? effectiveFactsForFamily(catalogModel, targetProtocol ? ep.protocolFamily : undefined)
+    ? effectiveFactsForFamily(
+        catalogModel,
+        targetProtocol ? ep.protocolFamily : undefined,
+      )
     : {};
   const chosen = aFull.presetKey ?? oFull.presetKey;
   const matches = pack.byExactId.get(selection.modelId) ?? [];
@@ -395,14 +413,17 @@ export function projectEntry(
     pack,
     manual,
   });
-  const effectiveModelType = options?.forcedModelType ?? evidence.modelType ?? ep.modelType;
+  const effectiveModelType =
+    options?.forcedModelType ?? evidence.modelType ?? ep.modelType;
   const effectiveOperation = operationForModelType(effectiveModelType);
-  const cap = preset?.capabilities.find((c) => c.operation === effectiveOperation);
+  const cap = preset?.capabilities.find(c => c.operation === effectiveOperation);
 
   const layers: ModelFactLayer[] = [];
   let inheritedFacts: Partial<ModelFacts> | undefined;
   if (preset?.inherit && cap) {
-    const series = snapshot ? snapshot.series : seriesFacts(preset, effectiveOperation, pack);
+    const series = snapshot
+      ? snapshot.series
+      : seriesFacts(preset, effectiveOperation, pack);
     if (series) {
       inheritedFacts = series.facts;
       layers.push({
@@ -548,7 +569,11 @@ export function projectEntry(
       };
     };
     for (const [field, value] of Object.entries(v.facts ?? {}))
-      layers.push({ facts: { [field]: value }, prices: [], source: source("fact:" + field) });
+      layers.push({
+        facts: { [field]: value },
+        prices: [],
+        source: source("fact:" + field),
+      });
     const layerCards: Record<string, RateCard> = {};
     for (const [k, ref] of Object.entries(v.cardRefs ?? {})) {
       const card = repo.card(ref);
@@ -572,18 +597,22 @@ export function projectEntry(
   }
 
   const effective = resolveModelFacts(
-    layers.map((layer) => ({
+    layers.map(layer => ({
       ...layer,
-      prices: layer.prices.map((p) => ({ ...p, unit: priceUnit(p.unit) })),
+      prices: layer.prices.map(p => ({ ...p, unit: priceUnit(p.unit) })),
     })),
   );
   applyTypeFacts(effective.fields, effectiveModelType, ep, evidence);
   const baseTemplate =
-    snapshot?.template ?? pack.templates.get(cap?.parameterTemplateRef ?? effectiveOperation)!;
+    snapshot?.template ??
+    pack.templates.get(cap?.parameterTemplateRef ?? effectiveOperation)!;
   const remoteDefaults: Partial<ModelParameters> = {};
   for (const [key, value] of Object.entries(catalogModel?.catalogParameters ?? {})) {
     const k = key as keyof ModelParameters;
-    if (!baseTemplate.fields[k] || effective.fields.unsupportedParameters.value?.includes(key))
+    if (
+      !baseTemplate.fields[k] ||
+      effective.fields.unsupportedParameters.value?.includes(key)
+    )
       continue;
     try {
       checkParameterValues(baseTemplate, { [key]: value });
@@ -612,17 +641,19 @@ export function projectEntry(
     [oFull.parameters, "offering"],
     [aFull.parameters, "account"],
   ] as const)
-    for (const field of Object.keys(items) as (keyof ModelParameters)[]) sources[field] = scope;
+    for (const field of Object.keys(items) as (keyof ModelParameters)[])
+      sources[field] = scope;
   const knownOperations = effective.fields.operations.value;
-  const exactVendorMatch = matches.find((p) => matchesVendor(p.vendor));
+  const exactVendorMatch = matches.find(p => matchesVendor(p.vendor));
   const exactVendorPreset = exactVendorMatch
-    ? { operations: exactVendorMatch.capabilities.map((c) => c.operation) }
+    ? { operations: exactVendorMatch.capabilities.map(c => c.operation) }
     : null;
   function chatAction(): ActionAvailability {
-    if (evidence.catalogAnomaly) return disabled("目录模型类型存在冲突，请先确认唯一模型类型");
+    if (evidence.catalogAnomaly)
+      return disabled("目录模型类型存在冲突，请先确认唯一模型类型");
     if (
       policy?.requiresEndpointDeclaration &&
-      !catalogModel?.endpointDeclarations?.some((d) => d.protocols.includes(ep.protocol)) &&
+      !catalogModel?.endpointDeclarations?.some(d => d.protocols.includes(ep.protocol)) &&
       !local?.document.endpoints?.selected.includes(ep.protocol)
     )
       return disabled("当前目录未声明此端点");
@@ -664,22 +695,31 @@ export function projectEntry(
     {
       kind: ep.ioProfile,
       requiredInputs: [...ep.requiredInputs],
-      optionalInputs: declaredInputs.filter((item) => !ep.requiredInputs.includes(item)),
+      optionalInputs: declaredInputs.filter(item => !ep.requiredInputs.includes(item)),
       outputs: [...(effective.fields.outputModalities.value ?? ep.outputs)],
     },
   ];
   const revision = state.revision;
-  const defaultEffortChoices = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+  const defaultEffortChoices = [
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+  ];
   const usesSiteMembership = protocolRegistry
     .list("catalog")
     .some(
-      (c) =>
+      c =>
         c.scope === "provider-site" &&
         c.authoritativeMembership &&
         catalogModel?.observedBy[c.source],
     );
   const effortChoices =
-    effective.fields.effortLevels.value ?? (usesSiteMembership ? [] : defaultEffortChoices);
+    effective.fields.effortLevels.value ??
+    (usesSiteMembership ? [] : defaultEffortChoices);
   const parameterTemplate = baseTemplate.fields.effort
     ? {
         ...baseTemplate,
@@ -695,7 +735,9 @@ export function projectEntry(
   const presetCards: Record<string, RateCard> = {};
   for (const ref of cap?.rateCardRefs ?? []) {
     const card = snapshot
-      ? snapshot.cards.find((c) => c.rateCardId === ref.rateCardId && c.revision === ref.revision)
+      ? snapshot.cards.find(
+          c => c.rateCardId === ref.rateCardId && c.revision === ref.revision,
+        )
       : pack.rates.get(JSON.stringify([ref.rateCardId, ref.revision]));
     const scope = card?.scope;
     if (
@@ -724,13 +766,18 @@ export function projectEntry(
     "base-" +
     createHash("sha256")
       .update(
-        JSON.stringify([selection.providerId, offeringId, selection.protocol, selection.modelId]),
+        JSON.stringify([
+          selection.providerId,
+          offeringId,
+          selection.protocol,
+          selection.modelId,
+        ]),
       )
       .digest("hex");
-  const currencies = new Set(effective.prices.map((p) => p.key.currency));
+  const currencies = new Set(effective.prices.map(p => p.key.currency));
   for (const currency of currencies) {
     const basic = baseCard(
-      effective.prices.filter((p) => p.key.currency === currency),
+      effective.prices.filter(p => p.key.currency === currency),
       cardId + "-" + currency,
     );
     const key = currencies.size === 1 ? "default" : currency;
@@ -741,9 +788,10 @@ export function projectEntry(
     selection,
     displayName:
       local?.document.displayName ??
-      [catalogModel?.displayName, matches.length === 1 ? matches[0]?.displayName : undefined].find(
-        (name) => name?.trim() && name !== selection.modelId,
-      ) ??
+      [
+        catalogModel?.displayName,
+        matches.length === 1 ? matches[0]?.displayName : undefined,
+      ].find(name => name?.trim() && name !== selection.modelId) ??
       modelDisplayName(selection.modelId, pack.familyNames),
     presence,
     presetKey: preset?.key ?? null,
@@ -789,7 +837,10 @@ function applyTypeFacts(
   const primary = primaryModalities(modelType);
   const evidenceInputs = fields.inputModalities.value;
   if (evidenceInputs == null) {
-    fields.inputModalities = { value: [primary.input], source: typeFixed("primary-input") };
+    fields.inputModalities = {
+      value: [primary.input],
+      source: typeFixed("primary-input"),
+    };
     fields.vision = { value: "unknown", source: null };
   } else {
     fields.vision = {
@@ -802,7 +853,7 @@ function applyTypeFacts(
   }
   const evidenceOutputs = fields.outputModalities.value;
   const outputSource = fields.outputModalities.source;
-  const rest = (evidenceOutputs ?? []).filter((item) => item !== primary.output);
+  const rest = (evidenceOutputs ?? []).filter(item => item !== primary.output);
   fields.outputModalities = {
     value: [primary.output, ...rest],
     source: evidenceOutputs == null ? typeFixed("primary-output") : outputSource,
@@ -855,14 +906,18 @@ export function validateParameters(entry: ModelEntryView, params: ModelParameter
   const f = entry.fields;
   const route = entry.routeFacts;
   if (
-    (params.contextWindow && route.contextWindow && params.contextWindow > route.contextWindow) ||
+    (params.contextWindow &&
+      route.contextWindow &&
+      params.contextWindow > route.contextWindow) ||
     (params.maxOutputTokens &&
       route.maxOutputTokens &&
       params.maxOutputTokens > route.maxOutputTokens)
   )
     throw new ContractValidationError(
       "参数超过上游路由声明的限制",
-      params.contextWindow && route.contextWindow && params.contextWindow > route.contextWindow
+      params.contextWindow &&
+      route.contextWindow &&
+      params.contextWindow > route.contextWindow
         ? "contextWindow"
         : "maxOutputTokens",
     );
@@ -879,7 +934,9 @@ export function validateParameters(entry: ModelEntryView, params: ModelParameter
   )
     throw new ContractValidationError(
       "参数超出此模型的上下文或最大输出上限",
-      params.contextWindow && f.contextWindow.value && params.contextWindow > f.contextWindow.value
+      params.contextWindow &&
+      f.contextWindow.value &&
+      params.contextWindow > f.contextWindow.value
         ? "contextWindow"
         : "maxOutputTokens",
     );

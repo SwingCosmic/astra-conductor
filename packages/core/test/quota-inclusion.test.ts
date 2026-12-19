@@ -20,9 +20,9 @@ function quota(partial: Partial<UsageQuota>): UsageQuota {
 describe("quota inclusion gate", () => {
   it("drops zero-allotment meters that still report a percentage", () => {
     // 未包含的表：无正额度、非 unlimited、却带百分比读数（0% 误报形态）。
-    expect(includedQuotas([quota({ key: "premium", total: 0, remainingPercentage: 0 })])).toEqual(
-      [],
-    );
+    expect(
+      includedQuotas([quota({ key: "premium", total: 0, remainingPercentage: 0 })]),
+    ).toEqual([]);
   });
 
   it("keeps unlimited meters and unreported sentinels", () => {
@@ -31,7 +31,7 @@ describe("quota inclusion gate", () => {
         quota({ key: "chat", total: 0, remaining: 0, unlimited: true }),
         quota({ key: "models", total: 0, remaining: null, remainingPercentage: null }),
         quota({ key: "session" }),
-      ]).map((item) => item.key),
+      ]).map(item => item.key),
     ).toEqual(["chat", "models", "session"]);
   });
 });

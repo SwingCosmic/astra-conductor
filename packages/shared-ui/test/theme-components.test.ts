@@ -38,7 +38,10 @@ function createMatchMedia(initialDark: boolean) {
       if (typeof listener === "function")
         listeners.add(listener as (e: MediaQueryListEvent) => void);
     },
-    removeEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+    removeEventListener: (
+      _type: string,
+      listener: EventListenerOrEventListenerObject,
+    ) => {
       if (typeof listener === "function")
         listeners.delete(listener as (e: MediaQueryListEvent) => void);
     },
@@ -151,7 +154,11 @@ describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
     await trigger.trigger("keydown", { key: "ArrowDown" });
     const popover = wrapper.get(".theme-quick-popover");
     const modeItems = popover.findAll('[role="menuitemradio"]');
-    expect(modeItems.map((el) => el.attributes("data-mode"))).toEqual(["system", "light", "dark"]);
+    expect(modeItems.map(el => el.attributes("data-mode"))).toEqual([
+      "system",
+      "light",
+      "dark",
+    ]);
     expect(popover.get(".theme-quick-current-name").text()).toBe("Sakura Pink");
 
     // ArrowDown twice -> dark mode, Enter applies dark mode
@@ -200,7 +207,12 @@ describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
   it("mounts ThemeQuickSwitch in AppShell sidebar footer and forwards openThemeSettings for both products", async () => {
     const pq = mount(AppShell, {
       props: {
-        brand: { name: "PolyQuota", icon: "pq.png", version: "0.6.3", product: "polyquota" },
+        brand: {
+          name: "PolyQuota",
+          icon: "pq.png",
+          version: "0.6.3",
+          product: "polyquota",
+        },
         activeId: "usage",
         navigation: [{ id: "usage", label: "用量", icon: "usage" }],
       },

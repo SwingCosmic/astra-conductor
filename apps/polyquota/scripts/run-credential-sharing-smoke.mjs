@@ -31,18 +31,18 @@ for (const phase of ["export", "resume"]) {
       child.kill();
       reject(new Error(`Smoke timeout; isolated root: ${root}`));
     }, 180_000);
-    child.on("error", (error) => {
+    child.on("error", error => {
       clearTimeout(timeout);
       reject(error);
     });
-    child.on("exit", (code) => {
+    child.on("exit", code => {
       clearTimeout(timeout);
       code === 0 ? resolve() : reject(new Error(`Smoke failed; isolated root: ${root}`));
     });
   });
 }
 const results = await Promise.all(
-  ["export", "resume"].map(async (phase) =>
+  ["export", "resume"].map(async phase =>
     JSON.parse(await readFile(path.join(root, `${phase}-result.json`), "utf8")),
   ),
 );
@@ -50,8 +50,8 @@ console.log(
   JSON.stringify(
     {
       root,
-      passed: results.every((result) => result.passed),
-      phases: results.map((result) => result.phase),
+      passed: results.every(result => result.passed),
+      phases: results.map(result => result.phase),
     },
     null,
     2,

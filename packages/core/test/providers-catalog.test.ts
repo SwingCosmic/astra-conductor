@@ -32,7 +32,7 @@ const catalogFixture: ProviderDescriptor = {
 
 describe("provider catalog", () => {
   it("collects the implemented providers with their offerings", () => {
-    expect(providerCatalog.map((descriptor) => descriptor.provider)).toEqual([
+    expect(providerCatalog.map(descriptor => descriptor.provider)).toEqual([
       "openai",
       "zai",
       "xai",
@@ -45,25 +45,26 @@ describe("provider catalog", () => {
       "deepseek",
       "openrouter",
     ]);
-    expect(getProviderDescriptor("zai").offerings.map((offering) => offering.id)).toEqual([
+    expect(getProviderDescriptor("zai").offerings.map(offering => offering.id)).toEqual([
       "bigmodel-coding-plan",
       "zai-coding-plan",
     ]);
-    expect(getProviderDescriptor("google").offerings.map((offering) => offering.id)).toEqual([
-      "antigravity",
-      "gemini-api-key",
-    ]);
-    expect(findOffering("gemini-api-key")?.offering.supportsSubscriptionUsage).toBe(false);
-    expect(findOffering("gemini-api-key")?.offering.connectionKind).toBe("editable-routes");
+    expect(
+      getProviderDescriptor("google").offerings.map(offering => offering.id),
+    ).toEqual(["antigravity", "gemini-api-key"]);
+    expect(findOffering("gemini-api-key")?.offering.supportsSubscriptionUsage).toBe(
+      false,
+    );
+    expect(findOffering("gemini-api-key")?.offering.connectionKind).toBe(
+      "editable-routes",
+    );
     // Kimi Code 国内版 / 国际版是同一供应商的两个订阅接入点，按量 API 是第三个接入点。
-    expect(getProviderDescriptor("moonshot").offerings.map((offering) => offering.id)).toEqual([
-      "kimi-code-cn",
-      "kimi-code-global",
-      "kimi-api-key",
-    ]);
+    expect(
+      getProviderDescriptor("moonshot").offerings.map(offering => offering.id),
+    ).toEqual(["kimi-code-cn", "kimi-code-global", "kimi-api-key"]);
     for (const id of ["kimi-code-cn", "kimi-code-global"]) {
       const offering = findOffering(id)?.offering;
-      expect(offering?.authMethods.map((method) => method.method)).toEqual([
+      expect(offering?.authMethods.map(method => method.method)).toEqual([
         "api-key",
         "device-code",
       ]);
@@ -74,18 +75,24 @@ describe("provider catalog", () => {
     expect(findOffering("kimi-api-key")?.offering.supportsSubscriptionUsage).toBe(false);
     expect(findOffering("kimi-api-key")?.offering.connectionKind).toBe("editable-routes");
     expect(
-      getProviderDescriptor("openai").offerings[0]!.authMethods.map((method) => method.method),
+      getProviderDescriptor("openai").offerings[0]!.authMethods.map(
+        method => method.method,
+      ),
     ).toEqual(["browser-oauth", "device-code", "cli-import"]);
     expect(getProviderDescriptor("anthropic").offerings[0]!.id).toBe("claude-code");
     expect(getProviderDescriptor("anthropic").offerings[0]!.authMethods[0]?.method).toBe(
       "cli-import",
     );
-    expect(getProviderDescriptor("opencode").offerings[0]!.authMethods[0]?.method).toBe("api-key");
+    expect(getProviderDescriptor("opencode").offerings[0]!.authMethods[0]?.method).toBe(
+      "api-key",
+    );
   });
 
   it("declares offering facts (iconKey, sourcePathHint) without any region field", () => {
     for (const descriptor of providerCatalog) {
-      expect(descriptor.iconKey, descriptor.provider).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/);
+      expect(descriptor.iconKey, descriptor.provider).toMatch(
+        /^[a-z0-9][a-z0-9-]{0,63}$/,
+      );
       expect(toPublicProviderDescriptor(descriptor).iconKey).toBe(descriptor.iconKey);
       for (const offering of descriptor.offerings) {
         expect(offering, descriptor.provider).not.toHaveProperty("region");
@@ -100,22 +107,19 @@ describe("provider catalog", () => {
       }
     }
     expect(getProviderDescriptor("openai").iconKey).toBe("openai");
-    expect(getProviderDescriptor("openai").offerings.map((offering) => offering.iconKey)).toEqual([
-      "codex",
-      "openai",
-    ]);
+    expect(
+      getProviderDescriptor("openai").offerings.map(offering => offering.iconKey),
+    ).toEqual(["codex", "openai"]);
     expect(getProviderDescriptor("google").iconKey).toBe("google");
-    expect(getProviderDescriptor("google").offerings.map((offering) => offering.iconKey)).toEqual([
-      "antigravity",
-      "gemini",
-    ]);
-    expect(getProviderDescriptor("zai").offerings.map((offering) => offering.iconKey)).toEqual([
-      "bigmodel",
-      "zai",
-    ]);
+    expect(
+      getProviderDescriptor("google").offerings.map(offering => offering.iconKey),
+    ).toEqual(["antigravity", "gemini"]);
+    expect(
+      getProviderDescriptor("zai").offerings.map(offering => offering.iconKey),
+    ).toEqual(["bigmodel", "zai"]);
     expect(
       getProviderDescriptor("openai").offerings[0]!.authMethods.find(
-        (method) => method.method === "cli-import",
+        method => method.method === "cli-import",
       )?.sourcePathHint,
     ).toBe("~/.codex/auth.json");
   });
@@ -153,9 +157,9 @@ describe("provider catalog", () => {
   });
 
   it("rejects duplicate providers, offerings, methods and broken ownership", () => {
-    expect(() => validateProviderCatalog([catalogFixture, { ...catalogFixture }])).toThrow(
-      /duplicate provider/,
-    );
+    expect(() =>
+      validateProviderCatalog([catalogFixture, { ...catalogFixture }]),
+    ).toThrow(/duplicate provider/);
     expect(() =>
       validateProviderCatalog([
         {
@@ -206,7 +210,10 @@ describe("provider catalog", () => {
         {
           ...catalogFixture,
           offerings: [
-            { ...catalogFixture.offerings[0]!, plans: [plan, { ...plan, match: ["plus-alias"] }] },
+            {
+              ...catalogFixture.offerings[0]!,
+              plans: [plan, { ...plan, match: ["plus-alias"] }],
+            },
           ],
         },
       ]),
@@ -228,7 +235,9 @@ describe("provider catalog", () => {
       validateProviderCatalog([
         {
           ...catalogFixture,
-          offerings: [{ ...catalogFixture.offerings[0]!, plans: [{ ...plan, multiplier: 0 }] }],
+          offerings: [
+            { ...catalogFixture.offerings[0]!, plans: [{ ...plan, multiplier: 0 }] },
+          ],
         },
       ]),
     ).toThrow(/invalid plan multiplier/);
@@ -246,11 +255,15 @@ describe("provider catalog", () => {
       validateProviderCatalog([
         {
           ...catalogFixture,
-          offerings: [{ ...catalogFixture.offerings[0]!, plans: [{ ...plan, ...overrides }] }],
+          offerings: [
+            { ...catalogFixture.offerings[0]!, plans: [{ ...plan, ...overrides }] },
+          ],
         },
       ]);
 
-    expect(() => withPlan({ legacyUntil: "2026-10-29" })).toThrow(/legacyUntil without legacy/);
+    expect(() => withPlan({ legacyUntil: "2026-10-29" })).toThrow(
+      /legacyUntil without legacy/,
+    );
     expect(() => withPlan({ legacy: true, legacyUntil: "2026-10-29" })).not.toThrow();
     expect(() => withPlan({ legacy: true, legacyUntil: "2026-10-29T00:00:00Z" })).toThrow(
       /invalid legacyUntil/,
@@ -284,7 +297,9 @@ describe("provider catalog", () => {
     expect(() => withMatch([/.*/])).toThrow(/match-all regex/);
     expect(() => withMatch([/^a?/])).toThrow(/match-all regex/);
     // 有指向性的兜底正则不受影响；正则之间的重复不参与静态查重。
-    expect(() => withMatch([/^self serve business/, /^self serve business/])).not.toThrow();
+    expect(() =>
+      withMatch([/^self serve business/, /^self serve business/]),
+    ).not.toThrow();
     expect(() => withMatch([/starter/])).not.toThrow();
   });
 
@@ -294,12 +309,15 @@ describe("provider catalog", () => {
         { ...catalogFixture, capabilities: ["account", "usage", "ghost" as never] },
       ]),
     ).toThrow(/unknown capability: ghost/);
-    expect(() => validateProviderCatalog([{ ...catalogFixture, iconKey: "Bad Key" }])).toThrow(
-      /invalid icon key/,
-    );
+    expect(() =>
+      validateProviderCatalog([{ ...catalogFixture, iconKey: "Bad Key" }]),
+    ).toThrow(/invalid icon key/);
     expect(() =>
       validateProviderCatalog([
-        { ...catalogFixture, offerings: [{ ...catalogFixture.offerings[0]!, iconKey: "Bad Key" }] },
+        {
+          ...catalogFixture,
+          offerings: [{ ...catalogFixture.offerings[0]!, iconKey: "Bad Key" }],
+        },
       ]),
     ).toThrow(/invalid icon key/);
     expect(() =>
@@ -310,7 +328,11 @@ describe("provider catalog", () => {
             {
               ...catalogFixture.offerings[0]!,
               authMethods: [
-                { method: "cli-import", interaction: "local-import", sourcePathHint: " " },
+                {
+                  method: "cli-import",
+                  interaction: "local-import",
+                  sourcePathHint: " ",
+                },
               ],
             },
           ],
@@ -342,11 +364,19 @@ describe("provider catalog", () => {
     const option = { key: "cli-identity", type: "boolean", label: "兼容模式" };
 
     expect(() => withOptions([option])).not.toThrow();
-    expect(() => withOptions([{ ...option, default: false, description: "说明" }])).not.toThrow();
+    expect(() =>
+      withOptions([{ ...option, default: false, description: "说明" }]),
+    ).not.toThrow();
     expect(() => withOptions([option, option])).toThrow(/duplicate auth option/);
-    expect(() => withOptions([{ ...option, key: "Bad Key" }])).toThrow(/invalid auth option key/);
-    expect(() => withOptions([{ ...option, type: "string" }])).toThrow(/invalid auth option type/);
-    expect(() => withOptions([{ ...option, label: " " }])).toThrow(/empty auth option label/);
+    expect(() => withOptions([{ ...option, key: "Bad Key" }])).toThrow(
+      /invalid auth option key/,
+    );
+    expect(() => withOptions([{ ...option, type: "string" }])).toThrow(
+      /invalid auth option type/,
+    );
+    expect(() => withOptions([{ ...option, label: " " }])).toThrow(
+      /empty auth option label/,
+    );
     expect(() => withOptions([{ ...option, description: "" }])).toThrow(
       /invalid auth option description/,
     );
@@ -354,14 +384,16 @@ describe("provider catalog", () => {
       /invalid auth option default/,
     );
     expect(() =>
-      withOptions(Array.from({ length: 9 }, (_, index) => ({ ...option, key: `option-${index}` }))),
+      withOptions(
+        Array.from({ length: 9 }, (_, index) => ({ ...option, key: `option-${index}` })),
+      ),
     ).toThrow(/too many auth options/);
   });
 
   it("projects declared auth options into the public catalog snapshot", () => {
     const moonshot = toPublicProviderDescriptor(getProviderDescriptor("moonshot"));
     const cnDeviceCode = moonshot.offerings[0]!.authMethods.find(
-      (method) => method.method === "device-code",
+      method => method.method === "device-code",
     );
     expect(cnDeviceCode?.options).toEqual([
       {
@@ -375,7 +407,8 @@ describe("provider catalog", () => {
     // 未声明选项的认证方式不携带空的 options 字段。
     expect(moonshot.offerings[0]!.authMethods[0]).not.toHaveProperty("options");
     expect(
-      toPublicProviderDescriptor(getProviderDescriptor("zai")).offerings[0]!.authMethods[0],
+      toPublicProviderDescriptor(getProviderDescriptor("zai")).offerings[0]!
+        .authMethods[0],
     ).not.toHaveProperty("options");
   });
 });
@@ -475,7 +508,11 @@ describe("provider plan catalog", () => {
     expect(matchOfferingPlan("kimi-code-cn", "Kimi Code Ultra")?.key).toBe("ultra");
     // Free 与 Go 不含 Kimi Code 额度；Free 账号无等级无窗口时由适配器归为 free。
     const kimiFree = matchOfferingPlan("kimi-code-cn", "free");
-    expect(kimiFree).toMatchObject({ key: "free", displayName: "Free", source: "inferred" });
+    expect(kimiFree).toMatchObject({
+      key: "free",
+      displayName: "Free",
+      source: "inferred",
+    });
     expect(kimiFree?.legacy).toBeUndefined();
     expect(planMultiplier("kimi-code-global", "free")).toBe(0.1);
     // "Kimi Coding" 是叶子上游的缺省标识，不是档位：落默认倍率。
@@ -520,10 +557,16 @@ describe("provider plan catalog", () => {
     expect(matchOfferingPlan("antigravity", "google_ai_pro")?.key).toBe("pro");
     expect(matchOfferingPlan("antigravity", "Google One AI Pro")?.key).toBe("pro");
     // Pro trial 防御条目：声明在 pro 之前避免被 /google ai pro/ 吞入，倍率待样本校准。
-    expect(matchOfferingPlan("antigravity", "Google AI Pro Trial")?.key).toBe("pro-trial");
+    expect(matchOfferingPlan("antigravity", "Google AI Pro Trial")?.key).toBe(
+      "pro-trial",
+    );
     expect(planMultiplier("antigravity", "Google AI Pro Trial")).toBe(0.5);
-    expect(matchOfferingPlan("antigravity", "google ai pro (trial)")?.key).toBe("pro-trial");
-    expect(matchOfferingPlan("antigravity", "Antigravity Pro Trial Quota")?.key).toBe("pro-trial");
+    expect(matchOfferingPlan("antigravity", "google ai pro (trial)")?.key).toBe(
+      "pro-trial",
+    );
+    expect(matchOfferingPlan("antigravity", "Antigravity Pro Trial Quota")?.key).toBe(
+      "pro-trial",
+    );
     // 2026-12-18 官方口径：AI Plus 与 Free 同带，随 Free 取 0.25。
     expect(matchOfferingPlan("antigravity", "Google AI Plus")?.key).toBe("plus");
     expect(matchOfferingPlan("antigravity", "GOOGLE ONE AI PLUS")?.key).toBe("plus");
@@ -546,9 +589,13 @@ describe("provider plan catalog", () => {
       displayName: "Pro 500",
     });
     expect(planMultiplier("codex", "self_serve_business_prolite")).toBe(5);
-    expect(matchOfferingPlan("codex", "self_serve_business_usage_based")?.key).toBe("business");
+    expect(matchOfferingPlan("codex", "self_serve_business_usage_based")?.key).toBe(
+      "business",
+    );
     expect(planMultiplier("codex", "ent26")).toBe(5);
-    expect(matchOfferingPlan("codex", "enterprise_cbp_automation")?.key).toBe("enterprise");
+    expect(matchOfferingPlan("codex", "enterprise_cbp_automation")?.key).toBe(
+      "enterprise",
+    );
     expect(planMultiplier("codex", "edu_plus")).toBe(5);
     expect(matchOfferingPlan("codex", "edu_pro")?.key).toBe("edu");
     expect(planMultiplier("codex", "business")).toBe(5);
@@ -560,10 +607,16 @@ describe("provider plan catalog", () => {
     expect(matchOfferingPlan("antigravity", "starter")?.key).toBe("starter");
     expect(matchOfferingPlan("codex", "prolite")?.key).toBe("pro-100");
     // 正则只作用于规范化后的小写串：声明端按小写书写。
-    expect(matchOfferingPlan("antigravity", "Antigravity Starter Quota")?.key).toBe("starter");
-    expect(matchOfferingPlan("antigravity", "ANTIGRAVITY ULTRA 5X (BETA)")?.key).toBe("ultra-5x");
+    expect(matchOfferingPlan("antigravity", "Antigravity Starter Quota")?.key).toBe(
+      "starter",
+    );
+    expect(matchOfferingPlan("antigravity", "ANTIGRAVITY ULTRA 5X (BETA)")?.key).toBe(
+      "ultra-5x",
+    );
     // ultra-5x 声明在 ultra 之前，具体正则先于宽泛兜底求值。
-    expect(matchOfferingPlan("antigravity", "Antigravity Ultra (Yearly)")?.key).toBe("ultra");
+    expect(matchOfferingPlan("antigravity", "Antigravity Ultra (Yearly)")?.key).toBe(
+      "ultra",
+    );
     // 单词边界：`super` 正则不得吞掉 `supergrok` 形态（旧档走 legacy 精确键）。
     expect(matchOfferingPlan("grok-build", "SuperGrok Pro")?.legacy).toBe(true);
     // grok 的 \bsuper\b 不命中 "supergrok"（无边界），也不命中任何已声明键。
@@ -593,14 +646,22 @@ describe("provider plan catalog", () => {
 
     // Pro 及以下：主 Gemini 按官方比例，第三方统一 0.1；Ultra：第三方按 Pro 主分组 1x。
     expect(groupMultiplier("antigravity", "Google AI Pro", "gemini_models")).toBe(1);
-    expect(groupMultiplier("antigravity", "Google AI Pro", "claude_and_gpt_models")).toBe(0.1);
+    expect(groupMultiplier("antigravity", "Google AI Pro", "claude_and_gpt_models")).toBe(
+      0.1,
+    );
     for (const plan of ["Google AI Plus", "free", "starter", "lite"]) {
-      expect(groupMultiplier("antigravity", plan, "claude_and_gpt_models"), plan).toBe(0.1);
+      expect(groupMultiplier("antigravity", plan, "claude_and_gpt_models"), plan).toBe(
+        0.1,
+      );
     }
     expect(groupMultiplier("antigravity", "Google AI Ultra 5x", "gemini_models")).toBe(5);
-    expect(groupMultiplier("antigravity", "Google AI Ultra 5x", "claude_and_gpt_models")).toBe(1);
+    expect(
+      groupMultiplier("antigravity", "Google AI Ultra 5x", "claude_and_gpt_models"),
+    ).toBe(1);
     expect(groupMultiplier("antigravity", "Google AI Ultra", "gemini_models")).toBe(20);
-    expect(groupMultiplier("antigravity", "Google AI Ultra", "claude_and_gpt_models")).toBe(1);
+    expect(
+      groupMultiplier("antigravity", "Google AI Ultra", "claude_and_gpt_models"),
+    ).toBe(1);
 
     // 未单独声明分组时回退至套餐 multiplier；未识别档位回退至 DEFAULT_PLAN_MULTIPLIER。
     expect(groupMultiplier("antigravity", "Google AI Pro", "future_pool")).toBe(1);

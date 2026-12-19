@@ -58,7 +58,7 @@ export class ModelViews {
 
     const { accountRows, offeringRows } = readModelRows(this.repo, account);
 
-    const catalogMap = new Map((catalog?.models ?? []).map((m) => [m.modelId, m]));
+    const catalogMap = new Map((catalog?.models ?? []).map(m => [m.modelId, m]));
     const allIds = new Set<string>(catalogMap.keys());
     if (scope === "account") {
       for (const id of accountRows.keys()) allIds.add(id);
@@ -92,8 +92,8 @@ export class ModelViews {
 
       const unadaptedProtocolCount = new Set(
         (catModel?.endpointDeclarations ?? [])
-          .filter((d) => d.adaptation === "unadapted")
-          .map((d) => d.key),
+          .filter(d => d.adaptation === "unadapted")
+          .map(d => d.key),
       ).size;
 
       const activeRow = scope === "account" ? localRow : commonRow;
@@ -105,9 +105,10 @@ export class ModelViews {
       const matches = pack.byExactId.get(modelId) ?? [];
       const displayName =
         localRow?.document.displayName ??
-        [catModel?.displayName, matches.length === 1 ? matches[0]?.displayName : undefined].find(
-          (n) => n?.trim() && n !== modelId,
-        ) ??
+        [
+          catModel?.displayName,
+          matches.length === 1 ? matches[0]?.displayName : undefined,
+        ].find(n => n?.trim() && n !== modelId) ??
         modelDisplayName(modelId, pack.familyNames);
 
       const primary = evidence.modelType ? primaryModalities(evidence.modelType) : null;
@@ -145,7 +146,7 @@ export class ModelViews {
         inputModalities: [...inputModalities],
         outputModalities: [...outputModalities],
         effectiveEndpointCount: support.effectiveEndpoints.length,
-        effectiveProtocols: support.effectiveEndpoints.map((e) => e.protocol),
+        effectiveProtocols: support.effectiveEndpoints.map(e => e.protocol),
         configuredProtocols,
         unadaptedProtocolCount,
       });
@@ -166,7 +167,7 @@ export class ModelViews {
     }
     const realRoutes = this.bindings.realRoutes(account);
     const routes = this.bindings.catalogRoutes(account);
-    const realSet = new Set(realRoutes.map((r) => r.protocol));
+    const realSet = new Set(realRoutes.map(r => r.protocol));
     const catalog = this.catalog.readAccountCatalog(account, routes);
     const mode = this.catalog.discoveryMode(account, realRoutes);
     const sources = this.catalog.buildSourceSummaries(account, catalog, realRoutes);
@@ -183,16 +184,19 @@ export class ModelViews {
 
     // Filter by protocolFamily / protocol / modelType / search first (before status counts)
     const searchLower = input.search?.trim().toLowerCase() ?? "";
-    const baseFiltered = allItems.filter((item) => {
+    const baseFiltered = allItems.filter(item => {
       if (input.protocolFamily) {
         const cat = catalogMap.get(item.modelId);
-        const inObserved = cat ? Object.hasOwn(cat.observedBy, input.protocolFamily) : false;
+        const inObserved = cat
+          ? Object.hasOwn(cat.observedBy, input.protocolFamily)
+          : false;
         const inEffective = item.effectiveProtocols.some(
-          (p) => endpoint(p).protocolFamily === input.protocolFamily,
+          p => endpoint(p).protocolFamily === input.protocolFamily,
         );
         if (!inObserved && !inEffective) return false;
       }
-      if (input.protocol && !item.effectiveProtocols.includes(input.protocol)) return false;
+      if (input.protocol && !item.effectiveProtocols.includes(input.protocol))
+        return false;
       if (input.modelType && item.modelType !== input.modelType) return false;
       if (
         searchLower &&
@@ -204,19 +208,20 @@ export class ModelViews {
       return true;
     });
 
-    const isAnomaly = (item: ModelListItem) => Boolean(item.catalogAnomaly || !item.modelType);
+    const isAnomaly = (item: ModelListItem) =>
+      Boolean(item.catalogAnomaly || !item.modelType);
     const isUnadapted = (item: ModelListItem) =>
       item.effectiveEndpointCount === 0 && item.unadaptedProtocolCount > 0;
 
     const counts = {
       all: baseFiltered.length,
-      configured: baseFiltered.filter((i) => i.configured).length,
-      executable: baseFiltered.filter((i) => i.executable).length,
+      configured: baseFiltered.filter(i => i.configured).length,
+      executable: baseFiltered.filter(i => i.executable).length,
       anomaly: baseFiltered.filter(isAnomaly).length,
       unadapted: baseFiltered.filter(isUnadapted).length,
     };
 
-    const statusFiltered = baseFiltered.filter((item) => {
+    const statusFiltered = baseFiltered.filter(item => {
       switch (input.status ?? "all") {
         case "configured":
           return item.configured;
@@ -269,9 +274,9 @@ export class ModelViews {
     const pack = this.repo.activePack(state.active);
     const realRoutes = this.bindings.realRoutes(account);
     const routes = this.bindings.catalogRoutes(account);
-    const realSet = new Set(realRoutes.map((r) => r.protocol));
+    const realSet = new Set(realRoutes.map(r => r.protocol));
     const catalog = this.catalog.readAccountCatalog(account, routes);
-    const catModel = catalog?.models.find((m) => m.modelId === input.modelId);
+    const catModel = catalog?.models.find(m => m.modelId === input.modelId);
     const vis = this.options.visibilityRef();
     const accId = identity(account);
 
@@ -283,11 +288,17 @@ export class ModelViews {
       ),
     );
     const localRow =
-      input.scope === "account" && rawLocal?.accountIdentity === accId ? rawLocal : undefined;
+      input.scope === "account" && rawLocal?.accountIdentity === accId
+        ? rawLocal
+        : undefined;
     const commonRow = isPublicOffering(account.provider)
       ? this.repo.get(
           this.bindings.configKey(
-            { providerId: account.provider, accountId: account.id, modelId: input.modelId },
+            {
+              providerId: account.provider,
+              accountId: account.id,
+              modelId: input.modelId,
+            },
             account.offeringId,
             true,
           ),
@@ -303,7 +314,11 @@ export class ModelViews {
         ? "manual"
         : "missing";
 
-    const availableEndpoints = this.bindings.availableEndpointsFor(account, routes, realSet);
+    const availableEndpoints = this.bindings.availableEndpointsFor(
+      account,
+      routes,
+      realSet,
+    );
     const { support: endpointSupport, evidence } = resolveEndpointSupport({
       modelId: input.modelId,
       pack,
@@ -362,7 +377,7 @@ export class ModelViews {
 
     const endpointEntries: Partial<Record<EndpointProtocol, ModelEntryView>> = {};
     const detailProtocols = new Set<EndpointProtocol>([
-      ...endpointSupport.effectiveEndpoints.map((e) => e.protocol),
+      ...endpointSupport.effectiveEndpoints.map(e => e.protocol),
       ...overriddenProtocols,
     ]);
     for (const protocol of detailProtocols) {
@@ -389,9 +404,10 @@ export class ModelViews {
       );
       if (
         entry.actions.select.state === "enabled" &&
-        !endpointSupport.executableEndpoints.some((e) => e.protocol === protocol)
+        !endpointSupport.executableEndpoints.some(e => e.protocol === protocol)
       ) {
-        entry.actions.select = entry.actions.preview = disabled("当前端点未启用或缺少可执行连接");
+        entry.actions.select = entry.actions.preview =
+          disabled("当前端点未启用或缺少可执行连接");
       }
       endpointEntries[protocol] = entry;
     }
@@ -401,9 +417,10 @@ export class ModelViews {
     const matches = pack.byExactId.get(input.modelId) ?? [];
     const displayName =
       localRow?.document.displayName ??
-      [catModel?.displayName, matches.length === 1 ? matches[0]?.displayName : undefined].find(
-        (n) => n?.trim() && n !== input.modelId,
-      ) ??
+      [
+        catModel?.displayName,
+        matches.length === 1 ? matches[0]?.displayName : undefined,
+      ].find(n => n?.trim() && n !== input.modelId) ??
       modelDisplayName(input.modelId, pack.familyNames);
 
     const familyInfo = resolveModelFamilyInfo({
@@ -454,11 +471,13 @@ export class ModelViews {
   ): ModelEntryView {
     const state = this.repo.state();
     const routes = this.bindings.catalogRoutes(account);
-    const real = new Set(this.bindings.realRoutes(account).map((r) => r.protocol));
+    const real = new Set(this.bindings.realRoutes(account).map(r => r.protocol));
     const catalog = this.catalog.readAccountCatalog(account, routes);
-    const catModel = catalog?.models.find((m) => m.modelId === sel.modelId);
+    const catModel = catalog?.models.find(m => m.modelId === sel.modelId);
     const accId = identity(account);
-    const rawLocal = this.repo.get(this.bindings.configKey(sel, account.offeringId, false));
+    const rawLocal = this.repo.get(
+      this.bindings.configKey(sel, account.offeringId, false),
+    );
     const localRow =
       scope === "account" && rawLocal?.accountIdentity === accId ? rawLocal : undefined;
     const commonRow = isPublicOffering(account.provider)
@@ -501,8 +520,13 @@ export class ModelViews {
       { target, forcedModelType },
     );
 
-    if (target !== "shared" && !real.has(target) && entry.actions.select.state === "enabled") {
-      entry.actions.select = entry.actions.preview = disabled("当前端点未启用或缺少可执行连接");
+    if (
+      target !== "shared" &&
+      !real.has(target) &&
+      entry.actions.select.state === "enabled"
+    ) {
+      entry.actions.select = entry.actions.preview =
+        disabled("当前端点未启用或缺少可执行连接");
     }
     return entry;
   }

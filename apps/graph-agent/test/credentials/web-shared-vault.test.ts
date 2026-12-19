@@ -1,6 +1,14 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +16,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrokerError } from "@astra-conductor/credentials";
 import type { CredentialCipherPort } from "@astra-conductor/core/internal";
 import { createGraphHonoApp } from "../../src/server/create-hono-app.js";
-import { createGraphServices, type GraphServicesOptions } from "../../src/server/services.js";
+import {
+  createGraphServices,
+  type GraphServicesOptions,
+} from "../../src/server/services.js";
 import {
   readBrokerBinding,
   resolveWebBrokerBinding,
@@ -39,7 +50,7 @@ function cipher(): CredentialCipherPort {
   const key = randomBytes(32);
   return {
     isAvailable: async () => true,
-    encrypt: async (plaintext) => {
+    encrypt: async plaintext => {
       const nonce = randomBytes(12);
       const operation = createCipheriv("aes-256-gcm", key, nonce);
       return Buffer.concat([
@@ -49,7 +60,7 @@ function cipher(): CredentialCipherPort {
         operation.getAuthTag(),
       ]);
     },
-    decrypt: async (ciphertext) => {
+    decrypt: async ciphertext => {
       const bytes = Buffer.from(ciphertext);
       const operation = createDecipheriv("aes-256-gcm", key, bytes.subarray(0, 12));
       operation.setAuthTag(bytes.subarray(-16));
@@ -65,7 +76,11 @@ function cipher(): CredentialCipherPort {
 }
 
 async function fixture(directory: string, overrides: Partial<GraphServicesOptions> = {}) {
-  const connections: Array<{ vault: string; clientId: string; existingGrantOnly?: boolean }> = [];
+  const connections: Array<{
+    vault: string;
+    clientId: string;
+    existingGrantOnly?: boolean;
+  }> = [];
   const services = await createGraphServices({
     directory,
     host: {
@@ -78,14 +93,22 @@ async function fixture(directory: string, overrides: Partial<GraphServicesOption
       install: async () => undefined,
       uninstall: async () => undefined,
       connect: async (vault, clientId, _instanceId, options) => {
-        connections.push({ vault, clientId, existingGrantOnly: options?.existingGrantOnly });
+        connections.push({
+          vault,
+          clientId,
+          existingGrantOnly: options?.existingGrantOnly,
+        });
         return {
           close() {},
           call: async (method: string) => {
             if (method === "status") return { ownership: "broker" };
             if (method === "listCredentials") return { items: [], nextCursor: null };
             if (method === "getSnapshotWatermark")
-              return { vaultId: "vault", storageVersion: "version", watermark: "a".repeat(64) };
+              return {
+                vaultId: "vault",
+                storageVersion: "version",
+                watermark: "a".repeat(64),
+              };
             if (method === "disconnect") return {};
             throw new BrokerError("forbidden");
           },
@@ -127,7 +150,10 @@ async function pair() {
   const vault = path.join(root, "vault");
   await mkdir(profile);
   await mkdir(vault);
-  await writeFile(path.join(vault, "manifest.json"), JSON.stringify({ vaultId: "vault" }));
+  await writeFile(
+    path.join(vault, "manifest.json"),
+    JSON.stringify({ vaultId: "vault" }),
+  );
   return { profile, vault };
 }
 
@@ -161,7 +187,9 @@ describe("GraphAgent web shared vault", () => {
       const web = await startGraphServer({ port: 0, env });
       cleanup.push(() => web.stop());
       expect(web.directory).toBe(desktopDirectory);
-      expect(() => claimGraphProfile(desktopDirectory)).toThrow("GraphAgent 数据目录正在使用");
+      expect(() => claimGraphProfile(desktopDirectory)).toThrow(
+        "GraphAgent 数据目录正在使用",
+      );
     },
   );
 
@@ -171,7 +199,9 @@ describe("GraphAgent web shared vault", () => {
     cleanup.push(() => server.stop());
     await server.ready;
     expect((await fetch(`${server.url}/api/v1/providers`)).status).toBe(200);
-    const status = await (await fetch(`${server.url}/api/v1/credential-sharing/status`)).json();
+    const status = await (
+      await fetch(`${server.url}/api/v1/credential-sharing/status`)
+    ).json();
     expect(status.value).toMatchObject({
       vaultDirectory: null,
       lastError: null,
@@ -241,8 +271,12 @@ describe("GraphAgent web shared vault", () => {
         directory,
         env: { GRAPH_AGENT_BROKER_VAULT: "D:/shared/acme-vault" },
       }),
-    ).rejects.toThrow("GraphAgent broker vault and client id must be configured together");
-    expect(await readFile(path.join(directory, "broker-binding.json"), "utf8")).toBe(before);
+    ).rejects.toThrow(
+      "GraphAgent broker vault and client id must be configured together",
+    );
+    expect(await readFile(path.join(directory, "broker-binding.json"), "utf8")).toBe(
+      before,
+    );
     const release = claimGraphProfile(directory);
     release();
 
@@ -256,16 +290,22 @@ describe("GraphAgent web shared vault", () => {
     });
     cleanup.push(() => overridden.stop());
     await overridden.ready;
-    const during = await (await fetch(`${overridden.url}/api/v1/credential-sharing/status`)).json();
+    const during = await (
+      await fetch(`${overridden.url}/api/v1/credential-sharing/status`)
+    ).json();
     expect(during.value.vaultDirectory).toBe(path.resolve("D:/shared/acme-vault"));
     expect(during.value.lastError).toBeNull();
-    expect(await readFile(path.join(directory, "broker-binding.json"), "utf8")).toBe(before);
+    expect(await readFile(path.join(directory, "broker-binding.json"), "utf8")).toBe(
+      before,
+    );
     await overridden.stop();
 
     const restored = await startGraphServer({ port: 0, directory, env: {} });
     cleanup.push(() => restored.stop());
     await restored.ready;
-    const after = await (await fetch(`${restored.url}/api/v1/credential-sharing/status`)).json();
+    const after = await (
+      await fetch(`${restored.url}/api/v1/credential-sharing/status`)
+    ).json();
     expect(after.value.vaultDirectory).toBe(saved.vaultDirectory);
     expect(readBrokerBinding(directory)).toEqual({ state: "ok", binding: saved });
     await restored.stop();
@@ -327,7 +367,9 @@ describe("GraphAgent web shared vault", () => {
     });
     await grant(profile, "vault.one.dpapi");
     await grant(profile, "vault.two.dpapi");
-    const many = await web.command("/api/v1/credential-sharing/adopt", { vaultDirectory: vault });
+    const many = await web.command("/api/v1/credential-sharing/adopt", {
+      vaultDirectory: vault,
+    });
     expect(many.status).toBe(400);
     expect(await many.json()).toMatchObject({
       ok: false,
@@ -340,7 +382,10 @@ describe("GraphAgent web shared vault", () => {
     expect(chosen.status).toBe(403);
     const nested = path.join(profile, "nested-vault");
     await mkdir(nested);
-    await writeFile(path.join(nested, "manifest.json"), JSON.stringify({ vaultId: "vault" }));
+    await writeFile(
+      path.join(nested, "manifest.json"),
+      JSON.stringify({ vaultId: "vault" }),
+    );
     const overlap = await web.command("/api/v1/credential-sharing/adopt", {
       vaultDirectory: nested,
     });
@@ -378,7 +423,10 @@ describe("GraphAgent web shared vault", () => {
       directoryPicker: {
         async selectDirectory(request) {
           requests += 1;
-          expect(request).toEqual({ title: "选择共享凭据目录", confirmLabel: "选择此文件夹" });
+          expect(request).toEqual({
+            title: "选择共享凭据目录",
+            confirmLabel: "选择此文件夹",
+          });
           return "D:\\chosen";
         },
       },
@@ -396,7 +444,9 @@ describe("GraphAgent web shared vault", () => {
       error: { code: "capability-unavailable", message: "当前宿主不提供此凭据操作" },
     });
     expect(await desktop.status()).toMatchObject({ migrationState: "private" });
-    expect(await readFile(path.join(directory, "broker-binding.json"), "utf8")).toBe(before);
+    expect(await readFile(path.join(directory, "broker-binding.json"), "utf8")).toBe(
+      before,
+    );
     expect(desktop.connections).toEqual([]);
 
     const graphElectron = readFileSync(

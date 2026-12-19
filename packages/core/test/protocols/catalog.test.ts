@@ -29,10 +29,9 @@ describe("catalog protocol feature", () => {
     expect(protocolRegistry.findCatalog("new-api")).toBe(newApiCatalog);
     expect(protocolRegistry.findCatalog("openrouter")).toBe(openRouterCatalog);
     expect(protocolRegistry.list("catalog")).toHaveLength(6);
-    expect(protocolRegistry.supportedEndpoints({ operation: "chat", family: "openai" })).toEqual([
-      "openai-chat",
-      "openai-responses",
-    ]);
+    expect(
+      protocolRegistry.supportedEndpoints({ operation: "chat", family: "openai" }),
+    ).toEqual(["openai-chat", "openai-responses"]);
     expect(() => protocolRegistry.resolveCatalog("grok-video")).toThrow(
       expect.objectContaining({ code: "capability-unavailable" }),
     );
@@ -40,28 +39,37 @@ describe("catalog protocol feature", () => {
 
   it("enforces entry kind checks inside OpenAI and Anthropic catalog protocols", () => {
     expect(() =>
-      openAiCatalog.parsePage({ data: [{ id: "bad", object: "assistant" }], has_more: false }),
+      openAiCatalog.parsePage({
+        data: [{ id: "bad", object: "assistant" }],
+        has_more: false,
+      }),
     ).toThrow(expect.objectContaining({ code: "upstream" }));
     expect(() =>
-      anthropicCatalog.parsePage({ data: [{ id: "bad", type: "tool" }], has_more: false }),
+      anthropicCatalog.parsePage({
+        data: [{ id: "bad", type: "tool" }],
+        has_more: false,
+      }),
     ).toThrow(expect.objectContaining({ code: "upstream" }));
     expect(() =>
       openAiCatalog.parsePage({ data: [{ id: "ok", object: "model" }], has_more: false }),
     ).not.toThrow();
     expect(() =>
-      anthropicCatalog.parsePage({ data: [{ id: "ok", type: "model" }], has_more: false }),
+      anthropicCatalog.parsePage({
+        data: [{ id: "ok", type: "model" }],
+        has_more: false,
+      }),
     ).not.toThrow();
   });
 
   it("deduplicates concurrent reads, respects maxAgeMs and allowStale, and rejects duplicates", async () => {
     const reader = createCatalogReader(openRouterCatalog);
-    const payload = (ids: string[]) => Response.json({ data: ids.map((id) => ({ id })) });
+    const payload = (ids: string[]) => Response.json({ data: ids.map(id => ({ id })) });
     let resolveFirst!: (response: Response) => void;
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockImplementationOnce(
         () =>
-          new Promise<Response>((resolve) => {
+          new Promise<Response>(resolve => {
             resolveFirst = resolve;
           }),
       )
@@ -88,9 +96,9 @@ describe("catalog protocol feature", () => {
     expect(stale.revision).toBe(s1.revision);
 
     // allowStale: false surfaces the upstream failure.
-    await expect(reader.read({ fetch }, null, undefined, { allowStale: false })).rejects.toThrow(
-      "503",
-    );
+    await expect(
+      reader.read({ fetch }, null, undefined, { allowStale: false }),
+    ).rejects.toThrow("503");
 
     // Duplicate model IDs fail the read without corrupting the last complete snapshot.
     await expect(
@@ -103,7 +111,10 @@ describe("catalog protocol feature", () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(
       Response.json({
         data: [
-          { id: "anthropic/claude-sonnet-4.5", canonical_slug: "anthropic/claude-sonnet-4.5-rev" },
+          {
+            id: "anthropic/claude-sonnet-4.5",
+            canonical_slug: "anthropic/claude-sonnet-4.5-rev",
+          },
           {
             id: "anthropic/claude-sonnet-4.5:free",
             canonical_slug: "anthropic/claude-sonnet-4.5-rev",
@@ -113,15 +124,21 @@ describe("catalog protocol feature", () => {
       }),
     );
     const snapshot = await reader.read({ fetch }, null);
-    expect(matchOpenRouterModels(snapshot.models, "anthropic/claude-sonnet-4.5")).toHaveLength(1);
-    expect(matchOpenRouterModels(snapshot.models, "anthropic/claude-sonnet-4.5-rev")).toHaveLength(
-      2,
-    );
-    expect(matchOpenRouterModels(snapshot.models, "claude-sonnet-4-5", "anthropic")).toHaveLength(
-      1,
-    );
-    expect(matchOpenRouterModels(snapshot.models, "deepseek-chat", "deepseek")).toHaveLength(1);
-    expect(matchOpenRouterModels(snapshot.models, "unknown-model", "deepseek")).toHaveLength(0);
+    expect(
+      matchOpenRouterModels(snapshot.models, "anthropic/claude-sonnet-4.5"),
+    ).toHaveLength(1);
+    expect(
+      matchOpenRouterModels(snapshot.models, "anthropic/claude-sonnet-4.5-rev"),
+    ).toHaveLength(2);
+    expect(
+      matchOpenRouterModels(snapshot.models, "claude-sonnet-4-5", "anthropic"),
+    ).toHaveLength(1);
+    expect(
+      matchOpenRouterModels(snapshot.models, "deepseek-chat", "deepseek"),
+    ).toHaveLength(1);
+    expect(
+      matchOpenRouterModels(snapshot.models, "unknown-model", "deepseek"),
+    ).toHaveLength(0);
   });
 
   it("runs a custom family CatalogProtocol with its own page shape and cursor key without changing discovery", async () => {
@@ -129,7 +146,7 @@ describe("catalog protocol feature", () => {
       family: "openai",
       versionHeaders: () => ({}),
       readErrorType: () => undefined,
-      formatError: (detail) => ({ error: detail }),
+      formatError: detail => ({ error: detail }),
     };
     const fictionalCatalog: CatalogProtocol<DiscoveredModel, undefined> = {
       auth: "account-key",
@@ -139,7 +156,7 @@ describe("catalog protocol feature", () => {
       source: "openai",
       family: "openai",
       maxBytes: 1024 * 1024,
-      page: (cursor) => {
+      page: cursor => {
         const query: Record<string, string> = cursor ? { page_token: cursor } : {};
         return { relativePath: "models", query };
       },
@@ -171,13 +188,13 @@ describe("catalog protocol feature", () => {
           family: "anthropic",
           versionHeaders: () => ({}),
           readErrorType: () => undefined,
-          formatError: (d) => ({ error: d }),
+          formatError: d => ({ error: d }),
         },
         {
           family: "gemini",
           versionHeaders: () => ({}),
           readErrorType: () => undefined,
-          formatError: (d) => ({ error: d }),
+          formatError: d => ({ error: d }),
         },
       ],
       [fictionalCatalog, anthropicCatalog, geminiCatalog],
@@ -235,7 +252,7 @@ describe("catalog protocol feature", () => {
       undefined,
       customRegistry,
     );
-    expect(result.map((m) => m.modelId)).toEqual(["m1", "m2"]);
+    expect(result.map(m => m.modelId)).toEqual(["m1", "m2"]);
     expect(String(fetch.mock.calls[1]![0])).toBe(
       "https://fictional.invalid/v1/models?page_token=tok-2",
     );

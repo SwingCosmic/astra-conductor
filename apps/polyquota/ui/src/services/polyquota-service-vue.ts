@@ -1,7 +1,8 @@
 import { inject, type InjectionKey } from "vue";
 import type { IPolyQuotaService } from "./polyquota-service";
 
-export const polyQuotaServiceKey: InjectionKey<IPolyQuotaService> = Symbol("polyQuotaService");
+export const polyQuotaServiceKey: InjectionKey<IPolyQuotaService> =
+  Symbol("polyQuotaService");
 
 export function usePolyQuotaService(): IPolyQuotaService {
   const service = inject(polyQuotaServiceKey);

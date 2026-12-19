@@ -9,7 +9,10 @@ import {
 import type { Account, CredentialEnvelope } from "../models.js";
 import { AppError } from "../errors.js";
 import { findOffering, isLocalKeyAccount } from "../providers/catalog.js";
-import { compatibleKeyId, isCustomProviderId } from "../providers/compatible-api-key/descriptor.js";
+import {
+  compatibleKeyId,
+  isCustomProviderId,
+} from "../providers/compatible-api-key/descriptor.js";
 import {
   CURRENT_CREDENTIAL_DATA_VERSION,
   canonicalizeOfferingId,
@@ -85,7 +88,10 @@ const NOT_WRITABLE_BROKER_CODES = new Set([
 
 export function isBrokerNotWritableError(error: unknown): boolean {
   if (error instanceof BrokerError) {
-    return NOT_WRITABLE_BROKER_CODES.has(error.code) || error.code.startsWith("broker-handshake-");
+    return (
+      NOT_WRITABLE_BROKER_CODES.has(error.code) ||
+      error.code.startsWith("broker-handshake-")
+    );
   }
   return false;
 }
@@ -111,12 +117,16 @@ export function isRecognizedSharedCredential(
     if (description.contentType === subscriptionCredentialContentType) {
       return (
         description.metadata.supportsUsage === "true" &&
-        Boolean(options.providers.getUsage(provider) && options.providers.getAccount(provider))
+        Boolean(
+          options.providers.getUsage(provider) && options.providers.getAccount(provider),
+        )
       );
     }
 
     if (description.contentType === sharedCredentialContentType) {
-      const offering = offeringId ? options.providers.findOffering(offeringId) : undefined;
+      const offering = offeringId
+        ? options.providers.findOffering(offeringId)
+        : undefined;
       if (!offering || offering.provider !== provider) return false;
       if (offering.offering.supportsSubscriptionUsage === false) return false;
       return Boolean(
@@ -148,7 +158,8 @@ export function isRecognizedSharedCredential(
     if (description.metadata.authMethod === "api-key") return true;
     const offering = offeringId ? options.providers.findOffering(offeringId) : undefined;
     return Boolean(
-      (offering && offering.provider === provider) || options.providers.getAccount(provider),
+      (offering && offering.provider === provider) ||
+        options.providers.getAccount(provider),
     );
   }
   return false;
@@ -158,7 +169,8 @@ export async function probeSharedCredentialsForUpgrade(
   broker: Pick<BrokerUpgradeClient, "listCredentials">,
   options: SharedCredentialScopeOptions,
 ): Promise<SharedCredentialUpgradeProbe> {
-  const targetVersion = options.targetCredentialVersion ?? CURRENT_CREDENTIAL_DATA_VERSION;
+  const targetVersion =
+    options.targetCredentialVersion ?? CURRENT_CREDENTIAL_DATA_VERSION;
   const allDescriptions = await broker.listCredentials();
   const recognized: CredentialDescription[] = [];
   const upgradeTargets: CredentialDescription[] = [];
@@ -220,7 +232,8 @@ export async function probeBrokerWriteAccess(
         if (isBrokerNotWritableError(retryError)) {
           return {
             writable: false,
-            reasonCode: retryError instanceof BrokerError ? retryError.code : "broker-not-writable",
+            reasonCode:
+              retryError instanceof BrokerError ? retryError.code : "broker-not-writable",
           };
         }
         throw retryError;
@@ -249,7 +262,7 @@ function buildCanonicalUpgradePatch(
     const matching = providers
       .getDescriptor(nextProvider)
       ?.offerings.filter(
-        (offering) =>
+        offering =>
           offering.supportsSubscriptionUsage === false &&
           offering.routeConfig &&
           offering.authMethods.some(({ method }) => method === "api-key"),
@@ -312,12 +325,20 @@ function buildCanonicalUpgradePatch(
   const format = recordFormat(nextAccount, false);
   const payload = encodeSharedCredential(nextAccount, nextCredentials, false);
   const nextRevision = String(BigInt(record.description.revision) + 1n);
-  const setMetadata = sharedCredentialMetadata(nextAccount, providers, nextRevision, false);
+  const setMetadata = sharedCredentialMetadata(
+    nextAccount,
+    providers,
+    nextRevision,
+    false,
+  );
 
   const removeKeys: string[] = [];
   if (format.payloadFormatVersion === 3) {
     for (const key of V1_ONLY_METADATA_KEYS) {
-      if (Object.hasOwn(record.description.metadata, key) && !Object.hasOwn(setMetadata, key)) {
+      if (
+        Object.hasOwn(record.description.metadata, key) &&
+        !Object.hasOwn(setMetadata, key)
+      ) {
         removeKeys.push(key);
       }
     }
@@ -340,14 +361,19 @@ export async function upgradeSingleBrokerCredential(
     readonly targetCredentialVersion?: number;
   },
 ): Promise<{ readonly upgraded: boolean }> {
-  const targetVersion = options.targetCredentialVersion ?? CURRENT_CREDENTIAL_DATA_VERSION;
+  const targetVersion =
+    options.targetCredentialVersion ?? CURRENT_CREDENTIAL_DATA_VERSION;
 
-  const attempt = async (observedRevision: string): Promise<{ readonly upgraded: boolean }> => {
+  const attempt = async (
+    observedRevision: string,
+  ): Promise<{ readonly upgraded: boolean }> => {
     const result = await broker.update<{ upgraded: boolean }>(
       target.credentialId,
       observedRevision,
-      async (record) => {
-        const currentVersion = parseCredentialDataVersion(record.description.metadata.dataVersion);
+      async record => {
+        const currentVersion = parseCredentialDataVersion(
+          record.description.metadata.dataVersion,
+        );
         if (currentVersion >= targetVersion) {
           return { value: { upgraded: false } };
         }
@@ -363,7 +389,9 @@ export async function upgradeSingleBrokerCredential(
   } catch (error) {
     if (error instanceof BrokerError && error.code === "stale-revision") {
       const latest = await broker.getCredential(target.credentialId);
-      const latestVersion = parseCredentialDataVersion(latest.description.metadata.dataVersion);
+      const latestVersion = parseCredentialDataVersion(
+        latest.description.metadata.dataVersion,
+      );
       if (latestVersion >= targetVersion) {
         return { upgraded: false };
       }

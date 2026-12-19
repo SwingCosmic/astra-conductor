@@ -1,4 +1,12 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -30,7 +38,10 @@ async function pair() {
   const vault = path.join(root, "vault");
   await mkdir(profile);
   await mkdir(vault);
-  await writeFile(path.join(vault, "manifest.json"), JSON.stringify({ vaultId: "vault" }));
+  await writeFile(
+    path.join(vault, "manifest.json"),
+    JSON.stringify({ vaultId: "vault" }),
+  );
   return { profile, vault };
 }
 
@@ -65,7 +76,11 @@ describe("broker binding file", () => {
     const file = path.join(profile, "broker-binding.json");
     for (const body of [
       "{",
-      JSON.stringify({ version: "1", vaultDirectory: "D:/shared/acme-vault", clientId: "demo" }),
+      JSON.stringify({
+        version: "1",
+        vaultDirectory: "D:/shared/acme-vault",
+        clientId: "demo",
+      }),
       JSON.stringify({
         version: 1,
         vaultDirectory: "D:/shared/acme-vault",
@@ -73,8 +88,16 @@ describe("broker binding file", () => {
         note: "extra",
       }),
       JSON.stringify({ version: 1, vaultDirectory: "shared/relative", clientId: "demo" }),
-      JSON.stringify({ version: 1, vaultDirectory: "D:/shared/acme-vault", clientId: "../demo" }),
-      JSON.stringify({ version: 2, vaultDirectory: "D:/shared/acme-vault", clientId: "demo" }),
+      JSON.stringify({
+        version: 1,
+        vaultDirectory: "D:/shared/acme-vault",
+        clientId: "../demo",
+      }),
+      JSON.stringify({
+        version: 2,
+        vaultDirectory: "D:/shared/acme-vault",
+        clientId: "demo",
+      }),
     ]) {
       await writeFile(file, body);
       expect(readBrokerBinding(profile)).toEqual({ state: "invalid" });
@@ -98,7 +121,9 @@ describe("broker binding file", () => {
     });
     expect(await readFile(file, "utf8")).toBe("{");
     expect(() =>
-      resolveWebBrokerBinding(profile, { GRAPH_AGENT_BROKER_VAULT: "D:/shared/acme-vault" }),
+      resolveWebBrokerBinding(profile, {
+        GRAPH_AGENT_BROKER_VAULT: "D:/shared/acme-vault",
+      }),
     ).toThrow("GraphAgent broker vault and client id must be configured together");
     expect(() =>
       resolveWebBrokerBinding(profile, {
@@ -148,10 +173,14 @@ describe("existing grant match", () => {
     await writeFile(file, JSON.stringify(desktop));
     const current = resolveWebBrokerBinding(profile, {}).binding;
     expect(current).toEqual({ vaultDirectory: vault, clientId: "current" });
-    expect(await resolveAdoptedBinding(profile, vault, undefined, current)).toMatchObject({
-      clientId: "current",
-    });
-    expect(await resolveAdoptedBinding(profile, vault, "previous", current)).toMatchObject({
+    expect(await resolveAdoptedBinding(profile, vault, undefined, current)).toMatchObject(
+      {
+        clientId: "current",
+      },
+    );
+    expect(
+      await resolveAdoptedBinding(profile, vault, "previous", current),
+    ).toMatchObject({
       clientId: "previous",
     });
     await expect(
@@ -163,7 +192,11 @@ describe("existing grant match", () => {
     expect(readBrokerBinding(profile).state).toBe("missing");
     await writeFile(
       file,
-      JSON.stringify({ ...desktop, selectedBackend: "private", migrationState: "import-ready" }),
+      JSON.stringify({
+        ...desktop,
+        selectedBackend: "private",
+        migrationState: "import-ready",
+      }),
     );
     expect(resolveWebBrokerBinding(profile, {})).toEqual({});
     await writeFile(file, "{");
@@ -190,20 +223,27 @@ describe("existing grant match", () => {
       code: "validation",
       message: "有多个客户端授权，请指定客户端身份",
     });
-    await expect(resolveAdoptedBinding(profile, vault, "other-client")).resolves.toMatchObject({
+    await expect(
+      resolveAdoptedBinding(profile, vault, "other-client"),
+    ).resolves.toMatchObject({
       clientId: "other-client",
     });
-    await expect(resolveAdoptedBinding(profile, vault, "missing-client")).rejects.toBeInstanceOf(
-      AppError,
+    await expect(
+      resolveAdoptedBinding(profile, vault, "missing-client"),
+    ).rejects.toBeInstanceOf(AppError);
+    expect(resolveGrantClientId(profile, "vault", "graph-agent-demo")).toBe(
+      "graph-agent-demo",
     );
-    expect(resolveGrantClientId(profile, "vault", "graph-agent-demo")).toBe("graph-agent-demo");
   });
 
   it("rejects a nested directory, a missing manifest, and a symlink before writing", async () => {
     const { profile, vault } = await pair();
     const nested = path.join(profile, "nested-vault");
     await mkdir(nested);
-    await writeFile(path.join(nested, "manifest.json"), JSON.stringify({ vaultId: "vault" }));
+    await writeFile(
+      path.join(nested, "manifest.json"),
+      JSON.stringify({ vaultId: "vault" }),
+    );
     await expect(resolveAdoptedBinding(profile, nested)).rejects.toMatchObject({
       code: "overlapping-product-and-vault-paths",
     });
@@ -213,7 +253,9 @@ describe("existing grant match", () => {
       code: "vault-directory-missing",
     });
     await writeFile(path.join(vault, "manifest.json"), "{");
-    await expect(resolveAdoptedBinding(profile, vault)).rejects.toBeInstanceOf(BrokerError);
+    await expect(resolveAdoptedBinding(profile, vault)).rejects.toBeInstanceOf(
+      BrokerError,
+    );
     const link = path.join(path.dirname(profile), "vault-link");
     await symlink(vault, link, "junction");
     await expect(resolveAdoptedBinding(profile, link)).rejects.toMatchObject({

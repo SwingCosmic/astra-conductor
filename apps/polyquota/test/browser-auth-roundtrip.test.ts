@@ -25,8 +25,8 @@ describe("browser auth roundtrip (antigravity chain)", () => {
     const storage = new MemoryStorage();
     const cipher: CredentialCipherPort = {
       isAvailable: async () => true,
-      encrypt: async (plaintext) => new TextEncoder().encode(plaintext),
-      decrypt: async (ciphertext) => ({
+      encrypt: async plaintext => new TextEncoder().encode(plaintext),
+      decrypt: async ciphertext => ({
         plaintext: new TextDecoder().decode(ciphertext),
         shouldReEncrypt: false,
       }),
@@ -34,7 +34,7 @@ describe("browser auth roundtrip (antigravity chain)", () => {
     const vault = new CredentialVault(storage, cipher);
     const openedUrls: string[] = [];
     let callbackPort = 0;
-    const recordingListener: StartOAuthCallbackServer = async (options) => {
+    const recordingListener: StartOAuthCallbackServer = async options => {
       const listener = await startOAuthCallbackServer(options);
       callbackPort = listener.port;
       return listener;
@@ -70,10 +70,12 @@ describe("browser auth roundtrip (antigravity chain)", () => {
             .value(CoreServices.storage, storage)
             .value(CoreServices.vault, vault)
             .value(CoreServices.clock, { now: () => now })
-            .value(CoreServices.files, { readText: (filename) => readFile(filename, "utf8") })
+            .value(CoreServices.files, {
+              readText: filename => readFile(filename, "utf8"),
+            })
             .value(CoreServices.environment, {
               homeDirectory: homedir,
-              env: (name) => process.env[name],
+              env: name => process.env[name],
             }),
         ),
       ),
@@ -110,9 +112,9 @@ describe("browser auth roundtrip (antigravity chain)", () => {
       displayName: "user@example.test",
       publicMetadata: { projectId: "project-1", clientProfile: "ide" },
     });
-    expect(storage.accounts.findByStableIdentity("google", account.stableIdentity)).toEqual(
-      expect.objectContaining({ id: account.id }),
-    );
+    expect(
+      storage.accounts.findByStableIdentity("google", account.stableIdentity),
+    ).toEqual(expect.objectContaining({ id: account.id }));
     await expect(coordinator.finish(result.sessionId)).resolves.toEqual(account);
     coordinator.cancelAll();
     await coordinator.drain();

@@ -21,7 +21,9 @@ class FakeCipher implements CredentialCipherPort {
     return Buffer.from(plaintext);
   }
 
-  async decrypt(ciphertext: Uint8Array): Promise<{ plaintext: string; shouldReEncrypt: boolean }> {
+  async decrypt(
+    ciphertext: Uint8Array,
+  ): Promise<{ plaintext: string; shouldReEncrypt: boolean }> {
     return { plaintext: Buffer.from(ciphertext).toString(), shouldReEncrypt: false };
   }
 }
@@ -43,7 +45,7 @@ function fullRegistry(): ProviderRegistry {
 }
 
 function openAiDescriptor(): ProviderContribution["descriptor"] {
-  const descriptor = providerCatalog.find((item) => item.provider === "openai");
+  const descriptor = providerCatalog.find(item => item.provider === "openai");
   if (!descriptor) throw new Error("missing openai descriptor");
   return { ...descriptor, capabilities: ["account", "usage"] };
 }
@@ -91,7 +93,9 @@ describe("provider registry", () => {
   it("rejects a declared capability without its facet", () => {
     expect(
       () =>
-        new ProviderRegistry([{ descriptor: openAiDescriptor(), account: openAiFacets.account }]),
+        new ProviderRegistry([
+          { descriptor: openAiDescriptor(), account: openAiFacets.account },
+        ]),
     ).toThrow(/declares usage capability without a facet/);
   });
 
@@ -112,7 +116,10 @@ describe("provider registry", () => {
       () =>
         new ProviderRegistry([
           {
-            descriptor: { ...openAiDescriptor(), capabilities: ["account", "usage", "inference"] },
+            descriptor: {
+              ...openAiDescriptor(),
+              capabilities: ["account", "usage", "inference"],
+            },
             ...openAiFacets,
           },
         ]),
@@ -135,7 +142,7 @@ describe("provider registry", () => {
   });
 
   it("rejects duplicate offerings across contributions", () => {
-    const xaiDescriptor = providerCatalog.find((item) => item.provider === "xai");
+    const xaiDescriptor = providerCatalog.find(item => item.provider === "xai");
     if (!xaiDescriptor) throw new Error("missing xai descriptor");
     const xaiContribution: ProviderContribution = {
       descriptor: {
@@ -156,9 +163,9 @@ describe("provider registry", () => {
         },
       },
     };
-    expect(() => new ProviderRegistry([openAiDescriptorContribution(), xaiContribution])).toThrow(
-      /duplicate offering: codex/,
-    );
+    expect(
+      () => new ProviderRegistry([openAiDescriptorContribution(), xaiContribution]),
+    ).toThrow(/duplicate offering: codex/);
   });
 
   it("fails lookup with explicit errors instead of falling back", () => {
@@ -196,11 +203,26 @@ describe("provider registry", () => {
 
   it.each([
     { provider: "openai", offeringId: "codex", minutes: 5, allowsOverride: true },
-    { provider: "anthropic", offeringId: "claude-code", minutes: 5, allowsOverride: true },
+    {
+      provider: "anthropic",
+      offeringId: "claude-code",
+      minutes: 5,
+      allowsOverride: true,
+    },
     { provider: "google", offeringId: "antigravity", minutes: 15, allowsOverride: false },
     { provider: "xai", offeringId: "grok-build", minutes: 5, allowsOverride: false },
-    { provider: "moonshot", offeringId: "kimi-code-cn", minutes: 5, allowsOverride: false },
-    { provider: "moonshot", offeringId: "kimi-code-global", minutes: 5, allowsOverride: false },
+    {
+      provider: "moonshot",
+      offeringId: "kimi-code-cn",
+      minutes: 5,
+      allowsOverride: false,
+    },
+    {
+      provider: "moonshot",
+      offeringId: "kimi-code-global",
+      minutes: 5,
+      allowsOverride: false,
+    },
   ])(
     "applies the registered expiry policy for $provider/$offeringId",
     ({ provider, offeringId, minutes, allowsOverride }) => {
@@ -229,15 +251,15 @@ describe("provider registry", () => {
         secrets: { accessToken: "fictional" },
       };
       expect(check(account, envelope)).toBe(false);
-      expect(check(account, { ...envelope, expiresAt: new Date(boundary + 1).toISOString() })).toBe(
-        true,
-      );
+      expect(
+        check(account, { ...envelope, expiresAt: new Date(boundary + 1).toISOString() }),
+      ).toBe(true);
       if (provider !== "moonshot") {
         expect(check(account, { ...envelope, expiresAt: null })).toBe(false);
       }
-      expect(check({ ...account, publicMetadata: { refreshLeadMs: 60_000 } }, envelope)).toBe(
-        allowsOverride,
-      );
+      expect(
+        check({ ...account, publicMetadata: { refreshLeadMs: 60_000 } }, envelope),
+      ).toBe(allowsOverride);
     },
   );
 
@@ -248,10 +270,13 @@ describe("provider registry", () => {
       iconKey: "openrouter",
       supportsSubscriptionUsage: false,
       authMethods: [{ method: "api-key" }],
-      routeConfig: { mode: "fixed", allowedProtocols: ["openai-chat", "openai-responses"] },
+      routeConfig: {
+        mode: "fixed",
+        allowedProtocols: ["openai-chat", "openai-responses"],
+      },
     });
-    expect(registry.descriptors.map((descriptor) => descriptor.provider)).toEqual(
-      providerCatalog.map((descriptor) => descriptor.provider),
+    expect(registry.descriptors.map(descriptor => descriptor.provider)).toEqual(
+      providerCatalog.map(descriptor => descriptor.provider),
     );
   });
 });

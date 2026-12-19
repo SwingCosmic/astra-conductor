@@ -12,7 +12,10 @@ import {
   resolveCatalogDiscoveryMode,
   type Account,
 } from "@astra-conductor/core/internal";
-import { computeModelEndpointSupport, type AvailableEndpointInfo } from "./aggregation.js";
+import {
+  computeModelEndpointSupport,
+  type AvailableEndpointInfo,
+} from "./aggregation.js";
 import { matchPreset } from "./pack.js";
 import {
   GraphModelRepository,
@@ -25,7 +28,7 @@ import { isPublicOffering } from "./resolution.js";
 import { resolveModelTypeEvidence } from "./type-evidence.js";
 
 export function endpoint(protocol: EndpointProtocol): ModelEndpointDescriptor {
-  const item = modelEndpointDescriptors.find((ep) => ep.protocol === protocol);
+  const item = modelEndpointDescriptors.find(ep => ep.protocol === protocol);
   if (!item) throw new AppError("validation", "未注册的模型端点");
   return item;
 }
@@ -36,9 +39,9 @@ export function describeCatalogState(
   sources: readonly CatalogSourceSummary[],
 ) {
   const incomplete =
-    sources.some((s) => s.state === "error") ||
-    Object.values(catalog?.sources ?? {}).some((s) => s?.incomplete);
-  const anyReady = sources.some((s) => Boolean(s.catalogRevision));
+    sources.some(s => s.state === "error") ||
+    Object.values(catalog?.sources ?? {}).some(s => s?.incomplete);
+  const anyReady = sources.some(s => Boolean(s.catalogRevision));
   const catalogState: AccountCatalogSummary["catalog"] =
     mode === "manual-only"
       ? { state: "unavailable", reason: "该接入点使用手工模型登记" }
@@ -47,7 +50,7 @@ export function describeCatalogState(
             state: "ready",
             catalogRevision:
               Object.values(catalog.sources)
-                .map((s) => s?.catalogRevision ?? "")
+                .map(s => s?.catalogRevision ?? "")
                 .filter(Boolean)
                 .join(":") || catalog.updatedAt,
             fetchedAt: catalog.updatedAt,
@@ -106,7 +109,8 @@ export function resolveEndpointSupport({
       scope === "account"
         ? localRow?.document.endpoints?.selected
         : commonRow?.document.endpoints?.selected,
-    inheritedSelection: scope === "account" ? commonRow?.document.endpoints?.selected : undefined,
+    inheritedSelection:
+      scope === "account" ? commonRow?.document.endpoints?.selected : undefined,
     scope,
   });
 
@@ -140,7 +144,7 @@ export function hasAnyUserConfig(row?: ConfigRow): boolean {
   if (!isLayerEmpty(row.document.shared)) return true;
   if (
     row.document.endpointOverrides &&
-    Object.values(row.document.endpointOverrides).some((layer) => !isLayerEmpty(layer))
+    Object.values(row.document.endpointOverrides).some(layer => !isLayerEmpty(layer))
   )
     return true;
   return false;
@@ -151,12 +155,14 @@ export function readModelRows(repo: GraphModelRepository, account: Account) {
   const accountRows = new Map(
     repo
       .listForOffering(account.provider, account.offeringId, account.id)
-      .filter((r) => r.accountIdentity === accId)
-      .map((r) => [r.modelId, r]),
+      .filter(r => r.accountIdentity === accId)
+      .map(r => [r.modelId, r]),
   );
   const offeringRows = isPublicOffering(account.provider)
     ? new Map(
-        repo.listForOffering(account.provider, account.offeringId, null).map((r) => [r.modelId, r]),
+        repo
+          .listForOffering(account.provider, account.offeringId, null)
+          .map(r => [r.modelId, r]),
       )
     : new Map<string, ConfigRow>();
   return { accountRows, offeringRows };

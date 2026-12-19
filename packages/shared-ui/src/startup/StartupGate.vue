@@ -317,7 +317,7 @@ onMounted(() => {
     }
     return;
   }
-  unsubscribe = service.subscribe((next) => {
+  unsubscribe = service.subscribe(next => {
     applyStatus(next);
   });
   void fetchStatus();
@@ -338,11 +338,12 @@ onBeforeUnmount(() => {
     class="startup-recovery-overlay"
     role="dialog"
     aria-modal="true"
-    aria-label="凭据存储恢复"
-  >
+    aria-label="凭据存储恢复">
     <div class="startup-recovery-shell">
       <div class="startup-recovery-bar">
-        <button type="button" class="outline-action" @click="closeRecovery">返回升级提示</button>
+        <button type="button" class="outline-action" @click="closeRecovery">
+          返回升级提示
+        </button>
       </div>
       <div class="startup-recovery-body">
         <slot name="recovery" :back="closeRecovery" :refresh="refreshAfterRecovery" />
@@ -361,8 +362,7 @@ onBeforeUnmount(() => {
     @switch-to-private="handleSwitchToPrivate"
     @exit="handleExit"
     @reveal="handleReveal"
-    @dismissed="handleDismissed"
-  />
+    @dismissed="handleDismissed" />
 </template>
 
 <style scoped>

@@ -24,7 +24,8 @@ export function createXAiProvider(services: ServiceResolver): ProviderContributi
     account: {
       providerId: "xai",
       supportedMethods: authFlow.supportedMethods,
-      startAuth: (offeringId, method, options) => authFlow.start(offeringId, method, options),
+      startAuth: (offeringId, method, options) =>
+        authFlow.start(offeringId, method, options),
       canUseCurrentCredentials: adapter.canUseCurrentCredentials,
       refreshCredentials: (account, envelope, options) =>
         adapter.refreshCredentials(account, envelope, options.force),

@@ -14,13 +14,23 @@ const probe = spawnSync(
     "--eval",
     `await import(${JSON.stringify(mainUrl)});`,
   ],
-  { cwd: fileURLToPath(new URL("../", import.meta.url)), encoding: "utf8", windowsHide: true },
+  {
+    cwd: fileURLToPath(new URL("../", import.meta.url)),
+    encoding: "utf8",
+    windowsHide: true,
+  },
 );
-assert.equal(probe.status, 0, `Core main entrypoint must load without Hono:\n${probe.stderr}`);
+assert.equal(
+  probe.status,
+  0,
+  `Core main entrypoint must load without Hono:\n${probe.stderr}`,
+);
 
 // Exercise actual built exports: separate entry bundles previously duplicated the AppError class.
 const { AppError } = await import("../dist/internal.js");
-const { createCredentialRoutes, installCommonMiddleware } = await import("../dist/http/index.js");
+const { createCredentialRoutes, installCommonMiddleware } = await import(
+  "../dist/http/index.js"
+);
 const app = createCredentialRoutes(
   {
     getStatus() {

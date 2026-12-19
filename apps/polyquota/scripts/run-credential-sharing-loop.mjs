@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { spawn, execFile } from "node:child_process";
 import { once } from "node:events";
-import { cp, mkdir, mkdtemp, readFile, readdir, writeFile, rename } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  writeFile,
+  rename,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -33,7 +41,12 @@ async function checkNodeWeb(root, ctl) {
   const previous = process.env.LOCALAPPDATA;
   const local = path.join(root, "local");
   process.env.LOCALAPPDATA = local;
-  const installation = path.join(local, "AstraCredentialBroker", "v1", "installation.json");
+  const installation = path.join(
+    local,
+    "AstraCredentialBroker",
+    "v1",
+    "installation.json",
+  );
   const env = {
     GRAPH_AGENT_BROKER_VAULT: binding.vaultDirectory,
     GRAPH_AGENT_BROKER_CLIENT_ID: binding.clientId,
@@ -41,7 +54,9 @@ async function checkNodeWeb(root, ctl) {
   const start = () => startGraphServer({ port: 0, directory: data, env });
   let server;
   const status = async () => {
-    const result = await (await fetch(server.url + "/api/v1/credential-sharing/status")).json();
+    const result = await (
+      await fetch(server.url + "/api/v1/credential-sharing/status")
+    ).json();
     assert(result.ok);
     assert.equal(result.value.migrationState, null);
     return result.value;
@@ -81,7 +96,7 @@ async function checkNodeWeb(root, ctl) {
     }
   }
 }
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function eventually(fn, label) {
   const end = Date.now() + 75_000;
   while (Date.now() < end) {
@@ -99,8 +114,17 @@ async function checkUsagePerformance(send, root) {
   await send("rotate-peer-token", "usage-probe");
   const targetChanged = await send("measure-usage");
   const readDuringUpdate = await send("read-during-update");
-  const samples = { private: local, shared, otherChanged, targetChanged, readDuringUpdate };
-  await writeFile(path.join(root, "usage-performance.json"), JSON.stringify(samples, null, 2));
+  const samples = {
+    private: local,
+    shared,
+    otherChanged,
+    targetChanged,
+    readDuringUpdate,
+  };
+  await writeFile(
+    path.join(root, "usage-performance.json"),
+    JSON.stringify(samples, null, 2),
+  );
   console.log("Usage performance " + JSON.stringify(samples));
   for (const series of [shared, otherChanged, targetChanged]) {
     for (const [index, sample] of series.entries()) {
@@ -109,8 +133,12 @@ async function checkUsagePerformance(send, root) {
         0,
         "a valid credential must skip the refresh lease",
       );
-      assert.deepEqual(sample.reads, index === 0 && series !== otherChanged ? ["usage-probe"] : []);
-      if (index > 0 || series === otherChanged) assert.equal(sample.rpc.listCredentials ?? 0, 0);
+      assert.deepEqual(
+        sample.reads,
+        index === 0 && series !== otherChanged ? ["usage-probe"] : [],
+      );
+      if (index > 0 || series === otherChanged)
+        assert.equal(sample.rpc.listCredentials ?? 0, 0);
     }
   }
 }
@@ -128,10 +156,10 @@ async function scenario(source, mode) {
       { windowsHide: true, timeout: 120_000 },
     );
   const products = ["polyquota", "graph-agent"];
-  const other = products.find((p) => p !== source);
+  const other = products.find(p => p !== source);
   const running = new Map();
   const checks = [];
-  const pass = (name) => {
+  const pass = name => {
     checks.push(name);
     console.log("PASS " + source + " " + name);
   };
@@ -146,18 +174,19 @@ async function scenario(source, mode) {
     const started = Promise.withResolvers();
     const pending = new Map();
     let seq = 0;
-    child.on("message", (message) => {
+    child.on("message", message => {
       if (message.ready) started.resolve();
       else {
         const job = pending.get(message.id);
         if (!job) return;
         pending.delete(message.id);
-        if (message.error) job.reject(Error(product + " " + job.op + ": " + message.error));
+        if (message.error)
+          job.reject(Error(product + " " + job.op + ": " + message.error));
         else job.resolve(message.value);
       }
     });
     child.on("error", started.reject);
-    child.on("exit", (code) => {
+    child.on("exit", code => {
       const error = Error(product + " worker exited " + code);
       started.reject(error);
       for (const job of pending.values()) job.reject(error);
@@ -166,7 +195,10 @@ async function scenario(source, mode) {
     const send = async (op, arg) => {
       const id = ++seq;
       const job = Promise.withResolvers();
-      const timer = setTimeout(() => job.reject(Error(product + " " + op + " deadline")), 150_000);
+      const timer = setTimeout(
+        () => job.reject(Error(product + " " + op + " deadline")),
+        150_000,
+      );
       pending.set(id, { ...job, op });
       child.send({ id, op, arg });
       try {
@@ -208,14 +240,16 @@ async function scenario(source, mode) {
     }
     await ended;
   }
-  const restart = async (product) => {
+  const restart = async product => {
     await stop(product);
     return launch(product);
   };
   try {
     await mkdir(path.join(root, "vault"), { recursive: true });
     await cp(
-      fileURLToPath(new URL("../lib/better-sqlite3/better_sqlite3.node", import.meta.url)),
+      fileURLToPath(
+        new URL("../lib/better-sqlite3/better_sqlite3.node", import.meta.url),
+      ),
       path.join(root, "better_sqlite3.node"),
     );
     if (publish) {
@@ -264,7 +298,10 @@ async function scenario(source, mode) {
       const peer = await a("model-key-read", { id });
       assert.deepEqual(peer.routes, edited.routes);
       assert.notEqual(peer.displayName, edited.displayName);
-      assert.notEqual(initial.routes[0].bindingRevision, edited.routes[0].bindingRevision);
+      assert.notEqual(
+        initial.routes[0].bindingRevision,
+        edited.routes[0].bindingRevision,
+      );
       await a("verify-record", { id, field: "apiKey", value: "FICTIONAL-MODEL-ROTATED" });
       pass("接收端换 Key 后两个端点失效，账号别名保留在各自产品");
       const poly = source === "polyquota" ? a : b;
@@ -344,20 +381,21 @@ async function scenario(source, mode) {
       field: "accessToken",
       value: "FICTIONAL-ACCESS-3",
     });
-    const peers = () => (source === "graph-agent" ? { graph: a, poly: b } : { graph: b, poly: a });
+    const peers = () =>
+      source === "graph-agent" ? { graph: a, poly: b } : { graph: b, poly: a };
     await peers().graph("web");
     await peers().graph("web");
     await peers().graph("web-stop");
     await peers().poly("no-usage");
     pass("双端通过记录许可刷新，Web 通过已授权身份重启接入");
-    assert.deepEqual((await Promise.all([a("competing-create"), b("competing-create")])).sort(), [
-      "created",
-      "identity-conflict",
-    ]);
+    assert.deepEqual(
+      (await Promise.all([a("competing-create"), b("competing-create")])).sort(),
+      ["created", "identity-conflict"],
+    );
     pass("不同记录 ID 并发创建同一稳定身份只提交一次");
     await a("replace", "created");
     await eventually(
-      async () => (await b("list")).some((x) => x.id === "loop-created-key"),
+      async () => (await b("list")).some(x => x.id === "loop-created-key"),
       "shared create",
     );
     await b("replace", "replaced");
@@ -367,12 +405,12 @@ async function scenario(source, mode) {
       value: "FICTIONAL-replaced",
     });
     await eventually(
-      async () => (await peers().graph("list")).some((x) => x.name === "replaced"),
+      async () => (await peers().graph("list")).some(x => x.name === "replaced"),
       "record change",
     );
     await peers().graph("delete", "loop-created-key");
     await eventually(
-      async () => (await a("list")).every((x) => x.id !== "loop-created-key"),
+      async () => (await a("list")).every(x => x.id !== "loop-created-key"),
       "deletion",
     );
     pass("无订阅 Key 的新增、替换和删除");
@@ -413,8 +451,8 @@ async function scenario(source, mode) {
     b = await restart(other);
     await b("state", "private");
     const privateAccounts = await b("list");
-    assert(privateAccounts.some((x) => x.id === "private-only"));
-    assert(!privateAccounts.some((x) => x.id === "loop-created-key"));
+    assert(privateAccounts.some(x => x.id === "private-only"));
+    assert(!privateAccounts.some(x => x.id === "loop-created-key"));
     await a("refresh");
     await a("prepare");
     await a("private");
@@ -440,7 +478,10 @@ async function scenario(source, mode) {
     await b("offline", "shared");
     await a("relocate", path.join(root, "moved-vault"));
     await b("relocate", path.join(root, "moved-vault"));
-    assert.equal((await a("state", "shared")).vaultDirectory, path.join(root, "moved-vault"));
+    assert.equal(
+      (await a("state", "shared")).vaultDirectory,
+      path.join(root, "moved-vault"),
+    );
     a = await restart(source);
     b = await restart(other);
     await a("state", "shared");
@@ -463,16 +504,23 @@ async function scenario(source, mode) {
   } finally {
     await Promise.allSettled([...running.keys()].map(stop));
     if (liveRelease) {
-      const { WindowsBrokerHost } = await import("@astra-conductor/credentials/host/windows");
-      const host = new WindowsBrokerHost(path.join(home, "v1"), staged, path.join(root, "client"));
+      const { WindowsBrokerHost } = await import(
+        "@astra-conductor/credentials/host/windows"
+      );
+      const host = new WindowsBrokerHost(
+        path.join(home, "v1"),
+        staged,
+        path.join(root, "client"),
+      );
       if ((await host.inspect()).installState === "installed") await host.uninstall();
     } else await ctl("uninstall");
   }
 }
 console.log("Isolated sharing loop: " + work);
 const direction = process.argv.indexOf("--source");
-const directions = direction < 0 ? ["polyquota", "graph-agent"] : [process.argv[direction + 1]];
-assert(directions.every((x) => ["polyquota", "graph-agent"].includes(x)));
+const directions =
+  direction < 0 ? ["polyquota", "graph-agent"] : [process.argv[direction + 1]];
+assert(directions.every(x => ["polyquota", "graph-agent"].includes(x)));
 if (liveRelease) {
   for (const source of directions) await scenario(source, "release-" + source);
 } else if (process.argv.includes("--model-connection")) {

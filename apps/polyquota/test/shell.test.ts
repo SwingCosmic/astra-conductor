@@ -17,7 +17,10 @@ const securitySource = readFileSync(
   "utf8",
 );
 const mainSource = readFileSync(
-  path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/platform/electron/main.ts"),
+  path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../src/platform/electron/main.ts",
+  ),
   "utf8",
 );
 const proxyDetectionSource = readFileSync(
@@ -28,7 +31,10 @@ const proxyDetectionSource = readFileSync(
   "utf8",
 );
 const developmentRunnerSource = readFileSync(
-  path.join(path.dirname(fileURLToPath(import.meta.url)), "../scripts/run-electron-mode.mjs"),
+  path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../scripts/run-electron-mode.mjs",
+  ),
   "utf8",
 );
 
@@ -68,7 +74,9 @@ describe("PolyQuota desktop shell", () => {
     expect(mainSource).toContain("`${databaseFile}-wal`");
     expect(mainSource).toContain('"lib", "better-sqlite3", "better_sqlite3.node"');
     expect(mainSource).toContain("nativeBinding: sqliteNativeBindingPath()");
-    expect(mainSource).toContain('const productAppUserModelId = "io.astraconductor.polyquota"');
+    expect(mainSource).toContain(
+      'const productAppUserModelId = "io.astraconductor.polyquota"',
+    );
     expect(mainSource).toContain("isWindowsNsisInstall");
     expect(mainSource).toContain('"Uninstall PolyQuota.exe"');
     expect(mainSource).toContain("app.setAppUserModelId(productAppUserModelId)");

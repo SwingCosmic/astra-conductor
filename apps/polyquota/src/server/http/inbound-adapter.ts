@@ -20,11 +20,11 @@ export async function withPageBoundary(
         .get("access-control-request-headers")
         ?.toLowerCase()
         .split(",")
-        .map((item) => item.trim()) ?? [];
+        .map(item => item.trim()) ?? [];
     if (
       !origin ||
       !["GET", "POST"].includes(method ?? "") ||
-      headers.some((header) => header !== "content-type")
+      headers.some(header => header !== "content-type")
     )
       return new Response(null, { status: 403 });
     return new Response(null, {
@@ -44,7 +44,7 @@ export async function withPageBoundary(
   responseHeaders.set("Vary", "Origin");
   responseHeaders.set(
     "Access-Control-Expose-Headers",
-    [...responseHeaders.keys()].filter((name) => name !== "set-cookie").join(", "),
+    [...responseHeaders.keys()].filter(name => name !== "set-cookie").join(", "),
   );
   return new Response(response.body, {
     status: response.status,

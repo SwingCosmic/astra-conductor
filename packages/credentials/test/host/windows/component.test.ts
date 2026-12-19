@@ -7,7 +7,9 @@ import { runPrivate, verifyComponent } from "../../../src/host/windows/index.js"
 const directories: string[] = [];
 afterEach(async () => {
   await Promise.all(
-    directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
+    directories
+      .splice(0)
+      .map(directory => rm(directory, { recursive: true, force: true })),
   );
 });
 async function component() {
@@ -25,7 +27,7 @@ async function component() {
     "e_sqlite3.dll",
   ];
   const bytes = Buffer.from("fictional non-executable component fixture");
-  await Promise.all(required.map((name) => writeFile(path.join(directory, name), bytes)));
+  await Promise.all(required.map(name => writeFile(path.join(directory, name), bytes)));
   const manifest = {
     component: "astra-credential-broker",
     version: "0.2.0",
@@ -35,13 +37,14 @@ async function component() {
     protocolMax: 1,
     storageMin: 1,
     storageMax: 1,
-    files: required.map((name) => ({
+    files: required.map(name => ({
       path: name,
       size: bytes.length,
       sha256: createHash("sha256").update(bytes).digest("hex"),
     })),
   };
-  const save = () => writeFile(path.join(directory, "component.json"), JSON.stringify(manifest));
+  const save = () =>
+    writeFile(path.join(directory, "component.json"), JSON.stringify(manifest));
   await save();
   return { directory, manifest, save };
 }
@@ -70,7 +73,9 @@ describe("local component execution boundary", () => {
     await expect(verifyComponent(c.directory)).rejects.toThrow("unlisted-component-file");
     await rm(path.join(c.directory, "unexpected.dll"));
     await writeFile(path.join(c.directory, "brokerctl.exe"), "tampered");
-    await expect(verifyComponent(c.directory)).rejects.toThrow("component-integrity-failed");
+    await expect(verifyComponent(c.directory)).rejects.toThrow(
+      "component-integrity-failed",
+    );
   });
   it("rejects traversal, duplicate names and incompatible protocols", async () => {
     const c = await component();
@@ -80,7 +85,9 @@ describe("local component execution boundary", () => {
     c.manifest.files[0].path = "brokerctl.exe";
     c.manifest.files.push({ ...c.manifest.files[0], path: "BROKERCTL.EXE" });
     await c.save();
-    await expect(verifyComponent(c.directory)).rejects.toThrow("duplicate-component-file");
+    await expect(verifyComponent(c.directory)).rejects.toThrow(
+      "duplicate-component-file",
+    );
     c.manifest.protocolMin = 2;
     await c.save();
     await expect(verifyComponent(c.directory)).rejects.toThrow("component-incompatible");

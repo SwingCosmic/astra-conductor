@@ -4,7 +4,12 @@ import type { ServiceResolver } from "../../services/registry.js";
 import { createHash, randomUUID } from "node:crypto";
 import { AppError } from "../../errors.js";
 import { preserveCustomDisplayName } from "../../masking.js";
-import type { Account, CredentialEnvelope, PublicMetadata, UsageSnapshot } from "../../models.js";
+import type {
+  Account,
+  CredentialEnvelope,
+  PublicMetadata,
+  UsageSnapshot,
+} from "../../models.js";
 import type {
   ClockPort,
   CredentialRefreshResult,
@@ -99,13 +104,19 @@ export class CopilotAdapter implements UsageProviderAdapter {
   constructor(services: ServiceResolver) {
     this.fetchImpl = services.get(CoreServices.http).fetch;
     this.clock = services.get(CoreServices.clock);
-    this.canUseCurrentCredentials = createCredentialReuseCheck("github-copilot", this.clock);
+    this.canUseCurrentCredentials = createCredentialReuseCheck(
+      "github-copilot",
+      this.clock,
+    );
   }
 
   async requestDeviceAuthorization(): Promise<CopilotDeviceAuthorization> {
     const response = await this.fetchImpl(COPILOT_CONFIG.deviceCodeUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
       body: new URLSearchParams({
         client_id: COPILOT_CONFIG.clientId,
         scope: COPILOT_CONFIG.scopes,
@@ -141,7 +152,8 @@ export class CopilotAdapter implements UsageProviderAdapter {
   ): Promise<CopilotProvisioningResult> {
     let intervalMs = authorization.intervalSec * 1000;
     while (this.clock.now().getTime() < authorization.expiresAtMs) {
-      if (signal?.aborted) throw new AppError("authentication", "GitHub Copilot 授权已取消");
+      if (signal?.aborted)
+        throw new AppError("authentication", "GitHub Copilot 授权已取消");
       const poll = await this.pollDeviceToken(authorization.deviceCode);
       if (poll.status === "granted") return this.authorize(poll.accessToken);
       if (poll.slowDown) intervalMs += 5_000;
@@ -157,7 +169,10 @@ export class CopilotAdapter implements UsageProviderAdapter {
   > {
     const response = await this.fetchImpl(COPILOT_CONFIG.tokenUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
       body: new URLSearchParams({
         client_id: COPILOT_CONFIG.clientId,
         device_code: deviceCode,
@@ -169,7 +184,8 @@ export class CopilotAdapter implements UsageProviderAdapter {
       error?: string;
     };
     if (data.access_token) return { status: "granted", accessToken: data.access_token };
-    if (data.error === "authorization_pending") return { status: "pending", slowDown: false };
+    if (data.error === "authorization_pending")
+      return { status: "pending", slowDown: false };
     if (data.error === "slow_down") return { status: "pending", slowDown: true };
     throw new AppError("authentication", "GitHub Copilot 设备授权失败");
   }
@@ -209,7 +225,10 @@ export class CopilotAdapter implements UsageProviderAdapter {
     return user && typeof user.login === "string" ? user : null;
   }
 
-  private provision(accessToken: string, user: GitHubUserInfo | null): CopilotProvisioningResult {
+  private provision(
+    accessToken: string,
+    user: GitHubUserInfo | null,
+  ): CopilotProvisioningResult {
     const metadata: PublicMetadata = {};
     if (user) {
       metadata.githubLogin = user.login;
@@ -269,7 +288,10 @@ export class CopilotAdapter implements UsageProviderAdapter {
     };
   }
 
-  async fetchUsage(account: Account, envelope: CredentialEnvelope): Promise<UsageSnapshot> {
+  async fetchUsage(
+    account: Account,
+    envelope: CredentialEnvelope,
+  ): Promise<UsageSnapshot> {
     const accessToken = envelope.secrets.accessToken;
     if (!accessToken) throw new AppError("authentication", "GitHub 访问令牌不可用");
     const result = await getGitHubUsage(accessToken);
@@ -278,7 +300,9 @@ export class CopilotAdapter implements UsageProviderAdapter {
       const authentication = message.includes("re-authenticate");
       throw new AppError(
         authentication ? "authentication" : "upstream",
-        authentication ? "GitHub 授权已失效，请重新接入" : `Copilot 用量请求失败：${message}`,
+        authentication
+          ? "GitHub 授权已失效，请重新接入"
+          : `Copilot 用量请求失败：${message}`,
         !authentication,
       );
     }
@@ -301,7 +325,7 @@ export class CopilotAdapter implements UsageProviderAdapter {
       plan: result.plan,
       rawPlanLabel: result.planLabel?.trim() || null,
       overallRemainingPercentage: quotas.length
-        ? Math.min(...quotas.map((quota) => quota.remainingPercentage ?? 100))
+        ? Math.min(...quotas.map(quota => quota.remainingPercentage ?? 100))
         : null,
       groups: [{ key: "default", displayName: null, quotas: includedQuotas(quotas) }],
       extras: [],
@@ -321,8 +345,15 @@ export class CopilotAccountProvisioner {
 
   async save(input: CopilotProvisioningResult): Promise<Account> {
     const timestamp = this.now().toISOString();
-    const existing = this.storage.accounts.findByStableIdentity("github", input.stableIdentity);
-    const preserved = preserveCustomDisplayName(existing, input.displayName, input.publicMetadata);
+    const existing = this.storage.accounts.findByStableIdentity(
+      "github",
+      input.stableIdentity,
+    );
+    const preserved = preserveCustomDisplayName(
+      existing,
+      input.displayName,
+      input.publicMetadata,
+    );
     const account: Account = {
       id: existing?.id ?? this.createId(),
       provider: "github",

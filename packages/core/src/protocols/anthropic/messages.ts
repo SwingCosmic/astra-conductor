@@ -21,7 +21,7 @@ import type {
   ParsedNativeChat,
 } from "../types.js";
 
-const effort: EffortField = { path: "output_config.effort", encode: (value) => value };
+const effort: EffortField = { path: "output_config.effort", encode: value => value };
 const nativeDisable: NativeDisable = { field: "thinking.type", value: "disabled" };
 const relativePath = modelEndpointDescriptor("anthropic-messages").relativePath;
 const target = (): NativeTarget => ({ relativePath, query: {} });
@@ -63,8 +63,12 @@ export const anthropicMessages: ChatProtocol = {
     validateNative(body, plan, effort, {
       model: true,
       thinkingOff() {
-        if (isPlainObject(body.thinking) && body.thinking.type !== "disabled") rejectNative();
-        if (isPlainObject(body.output_config) && body.output_config.effort !== undefined) {
+        if (isPlainObject(body.thinking) && body.thinking.type !== "disabled")
+          rejectNative();
+        if (
+          isPlainObject(body.output_config) &&
+          body.output_config.effort !== undefined
+        ) {
           rejectNative();
         }
       },

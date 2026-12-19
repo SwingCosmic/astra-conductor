@@ -75,7 +75,10 @@ function matchPresetForFamily(
 ): PackPreset | undefined {
   const matchCandidate = (candidateId: string): PackPreset | undefined => {
     for (let end = Math.min(candidateId.length, 256); end > 0; end--) {
-      if (/\d/.test(candidateId[end - 1]!) && /^(?:\d|\.\d)/.test(candidateId.slice(end, end + 2)))
+      if (
+        /\d/.test(candidateId[end - 1]!) &&
+        /^(?:\d|\.\d)/.test(candidateId.slice(end, end + 2))
+      )
         continue;
       if (candidateId[end - 1] === "." && /\d/.test(candidateId[end] ?? "")) continue;
       const candidates = pack.byExactId.get(candidateId.slice(0, end));
@@ -83,11 +86,11 @@ function matchPresetForFamily(
       if (candidates.length === 1) return candidates[0];
       if (providerId) {
         const lower = providerId.toLowerCase();
-        const byVendor = candidates.find((c) => c.vendor.toLowerCase() === lower);
+        const byVendor = candidates.find(c => c.vendor.toLowerCase() === lower);
         if (byVendor) return byVendor;
       }
       const firstFamily = candidates[0]!.family?.toLowerCase();
-      if (candidates.every((c) => c.family?.toLowerCase() === firstFamily)) {
+      if (candidates.every(c => c.family?.toLowerCase() === firstFamily)) {
         return candidates[0];
       }
       return undefined;
@@ -142,7 +145,9 @@ export function resolveModelFamilyInfo(input: {
   }
   if (!autoFamilyResolved) {
     const matched = matchPresetForFamily(pack, modelId, providerId);
-    autoFamily = matched ? (matched.family ?? null) : (modelFamily(modelId, pack.presets) ?? null);
+    autoFamily = matched
+      ? (matched.family ?? null)
+      : (modelFamily(modelId, pack.presets) ?? null);
   }
 
   const localFamily = localRow?.document.family?.trim() || null;
@@ -164,7 +169,9 @@ export function resolveModelFamilyInfo(input: {
     familySource = autoFamily ? "preset" : null;
   }
 
-  const familyIconKey = family ? (pack.familyIcons.get(family.toLowerCase()) ?? null) : null;
+  const familyIconKey = family
+    ? (pack.familyIcons.get(family.toLowerCase()) ?? null)
+    : null;
   return {
     family,
     familyIconKey,
@@ -179,7 +186,12 @@ export interface PresetSnapshot {
   series?: { facts: Partial<ModelFacts>; revision: string; checkedAt: string | null };
   template: ModelParameterTemplate;
   cards: RateCard[];
-  applied: { facts: string[]; parameters: string[]; prices: string[]; ratePlans: string[] };
+  applied: {
+    facts: string[];
+    parameters: string[];
+    prices: string[];
+    ratePlans: string[];
+  };
 }
 
 function invalid(field: string): never {
@@ -190,13 +202,18 @@ function record(raw: unknown, keys: string[], field: string): Record<string, unk
     !raw ||
     typeof raw !== "object" ||
     Array.isArray(raw) ||
-    Object.keys(raw).some((k) => !keys.includes(k))
+    Object.keys(raw).some(k => !keys.includes(k))
   )
     return invalid(field);
   return raw as Record<string, unknown>;
 }
 function text(raw: unknown, field: string, max = 256): string {
-  if (typeof raw !== "string" || !raw.trim() || raw.length > max || /[\u0000-\u001f]/u.test(raw))
+  if (
+    typeof raw !== "string" ||
+    !raw.trim() ||
+    raw.length > max ||
+    /[\u0000-\u001f]/u.test(raw)
+  )
     return invalid(field);
   return raw;
 }
@@ -209,25 +226,38 @@ function unique<T>(values: T[], key: (v: T) => string, field: string): T[] {
   return values;
 }
 function modalities(raw: unknown, field: string): string[] {
-  const choices = ["text", "image", "video", "audio", "file", "choice", "vector", "scores"];
+  const choices = [
+    "text",
+    "image",
+    "video",
+    "audio",
+    "file",
+    "choice",
+    "vector",
+    "scores",
+  ];
   return unique(
-    list(raw, field, 8).map((v) => {
+    list(raw, field, 8).map(v => {
       if (typeof v !== "string" || !choices.includes(v)) return invalid(field);
       return v;
     }),
-    (v) => v,
+    v => v,
     field,
   );
 }
 function profile(raw: unknown): ModelIOProfile {
-  const p = record(raw, ["kind", "requiredInputs", "optionalInputs", "outputs"], "profile");
+  const p = record(
+    raw,
+    ["kind", "requiredInputs", "optionalInputs", "outputs"],
+    "profile",
+  );
   const requiredInputs = modalities(p.requiredInputs, "requiredInputs");
   const optionalInputs = modalities(p.optionalInputs, "optionalInputs");
   const outputs = modalities(p.outputs, "outputs");
   if (
     !requiredInputs.length ||
     !outputs.length ||
-    optionalInputs.some((v) => requiredInputs.includes(v))
+    optionalInputs.some(v => requiredInputs.includes(v))
   )
     return invalid("ioProfiles");
   return { kind: text(p.kind, "profile.kind"), requiredInputs, optionalInputs, outputs };
@@ -247,17 +277,29 @@ const operations: ProviderOperation[] = [
 function capability(raw: unknown): PresetCapability {
   const p = record(
     raw,
-    ["operation", "ioProfiles", "facts", "parameters", "parameterTemplateRef", "rateCardRefs"],
+    [
+      "operation",
+      "ioProfiles",
+      "facts",
+      "parameters",
+      "parameterTemplateRef",
+      "rateCardRefs",
+    ],
     "capability",
   );
   const op = p.operation as ProviderOperation;
   if (!operations.includes(op)) return invalid("operation");
   const ioProfiles = unique(
     list(p.ioProfiles, "ioProfiles", 32).map(profile),
-    (v) => v.kind,
+    v => v.kind,
     "profile.kind",
   );
-  if (!ioProfiles.length || !p.facts || typeof p.facts !== "object" || Array.isArray(p.facts))
+  if (
+    !ioProfiles.length ||
+    !p.facts ||
+    typeof p.facts !== "object" ||
+    Array.isArray(p.facts)
+  )
     return invalid("facts");
   const facts: Partial<ModelFacts> = {};
   for (const [name, value] of Object.entries(p.facts))
@@ -291,7 +333,7 @@ function capability(raw: unknown): PresetCapability {
     "parameters",
   ) as Partial<ModelParameters>;
   const rateCardRefs = unique(
-    list(p.rateCardRefs ?? [], "rateCardRefs", 64).map((v) => {
+    list(p.rateCardRefs ?? [], "rateCardRefs", 64).map(v => {
       const r = record(v, ["rateCardId", "revision", "planKey"], "rateCardRef");
       if (["__proto__", "prototype", "constructor"].includes(String(r.planKey)))
         return invalid("planKey");
@@ -301,7 +343,7 @@ function capability(raw: unknown): PresetCapability {
         planKey: text(r.planKey, "planKey"),
       };
     }),
-    (r) => JSON.stringify([r.rateCardId, r.revision, r.planKey]),
+    r => JSON.stringify([r.rateCardId, r.revision, r.planKey]),
     "rateCardRefs",
   );
   return {
@@ -339,11 +381,11 @@ function preset(raw: unknown, revision: string): PackPreset {
     invalid("checkedAt");
   const capabilities = unique(
     list(p.capabilities, "capabilities", 16).map(capability),
-    (v) => v.operation,
+    v => v.operation,
     "operation",
   );
   if (!capabilities.length) invalid("capabilities");
-  const prices = list(p.prices ?? [], "prices", 64).map((raw) => {
+  const prices = list(p.prices ?? [], "prices", 64).map(raw => {
     const r = record(
       raw,
       ["kind", "unit", "currency", "amount", "tier", "durationSeconds"],
@@ -373,7 +415,7 @@ function preset(raw: unknown, revision: string): PackPreset {
   let inherit: PackPreset["inherit"];
   if (p.inherit !== undefined) {
     const rule = record(p.inherit, ["presetKey", "fields", "referenceUrl"], "inherit");
-    const fields = list(rule.fields, "inherit.fields", 10).map((field) => {
+    const fields = list(rule.fields, "inherit.fields", 10).map(field => {
       if (
         typeof field !== "string" ||
         ![
@@ -392,10 +434,15 @@ function preset(raw: unknown, revision: string): PackPreset {
     });
     const referenceUrl = text(rule.referenceUrl, "inherit.referenceUrl", 2048);
     if (!/^https?:\/\//.test(referenceUrl) || !fields.length) invalid("inherit");
-    inherit = { presetKey: text(rule.presetKey, "inherit.presetKey"), fields, referenceUrl };
+    inherit = {
+      presetKey: text(rule.presetKey, "inherit.presetKey"),
+      fields,
+      referenceUrl,
+    };
   }
   const modelId = text(p.modelId, "modelId");
-  const family = p.family === undefined || p.family === null ? undefined : text(p.family, "family");
+  const family =
+    p.family === undefined || p.family === null ? undefined : text(p.family, "family");
   return {
     sourceRef: text(p.sourceRef, "sourceRef"),
     inherit,
@@ -405,7 +452,8 @@ function preset(raw: unknown, revision: string): PackPreset {
     series: text(p.series, "series"),
     modelId,
     displayName:
-      p.displayName == null || (typeof p.displayName === "string" && !p.displayName.trim())
+      p.displayName == null ||
+      (typeof p.displayName === "string" && !p.displayName.trim())
         ? modelId
         : text(p.displayName, "displayName"),
     checkedAt,
@@ -415,17 +463,26 @@ function preset(raw: unknown, revision: string): PackPreset {
     prices,
   };
 }
-const digest = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+const digest = (v: unknown) =>
+  createHash("sha256").update(JSON.stringify(v)).digest("hex");
 
-function renameKey(obj: Record<string, unknown>, oldKey: string, newKey: string): boolean {
+function renameKey(
+  obj: Record<string, unknown>,
+  oldKey: string,
+  newKey: string,
+): boolean {
   if (!Object.hasOwn(obj, oldKey) || Object.hasOwn(obj, newKey)) return false;
   obj[newKey] = obj[oldKey];
   delete obj[oldKey];
   return true;
 }
 
-export function migrateLegacyRateCardJson(raw: unknown): { card: unknown; changed: boolean } {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { card: raw, changed: false };
+export function migrateLegacyRateCardJson(raw: unknown): {
+  card: unknown;
+  changed: boolean;
+} {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return { card: raw, changed: false };
   const card = structuredClone(raw) as Record<string, unknown>;
   let changed = false;
   if (card.scope && typeof card.scope === "object" && !Array.isArray(card.scope)) {
@@ -455,13 +512,16 @@ export function migrateLegacyModelPackJson(
         if (renameKey(p, "vendorId", "vendor")) fileChanged = true;
         if (Array.isArray(p.capabilities)) {
           for (const capItem of p.capabilities) {
-            if (!capItem || typeof capItem !== "object" || Array.isArray(capItem)) continue;
+            if (!capItem || typeof capItem !== "object" || Array.isArray(capItem))
+              continue;
             const cap = capItem as Record<string, unknown>;
             if (renameKey(cap, "operationId", "operation")) fileChanged = true;
             if (Array.isArray(cap.ioProfiles)) {
               for (const ioItem of cap.ioProfiles) {
-                if (!ioItem || typeof ioItem !== "object" || Array.isArray(ioItem)) continue;
-                if (renameKey(ioItem as Record<string, unknown>, "id", "kind")) fileChanged = true;
+                if (!ioItem || typeof ioItem !== "object" || Array.isArray(ioItem))
+                  continue;
+                if (renameKey(ioItem as Record<string, unknown>, "id", "kind"))
+                  fileChanged = true;
               }
             }
           }
@@ -476,7 +536,7 @@ export function migrateLegacyModelPackJson(
       }
     }
     if (Array.isArray(f.rateCards)) {
-      f.rateCards = f.rateCards.map((cardItem) => {
+      f.rateCards = f.rateCards.map(cardItem => {
         const res = migrateLegacyRateCardJson(cardItem);
         if (res.changed) fileChanged = true;
         return res.card;
@@ -495,7 +555,7 @@ export function migrateLegacyModelPackJson(
     }
   }
   if (!changed) return null;
-  copy.manifest = (copy.files as Record<string, unknown>[]).map((f) => ({
+  copy.manifest = (copy.files as Record<string, unknown>[]).map(f => ({
     path: f.path,
     sha256: f.sha256,
   }));
@@ -508,7 +568,8 @@ export const packShardPathPattern = /^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.json$
 const iconKeyPattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export function validateModelPack(raw: unknown): ValidatedPack {
   const row = record(raw, ["schemaVersion", "revision", "files", "manifest"], "manifest");
-  if (Buffer.byteLength(JSON.stringify(row), "utf8") > maxModelPackBytes) invalid("预置包大小");
+  if (Buffer.byteLength(JSON.stringify(row), "utf8") > maxModelPackBytes)
+    invalid("预置包大小");
   if (row.schemaVersion !== 2) invalid("schemaVersion");
   const revision = text(row.revision, "revision", 128);
   const presets: PackPreset[] = [],
@@ -519,7 +580,7 @@ export function validateModelPack(raw: unknown): ValidatedPack {
   const declaredFamilyNames = new Map<string, string>();
   const filesWithDeclaredFamilies: { path: string; presets: PackPreset[] }[] = [];
   const files = unique(
-    list(row.files, "files", 128).map((raw) => {
+    list(row.files, "files", 128).map(raw => {
       const f = record(
         raw,
         ["path", "sha256", "presets", "families", "templates", "sources", "rateCards"],
@@ -528,11 +589,14 @@ export function validateModelPack(raw: unknown): ValidatedPack {
       const path = text(f.path, "path");
       if (!packShardPathPattern.test(path)) invalid("path");
       const data = list(f.presets, "presets", 2048);
-      const familyData = f.families === undefined ? undefined : list(f.families, "families", 128);
+      const familyData =
+        f.families === undefined ? undefined : list(f.families, "families", 128);
       const templateData =
           f.templates === undefined ? undefined : list(f.templates, "templates", 256),
-        sourceData = f.sources === undefined ? undefined : list(f.sources, "sources", 4096),
-        cardData = f.rateCards === undefined ? undefined : list(f.rateCards, "rateCards", 2048);
+        sourceData =
+          f.sources === undefined ? undefined : list(f.sources, "sources", 4096),
+        cardData =
+          f.rateCards === undefined ? undefined : list(f.rateCards, "rateCards", 2048);
       const contents = {
         presets: data,
         ...(familyData && { families: familyData }),
@@ -541,7 +605,7 @@ export function validateModelPack(raw: unknown): ValidatedPack {
         ...(cardData && { rateCards: cardData }),
       };
       if (f.sha256 !== digest(contents)) invalid(path + ".sha256");
-      const shardPresets = data.map((p) => preset(p, revision));
+      const shardPresets = data.map(p => preset(p, revision));
       presets.push(...shardPresets);
       if (familyData) {
         for (const item of familyData) {
@@ -556,7 +620,7 @@ export function validateModelPack(raw: unknown): ValidatedPack {
         }
         filesWithDeclaredFamilies.push({ path, presets: shardPresets });
       }
-      templates.push(...(templateData ?? []).map((t) => readTemplate(t, operations)));
+      templates.push(...(templateData ?? []).map(t => readTemplate(t, operations)));
       rates.push(...(cardData ?? []).map(parseRateCard));
       for (const raw of sourceData ?? []) {
         const source = record(raw, ["id", "url", "checkedAt"], "source");
@@ -574,41 +638,46 @@ export function validateModelPack(raw: unknown): ValidatedPack {
       }
       return { path, sha256: f.sha256 as string, ...contents };
     }),
-    (v) => v.path,
+    v => v.path,
     "path",
   );
   if (!files.length || presets.length > 8192) invalid("files");
-  unique(presets, (v) => v.key, "key");
-  unique(presets, (v) => JSON.stringify([v.vendor, v.modelId]), "modelId");
+  unique(presets, v => v.key, "key");
+  unique(presets, v => JSON.stringify([v.vendor, v.modelId]), "modelId");
   const manifest = unique(
-    list(row.manifest, "manifest", 128).map((raw) => {
+    list(row.manifest, "manifest", 128).map(raw => {
       const entry = record(raw, ["path", "sha256"], "manifest.file");
       const path = text(entry.path, "manifest.path"),
         sha256 = text(entry.sha256, "manifest.sha256");
-      if (!files.some((f) => f.path === path && f.sha256 === sha256))
+      if (!files.some(f => f.path === path && f.sha256 === sha256))
         return invalid("manifest." + path);
       return { path, sha256 };
     }),
-    (m) => m.path,
+    m => m.path,
     "manifest.path",
   );
   if (manifest.length !== files.length) invalid("manifest.files");
-  unique(templates, (t) => t.id, "template.id");
-  unique(rates, (r) => JSON.stringify([r.rateCardId, r.revision]), "rateCard.revision");
+  unique(templates, t => t.id, "template.id");
+  unique(rates, r => JSON.stringify([r.rateCardId, r.revision]), "rateCard.revision");
   for (const op of operations)
-    if (!templates.some((t) => t.id === op && t.operation === op))
+    if (!templates.some(t => t.id === op && t.operation === op))
       invalid("default template." + op);
   for (const item of presets) {
     const source = sources.get(item.sourceRef);
-    if (!source || source.url !== item.referenceUrl || source.checkedAt !== item.checkedAt)
+    if (
+      !source ||
+      source.url !== item.referenceUrl ||
+      source.checkedAt !== item.checkedAt
+    )
       invalid("sourceRef");
     for (const cap of item.capabilities) {
-      const template = templates.find((t) => t.id === cap.parameterTemplateRef);
-      if (!template || template.operation !== cap.operation) invalid("parameterTemplateRef");
+      const template = templates.find(t => t.id === cap.parameterTemplateRef);
+      if (!template || template.operation !== cap.operation)
+        invalid("parameterTemplateRef");
       checkParameterValues(template, cap.parameters);
       for (const ref of cap.rateCardRefs) {
         const card = rates.find(
-          (r) => r.rateCardId === ref.rateCardId && r.revision === ref.revision,
+          r => r.rateCardId === ref.rateCardId && r.revision === ref.revision,
         );
         if (
           !card?.scope ||
@@ -619,7 +688,7 @@ export function validateModelPack(raw: unknown): ValidatedPack {
       }
     }
     if (!item.inherit) continue;
-    const parent = presets.find((p) => p.key === item.inherit!.presetKey);
+    const parent = presets.find(p => p.key === item.inherit!.presetKey);
     if (
       !parent ||
       parent.key === item.key ||
@@ -630,7 +699,7 @@ export function validateModelPack(raw: unknown): ValidatedPack {
     )
       invalid("inherit.presetKey");
     for (const cap of item.capabilities) {
-      const base = parent.capabilities.find((c) => c.operation === cap.operation);
+      const base = parent.capabilities.find(c => c.operation === cap.operation);
       if (!base || JSON.stringify(base.ioProfiles) !== JSON.stringify(cap.ioProfiles))
         invalid("inherit.ioProfiles");
     }
@@ -656,12 +725,12 @@ export function validateModelPack(raw: unknown): ValidatedPack {
   return {
     document,
     presets,
-    byKey: new Map(presets.map((p) => [p.key, p])),
+    byKey: new Map(presets.map(p => [p.key, p])),
     byExactId,
     familyNames: names,
     familyIcons,
-    templates: new Map(templates.map((t) => [t.id, t])),
-    rates: new Map(rates.map((r) => [JSON.stringify([r.rateCardId, r.revision]), r])),
+    templates: new Map(templates.map(t => [t.id, t])),
+    rates: new Map(rates.map(r => [JSON.stringify([r.rateCardId, r.revision]), r])),
     digest: digest(document),
   };
 }
@@ -677,7 +746,7 @@ export function readModelPackDirectory(directory: URL): ModelPack {
   const row = record(manifest, ["schemaVersion", "revision", "files"], "manifest");
   if (row.schemaVersion !== 2) invalid("manifest.schemaVersion");
   const revision = text(row.revision, "revision", 128);
-  const manifestEntries = list(row.files, "manifest.files", 128).map((entry) => {
+  const manifestEntries = list(row.files, "manifest.files", 128).map(entry => {
     const e = record(entry, ["path", "sha256"], "manifest.file");
     const path = text(e.path, "path");
     // 读取前先限定分片相对路径(不允许 "." 段),阻断清单被篡改时的越界读取。
@@ -694,7 +763,7 @@ export function readModelPackDirectory(directory: URL): ModelPack {
       typeof raw !== "object" ||
       Array.isArray(raw) ||
       Object.keys(raw).some(
-        (k) => !["presets", "families", "templates", "sources", "rateCards"].includes(k),
+        k => !["presets", "families", "templates", "sources", "rateCards"].includes(k),
       )
     )
       return invalid(path);
@@ -718,12 +787,17 @@ export function readModelPackDirectory(directory: URL): ModelPack {
 export function bundledModelPack(): ValidatedPack {
   if (!cachedBundledPack) {
     cachedBundledPack = validateModelPack(
-      readModelPackDirectory(new URL("../../../resources/model-presets/", import.meta.url)),
+      readModelPackDirectory(
+        new URL("../../../resources/model-presets/", import.meta.url),
+      ),
     );
   }
   return cachedBundledPack;
 }
-export async function fetchPack(url: string, fetcher: typeof fetch): Promise<ValidatedPack> {
+export async function fetchPack(
+  url: string,
+  fetcher: typeof fetch,
+): Promise<ValidatedPack> {
   const target = new URL(url);
   if (
     target.username ||
@@ -731,7 +805,8 @@ export async function fetchPack(url: string, fetcher: typeof fetch): Promise<Val
     target.hash ||
     (target.protocol !== "https:" &&
       !(
-        target.protocol === "http:" && ["127.0.0.1", "[::1]", "localhost"].includes(target.hostname)
+        target.protocol === "http:" &&
+        ["127.0.0.1", "[::1]", "localhost"].includes(target.hostname)
       ))
   )
     invalid("更新地址");

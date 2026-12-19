@@ -118,7 +118,8 @@ export interface CatalogProtocolMeta {
   readonly source: ModelCatalogSourceKind;
   readonly family?: ProtocolFamily;
 }
-export interface CatalogProtocol<TRow = unknown, TData = unknown> extends CatalogProtocolMeta {
+export interface CatalogProtocol<TRow = unknown, TData = unknown>
+  extends CatalogProtocolMeta {
   readonly protocol: CatalogProtocolId;
   readonly maxBytes: number;
   readonly defaultTimeoutMs?: number;
@@ -152,11 +153,20 @@ export interface AsyncTaskProtocol extends OperationProtocol {
   status(response: unknown): TaskStatus;
   resultTarget(id: string, status: unknown): NativeTarget;
 }
-export type OperationImplementation = JsonSyncProtocol | MediaProtocol | AsyncTaskProtocol;
+export type OperationImplementation =
+  | JsonSyncProtocol
+  | MediaProtocol
+  | AsyncTaskProtocol;
 export interface ProtocolFeatureMap {
-  readonly "json-sync": { readonly key: EndpointProtocol; readonly entry: JsonSyncProtocol };
+  readonly "json-sync": {
+    readonly key: EndpointProtocol;
+    readonly entry: JsonSyncProtocol;
+  };
   readonly media: { readonly key: EndpointProtocol; readonly entry: MediaProtocol };
-  readonly "async-task": { readonly key: EndpointProtocol; readonly entry: AsyncTaskProtocol };
+  readonly "async-task": {
+    readonly key: EndpointProtocol;
+    readonly entry: AsyncTaskProtocol;
+  };
   readonly chat: { readonly key: EndpointProtocol; readonly entry: NativeChatEntry };
   readonly catalog: { readonly key: CatalogProtocolId; readonly entry: CatalogProtocol };
 }

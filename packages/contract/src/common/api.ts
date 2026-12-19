@@ -40,7 +40,11 @@ export function apiOperation<TInput, TOutput>(
   path: string | ((input: TInput) => string),
   options: Omit<ApiOperation<TInput, TOutput>, "method" | "path"> = {},
 ): ApiOperation<TInput, TOutput> {
-  return Object.freeze({ method, path: typeof path === "string" ? () => path : path, ...options });
+  return Object.freeze({
+    method,
+    path: typeof path === "string" ? () => path : path,
+    ...options,
+  });
 }
 
 type WithContext<T> = T & CommandContext;
@@ -59,7 +63,7 @@ const contextBody = (input: CommandContext): CommandContext => ({
 export const providerOperations = {
   getConnection: apiOperation<{ accountId: string }, PublicConnection>(
     "GET",
-    (input) => `/api/v1/accounts/${accountPath(input)}/connection`,
+    input => `/api/v1/accounts/${accountPath(input)}/connection`,
   ),
   createConnection: apiOperation<WithContext<CreateConnectionRequest>, PublicConnection>(
     "POST",
@@ -68,21 +72,25 @@ export const providerOperations = {
   ),
   editConnection: apiOperation<AccountCommand & EditConnectionRequest, PublicConnection>(
     "POST",
-    (input) => `/api/v1/accounts/${accountPath(input)}/connection/edit`,
+    input => `/api/v1/accounts/${accountPath(input)}/connection/edit`,
     { body: ({ accountId: _, ...input }) => input },
   ),
-  getSnapshot: apiOperation<void, ProviderManagementSnapshot>("GET", "/api/v1/providers", {
-    parseOutput: (value) => {
-      if (
-        !value ||
-        typeof value !== "object" ||
-        (value as { schemaVersion?: unknown }).schemaVersion !== COMMON_SCHEMA_VERSION
-      )
-        throw new ContractValidationError("服务通信协议版本不一致");
-      validateSnapshotProviderIconKeys((value as { providers?: unknown }).providers);
-      return value as ProviderManagementSnapshot;
+  getSnapshot: apiOperation<void, ProviderManagementSnapshot>(
+    "GET",
+    "/api/v1/providers",
+    {
+      parseOutput: value => {
+        if (
+          !value ||
+          typeof value !== "object" ||
+          (value as { schemaVersion?: unknown }).schemaVersion !== COMMON_SCHEMA_VERSION
+        )
+          throw new ContractValidationError("服务通信协议版本不一致");
+        validateSnapshotProviderIconKeys((value as { providers?: unknown }).providers);
+        return value as ProviderManagementSnapshot;
+      },
     },
-  }),
+  ),
   startAuth: apiOperation<WithContext<StartAuthRequest>, AuthStartResult>(
     "POST",
     "/api/v1/auth/sessions/start",
@@ -90,36 +98,37 @@ export const providerOperations = {
   ),
   getAuthSession: apiOperation<{ sessionId: string }, PublicAuthSession>(
     "GET",
-    (input) => `/api/v1/auth/sessions/${sessionPath(input)}`,
+    input => `/api/v1/auth/sessions/${sessionPath(input)}`,
   ),
   finishAuth: apiOperation<SessionCommand, PublicAccount>(
     "POST",
-    (input) => `/api/v1/auth/sessions/${sessionPath(input)}/finish`,
+    input => `/api/v1/auth/sessions/${sessionPath(input)}/finish`,
     { body: contextBody },
   ),
   cancelAuth: apiOperation<SessionCommand, void>(
     "POST",
-    (input) => `/api/v1/auth/sessions/${sessionPath(input)}/cancel`,
+    input => `/api/v1/auth/sessions/${sessionPath(input)}/cancel`,
     { body: contextBody, voidResult: true },
   ),
-  setAccountEnabled: apiOperation<WithContext<{ accountId: string; enabled: boolean }>, void>(
-    "POST",
-    (input) => `/api/v1/accounts/${accountPath(input)}/set-enabled`,
-    { body: (input) => ({ ...contextBody(input), enabled: input.enabled }), voidResult: true },
-  ),
-  renameAccount: apiOperation<WithContext<{ accountId: string; displayName: string }>, void>(
-    "POST",
-    (input) => `/api/v1/accounts/${accountPath(input)}/rename`,
-    {
-      body: (input) => ({ ...contextBody(input), displayName: input.displayName }),
-      voidResult: true,
-    },
-  ),
+  setAccountEnabled: apiOperation<
+    WithContext<{ accountId: string; enabled: boolean }>,
+    void
+  >("POST", input => `/api/v1/accounts/${accountPath(input)}/set-enabled`, {
+    body: input => ({ ...contextBody(input), enabled: input.enabled }),
+    voidResult: true,
+  }),
+  renameAccount: apiOperation<
+    WithContext<{ accountId: string; displayName: string }>,
+    void
+  >("POST", input => `/api/v1/accounts/${accountPath(input)}/rename`, {
+    body: input => ({ ...contextBody(input), displayName: input.displayName }),
+    voidResult: true,
+  }),
   deleteAccount: apiOperation<AccountCommand & { expectedRecordRevision: string }, void>(
     "POST",
-    (input) => `/api/v1/accounts/${accountPath(input)}/delete`,
+    input => `/api/v1/accounts/${accountPath(input)}/delete`,
     {
-      body: (input) => ({
+      body: input => ({
         ...contextBody(input),
         expectedRecordRevision: input.expectedRecordRevision,
       }),
@@ -128,7 +137,7 @@ export const providerOperations = {
   ),
   refreshCredentials: apiOperation<AccountCommand, CredentialRefreshOutcomeDto>(
     "POST",
-    (input) => `/api/v1/accounts/${accountPath(input)}/refresh-credentials`,
+    input => `/api/v1/accounts/${accountPath(input)}/refresh-credentials`,
     { body: contextBody },
   ),
 } as const;
@@ -142,7 +151,10 @@ const credentialVoid = (path: string, timeoutMs?: number) =>
     voidResult: true,
   });
 export const credentialOperations = {
-  getStatus: apiOperation<void, CredentialManagementStatus>("GET", `${credentialPath}/status`),
+  getStatus: apiOperation<void, CredentialManagementStatus>(
+    "GET",
+    `${credentialPath}/status`,
+  ),
   selectDirectory: apiOperation<CredentialCommandContext, string | null>(
     "POST",
     `${credentialPath}/select-directory`,
@@ -184,11 +196,10 @@ export const credentialOperations = {
     CredentialCommandContext & { vaultDirectory: string },
     CredentialExportDelivery
   >("POST", `${credentialPath}/export/restart`, { body }),
-  enableShared: apiOperation<CredentialCommandContext & { confirmationId?: string }, void>(
-    "POST",
-    `${credentialPath}/enable-shared`,
-    { body, voidResult: true },
-  ),
+  enableShared: apiOperation<
+    CredentialCommandContext & { confirmationId?: string },
+    void
+  >("POST", `${credentialPath}/enable-shared`, { body, voidResult: true }),
   switchToPrivate: credentialVoid("switch-to-private"),
   relocate: apiOperation<CredentialCommandContext & { vaultDirectory: string }, void>(
     "POST",
@@ -239,22 +250,26 @@ export function commonEventChannel(
         stamp?.scope === scope ||
         event.scope === scope ||
         (Array.isArray(event.stamps) &&
-          event.stamps.some((value) => record(value)?.scope === scope))
+          event.stamps.some(value => record(value)?.scope === scope))
       );
     },
     parse(value, resync) {
       const event = record(value)!;
       const stamp = (record(event.stamp) ??
         (Array.isArray(event.stamps)
-          ? event.stamps.map(record).find((item) => item?.scope === scope)
+          ? event.stamps.map(record).find(item => item?.scope === scope)
           : null))!;
       return {
         schemaVersion:
-          typeof event.schemaVersion === "number" ? event.schemaVersion : COMMON_SCHEMA_VERSION,
+          typeof event.schemaVersion === "number"
+            ? event.schemaVersion
+            : COMMON_SCHEMA_VERSION,
         instanceId: String(stamp?.instanceId ?? event.instanceId ?? ""),
         revision: Number(stamp?.revision ?? event.revision ?? 0),
         occurredAt:
-          typeof event.occurredAt === "string" ? event.occurredAt : new Date().toISOString(),
+          typeof event.occurredAt === "string"
+            ? event.occurredAt
+            : new Date().toISOString(),
         reasons: Array.isArray(event.reasons)
           ? event.reasons.filter((item): item is string => typeof item === "string")
           : [],
@@ -287,28 +302,41 @@ export const appearanceOperations = {
 } as const;
 
 export const hostOperations = {
-  getCapabilities: apiOperation<void, HostCapabilities>("GET", "/api/v1/host/capabilities"),
-  showWindow: apiOperation<void, void>("POST", "/api/v1/host/window/show", { voidResult: true }),
-  acknowledge: apiOperation<{ notificationId: string; status: NotificationDeliveryStatus }, void>(
+  getCapabilities: apiOperation<void, HostCapabilities>(
+    "GET",
+    "/api/v1/host/capabilities",
+  ),
+  showWindow: apiOperation<void, void>("POST", "/api/v1/host/window/show", {
+    voidResult: true,
+  }),
+  acknowledge: apiOperation<
+    { notificationId: string; status: NotificationDeliveryStatus },
+    void
+  >(
     "POST",
-    (input) => `/api/v1/notifications/${encodeURIComponent(input.notificationId)}/acknowledge`,
-    { body: (input) => ({ status: input.status }), voidResult: true },
+    input =>
+      `/api/v1/notifications/${encodeURIComponent(input.notificationId)}/acknowledge`,
+    { body: input => ({ status: input.status }), voidResult: true },
   ),
 } as const;
 
 export const notificationEventChannel: EventChannel<NotificationRequest> = {
   type: "notification",
-  accepts: (value) => !!record(value) && typeof record(value)?.notificationId === "string",
-  parse: (value) => value as NotificationRequest,
+  accepts: value => !!record(value) && typeof record(value)?.notificationId === "string",
+  parse: value => value as NotificationRequest,
 };
 
 export const startupUpgradeOperations = {
   getStatus: apiOperation<void, StartupUpgradeStatus>("GET", "/api/v1/startup/upgrade", {
     parseOutput: parseStartupUpgradeStatus,
   }),
-  retry: apiOperation<void, StartupUpgradeStatus>("POST", "/api/v1/startup/upgrade/retry", {
-    parseOutput: parseStartupUpgradeStatus,
-  }),
+  retry: apiOperation<void, StartupUpgradeStatus>(
+    "POST",
+    "/api/v1/startup/upgrade/retry",
+    {
+      parseOutput: parseStartupUpgradeStatus,
+    },
+  ),
   exit: apiOperation<void, void>("POST", "/api/v1/startup/exit", {
     voidResult: true,
   }),
@@ -316,9 +344,9 @@ export const startupUpgradeOperations = {
 
 export const startupUpgradeEventChannel: EventChannel<StartupUpgradeStatus> = {
   type: "startup-upgrade",
-  accepts: (value) => {
+  accepts: value => {
     const event = record(value);
     return !!event && isStartupUpgradePhase(event.phase);
   },
-  parse: (value) => parseStartupUpgradeStatus(value),
+  parse: value => parseStartupUpgradeStatus(value),
 };

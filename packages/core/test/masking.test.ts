@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { maskApiKey, preserveCustomDisplayName, resolveAccountDisplay } from "../src/masking.js";
+import {
+  maskApiKey,
+  preserveCustomDisplayName,
+  resolveAccountDisplay,
+} from "../src/masking.js";
 
 describe("maskApiKey", () => {
   it("preserves single and multi-segment prefixes (<=4 alnum chars between separators) and keeps 2 start/end chars of body", () => {

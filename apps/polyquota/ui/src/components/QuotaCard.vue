@@ -53,7 +53,7 @@ const showResetCredits = ref(false);
 // 首次收到用量时只展开第一组，后续刷新保留用户选择。
 watch(
   () => props.usage,
-  (usage) => {
+  usage => {
     if (autoCollapseSettled.value || !usage) return;
     autoCollapseSettled.value = true;
     for (const group of usage.groups.slice(1)) collapsed.add(group.key);
@@ -63,12 +63,18 @@ watch(
 const presentation = computed(() => accountPresentation(props.account, props.providers));
 const accountSubtitle = computed(() => {
   const display = resolveAccountDisplay(props.account, false);
-  return display.secondary ? `${display.primary} · ${display.secondary}` : display.primary;
+  return display.secondary
+    ? `${display.primary} · ${display.secondary}`
+    : display.primary;
 });
-const cardTone = computed(() => remainingTone(props.usage?.overallRemainingPercentage ?? null));
+const cardTone = computed(() =>
+  remainingTone(props.usage?.overallRemainingPercentage ?? null),
+);
 // 档位缺失（有窗口但上游停报等级）时以"无档位"占位展示，避免标签无声消失。
 const planMissing = computed(() => isMissingPlan(props.usage));
-const planName = computed(() => planTagLabel(props.usage) ?? (planMissing.value ? "无档位" : null));
+const planName = computed(
+  () => planTagLabel(props.usage) ?? (planMissing.value ? "无档位" : null),
+);
 const planUnrecognized = computed(() => isUnrecognizedPlan(props.usage));
 // 未识别与缺失同属"目录未命中、倍率按默认档估算"，共用虚线问号提示。
 const planUnmatched = computed(() => planUnrecognized.value || planMissing.value);
@@ -81,15 +87,19 @@ const resetCreditsCount = computed(() => {
     ? credits.items.length
     : credits.totals.reduce((sum, total) => sum + total.total, 0);
 });
-const hasExtras = computed(() => Boolean(resetCredits.value || props.usage?.extras.length));
+const hasExtras = computed(() =>
+  Boolean(resetCredits.value || props.usage?.extras.length),
+);
 // 已连接但订阅不含任何可展示的额度窗口（如 Kimi Code 的 Free / Go）。
 const hasQuotas = computed(() =>
-  Boolean(props.usage?.groups.some((group) => group.quotas.length > 0)),
+  Boolean(props.usage?.groups.some(group => group.quotas.length > 0)),
 );
-const fetchedAt = computed(() => (props.usage ? shortTimeLabel(props.usage.fetchedAt) : null));
+const fetchedAt = computed(() =>
+  props.usage ? shortTimeLabel(props.usage.fetchedAt) : null,
+);
 
 function groupRemainingPercentage(group: UsageQuotaGroup): number | null {
-  const percentages = group.quotas.flatMap((quota) => {
+  const percentages = group.quotas.flatMap(quota => {
     if (quota.unlimited) return [100];
     return quota.remainingPercentage === null ? [] : [quota.remainingPercentage];
   });
@@ -138,8 +148,7 @@ function useAggregateResetCredit(type: string | null): void {
 <template>
   <article
     class="quota-card"
-    :class="[`card-tone-${cardTone}`, { 'is-disabled': !account.enabled }]"
-  >
+    :class="[`card-tone-${cardTone}`, { 'is-disabled': !account.enabled }]">
     <header class="quota-card-head">
       <ProviderMark :name="presentation.name" :icon="presentation.icon" />
       <div class="provider-identity">
@@ -160,15 +169,13 @@ function useAggregateResetCredit(type: string | null): void {
                   ? '上游未返回会员等级：聚合评分按默认倍率估算'
                   : '查看订阅档位解析明细'
             "
-            @click="togglePlanPopover"
-          >
+            @click="togglePlanPopover">
             {{ planName }}<span v-if="planUnmatched" class="plan-tag-mark">?</span>
           </button>
           <span
             v-if="planLegacy"
             class="plan-tag plan-tag-legacy"
-            title="旧版套餐：供应商改版后仍可使用的存量档位"
-          >
+            title="旧版套餐：供应商改版后仍可使用的存量档位">
             旧版
           </span>
         </div>
@@ -179,8 +186,7 @@ function useAggregateResetCredit(type: string | null): void {
           type="checkbox"
           :checked="account.enabled"
           :disabled="busy"
-          @change="$emit('toggle')"
-        />
+          @change="$emit('toggle')" />
         <span class="switch" aria-hidden="true" />
         <span class="switch-label">{{ account.enabled ? "已启用" : "已停用" }}</span>
       </label>
@@ -192,8 +198,7 @@ function useAggregateResetCredit(type: string | null): void {
         :account="account"
         :usage="usage"
         :anchor-el="planTagButton"
-        @close="planPopoverOpen = false"
-      />
+        @close="planPopoverOpen = false" />
     </Teleport>
 
     <div v-if="usage" class="quota-card-body">
@@ -202,23 +207,20 @@ function useAggregateResetCredit(type: string | null): void {
         <CollapsiblePanel
           v-if="groupLabel(group)"
           variant="plain"
-          :open="!collapsed.has(group.key)"
-        >
+          :open="!collapsed.has(group.key)">
           <template #header="{ open, panelId }">
             <button
               class="group-toggle"
               type="button"
               :aria-expanded="open"
               :aria-controls="panelId"
-              @click="toggleGroup(group.key)"
-            >
+              @click="toggleGroup(group.key)">
               <ChevronIcon :collapsed="!open" />
               <span class="group-title">{{ groupLabel(group) }}</span>
               <span
                 v-if="!open"
                 class="group-summary"
-                :class="`text-${remainingTone(groupRemainingPercentage(group))}`"
-              >
+                :class="`text-${remainingTone(groupRemainingPercentage(group))}`">
                 {{ groupRemainingLabel(group) }}
               </span>
             </button>
@@ -237,8 +239,7 @@ function useAggregateResetCredit(type: string | null): void {
           v-if="resetCredits"
           class="extra-button"
           type="button"
-          @click="showResetCredits = true"
-        >
+          @click="showResetCredits = true">
           <span class="inline-icon-label">
             <AppIcon name="rotate-ccw" :size="13" /> 重置额度
             <strong class="extra-value">{{ resetCreditsCount }}</strong>
@@ -252,8 +253,7 @@ function useAggregateResetCredit(type: string | null): void {
           :key="extra.key"
           class="extra-button"
           type="button"
-          @click="selectedExtra = extra"
-        >
+          @click="selectedExtra = extra">
           <span class="inline-icon-label">
             <AppIcon name="sparkles" :size="13" /> {{ extraLabel(extra) }}
             <strong class="extra-value">{{ extra.value }}</strong>
@@ -278,20 +278,27 @@ function useAggregateResetCredit(type: string | null): void {
         icon="refresh"
         :icon-size="13"
         :disabled="busy || !account.enabled"
-        @click="$emit('refresh')"
-      >
+        @click="$emit('refresh')">
         刷新
       </ActionButton>
     </footer>
 
     <div v-if="selectedExtra" class="modal-backdrop" @click.self="selectedExtra = null">
-      <section class="detail-modal" role="dialog" aria-modal="true" aria-label="附加信息详情">
+      <section
+        class="detail-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="附加信息详情">
         <header>
           <div>
             <h2>{{ extraLabel(selectedExtra) }}</h2>
             <p>{{ presentation.name }}</p>
           </div>
-          <button class="icon-button" type="button" aria-label="关闭" @click="selectedExtra = null">
+          <button
+            class="icon-button"
+            type="button"
+            aria-label="关闭"
+            @click="selectedExtra = null">
             <AppIcon name="close" :size="16" />
           </button>
         </header>
@@ -309,7 +316,9 @@ function useAggregateResetCredit(type: string | null): void {
           </li>
         </ul>
         <footer>
-          <ActionButton variant="outline" @click="selectedExtra = null">关闭</ActionButton>
+          <ActionButton variant="outline" @click="selectedExtra = null"
+            >关闭</ActionButton
+          >
           <a
             v-if="presentation.websiteUrl"
             class="primary-action"
@@ -325,9 +334,12 @@ function useAggregateResetCredit(type: string | null): void {
     <div
       v-if="showResetCredits && resetCredits"
       class="modal-backdrop"
-      @click.self="showResetCredits = false"
-    >
-      <section class="detail-modal" role="dialog" aria-modal="true" aria-label="重置额度详情">
+      @click.self="showResetCredits = false">
+      <section
+        class="detail-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="重置额度详情">
         <header>
           <div>
             <h2>重置额度</h2>
@@ -337,8 +349,7 @@ function useAggregateResetCredit(type: string | null): void {
             class="icon-button"
             type="button"
             aria-label="关闭"
-            @click="showResetCredits = false"
-          >
+            @click="showResetCredits = false">
             <AppIcon name="close" :size="16" />
           </button>
         </header>
@@ -347,8 +358,7 @@ function useAggregateResetCredit(type: string | null): void {
         </div>
         <ul
           v-if="resetCredits.kind === 'itemized' && resetCredits.items.length"
-          class="credit-items"
-        >
+          class="credit-items">
           <li v-for="item in resetCredits.items" :key="item.id">
             <div class="credit-item-details">
               <span>{{ resetCreditTypeLabel(item.type) }}</span>
@@ -361,20 +371,20 @@ function useAggregateResetCredit(type: string | null): void {
               variant="accent"
               size="sm"
               :disabled="busy || !account.enabled"
-              @click="useResetCreditItem(item)"
-            >
+              @click="useResetCreditItem(item)">
               使用
             </ActionButton>
           </li>
         </ul>
         <ul
           v-else-if="resetCredits.kind === 'aggregate' && resetCredits.totals.length"
-          class="credit-items"
-        >
+          class="credit-items">
           <li v-for="total in resetCredits.totals" :key="total.type">
             <div class="credit-item-details">
               <span>{{
-                resetCredits.totals.length === 1 ? "可用次数" : resetCreditTypeLabel(total.type)
+                resetCredits.totals.length === 1
+                  ? "可用次数"
+                  : resetCreditTypeLabel(total.type)
               }}</span>
               <strong>{{ total.total }} 次</strong>
             </div>
@@ -383,8 +393,11 @@ function useAggregateResetCredit(type: string | null): void {
               variant="accent"
               size="sm"
               :disabled="busy || !account.enabled || total.total <= 0"
-              @click="useAggregateResetCredit(resetCredits.totals.length === 1 ? null : total.type)"
-            >
+              @click="
+                useAggregateResetCredit(
+                  resetCredits.totals.length === 1 ? null : total.type,
+                )
+              ">
               使用
             </ActionButton>
           </li>
@@ -392,7 +405,9 @@ function useAggregateResetCredit(type: string | null): void {
         <p v-else class="detail-note">当前没有可用的重置额度。</p>
         <p class="detail-note">使用后会重新读取供应商用量，剩余次数以上游为准。</p>
         <footer>
-          <ActionButton variant="outline" @click="showResetCredits = false">关闭</ActionButton>
+          <ActionButton variant="outline" @click="showResetCredits = false"
+            >关闭</ActionButton
+          >
           <a
             v-if="presentation.websiteUrl"
             class="primary-action"

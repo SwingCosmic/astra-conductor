@@ -1,6 +1,10 @@
 import { AppError } from "../../errors.js";
 import type { Account, AuthMethod } from "../../models.js";
-import type { AuthFlowStart, AuthStartOptions, ProviderAuthFlow } from "../../auth/types.js";
+import type {
+  AuthFlowStart,
+  AuthStartOptions,
+  ProviderAuthFlow,
+} from "../../auth/types.js";
 import type {
   CopilotAccountProvisioner,
   CopilotAdapter,
@@ -8,7 +12,10 @@ import type {
 } from "./adapter.js";
 
 interface CopilotAuthFlowDeps {
-  adapter: Pick<CopilotAdapter, "requestDeviceAuthorization" | "finishDeviceAuthorization">;
+  adapter: Pick<
+    CopilotAdapter,
+    "requestDeviceAuthorization" | "finishDeviceAuthorization"
+  >;
   provisioner: Pick<CopilotAccountProvisioner, "save">;
 }
 
@@ -28,7 +35,7 @@ export function createCopilotAuthFlow(deps: CopilotAuthFlowDeps): ProviderAuthFl
       finish: () =>
         deps.adapter
           .finishDeviceAuthorization(authorization, controller.signal)
-          .then((provisioning) => {
+          .then(provisioning => {
             controller.signal.throwIfAborted();
             return deps.provisioner.save(provisioning);
           }),

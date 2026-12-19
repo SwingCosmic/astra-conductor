@@ -30,7 +30,7 @@ function parseHexRgb(hex: string): [number, number, number] {
 }
 
 function relativeLuminance(hex: string): number {
-  const [r, g, b] = parseHexRgb(hex).map((channel) => {
+  const [r, g, b] = parseHexRgb(hex).map(channel => {
     const srgb = channel / 255;
     return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
   });
@@ -46,7 +46,7 @@ function contrastRatio(fg: string, bg: string): number {
 describe("modality & model-type icons and semantic tokens", () => {
   it("registers all 8 modality icons and 5 model-type/unverified icons with valid SVG geometry", () => {
     const expectedIcons = [
-      ...MODALITY_ORDER.map((key) => MODALITY_META[key].icon),
+      ...MODALITY_ORDER.map(key => MODALITY_META[key].icon),
       "mic",
       "music",
       "image-search",
@@ -69,10 +69,10 @@ describe("modality & model-type icons and semantic tokens", () => {
   it("declares WCAG 2.1 AA auxiliary color tokens for both light and dark schemes", () => {
     const css = readFileSync(tokensPath, "utf8");
     const bySelector: Record<string, Record<string, string>> = {};
-    postcss.parse(css).walkRules((rule) => {
+    postcss.parse(css).walkRules(rule => {
       for (const selector of rule.selectors) {
         bySelector[selector] ??= {};
-        rule.walkDecls((decl) => {
+        rule.walkDecls(decl => {
           bySelector[selector]![decl.prop] = decl.value;
         });
       }
@@ -101,9 +101,10 @@ describe("modality & model-type icons and semantic tokens", () => {
         expect(fg, `${selector} --aux-${color}-fg`).toMatch(/^#[0-9a-fA-F]{6}$/);
         expect(bg, `${selector} --aux-${color}-bg`).toMatch(/^#[0-9a-fA-F]{6}$/);
         expect(border, `${selector} --aux-${color}-border`).toMatch(/^#[0-9a-fA-F]{6}$/);
-        expect(contrastRatio(fg!, bg!), `${selector} ${color} fg vs bg`).toBeGreaterThanOrEqual(
-          4.5,
-        );
+        expect(
+          contrastRatio(fg!, bg!),
+          `${selector} ${color} fg vs bg`,
+        ).toBeGreaterThanOrEqual(4.5);
         expect(
           contrastRatio(fg!, surface),
           `${selector} ${color} fg vs surface`,
@@ -150,7 +151,7 @@ describe("modality & model-type icons and semantic tokens", () => {
     const wrapper = mount(ModalityIcons, {
       props: { side: "input", inputs: ["text"], editable: true },
     });
-    const positions = () => wrapper.findAll(".modality-badge").map((b) => b.element);
+    const positions = () => wrapper.findAll(".modality-badge").map(b => b.element);
     const original = positions();
     await wrapper.setProps({ inputs: ["audio", "text"] });
     positions().forEach((el, i) => expect(el).toBe(original[i]));

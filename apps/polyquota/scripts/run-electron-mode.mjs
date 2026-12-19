@@ -30,7 +30,11 @@ const env = {
   ...(mode === "desktop-smoke"
     ? {
         POLYQUOTA_DESKTOP_SMOKE: "1",
-        POLYQUOTA_DESKTOP_SMOKE_SCRIPT: path.join(polyquotaRoot, "test", "desktop-smoke.js"),
+        POLYQUOTA_DESKTOP_SMOKE_SCRIPT: path.join(
+          polyquotaRoot,
+          "test",
+          "desktop-smoke.js",
+        ),
       }
     : {}),
   ...(temporaryUserData ? { POLYQUOTA_USER_DATA: temporaryUserData } : {}),
@@ -53,11 +57,11 @@ function waitForExit(child) {
       return;
     }
     const timeout = mode === "dev" ? undefined : setTimeout(() => child.kill(), 60_000);
-    child.once("error", (error) => {
+    child.once("error", error => {
       clearTimeout(timeout);
       reject(error);
     });
-    child.once("exit", (exitCode) => {
+    child.once("exit", exitCode => {
       clearTimeout(timeout);
       resolve(exitCode ?? 1);
     });
@@ -94,14 +98,14 @@ async function runDevelopmentSupervisor() {
   function launchElectron() {
     const child = spawnElectron(true);
     electronChild = child;
-    child.once("exit", (exitCode) => {
+    child.once("exit", exitCode => {
       if (electronChild === child) electronChild = null;
       if (expectedExit || stopping) return;
       stopping = true;
       sourceWatcher.close();
       process.exitCode = exitCode ?? 1;
     });
-    child.once("error", (error) => {
+    child.once("error", error => {
       console.error("Unable to start Electron", error);
       if (electronChild === child) electronChild = null;
       stopping = true;
@@ -114,7 +118,8 @@ async function runDevelopmentSupervisor() {
     const child = electronChild;
     if (!child || child.exitCode !== null) return;
     expectedExit = true;
-    if (!child.connected) throw new Error("Electron development IPC channel is unavailable");
+    if (!child.connected)
+      throw new Error("Electron development IPC channel is unavailable");
     child.send({ type: "polyquota:dev-restart" });
     await waitForExit(child);
     expectedExit = false;
@@ -164,7 +169,7 @@ async function runDevelopmentSupervisor() {
     process.exitCode = exitCode;
   }
 
-  sourceWatcher.once("error", (error) => {
+  sourceWatcher.once("error", error => {
     console.error("Electron source watcher failed", error);
     void stopSupervisor(1);
   });

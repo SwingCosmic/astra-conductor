@@ -27,12 +27,12 @@ function run(args, extraEnv = {}) {
 
 async function stopAll() {
   await Promise.all(
-    children.map(async (child) => {
+    children.map(async child => {
       if (child.exitCode !== null || !child.pid) {
         return;
       }
       if (process.platform === "win32") {
-        await new Promise((resolve) => {
+        await new Promise(resolve => {
           const killer = spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
             windowsHide: true,
             stdio: "ignore",
@@ -80,8 +80,8 @@ function assertPortAvailable(host, targetPort) {
 }
 
 function exitCode(child) {
-  return new Promise((resolve) => {
-    child.once("exit", (code) => resolve(code ?? 1));
+  return new Promise(resolve => {
+    child.once("exit", code => resolve(code ?? 1));
   });
 }
 
@@ -110,7 +110,9 @@ if (contractBuildCode !== 0) {
   process.exit();
 }
 
-const coreBuildCode = await exitCode(run(["--filter", "@astra-conductor/core", "run", "build"]));
+const coreBuildCode = await exitCode(
+  run(["--filter", "@astra-conductor/core", "run", "build"]),
+);
 if (coreBuildCode !== 0) {
   await stopAll();
   process.exitCode = coreBuildCode;
@@ -133,7 +135,7 @@ const vite = run([
   "--strictPort",
 ]);
 
-vite.once("exit", (code) => {
+vite.once("exit", code => {
   if (rendererReady && !stopping) {
     console.error(`vite exited with code ${code ?? 1}`);
     void stopAll().then(() => {
@@ -145,7 +147,7 @@ vite.once("exit", (code) => {
 try {
   await Promise.race([
     waitForPort("127.0.0.1", port),
-    exitCode(vite).then((code) => {
+    exitCode(vite).then(code => {
       throw new Error(`vite exited early with code ${code}`);
     }),
   ]);
@@ -172,7 +174,7 @@ const electron = run(["--filter", "@astra-conductor/polyquota", "run", "dev:elec
   POLYQUOTA_DEV_SERVER: `http://127.0.0.1:${port}`,
 });
 
-electron.once("exit", (code) => {
+electron.once("exit", code => {
   stopping = true;
   void stopAll().then(() => {
     process.exitCode = code ?? 0;

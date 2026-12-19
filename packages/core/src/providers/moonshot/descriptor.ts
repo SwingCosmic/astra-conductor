@@ -23,7 +23,8 @@ export const KIMI_CLI_IDENTITY_OPTION: ProviderAuthOptionDescriptor = {
 // 按 legacy 保留、倍率按价格阶梯预估。空 plan 在 UI 以”无档位?”可见提示
 // （isMissingPlan），数据层不合成档位标识。沿革见
 // docs/common/core/tier-drift-log/2026-12-17-kimicode.md。
-const KIMI_MEMBERSHIP_PRICING_URL = "https://www.kimi.com/help/membership/membership-pricing";
+const KIMI_MEMBERSHIP_PRICING_URL =
+  "https://www.kimi.com/help/membership/membership-pricing";
 const kimiPlanVerifiedAt = "2026-12-03";
 const kimiCodePlans: ProviderDescriptor["offerings"][number]["plans"] = [
   {
@@ -135,7 +136,11 @@ export const moonshotDescriptor: ProviderDescriptor = {
       iconKey: "kimi",
       authMethods: [
         { method: "api-key", interaction: "secret-form" },
-        { method: "device-code", interaction: "device-code", options: [KIMI_CLI_IDENTITY_OPTION] },
+        {
+          method: "device-code",
+          interaction: "device-code",
+          options: [KIMI_CLI_IDENTITY_OPTION],
+        },
       ],
       plans: kimiCodePlans,
     },
@@ -148,7 +153,11 @@ export const moonshotDescriptor: ProviderDescriptor = {
       iconKey: "kimi",
       authMethods: [
         { method: "api-key", interaction: "secret-form" },
-        { method: "device-code", interaction: "device-code", options: [KIMI_CLI_IDENTITY_OPTION] },
+        {
+          method: "device-code",
+          interaction: "device-code",
+          options: [KIMI_CLI_IDENTITY_OPTION],
+        },
       ],
       plans: kimiCodePlans,
     },
@@ -163,7 +172,9 @@ export const moonshotDescriptor: ProviderDescriptor = {
       supportsSubscriptionUsage: false,
       connectionKind: "editable-routes",
       routeConfig: kimiApiKeyRouteConfig,
-      authMethods: [{ method: "api-key", interaction: "secret-form", sourceLabel: "API Key" }],
+      authMethods: [
+        { method: "api-key", interaction: "secret-form", sourceLabel: "API Key" },
+      ],
       plans: [],
     },
   ],

@@ -116,10 +116,10 @@ export const modelTypeDescriptors: readonly ModelTypeDescriptor[] = [
   },
 ];
 
-const typeByOperation = new Map(modelTypeDescriptors.map((item) => [item.operation, item]));
+const typeByOperation = new Map(modelTypeDescriptors.map(item => [item.operation, item]));
 
 export function modelTypeDescriptor(modelType: ModelType): ModelTypeDescriptor {
-  const found = modelTypeDescriptors.find((item) => item.modelType === modelType);
+  const found = modelTypeDescriptors.find(item => item.modelType === modelType);
   if (!found) throw Error("Unknown model type");
   return found;
 }
@@ -185,57 +185,61 @@ export interface ProtocolFamilyDescriptor {
   supportsCatalog: boolean;
   defaultProtocol?: EndpointProtocol;
 }
-export const protocolFamilyDescriptors: Record<ProtocolFamily, ProtocolFamilyDescriptor> = {
-  openai: {
-    family: "openai",
-    label: "OpenAI 协议族",
-    nativeVersionPath: "/v1",
-    catalogPath: "models",
-    supportsCatalog: true,
-  },
-  anthropic: {
-    family: "anthropic",
-    label: "Anthropic 协议族",
-    nativeVersionPath: "/v1",
-    catalogPath: "models",
-    supportsCatalog: true,
-  },
-  gemini: {
-    family: "gemini",
-    label: "Gemini 协议族",
-    nativeVersionPath: "/v1beta",
-    catalogPath: "models",
-    supportsCatalog: true,
-  },
-  "grok-video": {
-    family: "grok-video",
-    label: "Grok 视频协议族",
-    nativeVersionPath: "/v1",
-    supportsCatalog: false,
-    defaultProtocol: "grok-video-generations",
-  },
-  cohere: {
-    family: "cohere",
-    label: "Cohere 协议族",
-    nativeVersionPath: "/v2",
-    supportsCatalog: false,
-  },
-  jev: {
-    family: "jev",
-    label: "Jev 决策协议族",
-    nativeVersionPath: "/v1",
-    supportsCatalog: false,
-    defaultProtocol: "jev-decision",
-  },
-};
-export function resolveEndpointProtocol(protocol: unknown, family?: unknown): EndpointProtocol {
+export const protocolFamilyDescriptors: Record<ProtocolFamily, ProtocolFamilyDescriptor> =
+  {
+    openai: {
+      family: "openai",
+      label: "OpenAI 协议族",
+      nativeVersionPath: "/v1",
+      catalogPath: "models",
+      supportsCatalog: true,
+    },
+    anthropic: {
+      family: "anthropic",
+      label: "Anthropic 协议族",
+      nativeVersionPath: "/v1",
+      catalogPath: "models",
+      supportsCatalog: true,
+    },
+    gemini: {
+      family: "gemini",
+      label: "Gemini 协议族",
+      nativeVersionPath: "/v1beta",
+      catalogPath: "models",
+      supportsCatalog: true,
+    },
+    "grok-video": {
+      family: "grok-video",
+      label: "Grok 视频协议族",
+      nativeVersionPath: "/v1",
+      supportsCatalog: false,
+      defaultProtocol: "grok-video-generations",
+    },
+    cohere: {
+      family: "cohere",
+      label: "Cohere 协议族",
+      nativeVersionPath: "/v2",
+      supportsCatalog: false,
+    },
+    jev: {
+      family: "jev",
+      label: "Jev 决策协议族",
+      nativeVersionPath: "/v1",
+      supportsCatalog: false,
+      defaultProtocol: "jev-decision",
+    },
+  };
+export function resolveEndpointProtocol(
+  protocol: unknown,
+  family?: unknown,
+): EndpointProtocol {
   if (family !== undefined && !protocolFamilies.includes(family as ProtocolFamily))
     return fail("protocolFamily");
   if (protocol == null && family) {
     const fallback = protocolFamilyDescriptors[family as ProtocolFamily].defaultProtocol;
     if (
       fallback &&
-      endpointProtocols.filter((id) => routeFamilies[id] === family).length === 1 &&
+      endpointProtocols.filter(id => routeFamilies[id] === family).length === 1 &&
       !modelEndpointDescriptor(fallback).chatExecutable
     )
       return fallback;
@@ -309,7 +313,9 @@ function endpoint(
     ...(pathOverridable && { pathOverridable: true as const }),
     method: "POST",
     modelIdLocation:
-      protocol === "gemini-tts" || protocol === "gemini-generate-content" ? "path" : "body",
+      protocol === "gemini-tts" || protocol === "gemini-generate-content"
+        ? "path"
+        : "body",
     bodyEncodings:
       protocol === "openai-images-edits"
         ? ["multipart", "json"]
@@ -517,8 +523,10 @@ export const modelEndpointDescriptors: readonly ModelEndpointDescriptor[] = [
     true,
   ),
 ];
-export function modelEndpointDescriptor(protocol: EndpointProtocol): ModelEndpointDescriptor {
-  const descriptor = modelEndpointDescriptors.find((x) => x.protocol === protocol);
+export function modelEndpointDescriptor(
+  protocol: EndpointProtocol,
+): ModelEndpointDescriptor {
+  const descriptor = modelEndpointDescriptors.find(x => x.protocol === protocol);
   if (!descriptor) throw Error("Unknown model endpoint type");
   return descriptor;
 }

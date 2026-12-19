@@ -7,7 +7,11 @@ it("reports no loaded catalog when there are no sources", () => {
   });
 });
 it("retains the loaded revision and marks a partial catalog stale", () => {
-  const loaded = { catalogRevision: "r1", fetchedAt: "2026-12-17", bindingRevision: null };
+  const loaded = {
+    catalogRevision: "r1",
+    fetchedAt: "2026-12-17",
+    bindingRevision: null,
+  };
   expect(
     describeCatalogState(
       "protocol-native",

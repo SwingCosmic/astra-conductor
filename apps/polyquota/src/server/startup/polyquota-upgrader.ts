@@ -115,11 +115,17 @@ function createStaticProviderRegistry(): ProviderRegistry {
     .value(CoreServices.callbackServer, { start: unavailable })
     .value(CoreServices.authorization, { present: async () => "awaiting-user" })
     .value(CoreServices.logger, silentLogger)
-    .value(CoreServices.vault, { load: unavailable, save: unavailable, saveAccount: unavailable });
+    .value(CoreServices.vault, {
+      load: unavailable,
+      save: unavailable,
+      saveAccount: unavailable,
+    });
   return new ProviderRegistry(createProviderContributions(services));
 }
 
-function listPolyQuotaDatabases(dataDir: string): Array<{ dbPath: string; relativeName: string }> {
+function listPolyQuotaDatabases(
+  dataDir: string,
+): Array<{ dbPath: string; relativeName: string }> {
   if (!existsSync(dataDir)) return [];
   const result: Array<{ dbPath: string; relativeName: string }> = [];
   const mainDb = path.join(dataDir, "polyquota.db");
@@ -127,7 +133,7 @@ function listPolyQuotaDatabases(dataDir: string): Array<{ dbPath: string; relati
     result.push({ dbPath: mainDb, relativeName: "polyquota.db" });
   }
   const sharedDbs = readdirSync(dataDir)
-    .filter((entry) => entry.startsWith("shared-business.") && entry.endsWith(".db"))
+    .filter(entry => entry.startsWith("shared-business.") && entry.endsWith(".db"))
     .sort();
   for (const name of sharedDbs) {
     result.push({ dbPath: path.join(dataDir, name), relativeName: name });
@@ -142,9 +148,15 @@ function hasTable(db: Database.Database, tableName: string): boolean {
   return Boolean(row);
 }
 
-function hasColumn(db: Database.Database, tableName: string, columnName: string): boolean {
-  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
-  return columns.some((c) => c.name === columnName);
+function hasColumn(
+  db: Database.Database,
+  tableName: string,
+  columnName: string,
+): boolean {
+  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{
+    name: string;
+  }>;
+  return columns.some(c => c.name === columnName);
 }
 
 function inspectDatabase(
@@ -159,7 +171,11 @@ function inspectDatabase(
       nextProvider: string;
       nextOfferingId: string | null;
     }> = [];
-    const allAccountsAfter: Array<{ id: string; provider: string; stableIdentity: string }> = [];
+    const allAccountsAfter: Array<{
+      id: string;
+      provider: string;
+      stableIdentity: string;
+    }> = [];
 
     if (hasTable(db, "accounts")) {
       const hasOffering = hasColumn(db, "accounts", "offering_id");
@@ -186,7 +202,13 @@ function inspectDatabase(
     }
 
     const settingActions: Array<
-      | { kind: "rename"; oldKey: string; nextKey: string; valueJson: string; updatedAt: string }
+      | {
+          kind: "rename";
+          oldKey: string;
+          nextKey: string;
+          valueJson: string;
+          updatedAt: string;
+        }
       | { kind: "delete"; key: string }
     > = [];
     if (hasTable(db, "settings")) {
@@ -327,7 +349,11 @@ export function createPolyQuotaUpgradePlan<TActivated>(
   const providers = createStaticProviderRegistry();
 
   let dbPlans: DbUpgradePlan[] = [];
-  let migrationStatePath = path.join(options.dataDir, "credential-sharing", "migration-state.json");
+  let migrationStatePath = path.join(
+    options.dataDir,
+    "credential-sharing",
+    "migration-state.json",
+  );
   let migrationStateNeedsUpgrade = false;
   let privateTargets: readonly PrivateCredentialUpgradeTarget[] = [];
   let pendingPrivateWithoutCipher = false;
@@ -371,7 +397,11 @@ export function createPolyQuotaUpgradePlan<TActivated>(
       const cipherAvailable = options.cipher ? await options.cipher.isAvailable() : false;
       const canSwitchToPrivate = options.canSwitchToPrivate ?? cipherAvailable;
       const dbs = listPolyQuotaDatabases(options.dataDir);
-      migrationStatePath = path.join(options.dataDir, "credential-sharing", "migration-state.json");
+      migrationStatePath = path.join(
+        options.dataDir,
+        "credential-sharing",
+        "migration-state.json",
+      );
 
       let businessItems = 0;
       if (resolved.version < CURRENT_BUSINESS_DATA_VERSION) {
@@ -493,7 +523,10 @@ export function createPolyQuotaUpgradePlan<TActivated>(
         });
       }
       const dataVersionPath = path.join(options.dataDir, "data-version.json");
-      backupFiles.push({ sourcePath: dataVersionPath, relativeName: "data-version.json" });
+      backupFiles.push({
+        sourcePath: dataVersionPath,
+        relativeName: "data-version.json",
+      });
 
       const needsSilentBusinessStamp =
         resolved.version < CURRENT_BUSINESS_DATA_VERSION ||
@@ -517,7 +550,10 @@ export function createPolyQuotaUpgradePlan<TActivated>(
       }> = [];
       if (privateTargets.length > 0) {
         if (!options.cipher) {
-          throw new AppError("secure-storage", "系统安全存储不可用，无法升级私有凭据密文");
+          throw new AppError(
+            "secure-storage",
+            "系统安全存储不可用，无法升级私有凭据密文",
+          );
         }
         const timestamp = now().toISOString();
         for (let i = 0; i < privateTargets.length; i++) {
@@ -554,7 +590,8 @@ export function createPolyQuotaUpgradePlan<TActivated>(
       const appliedMainDb = new Set<string>();
 
       for (const plan of dbPlans) {
-        const needsCredentialsWrite = plan.dbPath === mainDbPath && reencryptedPrivate.length > 0;
+        const needsCredentialsWrite =
+          plan.dbPath === mainDbPath && reencryptedPrivate.length > 0;
         if (
           plan.accountUpdates.length === 0 &&
           plan.settingActions.length === 0 &&
@@ -672,7 +709,7 @@ export function createPolyQuotaUpgradePlan<TActivated>(
         if (!brokerClient || brokerTargets.length === 0) return;
         await upgradeSharedBrokerCredentials(brokerClient, brokerTargets, {
           providers,
-          onProgress: (label) => ctx.reportProgress(label, 1),
+          onProgress: label => ctx.reportProgress(label, 1),
         });
       } finally {
         closeBroker();
@@ -683,7 +720,9 @@ export function createPolyQuotaUpgradePlan<TActivated>(
         options.dataDir,
         {
           businessDataVersion: CURRENT_BUSINESS_DATA_VERSION,
-          ...(pendingPrivateWithoutCipher ? { pendingPrivateCredentialUpgrade: true } : {}),
+          ...(pendingPrivateWithoutCipher
+            ? { pendingPrivateCredentialUpgrade: true }
+            : {}),
         },
         now,
       );
@@ -693,7 +732,9 @@ export function createPolyQuotaUpgradePlan<TActivated>(
         options.dataDir,
         {
           businessDataVersion: CURRENT_BUSINESS_DATA_VERSION,
-          ...(pendingPrivateWithoutCipher ? { pendingPrivateCredentialUpgrade: true } : {}),
+          ...(pendingPrivateWithoutCipher
+            ? { pendingPrivateCredentialUpgrade: true }
+            : {}),
         },
         now,
       );

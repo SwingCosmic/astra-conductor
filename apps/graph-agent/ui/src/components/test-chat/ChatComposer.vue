@@ -42,9 +42,11 @@ type PopoverKind = "model" | "protocol" | "thinking";
 const openPopover = ref<PopoverKind | null>(null);
 const textarea = ref<HTMLTextAreaElement>();
 
-const activeProtocolIcon = computed(() => getIconAssetMeta(props.activeEndpoint?.protocolFamily));
+const activeProtocolIcon = computed(() =>
+  getIconAssetMeta(props.activeEndpoint?.protocolFamily),
+);
 const protocolOptions = computed(() =>
-  (props.activeModel?.endpoints ?? []).map((ep) => ({
+  (props.activeModel?.endpoints ?? []).map(ep => ({
     ep,
     icon: getIconAssetMeta(ep.protocolFamily),
   })),
@@ -52,14 +54,14 @@ const protocolOptions = computed(() =>
 
 watch(
   () => props.streaming,
-  (isStreaming) => {
+  isStreaming => {
     if (isStreaming) openPopover.value = null;
   },
 );
 
 watch(
   () => props.draft,
-  (val) => {
+  val => {
     if (!val && textarea.value) {
       textarea.value.style.height = "auto";
     }
@@ -105,7 +107,13 @@ function onTextareaInput(event: Event) {
 
 /** Enter 发送、Shift+Enter 换行；输入法组合期间的 Enter 不发送。 */
 function onComposerKeydown(event: KeyboardEvent) {
-  if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  if (
+    event.key !== "Enter" ||
+    event.shiftKey ||
+    event.isComposing ||
+    event.keyCode === 229
+  )
+    return;
   event.preventDefault();
   emit("submit");
 }
@@ -132,8 +140,7 @@ onBeforeUnmount(() => {
         rows="2"
         maxlength="16384"
         @input="onTextareaInput"
-        @keydown="onComposerKeydown"
-      />
+        @keydown="onComposerKeydown" />
       <div class="ai-composer-toolbar">
         <div class="composer-controls">
           <ChatModelPicker
@@ -146,8 +153,7 @@ onBeforeUnmount(() => {
             :refreshing-accounts="refreshingAccounts"
             @toggle="togglePopover('model')"
             @select="onSelectModel"
-            @refresh="emit('refreshAccount', $event)"
-          />
+            @refresh="emit('refreshAccount', $event)" />
 
           <!-- Protocol endpoint selector (collapsed to protocol-family icon dropdown) -->
           <div v-if="activeModel && activeEndpoint" class="composer-popover-anchor">
@@ -158,13 +164,11 @@ onBeforeUnmount(() => {
               :aria-expanded="openPopover === 'protocol'"
               :title="`${activeEndpoint.label} (${activeEndpoint.relativePath})`"
               aria-label="选择协议端点"
-              @click.stop="togglePopover('protocol')"
-            >
+              @click.stop="togglePopover('protocol')">
               <BrandGlyph
                 v-if="activeProtocolIcon"
                 :icon="activeProtocolIcon"
-                class="pill-brand-icon"
-              />
+                class="pill-brand-icon" />
               <AppIcon name="chevron-down" :size="12" />
             </button>
 
@@ -173,16 +177,14 @@ onBeforeUnmount(() => {
               class="composer-popover protocol-popover"
               role="menu"
               aria-label="协议端点列表"
-              @click.stop
-            >
+              @click.stop>
               <button
                 v-for="{ ep, icon } in protocolOptions"
                 :key="ep.protocol"
                 type="button"
                 class="protocol-option"
                 :class="{ 'is-selected': ep.protocol === activeEndpoint.protocol }"
-                @click="onSelectProtocol(ep.protocol)"
-              >
+                @click="onSelectProtocol(ep.protocol)">
                 <BrandGlyph v-if="icon" :icon="icon" class="row-brand-icon" />
                 <span class="protocol-option-copy">
                   <strong>{{ ep.label }}</strong>
@@ -192,8 +194,7 @@ onBeforeUnmount(() => {
                   v-if="ep.protocol === activeEndpoint.protocol"
                   name="check"
                   :size="14"
-                  class="row-check"
-                />
+                  class="row-check" />
               </button>
             </div>
           </div>
@@ -206,8 +207,7 @@ onBeforeUnmount(() => {
             :open="openPopover === 'thinking'"
             :streaming="streaming"
             @toggle="togglePopover('thinking')"
-            @update:override="emit('update:thinkingOverride', $event)"
-          />
+            @update:override="emit('update:thinkingOverride', $event)" />
         </div>
 
         <div class="composer-right">
@@ -218,8 +218,7 @@ onBeforeUnmount(() => {
             type="button"
             aria-label="停止回复"
             title="停止回复"
-            @click="emit('stop')"
-          >
+            @click="emit('stop')">
             <AppIcon name="stop" :size="15" />
           </button>
           <button
@@ -227,8 +226,7 @@ onBeforeUnmount(() => {
             class="ai-send-button"
             :disabled="blocked || !draft.trim()"
             aria-label="发送消息"
-            title="发送消息"
-          >
+            title="发送消息">
             <AppIcon name="arrow-up" :size="18" :stroke-width="2.1" />
           </button>
         </div>

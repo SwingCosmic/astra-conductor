@@ -1,7 +1,15 @@
 import { AppError } from "../../errors.js";
 import type { AuthMethod } from "../../models.js";
-import type { AuthFlowStart, AuthStartOptions, ProviderAuthFlow } from "../../auth/types.js";
-import type { KimiAccountProvisioner, KimiAdapter, KimiDeviceAuthorization } from "./adapter.js";
+import type {
+  AuthFlowStart,
+  AuthStartOptions,
+  ProviderAuthFlow,
+} from "../../auth/types.js";
+import type {
+  KimiAccountProvisioner,
+  KimiAdapter,
+  KimiDeviceAuthorization,
+} from "./adapter.js";
 import { KIMI_CLI_IDENTITY_OPTION_KEY } from "./descriptor.js";
 import { kimiRegionForOffering } from "./regions.js";
 
@@ -19,10 +27,8 @@ export function createKimiAuthFlow(deps: KimiAuthFlowDeps): ProviderAuthFlow {
   async function startDeviceLogin(offeringId: string, options: AuthStartOptions) {
     const controller = new AbortController();
     const cliIdentity = options.options?.[KIMI_CLI_IDENTITY_OPTION_KEY] === true;
-    const authorization: KimiDeviceAuthorization = await deps.adapter.requestDeviceAuthorization(
-      offeringId,
-      cliIdentity,
-    );
+    const authorization: KimiDeviceAuthorization =
+      await deps.adapter.requestDeviceAuthorization(offeringId, cliIdentity);
     return {
       status: "pending" as const,
       interaction: "device-code" as const,
@@ -32,7 +38,7 @@ export function createKimiAuthFlow(deps: KimiAuthFlowDeps): ProviderAuthFlow {
       finish: () =>
         deps.adapter
           .finishDeviceAuthorization(authorization, controller.signal)
-          .then((provisioning) => {
+          .then(provisioning => {
             controller.signal.throwIfAborted();
             return deps.provisioner.save(provisioning);
           }),

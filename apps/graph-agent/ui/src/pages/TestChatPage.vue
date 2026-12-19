@@ -32,7 +32,8 @@ const session = useChatSession({
   onStale: () => void loadCandidates(),
 });
 
-const { active, pickModel, pickProtocol, selected, setThinking, thinkingOverride } = selection;
+const { active, pickModel, pickProtocol, selected, setThinking, thinkingOverride } =
+  selection;
 const {
   controller,
   currentUser,
@@ -51,12 +52,14 @@ const {
 } = session;
 
 const backendKey = computed(() =>
-  candidates.value ? `${candidates.value.instanceId}:${candidates.value.contextId}` : "loading",
+  candidates.value
+    ? `${candidates.value.instanceId}:${candidates.value.contextId}`
+    : "loading",
 );
 
 const unloadedRefreshableAccounts = computed(() =>
   (candidates.value?.accounts ?? []).filter(
-    (a) =>
+    a =>
       a.discoveryMode !== "manual-only" &&
       a.catalog.state === "not-loaded" &&
       a.refresh.state === "enabled",
@@ -72,7 +75,7 @@ const emptyStateReason = computed(() => {
   if (unloadedRefreshableAccounts.value.length > 0) {
     return "部分账号尚未读取远端模型目录，可点击下方按钮按需读取，或在模型选择器中刷新对应账号。";
   }
-  if (accs.every((a) => a.access.state !== "enabled")) {
+  if (accs.every(a => a.access.state !== "enabled")) {
     return "当前账号授权不可用或凭据存储未就绪，请检查账号授权状态。";
   }
   return "当前没有可用于对话的文本模型（可能未确认文本类型、存在目录异常或端点尚未适配）。";
@@ -134,7 +137,7 @@ let stopEvents: undefined | (() => void);
 onMounted(() => {
   window.addEventListener("pagehide", session.cancel);
   void loadCandidates();
-  stopEvents = service.subscribe((event) => {
+  stopEvents = service.subscribe(event => {
     if (
       event.resync ||
       event.reasons.includes("bindings") ||
@@ -161,15 +164,17 @@ onBeforeUnmount(() => {
           <h1>对话</h1>
           <span class="chat-mode-badge">Chat 模式</span>
         </div>
-        <p>单轮独立问答（自动附带 Chat 模式提示词与宿主环境快照，暂不保留多轮历史与工具调用）。</p>
+        <p>
+          单轮独立问答（自动附带 Chat
+          模式提示词与宿主环境快照，暂不保留多轮历史与工具调用）。
+        </p>
       </div>
       <div class="header-actions">
         <button
           v-if="messages.length"
           type="button"
           class="outline-action"
-          @click="resetConversation"
-        >
+          @click="resetConversation">
           新对话
         </button>
         <button
@@ -177,17 +182,20 @@ onBeforeUnmount(() => {
           class="outline-action"
           :aria-expanded="previewOpen"
           :disabled="!active"
-          @click="previewOpen = !previewOpen"
-        >
+          @click="previewOpen = !previewOpen">
           环境与请求预览
         </button>
-        <button type="button" class="outline-action" @click="emit('configure')">模型配置</button>
+        <button type="button" class="outline-action" @click="emit('configure')">
+          模型配置
+        </button>
       </div>
     </header>
 
     <p v-if="loadError" class="form-message" role="alert">
       {{ loadError }}
-      <button type="button" class="outline-action" @click="loadCandidates">重新读取</button>
+      <button type="button" class="outline-action" @click="loadCandidates">
+        重新读取
+      </button>
     </p>
 
     <ChatPreviewDrawer
@@ -195,15 +203,17 @@ onBeforeUnmount(() => {
       :snapshot="candidates"
       :active="active"
       :thinking="thinkingOverride"
-      @close="previewOpen = false"
-    />
+      @close="previewOpen = false" />
 
     <div class="graph-chat-panel">
-      <header v-if="lastSentMeta || statusText" class="graph-card-header chat-meta-header">
+      <header
+        v-if="lastSentMeta || statusText"
+        class="graph-card-header chat-meta-header">
         <div v-if="lastSentMeta" class="sent-meta-strip">
           <strong>{{ lastSentMeta.modelDisplayName }}</strong>
           <span class="setting-hint">
-            {{ lastSentMeta.providerDisplayName }} · {{ lastSentMeta.accountDisplayName }} ·
+            {{ lastSentMeta.providerDisplayName }} ·
+            {{ lastSentMeta.accountDisplayName }} ·
             {{ lastSentMeta.endpointLabel }}
             <template v-if="lastSentMeta.thinkingSummary">
               · {{ lastSentMeta.thinkingSummary }}
@@ -219,8 +229,10 @@ onBeforeUnmount(() => {
       <div v-if="!messages.length" class="chat-empty">
         <h3>{{ active ? "开始对话" : "暂无可用模型" }}</h3>
         <p v-if="active" class="setting-hint">
-          当前已选 {{ active.model.displayName }}（{{ active.account.accountDisplayName }} ·
-          {{ active.endpoint.label }}）
+          当前已选 {{ active.model.displayName }}（{{
+            active.account.accountDisplayName
+          }}
+          · {{ active.endpoint.label }}）
         </p>
         <template v-else>
           <p class="setting-hint empty-reason">{{ emptyStateReason }}</p>
@@ -230,8 +242,7 @@ onBeforeUnmount(() => {
               type="button"
               class="outline-action"
               :disabled="Boolean(refreshingAccounts[firstRefreshableAccount.accountId])"
-              @click="refreshAccountCatalog(firstRefreshableAccount.accountId)"
-            >
+              @click="refreshAccountCatalog(firstRefreshableAccount.accountId)">
               读取 {{ firstRefreshableAccount.accountDisplayName }} 目录
             </button>
             <button type="button" class="outline-action" @click="emit('configure')">
@@ -248,8 +259,7 @@ onBeforeUnmount(() => {
         :users="users"
         :operations="operations"
         :send-disabled="blocked || Boolean(controller)"
-        :options="{ allowEditMessage: false, allowRecallMessage: false }"
-      >
+        :options="{ allowEditMessage: false, allowRecallMessage: false }">
         <template #message-text="{ message: segment }">
           <span class="chat-text">{{ segment.data.text }}</span>
         </template>
@@ -257,8 +267,7 @@ onBeforeUnmount(() => {
           <ActivityPanel
             :activity="segment.data"
             :expanded="isActivityExpanded(segment.id)"
-            @toggle="toggleActivity(segment.id)"
-          />
+            @toggle="toggleActivity(segment.id)" />
         </template>
         <template #input="{ context }">
           <ChatComposer
@@ -277,8 +286,7 @@ onBeforeUnmount(() => {
             @update:thinking-override="setThinking"
             @refresh-account="refreshAccountCatalog($event.accountId)"
             @submit="submit(context)"
-            @stop="stop"
-          />
+            @stop="stop" />
         </template>
       </OmniChat>
     </div>

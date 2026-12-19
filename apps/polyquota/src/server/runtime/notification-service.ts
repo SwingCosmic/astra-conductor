@@ -4,7 +4,10 @@ import type {
   NotificationDeliveryStatus,
   NotificationRequest,
 } from "@astra-conductor/contract/polyquota";
-import type { SystemNotificationOptions, SystemNotificationPort } from "../polling-service.js";
+import type {
+  SystemNotificationOptions,
+  SystemNotificationPort,
+} from "../polling-service.js";
 import type { ApplicationEvents } from "./application-events.js";
 
 interface Delivery {
@@ -28,10 +31,11 @@ export class BrowserNotificationService implements SystemNotificationPort {
     if (this.stopped || this.events.subscriberCount === 0) return Promise.resolve(false);
     // Bound retained receipts independently of browser behaviour.
     for (const [id, delivery] of this.deliveries) {
-      if (Date.parse(delivery.request.expiresAt) <= Date.now()) this.deliveries.delete(id);
+      if (Date.parse(delivery.request.expiresAt) <= Date.now())
+        this.deliveries.delete(id);
     }
     if (this.deliveries.size >= 64) return Promise.resolve(false);
-    return new Promise((resolve) => {
+    return new Promise(resolve => {
       const request: NotificationRequest = {
         notificationId: randomUUID(),
         ...options,
@@ -47,7 +51,9 @@ export class BrowserNotificationService implements SystemNotificationPort {
   }
 
   pending(): NotificationRequest[] {
-    return [...this.deliveries.values()].filter((item) => !item.status).map((item) => item.request);
+    return [...this.deliveries.values()]
+      .filter(item => !item.status)
+      .map(item => item.request);
   }
 
   acknowledge(id: string, status: NotificationDeliveryStatus): void {

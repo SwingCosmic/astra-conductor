@@ -10,7 +10,10 @@ import {
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
-export function acquireDataOwner(directory: string): { directory: string; dispose(): void } {
+export function acquireDataOwner(directory: string): {
+  directory: string;
+  dispose(): void;
+} {
   mkdirSync(directory, { recursive: true });
   const resolved = realpathSync(directory);
   const filename = path.join(resolved, ".runtime-owner.json");

@@ -94,7 +94,11 @@ export function inferWindowFamily(quota: CompositeRemainingQuota): WindowFamily 
   if (!text) return null;
   if (/\bmonth(ly)?\b/.test(text) || /\bmcp monthly\b/.test(text)) return "month";
   if (/\bweek(ly)?\b/.test(text)) return "week";
-  if (/\bsession\b/.test(text) || /\bfive hour\b/.test(text) || /\b5 ?h(our)?s?\b/.test(text)) {
+  if (
+    /\bsession\b/.test(text) ||
+    /\bfive hour\b/.test(text) ||
+    /\b5 ?h(our)?s?\b/.test(text)
+  ) {
     return "session";
   }
   return null;
@@ -104,12 +108,13 @@ export function inferWindowFamily(quota: CompositeRemainingQuota): WindowFamily 
 export function computeCompositeRemaining(
   accounts: readonly CompositeRemainingAccountInput[],
 ): CompositeRemaining {
-  const enabled = accounts.filter((account) => account.enabled);
+  const enabled = accounts.filter(account => account.enabled);
   if (!enabled.length) {
     return { ...emptyRemaining, enabledAccountCount: 0, scoredAccountCount: 0 };
   }
 
-  const scoredUnits: { weight: number; session: number | null; weekly: number | null }[] = [];
+  const scoredUnits: { weight: number; session: number | null; weekly: number | null }[] =
+    [];
   let scoredAccountCount = 0;
   for (const account of enabled) {
     if (!account.snapshot) continue;
@@ -135,7 +140,9 @@ export function computeCompositeRemaining(
       ? clampScore(Math.min(sessionScore, weeklyScore))
       : (sessionScore ?? weeklyScore);
   const complete =
-    scoredAccountCount === enabled.length && sessionScore !== null && weeklyScore !== null;
+    scoredAccountCount === enabled.length &&
+    sessionScore !== null &&
+    weeklyScore !== null;
   return {
     status: complete ? "complete" : "incomplete",
     sessionScore,
@@ -161,7 +168,7 @@ export function computeAccountOverallRemaining(
   const parts: { weight: number; percentage: number }[] = [];
   for (const group of snapshot.groups) {
     if (isUsageGroupExcluded(offeringId, group.key)) continue;
-    const percentages = group.quotas.flatMap((quota) => {
+    const percentages = group.quotas.flatMap(quota => {
       const ratio = quotaRatio(quota);
       return ratio === null ? [] : [ratio * 100];
     });
@@ -181,14 +188,17 @@ function weightedScore(
   scored: readonly { weight: number; session: number | null; weekly: number | null }[],
   family: "session" | "weekly",
 ): number | null {
-  const parts = scored.flatMap((item) => {
+  const parts = scored.flatMap(item => {
     const ratio = item[family];
     if (ratio === null || item.weight <= 0) return [];
     return [{ weight: item.weight, ratio }];
   });
   const totalWeight = parts.reduce((sum, item) => sum + item.weight, 0);
   if (!parts.length || totalWeight <= 0) return null;
-  return parts.reduce((sum, item) => sum + item.ratio * 100 * (item.weight / totalWeight), 0);
+  return parts.reduce(
+    (sum, item) => sum + item.ratio * 100 * (item.weight / totalWeight),
+    0,
+  );
 }
 
 function groupWindowRates(quotas: readonly CompositeRemainingQuota[]): {
@@ -223,9 +233,9 @@ function familyState(
   quotas: readonly CompositeRemainingQuota[],
   family: WindowFamily,
 ): { present: boolean; r: number | null } {
-  const members = quotas.filter((quota) => inferWindowFamily(quota) === family);
+  const members = quotas.filter(quota => inferWindowFamily(quota) === family);
   if (!members.length) return { present: false, r: null };
-  const ratios = members.flatMap((quota) => {
+  const ratios = members.flatMap(quota => {
     const ratio = quotaRatio(quota);
     return ratio === null ? [] : [ratio];
   });

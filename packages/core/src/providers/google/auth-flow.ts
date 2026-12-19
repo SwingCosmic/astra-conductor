@@ -14,7 +14,10 @@ import type {
 } from "./adapter.js";
 
 interface AntigravityAuthFlowDeps {
-  adapter: Pick<AntigravityAdapter, "createBrowserAuthorization" | "finishBrowserAuthorization">;
+  adapter: Pick<
+    AntigravityAdapter,
+    "createBrowserAuthorization" | "finishBrowserAuthorization"
+  >;
   provisioner: Pick<AntigravityAccountProvisioner, "save">;
   startCallbackServer: StartOAuthCallbackServer;
 }
@@ -28,7 +31,9 @@ const CALLBACK = {
 
 const SUPPORTED_METHODS: readonly AuthMethod[] = ["browser-oauth"];
 
-export function createAntigravityAuthFlow(deps: AntigravityAuthFlowDeps): ProviderAuthFlow {
+export function createAntigravityAuthFlow(
+  deps: AntigravityAuthFlowDeps,
+): ProviderAuthFlow {
   async function startBrowserLogin(): Promise<AuthFlowStart> {
     const controller = new AbortController();
     let expectedState = "";
@@ -49,7 +54,9 @@ export function createAntigravityAuthFlow(deps: AntigravityAuthFlowDeps): Provid
     } catch (error) {
       controller.abort();
       if (error instanceof AppError) throw error;
-      throw new AppError("network", "无法监听 antigravity 授权回调端口", false, { cause: error });
+      throw new AppError("network", "无法监听 antigravity 授权回调端口", false, {
+        cause: error,
+      });
     }
     const redirectUri = `http://${CALLBACK.redirectHost}:${port}${CALLBACK.path}`;
     let authorization: AntigravityBrowserAuthorization;
@@ -61,8 +68,8 @@ export function createAntigravityAuthFlow(deps: AntigravityAuthFlowDeps): Provid
     }
     expectedState = authorization.state;
     const account = handler.completion
-      .then((code) => deps.adapter.finishBrowserAuthorization(authorization, code))
-      .then((provisioning) => {
+      .then(code => deps.adapter.finishBrowserAuthorization(authorization, code))
+      .then(provisioning => {
         controller.signal.throwIfAborted();
         return deps.provisioner.save(provisioning);
       });

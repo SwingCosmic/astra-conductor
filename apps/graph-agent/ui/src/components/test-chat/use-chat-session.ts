@@ -52,7 +52,7 @@ export function useChatSession(options: ChatSessionOptions) {
   let generation = 0;
 
   function finish(state: ActivityState) {
-    messages.value = messages.value.map((m) =>
+    messages.value = messages.value.map(m =>
       m.role === "assistant" ? { ...m, content: finishContent(m.content, state) } : m,
     );
   }
@@ -112,7 +112,7 @@ export function useChatSession(options: ChatSessionOptions) {
     async sendMessage(input) {
       const snap = candidates.value;
       const target = active.value;
-      const text = input.content.find((s) => s.type === "text")?.data.text;
+      const text = input.content.find(s => s.type === "text")?.data.text;
       if (!snap || !target || isBlocked() || controller.value || !text) return null;
 
       const run = ++generation;
@@ -132,7 +132,9 @@ export function useChatSession(options: ChatSessionOptions) {
       const { instanceId, contextId, settingsRevision } = snap;
       const promptText = text;
       const protocol = endpoint.protocol;
-      const sentThinking = thinkingOverride.value ? { ...thinkingOverride.value } : undefined;
+      const sentThinking = thinkingOverride.value
+        ? { ...thinkingOverride.value }
+        : undefined;
       lastSentMeta.value = {
         modelDisplayName: model.displayName,
         providerDisplayName: account.providerDisplayName,
@@ -199,7 +201,7 @@ export function useChatSession(options: ChatSessionOptions) {
             protocol,
             response,
             display,
-            (change) => {
+            change => {
               if (request.signal.aborted || generation !== run) return;
               content = appendDelta(content, change);
               messages.value = [user, { ...reply, content }];

@@ -149,7 +149,9 @@ export function isLayerEmpty(layer?: StoredOverrideLayer): boolean {
   if (layer.cardRefs && Object.keys(layer.cardRefs).length > 0) return false;
   if (
     layer.planPrices &&
-    Object.values(layer.planPrices).some((items) => Array.isArray(items) && items.length > 0)
+    Object.values(layer.planPrices).some(
+      items => Array.isArray(items) && items.length > 0,
+    )
   )
     return false;
   return true;
@@ -175,7 +177,10 @@ export function compactConfigDocument(doc: ModelConfigDocument): ModelConfigDocu
   return next;
 }
 
-export function isConfigEmpty(doc: ModelConfigDocument, modelType: ModelType | null): boolean {
+export function isConfigEmpty(
+  doc: ModelConfigDocument,
+  modelType: ModelType | null,
+): boolean {
   const compact = compactConfigDocument(doc);
   return (
     !compact.displayName &&
@@ -206,7 +211,9 @@ export class GraphModelRepository {
     this.db.transaction(() => {
       if (this.db.prepare("SELECT 1 FROM model_state WHERE id=1").get()) return;
       this.db
-        .prepare("INSERT INTO model_state(id,settings_revision,active_pack) VALUES(1,?,?)")
+        .prepare(
+          "INSERT INTO model_state(id,settings_revision,active_pack) VALUES(1,?,?)",
+        )
         .run("0", BUNDLED_PACK_TOKEN);
     })();
   }
@@ -251,9 +258,9 @@ export class GraphModelRepository {
         throw new AppError("validation", "此预置修订已存在且内容不同");
       return BUNDLED_PACK_TOKEN;
     }
-    const old = this.db.prepare("SELECT digest FROM model_packs WHERE revision=?").get(revision) as
-      | { digest: string }
-      | undefined;
+    const old = this.db
+      .prepare("SELECT digest FROM model_packs WHERE revision=?")
+      .get(revision) as { digest: string } | undefined;
     if (old && old.digest !== pack.digest)
       throw new AppError("validation", "此预置修订已存在且内容不同");
     if (!old)
@@ -268,7 +275,9 @@ export class GraphModelRepository {
     if (!nextToken) throw new AppError("not-found", "没有可回滚的预置清单");
     if (nextToken !== state.active)
       this.db
-        .prepare("UPDATE model_state SET previous_pack=active_pack,active_pack=? WHERE id=1")
+        .prepare(
+          "UPDATE model_state SET previous_pack=active_pack,active_pack=? WHERE id=1",
+        )
         .run(nextToken);
   }
   simulate<T>(readCandidate: () => T): T {
@@ -284,7 +293,9 @@ export class GraphModelRepository {
       .transaction(() => {
         if (this.state().revision !== revision) settingsConflict();
         mutation();
-        this.db.prepare("UPDATE model_state SET settings_revision=? WHERE id=1").run(randomUUID());
+        this.db
+          .prepare("UPDATE model_state SET settings_revision=? WHERE id=1")
+          .run(randomUUID());
       })
       .immediate();
   }
@@ -293,7 +304,9 @@ export class GraphModelRepository {
       .prepare(
         `SELECT updated_at AS updatedAt,sources_json AS sourcesJson,models_json AS modelsJson FROM model_catalogs WHERE visibility_ref=@visibilityRef AND provider_id=@providerId AND offering_id=@offeringId AND account_id=@accountId`,
       )
-      .get(key) as { updatedAt: string; sourcesJson: string; modelsJson: string } | undefined;
+      .get(key) as
+      | { updatedAt: string; sourcesJson: string; modelsJson: string }
+      | undefined;
     if (!row) return undefined;
     return {
       updatedAt: row.updatedAt,
@@ -331,12 +344,16 @@ export class GraphModelRepository {
   }
   byId(id: number | null): ConfigRow | undefined {
     if (id === null) return;
-    const row = this.db.prepare(`SELECT ${columns} FROM model_configs WHERE id=?`).get(id) as
-      | ConfigRecord
-      | undefined;
+    const row = this.db
+      .prepare(`SELECT ${columns} FROM model_configs WHERE id=?`)
+      .get(id) as ConfigRecord | undefined;
     return row && config(row);
   }
-  listForOffering(providerId: string, offeringId: string, accountId: string | null): ConfigRow[] {
+  listForOffering(
+    providerId: string,
+    offeringId: string,
+    accountId: string | null,
+  ): ConfigRow[] {
     return (
       this.db
         .prepare(
@@ -345,7 +362,11 @@ export class GraphModelRepository {
         .all(providerId, offeringId, accountId) as ConfigRecord[]
     ).map(config);
   }
-  listAccountConfigs(providerId: string, offeringId: string, modelId: string): ConfigRow[] {
+  listAccountConfigs(
+    providerId: string,
+    offeringId: string,
+    modelId: string,
+  ): ConfigRow[] {
     return (
       this.db
         .prepare(
@@ -390,7 +411,9 @@ export class GraphModelRepository {
   card(ref?: [string, string]): RateCard | undefined {
     if (!ref) return;
     const row = this.db
-      .prepare("SELECT card_json FROM model_rate_cards WHERE rate_card_id=? AND revision=?")
+      .prepare(
+        "SELECT card_json FROM model_rate_cards WHERE rate_card_id=? AND revision=?",
+      )
       .get(...ref) as { card_json: string } | undefined;
     return row && (JSON.parse(row.card_json) as RateCard);
   }

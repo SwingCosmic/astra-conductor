@@ -28,7 +28,7 @@ export class SecretGuard {
       }
     }
     this.needles = needles;
-    this.maxTailLen = needles.length ? Math.max(...needles.map((n) => n.length)) - 1 : 0;
+    this.maxTailLen = needles.length ? Math.max(...needles.map(n => n.length)) - 1 : 0;
   }
 
   private assertSafe(text: string): void {
@@ -41,7 +41,7 @@ export class SecretGuard {
     const limit = Math.min(text.length, this.maxTailLen);
     for (let len = limit; len > 0; len--) {
       const suffix = text.slice(text.length - len);
-      if (this.needles.some((needle) => needle.startsWith(suffix))) return len;
+      if (this.needles.some(needle => needle.startsWith(suffix))) return len;
     }
     return 0;
   }
@@ -116,7 +116,8 @@ export async function* approvedProxyBytes(
     signal.throwIfAborted();
     if (value?.byteLength) {
       total += value.byteLength;
-      if (total > maxResponseBytes) throw new AppError("upstream", "模型响应超过读取上限");
+      if (total > maxResponseBytes)
+        throw new AppError("upstream", "模型响应超过读取上限");
       const safe = guard.push(value);
       if (safe) {
         if (stream) yield encoder.encode(safe);
@@ -144,8 +145,8 @@ export async function* approvedBinaryBytes(
   secrets: readonly string[],
   signal: AbortSignal,
 ) {
-  const needles = secrets.filter(Boolean).map((s) => Buffer.from(s));
-  const hold = Math.max(0, ...needles.map((n) => n.length - 1));
+  const needles = secrets.filter(Boolean).map(s => Buffer.from(s));
+  const hold = Math.max(0, ...needles.map(n => n.length - 1));
   let pending = Buffer.alloc(0),
     total = 0;
   for (;;) {
@@ -156,7 +157,7 @@ export async function* approvedBinaryBytes(
     total += part.value.byteLength;
     if (total > maxResponseBytes) throw new AppError("upstream", "模型响应超过读取上限");
     const data = Buffer.concat([pending, part.value]);
-    if (needles.some((n) => data.includes(n))) throw unsafe();
+    if (needles.some(n => data.includes(n))) throw unsafe();
     const end = Math.max(0, data.length - hold);
     pending = Buffer.from(data.subarray(end));
     if (end) yield data.subarray(0, end);

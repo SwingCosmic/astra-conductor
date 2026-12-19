@@ -4,7 +4,10 @@ import { ElectronSystemNotificationPort } from "../src/platform/electron/notific
 const state = vi.hoisted(() => ({
   supported: true,
   throws: false,
-  instances: [] as { emit(event: string): boolean; listenerCount(event: string): number }[],
+  instances: [] as {
+    emit(event: string): boolean;
+    listenerCount(event: string): number;
+  }[],
 }));
 vi.mock("electron", async () => {
   const { EventEmitter } = await import("node:events");

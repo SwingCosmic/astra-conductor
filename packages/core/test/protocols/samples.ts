@@ -43,128 +43,157 @@ const local = (operation: string) => proxyPrefix + operation;
 const geminiAction = (model: string, action: string) =>
   "models/" + encodeURIComponent(model) + ":" + action;
 
-export const chatSamples: Readonly<Record<SampleChatProtocol, ChatSample>> = Object.freeze({
-  "openai-chat": {
-    path: local("/openai/v1/chat/completions"),
-    streamPath: local("/openai/v1/chat/completions"),
-    upstreamPath: "chat/completions",
-    upstreamStreamPath: "chat/completions",
-    request: {
-      model: chatModel.upstream,
-      messages: [message],
-      reasoning_effort: chatEffort.plan,
-      stream: false,
-      tools: [functionTool],
-      metadata: extensions,
-    },
-    alias: {
-      model: chatModel.local,
-      messages: [message],
-      stream: false,
-      tools: [functionTool],
-      metadata: extensions,
-    },
-    tampered: {
-      model: chatModel.upstream,
-      messages: [message],
-      reasoning_effort: "low",
-      stream: false,
-      tools: [functionTool],
-      metadata: extensions,
-    },
-  },
-  "openai-responses": {
-    path: local("/openai/v1/responses"),
-    streamPath: local("/openai/v1/responses"),
-    upstreamPath: "responses",
-    upstreamStreamPath: "responses",
-    request: {
-      model: chatModel.upstream,
-      input: [{ role: "user", content: [{ type: "input_text", text: "你好" }] }],
-      reasoning: { effort: chatEffort.plan, summary: "auto" },
-      include: ["reasoning.encrypted_content"],
-      store: false,
-      stream: false,
-      metadata: extensions,
-    },
-    alias: {
-      model: chatModel.local,
-      input: [{ role: "user", content: [{ type: "input_text", text: "你好" }] }],
-      reasoning: { summary: "auto" },
-      store: false,
-      stream: false,
-      metadata: extensions,
-    },
-    tampered: {
-      model: chatModel.upstream,
-      input: [{ role: "user", content: [{ type: "input_text", text: "你好" }] }],
-      reasoning: { effort: "low", summary: "auto" },
-      store: false,
-      stream: false,
-      metadata: extensions,
-    },
-  },
-  "anthropic-messages": {
-    path: local("/anthropic/v1/messages"),
-    streamPath: local("/anthropic/v1/messages"),
-    upstreamPath: "messages",
-    upstreamStreamPath: "messages",
-    request: {
-      model: chatModel.upstream,
-      max_tokens: 1024,
-      system: "fictional policy",
-      messages: [message],
-      output_config: { effort: chatEffort.plan },
-      stream: false,
-      tools: [{ name: "lookup", description: "fictional tool", input_schema: { type: "object" } }],
-      metadata: extensions,
-    },
-    alias: {
-      model: chatModel.local,
-      max_tokens: 1024,
-      system: "fictional policy",
-      messages: [message],
-      stream: false,
-      tools: [{ name: "lookup", description: "fictional tool", input_schema: { type: "object" } }],
-      metadata: extensions,
-    },
-    tampered: {
-      model: chatModel.upstream,
-      max_tokens: 1024,
-      system: "fictional policy",
-      messages: [message],
-      output_config: { effort: "low" },
-      stream: false,
-      tools: [{ name: "lookup", description: "fictional tool", input_schema: { type: "object" } }],
-      metadata: extensions,
-    },
-  },
-  "gemini-generate-content": {
-    path: proxyPrefix + "/gemini/v1beta/" + geminiAction(chatModel.upstream, "generateContent"),
-    streamPath:
-      proxyPrefix +
-      "/gemini/v1beta/" +
-      geminiAction(chatModel.local, "streamGenerateContent") +
-      "?alt=sse",
-    upstreamPath: geminiAction(chatModel.upstream, "generateContent"),
-    upstreamStreamPath: geminiAction(chatModel.upstream, "streamGenerateContent") + "?alt=sse",
-    request: {
-      contents: [message],
-      generationConfig: {
-        temperature: 0.5,
-        thinkingConfig: { thinkingLevel: chatEffort.gemini, includeThoughts: true },
+export const chatSamples: Readonly<Record<SampleChatProtocol, ChatSample>> =
+  Object.freeze({
+    "openai-chat": {
+      path: local("/openai/v1/chat/completions"),
+      streamPath: local("/openai/v1/chat/completions"),
+      upstreamPath: "chat/completions",
+      upstreamStreamPath: "chat/completions",
+      request: {
+        model: chatModel.upstream,
+        messages: [message],
+        reasoning_effort: chatEffort.plan,
+        stream: false,
+        tools: [functionTool],
+        metadata: extensions,
       },
-      tools: [{ functionDeclarations: [{ name: "lookup", description: "fictional tool" }] }],
-      labels: extensions,
+      alias: {
+        model: chatModel.local,
+        messages: [message],
+        stream: false,
+        tools: [functionTool],
+        metadata: extensions,
+      },
+      tampered: {
+        model: chatModel.upstream,
+        messages: [message],
+        reasoning_effort: "low",
+        stream: false,
+        tools: [functionTool],
+        metadata: extensions,
+      },
     },
-    alias: { contents: [message], generationConfig: { temperature: 0.5 }, labels: extensions },
-    tampered: {
-      contents: [message],
-      generationConfig: { temperature: 0.5, thinkingConfig: { thinkingLevel: "LOW" } },
-      labels: extensions,
+    "openai-responses": {
+      path: local("/openai/v1/responses"),
+      streamPath: local("/openai/v1/responses"),
+      upstreamPath: "responses",
+      upstreamStreamPath: "responses",
+      request: {
+        model: chatModel.upstream,
+        input: [{ role: "user", content: [{ type: "input_text", text: "你好" }] }],
+        reasoning: { effort: chatEffort.plan, summary: "auto" },
+        include: ["reasoning.encrypted_content"],
+        store: false,
+        stream: false,
+        metadata: extensions,
+      },
+      alias: {
+        model: chatModel.local,
+        input: [{ role: "user", content: [{ type: "input_text", text: "你好" }] }],
+        reasoning: { summary: "auto" },
+        store: false,
+        stream: false,
+        metadata: extensions,
+      },
+      tampered: {
+        model: chatModel.upstream,
+        input: [{ role: "user", content: [{ type: "input_text", text: "你好" }] }],
+        reasoning: { effort: "low", summary: "auto" },
+        store: false,
+        stream: false,
+        metadata: extensions,
+      },
     },
-  },
-});
+    "anthropic-messages": {
+      path: local("/anthropic/v1/messages"),
+      streamPath: local("/anthropic/v1/messages"),
+      upstreamPath: "messages",
+      upstreamStreamPath: "messages",
+      request: {
+        model: chatModel.upstream,
+        max_tokens: 1024,
+        system: "fictional policy",
+        messages: [message],
+        output_config: { effort: chatEffort.plan },
+        stream: false,
+        tools: [
+          {
+            name: "lookup",
+            description: "fictional tool",
+            input_schema: { type: "object" },
+          },
+        ],
+        metadata: extensions,
+      },
+      alias: {
+        model: chatModel.local,
+        max_tokens: 1024,
+        system: "fictional policy",
+        messages: [message],
+        stream: false,
+        tools: [
+          {
+            name: "lookup",
+            description: "fictional tool",
+            input_schema: { type: "object" },
+          },
+        ],
+        metadata: extensions,
+      },
+      tampered: {
+        model: chatModel.upstream,
+        max_tokens: 1024,
+        system: "fictional policy",
+        messages: [message],
+        output_config: { effort: "low" },
+        stream: false,
+        tools: [
+          {
+            name: "lookup",
+            description: "fictional tool",
+            input_schema: { type: "object" },
+          },
+        ],
+        metadata: extensions,
+      },
+    },
+    "gemini-generate-content": {
+      path:
+        proxyPrefix +
+        "/gemini/v1beta/" +
+        geminiAction(chatModel.upstream, "generateContent"),
+      streamPath:
+        proxyPrefix +
+        "/gemini/v1beta/" +
+        geminiAction(chatModel.local, "streamGenerateContent") +
+        "?alt=sse",
+      upstreamPath: geminiAction(chatModel.upstream, "generateContent"),
+      upstreamStreamPath:
+        geminiAction(chatModel.upstream, "streamGenerateContent") + "?alt=sse",
+      request: {
+        contents: [message],
+        generationConfig: {
+          temperature: 0.5,
+          thinkingConfig: { thinkingLevel: chatEffort.gemini, includeThoughts: true },
+        },
+        tools: [
+          { functionDeclarations: [{ name: "lookup", description: "fictional tool" }] },
+        ],
+        labels: extensions,
+      },
+      alias: {
+        contents: [message],
+        generationConfig: { temperature: 0.5 },
+        labels: extensions,
+      },
+      tampered: {
+        contents: [message],
+        generationConfig: { temperature: 0.5, thinkingConfig: { thinkingLevel: "LOW" } },
+        labels: extensions,
+      },
+    },
+  });
 
 export interface DirectorySample {
   readonly path: string;
@@ -204,7 +233,9 @@ export const directorySamples: Readonly<
 export const upstreamErrorSamples: Readonly<
   Record<"openai" | "anthropic" | "gemini", Readonly<Record<string, unknown>>>
 > = Object.freeze({
-  openai: { error: { type: "invalid_request_error", message: "fictional upstream message" } },
+  openai: {
+    error: { type: "invalid_request_error", message: "fictional upstream message" },
+  },
   anthropic: {
     type: "error",
     error: { type: "overloaded_error", message: "fictional upstream message" },

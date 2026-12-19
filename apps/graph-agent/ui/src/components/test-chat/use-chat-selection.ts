@@ -63,12 +63,12 @@ export function useChatSelection(
     const target = selected.value;
     if (!target || !candidates.value) return null;
     const account = candidates.value.accounts.find(
-      (a) => a.providerId === target.providerId && a.accountId === target.accountId,
+      a => a.providerId === target.providerId && a.accountId === target.accountId,
     );
     if (!account) return null;
-    const model = account.models.find((m) => m.modelId === target.modelId);
+    const model = account.models.find(m => m.modelId === target.modelId);
     if (!model) return null;
-    const endpoint = model.endpoints.find((e) => e.protocol === target.protocol);
+    const endpoint = model.endpoints.find(e => e.protocol === target.protocol);
     if (!endpoint) return null;
     return { account, model, endpoint };
   });
@@ -91,11 +91,11 @@ export function useChatSelection(
     const findValid = (t: ChatTarget | null): ChatTarget | null => {
       if (!t) return null;
       const acc = snap.accounts.find(
-        (a) => a.providerId === t.providerId && a.accountId === t.accountId,
+        a => a.providerId === t.providerId && a.accountId === t.accountId,
       );
-      const model = acc?.models.find((m) => m.modelId === t.modelId);
+      const model = acc?.models.find(m => m.modelId === t.modelId);
       if (!model) return null;
-      const exactEp = model.endpoints.find((e) => e.protocol === t.protocol);
+      const exactEp = model.endpoints.find(e => e.protocol === t.protocol);
       if (exactEp) return t;
       const fallbackEp = model.endpoints[0];
       return fallbackEp ? { ...t, protocol: fallbackEp.protocol } : null;
@@ -129,7 +129,7 @@ export function useChatSelection(
     if (isLocked()) return;
     const preferred =
       selected.value &&
-      model.endpoints.find((e) => e.protocol === selected.value?.protocol)?.protocol;
+      model.endpoints.find(e => e.protocol === selected.value?.protocol)?.protocol;
     const protocol = preferred ?? model.endpoints[0]?.protocol;
     if (!protocol) return;
     selected.value = {

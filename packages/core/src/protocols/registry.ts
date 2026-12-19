@@ -67,7 +67,7 @@ function isDotPath(value: string): boolean {
   return (
     value.length > 0 &&
     value.length <= 128 &&
-    value.split(".").every((key) => key && !protoKeys.has(key))
+    value.split(".").every(key => key && !protoKeys.has(key))
   );
 }
 
@@ -89,7 +89,9 @@ export function createProtocolRegistry(
       throw new Error(`Duplicate protocol family implementation: ${family.family}`);
     }
     if (family.versionHeader && !/^[!-~]{1,64}$/.test(family.versionHeader)) {
-      throw new Error(`Protocol family ${family.family} declares an invalid version header`);
+      throw new Error(
+        `Protocol family ${family.family} declares an invalid version header`,
+      );
     }
     familyImplementations.set(family.family, family);
   }
@@ -99,16 +101,22 @@ export function createProtocolRegistry(
   const catalogByFamily = new Map<ProtocolFamily, FamilyCatalogProtocol>();
   for (const catalog of catalogs) {
     if (catalogById.has(catalog.protocol)) {
-      throw new Error(`Duplicate catalog protocol implementation: ${String(catalog.protocol)}`);
+      throw new Error(
+        `Duplicate catalog protocol implementation: ${String(catalog.protocol)}`,
+      );
     }
     if (!Number.isSafeInteger(catalog.maxBytes) || catalog.maxBytes <= 0) {
-      throw new Error(`Catalog protocol ${catalog.protocol} declares an invalid maxBytes`);
+      throw new Error(
+        `Catalog protocol ${catalog.protocol} declares an invalid maxBytes`,
+      );
     }
     if (
       catalog.defaultTimeoutMs !== undefined &&
       (!Number.isFinite(catalog.defaultTimeoutMs) || catalog.defaultTimeoutMs <= 0)
     ) {
-      throw new Error(`Catalog protocol ${catalog.protocol} declares an invalid defaultTimeoutMs`);
+      throw new Error(
+        `Catalog protocol ${catalog.protocol} declares an invalid defaultTimeoutMs`,
+      );
     }
     if (catalog.root !== undefined) {
       parseHttpBaseUrl(catalog.root, `catalog.${catalog.protocol}.root`);
@@ -134,7 +142,9 @@ export function createProtocolRegistry(
     catalogSources.set(catalog.source, catalog);
     if (catalog.family !== undefined) {
       if (catalog.root !== undefined) {
-        throw new Error(`Anonymous catalog protocol ${catalog.protocol} must not declare a family`);
+        throw new Error(
+          `Anonymous catalog protocol ${catalog.protocol} must not declare a family`,
+        );
       }
       if (!familyImplementations.has(catalog.family)) {
         throw new Error(
@@ -146,7 +156,9 @@ export function createProtocolRegistry(
       }
       const descriptor = protocolFamilyDescriptors[catalog.family];
       if (!descriptor.catalogPath) {
-        throw new Error(`Protocol family ${catalog.family} does not declare a native catalog`);
+        throw new Error(
+          `Protocol family ${catalog.family} does not declare a native catalog`,
+        );
       }
       if (catalog.page(null).relativePath !== descriptor.catalogPath) {
         throw new Error(
@@ -175,7 +187,9 @@ export function createProtocolRegistry(
     try {
       descriptor = modelEndpointDescriptor(protocol);
     } catch {
-      throw new Error(`Chat endpoint ${String(protocol)} has no public endpoint descriptor`);
+      throw new Error(
+        `Chat endpoint ${String(protocol)} has no public endpoint descriptor`,
+      );
     }
     if (
       descriptor.operation !== "chat" ||
@@ -183,7 +197,9 @@ export function createProtocolRegistry(
       descriptor.method !== "POST" ||
       !descriptor.bodyEncodings.includes("json")
     ) {
-      throw new Error(`Chat endpoint ${protocol} must be an executable chat POST with JSON input`);
+      throw new Error(
+        `Chat endpoint ${protocol} must be an executable chat POST with JSON input`,
+      );
     }
     const family = familyImplementations.get(descriptor.protocolFamily);
     if (!family) {
@@ -213,10 +229,10 @@ export function createProtocolRegistry(
               descriptor.operation,
             ) &&
             endpoint.encodings.length > 0 &&
-            endpoint.encodings.every((e) => descriptor.bodyEncodings.includes(e)) &&
+            endpoint.encodings.every(e => descriptor.bodyEncodings.includes(e)) &&
             endpoint.responseTypes.length > 0 &&
             endpoint.responseTypes.every(
-              (type) =>
+              type =>
                 type === "application/json" ||
                 /^(audio|image|video|application)\/[a-z0-9.+-]+$/.test(type),
             )
@@ -225,7 +241,7 @@ export function createProtocolRegistry(
     if (!valid) throw new Error("Incompatible protocol feature: " + protocol);
     implementations.set(protocol, endpoint);
   }
-  const supported = [...entries.keys(), ...implementations.keys()].map((protocol) => ({
+  const supported = [...entries.keys(), ...implementations.keys()].map(protocol => ({
     protocol,
     feature: implementations.get(protocol)?.feature ?? "chat",
     descriptor: modelEndpointDescriptor(protocol),
@@ -244,7 +260,10 @@ export function createProtocolRegistry(
   const resolveCatalog = (protocol: CatalogProtocolId): CatalogProtocol => {
     const entry = catalogById.get(protocol);
     if (!entry) {
-      throw new AppError("capability-unavailable", `未登记的目录协议实现：${String(protocol)}`);
+      throw new AppError(
+        "capability-unavailable",
+        `未登记的目录协议实现：${String(protocol)}`,
+      );
     }
     return entry;
   };
@@ -252,11 +271,13 @@ export function createProtocolRegistry(
   const features = {
     chat: registeredChats,
     catalog: registeredCatalogs,
-    "json-sync": Object.freeze(operations.filter((e) => e.feature === "json-sync")),
-    media: Object.freeze(operations.filter((e) => e.feature === "media")),
-    "async-task": Object.freeze(operations.filter((e) => e.feature === "async-task")),
+    "json-sync": Object.freeze(operations.filter(e => e.feature === "json-sync")),
+    media: Object.freeze(operations.filter(e => e.feature === "media")),
+    "async-task": Object.freeze(operations.filter(e => e.feature === "async-task")),
   };
-  function list<K extends ProtocolFeatureKind>(kind: K): readonly ProtocolFeatureMap[K]["entry"][] {
+  function list<K extends ProtocolFeatureKind>(
+    kind: K,
+  ): readonly ProtocolFeatureMap[K]["entry"][] {
     return features[kind] as readonly ProtocolFeatureMap[K]["entry"][];
   }
 
@@ -288,20 +309,20 @@ export function createProtocolRegistry(
     supportedEndpoints(filter) {
       return supported
         .filter(
-          (entry) =>
+          entry =>
             (!filter?.feature || entry.feature === filter.feature) &&
             (!filter?.operation || entry.descriptor.operation === filter.operation) &&
             (!filter?.family || entry.descriptor.protocolFamily === filter.family),
         )
-        .map((entry) => entry.protocol);
+        .map(entry => entry.protocol);
     },
-    findNativeChat: (protocol) => entries.get(protocol),
+    findNativeChat: protocol => entries.get(protocol),
     resolveNativeChat,
-    findNativeFamily: (family) => familyImplementations.get(family),
+    findNativeFamily: family => familyImplementations.get(family),
     nativeFamilies: () => registeredFamilies,
-    findFamilyCatalog: (family) => catalogByFamily.get(family),
-    catalogMetadata: (source) => catalogSources.get(source),
-    findCatalog: (protocol) => catalogById.get(protocol),
+    findFamilyCatalog: family => catalogByFamily.get(family),
+    catalogMetadata: source => catalogSources.get(source),
+    findCatalog: protocol => catalogById.get(protocol),
     resolveCatalog,
   };
   return Object.freeze(registry);

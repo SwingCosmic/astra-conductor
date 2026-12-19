@@ -7,7 +7,7 @@ import { CoreServices, silentLogger } from "@astra-conductor/core/internal";
 import { registerElectronServices } from "../dist/platform/electron/register-electron-services.js";
 import { startRuntime } from "../dist/server/runtime/start-runtime.js";
 
-const option = (name) => process.argv[process.argv.indexOf(name) + 1];
+const option = name => process.argv[process.argv.indexOf(name) + 1];
 const root = path.resolve(option("--root"));
 const phase = option("--phase");
 const product = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,7 +45,7 @@ async function run() {
   let runtime;
   let providerCalls = 0;
   try {
-    runtime = await startRuntime((registry) =>
+    runtime = await startRuntime(registry =>
       registerElectronServices(registry, {
         dataDirectory: path.join(root, "product"),
         nativeBinding: path.join(product, "lib", "better-sqlite3", "better_sqlite3.node"),
@@ -97,7 +97,9 @@ async function run() {
     assert(!JSON.stringify(state).includes("FICTIONAL-SMOKE-NOT-A-REAL-TOKEN"));
 
     if (phase === "resume") {
-      const first = JSON.parse(await readFile(path.join(root, "export-result.json"), "utf8"));
+      const first = JSON.parse(
+        await readFile(path.join(root, "export-result.json"), "utf8"),
+      );
       assert.equal(first.storageVersion, state.storageVersion);
       await service.enableShared();
       assert.equal((await service.getStatus()).activeBackend, "shared");
@@ -148,7 +150,9 @@ async function run() {
     console.error(
       "credential-sharing smoke failed",
       error.code ?? error.name,
-      error instanceof Error && error.name !== "AssertionError" ? error.message : "state assertion",
+      error instanceof Error && error.name !== "AssertionError"
+        ? error.message
+        : "state assertion",
     );
     process.exitCode = 1;
   } finally {

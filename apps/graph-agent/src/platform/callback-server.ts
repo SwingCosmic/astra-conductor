@@ -10,11 +10,14 @@ export const startOAuthCallbackServer: StartOAuthCallbackServer = ({
   new Promise((resolve, reject) => {
     const server = createServer((request, response) => {
       const url = new URL(request.url ?? "/", `http://${host}`);
-      const result = handler.handleRequest({ pathname: url.pathname, query: url.searchParams });
+      const result = handler.handleRequest({
+        pathname: url.pathname,
+        query: url.searchParams,
+      });
       response.writeHead(result.status, { "Content-Type": "text/html; charset=utf-8" });
       response.end(result.body);
     });
-    server.once("error", (error) => {
+    server.once("error", error => {
       if (!server.listening) reject(error);
       else handler.fail(error);
     });

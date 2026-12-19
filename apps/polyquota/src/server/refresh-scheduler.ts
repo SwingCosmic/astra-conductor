@@ -13,7 +13,7 @@ interface TimerPort {
 
 const nodeTimers: TimerPort = {
   set: (callback, delayMs) => setTimeout(callback, delayMs),
-  clear: (handle) => clearTimeout(handle as NodeJS.Timeout),
+  clear: handle => clearTimeout(handle as NodeJS.Timeout),
 };
 
 function defaultError(error: unknown): PublicError {
@@ -59,11 +59,16 @@ export class RefreshScheduler {
     this.clearTimer();
     this.state = {
       ...this.state,
-      status: settings.pollingEnabled ? (this.activeBatch ? "running" : "waiting") : "disabled",
+      status: settings.pollingEnabled
+        ? this.activeBatch
+          ? "running"
+          : "waiting"
+        : "disabled",
       intervalMinutes: settings.pollingIntervalMinutes,
       nextRunAt: null,
     };
-    if (this.accepting && settings.pollingEnabled && !this.activeBatch) this.scheduleNext();
+    if (this.accepting && settings.pollingEnabled && !this.activeBatch)
+      this.scheduleNext();
     this.onStateChanged();
   }
 
@@ -87,10 +92,16 @@ export class RefreshScheduler {
     this.onStateChanged();
 
     const operation = this.execute(source)
-      .then((batch) => {
-        const succeeded = batch.outcomes.filter((outcome) => outcome.status === "updated").length;
-        const skipped = batch.outcomes.filter((outcome) => outcome.status === "skipped").length;
-        const failed = batch.outcomes.filter((outcome) => outcome.status === "failed").length;
+      .then(batch => {
+        const succeeded = batch.outcomes.filter(
+          outcome => outcome.status === "updated",
+        ).length;
+        const skipped = batch.outcomes.filter(
+          outcome => outcome.status === "skipped",
+        ).length;
+        const failed = batch.outcomes.filter(
+          outcome => outcome.status === "failed",
+        ).length;
         this.state = {
           ...this.state,
           lastRunFinishedAt: this.now().toISOString(),
@@ -130,7 +141,9 @@ export class RefreshScheduler {
 
   resume(): void {
     if (!this.accepting || !this.settings.pollingEnabled || this.activeBatch) return;
-    const nextRunAt = this.state.nextRunAt ? Date.parse(this.state.nextRunAt) : Number.NaN;
+    const nextRunAt = this.state.nextRunAt
+      ? Date.parse(this.state.nextRunAt)
+      : Number.NaN;
     if (!Number.isFinite(nextRunAt) || nextRunAt <= this.now().getTime()) {
       void this.run("automatic").catch((error: unknown) => {
         console.warn("Automatic refresh after resume failed", this.toError(error).code);

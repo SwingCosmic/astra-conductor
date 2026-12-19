@@ -13,9 +13,13 @@ describe("Windows directory picker", () => {
       confirmLabel: "确定",
       startingDirectory: tmpdir(),
     };
-    await expect(createNodeDirectoryPicker(run).selectDirectory(request)).resolves.toBe(selected);
+    await expect(createNodeDirectoryPicker(run).selectDirectory(request)).resolves.toBe(
+      selected,
+    );
     expect(run).toHaveBeenCalledWith(
-      fileURLToPath(new URL(`../bin/win32-${process.arch}/directory-picker.exe`, import.meta.url)),
+      fileURLToPath(
+        new URL(`../bin/win32-${process.arch}/directory-picker.exe`, import.meta.url),
+      ),
       [request.title, request.confirmLabel, request.startingDirectory],
       expect.objectContaining({
         shell: false,
@@ -41,7 +45,7 @@ describe("Windows directory picker", () => {
     { code: "ENOENT", message: "command and private arguments" },
     { killed: true },
     { code: 1, stderr: Buffer.from("Show: 0x80004005") },
-  ])("maps launch, timeout and Shell failures to the public host error", async (error) => {
+  ])("maps launch, timeout and Shell failures to the public host error", async error => {
     const run = vi.fn().mockRejectedValue(error);
     await expect(
       createNodeDirectoryPicker(run).selectDirectory(credentialDirectoryRequest),
@@ -55,9 +59,11 @@ describe("Windows directory picker", () => {
     Buffer.from("relative", "utf16le"),
     Buffer.from([1]),
     Buffer.from("C:\\bad\0name", "utf16le"),
-  ])("rejects malformed helper output", async (stdout) => {
+  ])("rejects malformed helper output", async stdout => {
     const picker = createNodeDirectoryPicker(async () => ({ stdout }));
-    await expect(picker.selectDirectory(credentialDirectoryRequest)).rejects.toMatchObject({
+    await expect(
+      picker.selectDirectory(credentialDirectoryRequest),
+    ).rejects.toMatchObject({
       code: "desktop-unavailable",
     });
   });

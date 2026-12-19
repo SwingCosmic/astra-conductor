@@ -16,15 +16,19 @@ import {
 describe("2B model configuration transactions", () => {
   it("shares offering defaults, freezes an in-flight budget, and isolates account overrides", async () => {
     let started!: () => void, finish!: () => void;
-    const pending = new Promise<void>((r) => (started = r)),
-      gate = new Promise<void>((r) => (finish = r));
+    const pending = new Promise<void>(r => (started = r)),
+      gate = new Promise<void>(r => (finish = r));
     const budgets: number[] = [];
     const graph = await fixture(await temporaryDirectory(), cipher(), {
       http: {
         fetch: async (url, init) => {
           if (String(url).endsWith("/models"))
             return Response.json({
-              data: [{ id: "gpt-4.1-mini" }, { id: "unverified-model" }, { id: "gpt-image-1" }],
+              data: [
+                { id: "gpt-4.1-mini" },
+                { id: "unverified-model" },
+                { id: "gpt-image-1" },
+              ],
             });
           const payload = JSON.parse(
             typeof init?.body === "string"
@@ -61,7 +65,7 @@ describe("2B model configuration transactions", () => {
     const a = await make("officialA"),
       b = await make("officialB");
     const route = (c: PublicConnection) =>
-      c.routes.find((r) => r.protocol === "openai-chat")!.bindingRevision;
+      c.routes.find(r => r.protocol === "openai-chat")!.bindingRevision;
     const sel = (c: PublicConnection) => ({
       providerId: c.providerId,
       accountId: c.accountId,
@@ -70,7 +74,8 @@ describe("2B model configuration transactions", () => {
     });
     const root = "/api/v1/graph-agent/models/";
     const snap = async () =>
-      (await (await graph.app.request(root + "snapshot")).json()).value as GraphModelSnapshot;
+      (await (await graph.app.request(root + "snapshot")).json())
+        .value as GraphModelSnapshot;
     const command = async (path: string, input: Record<string, unknown>) => {
       const r = await graph.command(root + path, input),
         result = await r.json();
@@ -115,14 +120,19 @@ describe("2B model configuration transactions", () => {
     const unknown = () => ({ ...sel(b), modelId: "unverified-model" });
     const status = async (modelId: string) => {
       const detail = await readDetail(b, modelId);
-      return (detail.endpointEntries["openai-chat"] ?? detail.sharedEntry)!.actions.select.state;
+      return (detail.endpointEntries["openai-chat"] ?? detail.sharedEntry)!.actions.select
+        .state;
     };
-    expect((await listAll(b)).items.map((item) => item.modelId)).toContain("unverified-model");
-    expect((await listAll(b, "openai-chat")).items.map((item) => item.modelId)).not.toContain(
-      "gpt-image-1",
+    expect((await listAll(b)).items.map(item => item.modelId)).toContain(
+      "unverified-model",
     );
+    expect(
+      (await listAll(b, "openai-chat")).items.map(item => item.modelId),
+    ).not.toContain("gpt-image-1");
     expect(await status("unverified-model")).toBe("disabled");
-    const imageItem = (await listAll(b)).items.find((item) => item.modelId === "gpt-image-1");
+    const imageItem = (await listAll(b)).items.find(
+      item => item.modelId === "gpt-image-1",
+    );
     expect(imageItem).toMatchObject({
       modelType: "image",
       typeSource: "preset",
@@ -139,12 +149,16 @@ describe("2B model configuration transactions", () => {
       selection: unknown(),
       expectedBindingRevision: route(b),
       expectedSettingsRevision: (await snap()).settingsRevision,
-      change: { operation: "upsert", displayName: "unverified-model", modelType: "text-llm" },
+      change: {
+        operation: "upsert",
+        displayName: "unverified-model",
+        modelType: "text-llm",
+      },
     });
     expect(await status("unverified-model")).toBe("enabled");
-    expect((await listAll(b, "openai-chat")).items.map((item) => item.modelId)).not.toContain(
-      "gpt-image-1",
-    );
+    expect(
+      (await listAll(b, "openai-chat")).items.map(item => item.modelId),
+    ).not.toContain("gpt-image-1");
     let s = await command("draft/save", await draft(a, "offering", 2048));
     const entry = async (c: PublicConnection) =>
       (await readDetail(c, "gpt-4.1-mini")).endpointEntries["openai-chat"]!;
@@ -175,7 +189,11 @@ describe("2B model configuration transactions", () => {
         expectedSettingsRevision: old.settingsRevision,
         operation: "chat",
         parameters: { effort: null, maxOutputTokens: null, contextWindow: null },
-        draft: { ...candidate, instanceId: old.stamp.instanceId, contextId: old.backend.contextId },
+        draft: {
+          ...candidate,
+          instanceId: old.stamp.instanceId,
+          contextId: old.backend.contextId,
+        },
       });
       expect(preview.status).toBe(200);
       expect((await snap()).settingsRevision).toBe(old.settingsRevision);
@@ -200,7 +218,7 @@ describe("2B model configuration transactions", () => {
             {
               offeringId: "us",
               name: "US",
-              routes: routeIds.map((protocol) => ({
+              routes: routeIds.map(protocol => ({
                 protocol,
                 baseUrl: "https://images.example/v1",
               })),
@@ -217,8 +235,9 @@ describe("2B model configuration transactions", () => {
       apiKey: fictionalSecret,
     });
     const c = (await reply.json()).value as PublicConnection;
-    let revision = (await (await graph.app.request("/api/v1/graph-agent/models/snapshot")).json())
-      .value.settingsRevision;
+    let revision = (
+      await (await graph.app.request("/api/v1/graph-agent/models/snapshot")).json()
+    ).value.settingsRevision;
     const readImageDetail = () =>
       graph.readModelDetail({
         providerId: c.providerId,
@@ -242,7 +261,11 @@ describe("2B model configuration transactions", () => {
       const edit = (modelType: string) =>
         graph.command("/api/v1/graph-agent/models/entries/edit", {
           ...input,
-          change: { operation: "upsert", displayName: "Images", modelType: modelType as "image" },
+          change: {
+            operation: "upsert",
+            displayName: "Images",
+            modelType: modelType as "image",
+          },
         });
       // 类型与目标端点不匹配：逐项返回字段级错误，指向 modelType。
       const mismatch = await edit("tts");
@@ -272,7 +295,7 @@ describe("2B model configuration transactions", () => {
       const count = r.protocol.endsWith("edits") ? 3 : 2;
       draft.parameterChanges = [{ field: "count", operation: "set", value: count }];
       draft.endpointSelection = {
-        endpoints: c.routes.map((route) => route.protocol),
+        endpoints: c.routes.map(route => route.protocol),
       };
       const saved = await graph.command("/api/v1/graph-agent/models/draft/save", draft);
       expect(saved.status).toBe(200);
@@ -285,7 +308,7 @@ describe("2B model configuration transactions", () => {
       });
       expect(detail.endpointSupport.effectiveEndpoints).toHaveLength(2);
     }
-    const generation = c.routes.find((r) => r.protocol === "openai-images-generations")!;
+    const generation = c.routes.find(r => r.protocol === "openai-images-generations")!;
     const saved = await (
       await graph.command("/api/v1/graph-agent/models/endpoint-selection/save", {
         accountId: c.accountId,
@@ -306,10 +329,12 @@ describe("2B model configuration transactions", () => {
       "openai-images-generations",
     ]);
     expect(
-      finalDetail.endpointEntries["openai-images-edits"]!.accountOverrides.parameters.count,
+      finalDetail.endpointEntries["openai-images-edits"]!.accountOverrides.parameters
+        .count,
     ).toBe(3);
     expect(
-      finalDetail.endpointEntries["openai-images-generations"]!.accountOverrides.parameters.count,
+      finalDetail.endpointEntries["openai-images-generations"]!.accountOverrides
+        .parameters.count,
     ).toBe(2);
     expect(graph.upstream).not.toHaveBeenCalled();
   });

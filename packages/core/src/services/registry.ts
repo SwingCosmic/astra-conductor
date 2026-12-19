@@ -37,12 +37,16 @@ export class ServiceRegistry implements ServiceResolver {
     this.registrations.set(id, {
       dependencies,
       create,
-      dispose: dispose ? (value) => dispose(value as T) : undefined,
+      dispose: dispose ? value => dispose(value as T) : undefined,
     });
     return this;
   }
 
-  value<T>(id: ServiceId<T>, value: T, dispose?: (value: T) => void | Promise<void>): this {
+  value<T>(
+    id: ServiceId<T>,
+    value: T,
+    dispose?: (value: T) => void | Promise<void>,
+  ): this {
     return this.register(id, [], () => value, dispose);
   }
 
@@ -52,7 +56,8 @@ export class ServiceRegistry implements ServiceResolver {
     create: (resolver: ServiceResolver) => T,
     dispose?: (value: T) => void | Promise<void>,
   ): this {
-    if (this.sealed || this.instances.size) throw new Error("Cannot override resolved services");
+    if (this.sealed || this.instances.size)
+      throw new Error("Cannot override resolved services");
     if (!this.registrations.delete(id)) throw new Error(`Unknown service: ${id.name}`);
     return this.register(id, dependencies, create, dispose);
   }
@@ -62,12 +67,14 @@ export class ServiceRegistry implements ServiceResolver {
     const visit = (id: ServiceId<unknown>, chain: ServiceId<unknown>[]): void => {
       if (chain.includes(id)) {
         throw new Error(
-          `Circular services: ${[...chain, id].map((item) => item.name).join(" -> ")}`,
+          `Circular services: ${[...chain, id].map(item => item.name).join(" -> ")}`,
         );
       }
       const entry = this.registrations.get(id);
       if (!entry)
-        throw new Error(`Missing service: ${[...chain, id].map((item) => item.name).join(" -> ")}`);
+        throw new Error(
+          `Missing service: ${[...chain, id].map(item => item.name).join(" -> ")}`,
+        );
       if (complete.has(id)) return;
       for (const dependency of entry.dependencies) visit(dependency, [...chain, id]);
       complete.add(id);
@@ -83,7 +90,8 @@ export class ServiceRegistry implements ServiceResolver {
     }
     if (this.failures.has(id)) throw this.failures.get(id);
     if (this.instances.has(id)) return this.instances.get(id) as T;
-    if (this.constructing.includes(id)) throw new Error(`Circular construction: ${id.name}`);
+    if (this.constructing.includes(id))
+      throw new Error(`Circular construction: ${id.name}`);
     const entry = this.registrations.get(id);
     if (!entry) throw new Error(`Missing service: ${id.name}`);
     const accessed = new Set<ServiceId<unknown>>();
@@ -103,10 +111,10 @@ export class ServiceRegistry implements ServiceResolver {
       const value = entry.create(resolver) as T;
       // Retain ownership even if the declaration audit below fails.
       this.instances.set(id, value);
-      const unused = entry.dependencies.filter((dependency) => !accessed.has(dependency));
+      const unused = entry.dependencies.filter(dependency => !accessed.has(dependency));
       if (unused.length)
         throw new Error(
-          `Unused dependencies: ${id.name}: ${unused.map((item) => item.name).join(", ")}`,
+          `Unused dependencies: ${id.name}: ${unused.map(item => item.name).join(", ")}`,
         );
       return value;
     } catch (error) {

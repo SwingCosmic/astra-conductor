@@ -30,7 +30,10 @@ import type { CatalogReader } from "./model-discovery.js";
 export type { CatalogPage };
 
 /** Synchronous transform callback: receives current value and read-only context, returns next value. */
-export type PolicyTransform<TValue, TContext> = (current: TValue, context: TContext) => TValue;
+export type PolicyTransform<TValue, TContext> = (
+  current: TValue,
+  context: TContext,
+) => TValue;
 
 /** Asynchronous transform callback: receives current value and read-only context, returns next value. */
 export type AsyncPolicyTransform<TValue, TContext> = (
@@ -156,7 +159,9 @@ export interface ChatAvailabilityContext {
   readonly modelId: string;
   readonly manual: boolean;
   readonly remoteOperations?: readonly ProviderOperation[] | null;
-  readonly exactVendorPreset?: { readonly operations: readonly ProviderOperation[] } | null;
+  readonly exactVendorPreset?: {
+    readonly operations: readonly ProviderOperation[];
+  } | null;
 }
 
 export interface CatalogQueryContext {
@@ -252,16 +257,25 @@ export interface ProviderOfferingModelPolicy {
 
   /** 1. Model baseline facts and chat availability */
   transformModelFacts?: PolicyTransform<Partial<ModelFacts>, ModelFactsContext>;
-  transformChatAvailability?: PolicyTransform<ActionAvailability, ChatAvailabilityContext>;
+  transformChatAvailability?: PolicyTransform<
+    ActionAvailability,
+    ChatAvailabilityContext
+  >;
 
   /** 2. Catalog query, page parsing, and candidate enrichment/filtering */
   transformCatalogQuery?: PolicyTransform<Record<string, string>, CatalogQueryContext>;
   transformCatalogPage?: PolicyTransform<CatalogPage, CatalogPageContext>;
-  transformCatalogCandidates?: AsyncPolicyTransform<DiscoveredModel[], CatalogCandidatesContext>;
+  transformCatalogCandidates?: AsyncPolicyTransform<
+    DiscoveredModel[],
+    CatalogCandidatesContext
+  >;
 
   /** 3. Request plan and encoded protocol draft */
   transformRequestPlan?: PolicyTransform<RequestPlan, RequestPlanContext>;
-  transformProtocolRequest?: PolicyTransform<ProtocolRequestDraft, ProtocolRequestContext>;
+  transformProtocolRequest?: PolicyTransform<
+    ProtocolRequestDraft,
+    ProtocolRequestContext
+  >;
 
   /** 4. Outbound auth headers (invoked only inside credential callback scope) */
   transformAuthHeaders?: PolicyTransform<Record<string, string>, AuthHeadersContext>;
@@ -289,10 +303,14 @@ export function validateOfferingRouteConfig(
   const allowed = new Set<EndpointProtocol>();
   for (const protocol of routeConfig.allowedProtocols) {
     if (!endpointProtocols.includes(protocol)) {
-      throw new Error(`Offering ${offeringId} declares unknown protocol: ${String(protocol)}`);
+      throw new Error(
+        `Offering ${offeringId} declares unknown protocol: ${String(protocol)}`,
+      );
     }
     if (allowed.has(protocol)) {
-      throw new Error(`Offering ${offeringId} declares duplicate allowed protocol: ${protocol}`);
+      throw new Error(
+        `Offering ${offeringId} declares duplicate allowed protocol: ${protocol}`,
+      );
     }
     allowed.add(protocol);
   }
@@ -304,16 +322,20 @@ export function validateOfferingRouteConfig(
       );
     }
     if (seenDefaults.has(route.protocol)) {
-      throw new Error(`Offering ${offeringId} declares duplicate default route: ${route.protocol}`);
+      throw new Error(
+        `Offering ${offeringId} declares duplicate default route: ${route.protocol}`,
+      );
     }
     seenDefaults.add(route.protocol);
     parseHttpBaseUrl(route.baseUrl, `routeConfig.defaults.${route.protocol}.baseUrl`);
   }
   assertFamilyRoots(
-    routeConfig.defaults.map((route) => ({
+    routeConfig.defaults.map(route => ({
       protocol: route.protocol,
       baseUrl: route.baseUrl,
-      ...(route.protocolVersion !== undefined ? { protocolVersion: route.protocolVersion } : {}),
+      ...(route.protocolVersion !== undefined
+        ? { protocolVersion: route.protocolVersion }
+        : {}),
     })),
   );
 }
@@ -326,7 +348,8 @@ export function buildBaseRequestPlan(
   chat = true,
 ): RequestPlan {
   const thinkingDisabled =
-    chat && (modelParameters.thinkingEnabled === false || modelFacts.reasoningMode === "none");
+    chat &&
+    (modelParameters.thinkingEnabled === false || modelFacts.reasoningMode === "none");
   const parameters: ModelParameters = thinkingDisabled
     ? {
         ...modelParameters,
@@ -396,7 +419,7 @@ export function validateNativeBody(
       reject(`请求体缺少必需数组项：${fieldPath}`);
     }
     const items = actual.value as unknown[];
-    if (requiredItems.some((item) => !items.some((v) => isDeepStrictEqual(v, item)))) {
+    if (requiredItems.some(item => !items.some(v => isDeepStrictEqual(v, item)))) {
       reject(`请求体缺少必需数组项：${fieldPath}`);
     }
   }

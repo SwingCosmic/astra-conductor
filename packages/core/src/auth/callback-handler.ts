@@ -61,7 +61,9 @@ export function createOAuthCallbackHandler(
     rejectCode(
       error instanceof AppError
         ? error
-        : new AppError("network", `无法监听 ${label} 授权回调端口`, false, { cause: error }),
+        : new AppError("network", `无法监听 ${label} 授权回调端口`, false, {
+            cause: error,
+          }),
     );
   };
   const onAbort = (): void => fail(new AppError("authentication", "授权已取消"));

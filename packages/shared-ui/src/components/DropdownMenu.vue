@@ -41,7 +41,7 @@ const activeIndex = ref(0);
 const menuId = useId();
 
 function firstEnabledIndex() {
-  return props.items.findIndex((item) => !item.disabled);
+  return props.items.findIndex(item => !item.disabled);
 }
 
 function updatePlacement() {
@@ -90,7 +90,7 @@ function detachPositionListeners() {
   window.removeEventListener("resize", updatePlacement);
 }
 
-watch(open, async (isOpen) => {
+watch(open, async isOpen => {
   if (!isOpen) {
     detachPositionListeners();
     return;
@@ -104,7 +104,7 @@ watch(open, async (isOpen) => {
 
 watch(
   () => props.disabled || props.loading,
-  (isBlocked) => {
+  isBlocked => {
     if (isBlocked) open.value = false;
   },
 );
@@ -189,7 +189,8 @@ function onMenuKeydown(event: KeyboardEvent) {
 }
 
 function onDocumentPointerDown(event: PointerEvent) {
-  if (open.value && root.value && !root.value.contains(event.target as Node)) close(false);
+  if (open.value && root.value && !root.value.contains(event.target as Node))
+    close(false);
 }
 
 onMounted(() => document.addEventListener("pointerdown", onDocumentPointerDown));
@@ -206,12 +207,13 @@ onBeforeUnmount(() => {
       :open="open"
       :toggle="toggle"
       :menu-id="menuId"
-      :on-keydown="onTriggerKeydown"
-    >
+      :on-keydown="onTriggerKeydown">
       <button
         ref="trigger"
         type="button"
-        :class="triggerLabel ? 'dropdown-text-trigger' : 'icon-action-btn dropdown-trigger'"
+        :class="
+          triggerLabel ? 'dropdown-text-trigger' : 'icon-action-btn dropdown-trigger'
+        "
         :aria-label="ariaLabel"
         :title="ariaLabel"
         :disabled="disabled || loading"
@@ -220,8 +222,7 @@ onBeforeUnmount(() => {
         :aria-expanded="open"
         :aria-controls="menuId"
         @click="toggle"
-        @keydown="onTriggerKeydown"
-      >
+        @keydown="onTriggerKeydown">
         <AppIcon v-if="loading" name="loader" :size="14" class="is-spinning" />
         <template v-else-if="triggerLabel">
           <span>{{ triggerLabel }}</span>
@@ -239,8 +240,7 @@ onBeforeUnmount(() => {
       class="dropdown-popover"
       :class="[`align-${align}`, { 'is-above': openAbove }]"
       :style="popoverStyle"
-      @keydown="onMenuKeydown"
-    >
+      @keydown="onMenuKeydown">
       <button
         v-for="(item, index) in items"
         :key="item.id"
@@ -251,9 +251,12 @@ onBeforeUnmount(() => {
         :disabled="item.disabled"
         :title="item.title"
         @mouseenter="activeIndex = index"
-        @click="choose(item)"
-      >
-        <AppIcon v-if="item.icon" :name="item.icon" :size="14" class="dropdown-item-icon" />
+        @click="choose(item)">
+        <AppIcon
+          v-if="item.icon"
+          :name="item.icon"
+          :size="14"
+          class="dropdown-item-icon" />
         <span>{{ item.label }}</span>
       </button>
     </div>

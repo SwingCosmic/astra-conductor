@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { EndpointProtocol } from "@astra-conductor/contract/common";
-import type { PrepareChatRequest, PrepareChatResult } from "@astra-conductor/contract/graph-agent";
+import type {
+  PrepareChatRequest,
+  PrepareChatResult,
+} from "@astra-conductor/contract/graph-agent";
 import {
   AppError,
   assertMatchingNativeBinding,
@@ -50,7 +53,10 @@ export class GraphChatService {
     this.prepared.delete(prepareId);
   }
 
-  private consumePrepared(prepareId: string, protocol: EndpointProtocol): PreparedChatContext {
+  private consumePrepared(
+    prepareId: string,
+    protocol: EndpointProtocol,
+  ): PreparedChatContext {
     const entry = this.prepared.get(prepareId);
     if (!entry) {
       throw new AppError("conflict", "对话准备上下文无效、已过期或已使用，请重新发送");
@@ -59,7 +65,10 @@ export class GraphChatService {
     if (Date.now() > entry.expiresAt) {
       throw new AppError("conflict", "对话准备上下文已过期，请重新发送");
     }
-    this.models.assertContext({ instanceId: entry.instanceId, contextId: entry.contextId });
+    this.models.assertContext({
+      instanceId: entry.instanceId,
+      contextId: entry.contextId,
+    });
     if (entry.call.protocol !== protocol) {
       throw new AppError("conflict", "请求入口与准备上下文的协议不符");
     }
@@ -73,14 +82,16 @@ export class GraphChatService {
       offeringId: call.account.offeringId,
       modelId: call.modelId,
       protocol: call.protocol,
-      contextWindow: call.parameters.contextWindow ?? call.entry.fields.contextWindow.value,
-      maxOutputTokens: call.parameters.maxOutputTokens ?? call.entry.fields.maxOutputTokens.value,
+      contextWindow:
+        call.parameters.contextWindow ?? call.entry.fields.contextWindow.value,
+      maxOutputTokens:
+        call.parameters.maxOutputTokens ?? call.entry.fields.maxOutputTokens.value,
     });
 
     let route = call.localRoute;
     if (!route) {
       route = await this.mutations.run(() =>
-        this.credentials.withModelCredential(call.account, async (envelope) =>
+        this.credentials.withModelCredential(call.account, async envelope =>
           call.route(envelope),
         ),
       );
@@ -179,11 +190,11 @@ export class GraphChatService {
           ? prepareNativeChat(parsed, plan, call.localRoute)
           : undefined;
 
-        const unwatch = this.models.watchCall(call.check, (err) => cancel.abort(err));
+        const unwatch = this.models.watchCall(call.check, err => cancel.abort(err));
         try {
           await this.credentials.withModelCredential(
             call.account,
-            async (envelope) => {
+            async envelope => {
               deadline.throwIfAborted();
               call.check();
               const route = call.route(envelope);
@@ -208,18 +219,19 @@ export class GraphChatService {
             },
             dispatch
               ? undefined
-              : (envelope) => {
+              : envelope => {
                   call.check();
                   const route = call.route(envelope);
                   dispatch = prepareNativeChat(parsed, plan, route);
                 },
             {
-              retryOn: (error) =>
+              retryOn: error =>
                 nativeAuthRecovery(error, { published, aborted: deadline.aborted }),
             },
           );
         } catch (err) {
-          if (deadline.aborted && deadline.reason instanceof AppError) throw deadline.reason;
+          if (deadline.aborted && deadline.reason instanceof AppError)
+            throw deadline.reason;
           throw err;
         } finally {
           unwatch();

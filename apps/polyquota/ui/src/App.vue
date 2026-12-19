@@ -21,9 +21,14 @@ const navigation = [
   { id: "settings", label: "设置", icon: "settings" },
 ];
 function navigate(id: string): void {
-  if (navigation.some((item) => item.id === id)) page.value = id as PageId;
+  if (navigation.some(item => item.id === id)) page.value = id as PageId;
 }
-import type { IpcResult, PolyQuotaSnapshot, PublicAccount, ResetCreditRedemption } from "./models";
+import type {
+  IpcResult,
+  PolyQuotaSnapshot,
+  PublicAccount,
+  ResetCreditRedemption,
+} from "./models";
 import { usePolyQuotaService } from "./services/polyquota-service-vue";
 import { useHostService } from "./services/host-service-vue";
 import { startBrowserNotifications } from "./services/browser-notifications";
@@ -49,7 +54,8 @@ const host = useHostService();
 const startupUpgrade = useStartupUpgradeService();
 const isDesktop = ref(
   typeof window !== "undefined" &&
-    (window.location.protocol === "file:" || window.location.protocol === "polyquota-app:"),
+    (window.location.protocol === "file:" ||
+      window.location.protocol === "polyquota-app:"),
 );
 let stopNotifications: (() => void) | undefined;
 let unsubscribe: (() => void) | null = null;
@@ -59,7 +65,7 @@ let observedInstance: string | null = null;
 let generation = 0;
 let disposed = false;
 
-watch(message, (value) => {
+watch(message, value => {
   if (messageTimer) clearTimeout(messageTimer);
   messageTimer = value
     ? setTimeout(() => {
@@ -96,7 +102,11 @@ function reloadSnapshot(targetRevision = snapshot.value?.revision ?? 0): Promise
     succeeded = true;
   })().finally(() => {
     snapshotRequest = null;
-    if (succeeded && !disposed && (snapshot.value?.revision ?? 0) < highestObservedRevision) {
+    if (
+      succeeded &&
+      !disposed &&
+      (snapshot.value?.revision ?? 0) < highestObservedRevision
+    ) {
       void reloadSnapshot(highestObservedRevision).catch((error: unknown) => {
         message.value = error instanceof Error ? error.message : "状态更新失败";
       });
@@ -139,7 +149,8 @@ function refresh(account: PublicAccount): void {
       status?: string;
       error?: { message: string };
     };
-    if (outcome.status === "failed") throw new Error(outcome.error?.message ?? "刷新失败");
+    if (outcome.status === "failed")
+      throw new Error(outcome.error?.message ?? "刷新失败");
     await reloadSnapshot();
     message.value = "用量已刷新";
   });
@@ -149,7 +160,7 @@ function refreshAll(): void {
   void run("refresh-all", async () => {
     const batch = unwrap(await service.refreshAll());
     await reloadSnapshot();
-    const failures = batch.outcomes.filter((outcome) => outcome.status === "failed").length;
+    const failures = batch.outcomes.filter(outcome => outcome.status === "failed").length;
     message.value = failures ? `刷新完成，${failures} 个账号失败` : "全部用量已刷新";
   });
 }
@@ -160,7 +171,9 @@ function useResetCredit(account: PublicAccount, redemption: ResetCreditRedemptio
     await reloadSnapshot();
     messageTone.value = "success";
     const remaining =
-      outcome.remainingResetCredits === null ? "" : `，剩余 ${outcome.remainingResetCredits} 次`;
+      outcome.remainingResetCredits === null
+        ? ""
+        : `，剩余 ${outcome.remainingResetCredits} 次`;
     message.value =
       outcome.refreshStatus === "updated"
         ? `重置额度使用成功${remaining}`
@@ -194,7 +207,7 @@ async function initializeRuntime(withThemeHydration: boolean): Promise<void> {
       if (capabilities.notifications === "browser")
         stopNotifications = startBrowserNotifications(host);
     }
-    unsubscribe = service.subscribe((event) => {
+    unsubscribe = service.subscribe(event => {
       if (observedInstance !== event.instanceId) {
         observedInstance = event.instanceId;
         highestObservedRevision = 0;
@@ -233,8 +246,7 @@ onBeforeUnmount(() => {
   <StartupGate
     :brand="{ name: 'PolyQuota', icon: polyquotaIcon, product: 'polyquota' }"
     :show-exit="isDesktop"
-    :prepare="prepareStartup"
-  >
+    :prepare="prepareStartup">
     <template #recovery>
       <CredentialsPage :show-back="false" />
     </template>
@@ -250,23 +262,20 @@ onBeforeUnmount(() => {
       :active-id="page"
       :width="page === 'usage' ? 'wide' : 'normal'"
       @navigate="navigate"
-      @open-theme-settings="navigate('settings')"
-    >
+      @open-theme-settings="navigate('settings')">
       <p
         v-if="message"
         class="global-message"
         :class="`message-${messageTone}`"
         :role="messageTone === 'error' ? 'alert' : 'status'"
-        aria-live="assertive"
-      >
+        aria-live="assertive">
         {{ message }}
       </p>
       <ActionButton
         v-if="!snapshot && busy === null"
         variant="outline"
         class="reconnect-action"
-        @click="connect"
-      >
+        @click="connect">
         重新连接服务
       </ActionButton>
       <UsageView
@@ -280,15 +289,13 @@ onBeforeUnmount(() => {
         @refresh="refresh"
         @refresh-all="refreshAll"
         @redeem="useResetCredit"
-        @toggle="toggle"
-      />
+        @toggle="toggle" />
       <ProvidersPage v-else-if="page === 'providers'" @connected="connected" />
       <CredentialsPage v-else-if="page === 'credentials'" :show-back="false" />
       <SettingsView
         v-else-if="snapshot"
         :settings="snapshot.settings"
-        :scheduler="snapshot.scheduler"
-      />
+        :scheduler="snapshot.scheduler" />
     </AppShell>
   </StartupGate>
 </template>

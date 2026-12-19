@@ -29,7 +29,7 @@ describe("oauth callback handler", () => {
     expect(response.status).toBe(404);
     const result = await Promise.race([
       handler.completion,
-      new Promise((r) => setTimeout(r, 20, "pending")),
+      new Promise(r => setTimeout(r, 20, "pending")),
     ]);
     expect(result).toBe("pending");
   });

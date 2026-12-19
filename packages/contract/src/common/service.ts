@@ -118,7 +118,10 @@ export interface IProviderService {
     context?: CommandContext,
   ): Promise<ServiceResult<AuthStartResult>>;
   getAuthSession(sessionId: string): Promise<ServiceResult<PublicAuthSession>>;
-  finishAuth(sessionId: string, context?: CommandContext): Promise<ServiceResult<PublicAccount>>;
+  finishAuth(
+    sessionId: string,
+    context?: CommandContext,
+  ): Promise<ServiceResult<PublicAccount>>;
   cancelAuth(sessionId: string, context?: CommandContext): Promise<ServiceResult<void>>;
   setAccountEnabled(
     accountId: string,
@@ -130,7 +133,10 @@ export interface IProviderService {
     displayName: string,
     context?: CommandContext,
   ): Promise<ServiceResult<void>>;
-  deleteAccount(accountId: string, context?: DeleteAccountContext): Promise<ServiceResult<void>>;
+  deleteAccount(
+    accountId: string,
+    context?: DeleteAccountContext,
+  ): Promise<ServiceResult<void>>;
   refreshCredentials(
     accountId: string,
     context?: CommandContext,
@@ -139,7 +145,9 @@ export interface IProviderService {
 
 export interface IAppearanceService {
   getPreference(): Promise<ServiceResult<AppearancePreference>>;
-  savePreference(preference: AppearancePreference): Promise<ServiceResult<AppearancePreference>>;
+  savePreference(
+    preference: AppearancePreference,
+  ): Promise<ServiceResult<AppearancePreference>>;
 }
 
 export interface IStartupUpgradeService {
@@ -190,5 +198,8 @@ export interface IServiceTransport extends IProductServiceLifecycle {
     input: TInput,
     options?: { signal?: AbortSignal; timeoutMs?: number },
   ): Promise<ServiceResult<TOutput>>;
-  subscribe<TEvent>(channel: EventChannel<TEvent>, listener: (event: TEvent) => void): () => void;
+  subscribe<TEvent>(
+    channel: EventChannel<TEvent>,
+    listener: (event: TEvent) => void,
+  ): () => void;
 }

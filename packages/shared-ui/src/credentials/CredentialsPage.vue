@@ -28,7 +28,9 @@ const desktop = computed(() => state.value != null);
 const revalidating = ref(false);
 const lastFailure = ref("");
 const installed = computed(() => status.value?.installState === "installed");
-const ready = computed(() => state.value === "export-ready" || state.value === "import-ready");
+const ready = computed(
+  () => state.value === "export-ready" || state.value === "import-ready",
+);
 const activeLabel = computed(
   () =>
     ({ private: "内置存储", shared: "共享存储", unavailable: "暂不可用" })[
@@ -74,7 +76,7 @@ const releaseReuse = ref(false);
 const releaseAccountId = ref("");
 const releaseAccounts = computed(() => status.value?.releaseAuth?.accounts ?? []);
 const releaseAccountOptions = computed<RichSelectOption[]>(() =>
-  releaseAccounts.value.map((account) => {
+  releaseAccounts.value.map(account => {
     const display = resolveAccountDisplay(account, false);
     return {
       value: account.id,
@@ -144,7 +146,9 @@ async function load() {
     releaseReuse.value = next.releaseAuth.enabled;
     releaseAccountId.value =
       next.releaseAuth.accountId &&
-      next.releaseAuth.accounts.some((account) => account.id === next.releaseAuth?.accountId)
+      next.releaseAuth.accounts.some(
+        account => account.id === next.releaseAuth?.accountId,
+      )
         ? next.releaseAuth.accountId
         : (next.releaseAuth.accounts[0]?.id ?? "");
   }
@@ -184,7 +188,8 @@ async function run(operation?: () => Promise<void>, name = "") {
     try {
       await load();
     } catch (error) {
-      if (!disposed) message.value ||= error instanceof Error ? error.message : "状态检查失败";
+      if (!disposed)
+        message.value ||= error instanceof Error ? error.message : "状态检查失败";
     }
     if (!disposed) busy.value = false;
   }
@@ -216,7 +221,8 @@ function selectDirectory() {
 function cancel() {
   void run(async () => {
     if (form.value === "import") value(await service.cancelPreview());
-    else if (status.value?.operation?.kind === "export") value(await service.cancelExport());
+    else if (status.value?.operation?.kind === "export")
+      value(await service.cancelExport());
     clearDraft();
   });
 }
@@ -226,7 +232,9 @@ function publish(recover = false) {
   const instanceId = status.value?.instanceId;
   const contextId = status.value?.contextId;
   void run(async () => {
-    let response = recover ? await service.resumeExport() : await service.exportCredentials(target);
+    let response = recover
+      ? await service.resumeExport()
+      : await service.exportCredentials(target);
     if (!recover && !response.ok && response.error.code === "export-target-conflict") {
       await load();
       const op = status.value?.operation;
@@ -268,7 +276,8 @@ function verify() {
     const next = value(
       await service.verifyImport({ vaultDirectory: target, migrationKey: secret }),
     );
-    if (!disposed && current === generation && directory.value === target) preview.value = next;
+    if (!disposed && current === generation && directory.value === target)
+      preview.value = next;
   });
 }
 function confirmImport() {
@@ -276,7 +285,10 @@ function confirmImport() {
   if (!selected) return;
   void run(async () => {
     const result = await service.confirmImport(selected.previewId);
-    if (!result.ok && ["preview-expired", "import-preview-expired"].includes(result.error.code))
+    if (
+      !result.ok &&
+      ["preview-expired", "import-preview-expired"].includes(result.error.code)
+    )
       preview.value = null;
     value(result);
     clearDraft();
@@ -288,7 +300,8 @@ function action(fn: () => Promise<ServiceResult<void>>, name = "") {
   }, name);
 }
 function preparePrivate() {
-  const localCopy = status.value?.activeBackend === "unavailable" ? status.value.snapshotAt : null;
+  const localCopy =
+    status.value?.activeBackend === "unavailable" ? status.value.snapshotAt : null;
   const source =
     status.value?.activeBackend === "shared"
       ? "当前获准的共享记录"
@@ -301,7 +314,10 @@ function preparePrivate() {
     )
   )
     action(
-      () => (localCopy ? service.returnToPrivate(true, localCopy) : service.returnToPrivate(true)),
+      () =>
+        localCopy
+          ? service.returnToPrivate(true, localCopy)
+          : service.returnToPrivate(true),
       "prepare",
     );
 }
@@ -364,7 +380,10 @@ function uninstall() {
     action(() => service.uninstall());
 }
 function close() {
-  if (delivery.value && !window.confirm("迁移密钥尚未确认保存。离开后可恢复交付，是否继续？"))
+  if (
+    delivery.value &&
+    !window.confirm("迁移密钥尚未确认保存。离开后可恢复交付，是否继续？")
+  )
     return;
   emit("close");
 }
@@ -403,7 +422,9 @@ onUnmounted(() => {
         </div>
         <div class="setting-row">
           <strong>所选凭据存储</strong
-          ><span>{{ status.selectedBackend === "shared" ? "共享存储" : "内置存储" }}</span>
+          ><span>{{
+            status.selectedBackend === "shared" ? "共享存储" : "内置存储"
+          }}</span>
         </div>
         <div v-if="status.vaultDirectory" class="setting-row">
           <strong>共享目录</strong
@@ -416,7 +437,8 @@ onUnmounted(() => {
           ><span>{{ status.storageVersion }} · {{ status.recordCount }} 条记录</span>
         </div>
         <div v-if="desktop" class="setting-row">
-          <strong>共享主密钥</strong><span>{{ status.rememberedKey ? "已记住" : "未记住" }}</span>
+          <strong>共享主密钥</strong
+          ><span>{{ status.rememberedKey ? "已记住" : "未记住" }}</span>
         </div>
         <div v-if="status.snapshotAt" class="setting-row">
           <strong>已验证快照</strong><span>{{ status.snapshotAt }}</span>
@@ -425,8 +447,7 @@ onUnmounted(() => {
         <form
           v-if="status.migrationState === null && status.role === 'receiver'"
           class="key-delivery"
-          @submit.prevent="adopt"
-        >
+          @submit.prevent="adopt">
           <h3>{{ status.vaultDirectory ? "更换共享目录" : "接入共享目录" }}</h3>
           <p class="setting-hint">选择已授权的共享目录，或填写绝对路径。</p>
           <div class="field-group">
@@ -438,8 +459,7 @@ onUnmounted(() => {
                 type="button"
                 class="outline-action"
                 :disabled="busy"
-                @click="selectDirectory"
-              >
+                @click="selectDirectory">
                 选择目录
               </button>
             </div>
@@ -458,23 +478,20 @@ onUnmounted(() => {
           <button
             class="primary-action"
             :disabled="busy || !installed || !enabled('exportCredentials')"
-            @click="start('export')"
-          >
+            @click="start('export')">
             导出凭据
           </button>
           <button
             class="outline-action"
             :disabled="busy || !installed || !enabled('verifyImport')"
-            @click="start('import')"
-          >
+            @click="start('import')">
             导入凭据
           </button>
         </div>
         <form
           v-if="(state === 'private' || revalidating) && form"
           class="key-delivery"
-          @submit.prevent="form === 'export' ? publish() : verify()"
-        >
+          @submit.prevent="form === 'export' ? publish() : verify()">
           <h3>{{ form === "export" ? "导出凭据" : "导入凭据" }}</h3>
           <div class="field-group">
             <label for="cred-desktop-directory">共享目录</label>
@@ -484,15 +501,13 @@ onUnmounted(() => {
                 v-model.trim="directory"
                 :data-form-mode="form"
                 :disabled="busy || !!status.operation?.vaultDirectory"
-                @input="preview = null"
-              />
+                @input="preview = null" />
               <button
                 v-if="status.directorySelectionAvailable"
                 type="button"
                 class="outline-action"
                 :disabled="busy || !!status.operation?.vaultDirectory"
-                @click="selectDirectory"
-              >
+                @click="selectDirectory">
                 选择目录
               </button>
             </div>
@@ -511,8 +526,9 @@ onUnmounted(() => {
           <div class="sharing-actions">
             <button
               class="primary-action"
-              :disabled="busy || !installed || !directory || (form === 'import' && !inputKey)"
-            >
+              :disabled="
+                busy || !installed || !directory || (form === 'import' && !inputKey)
+              ">
               {{
                 form === "export"
                   ? failed || status.operation
@@ -532,8 +548,7 @@ onUnmounted(() => {
           v-if="preview"
           class="key-delivery"
           data-section="import-preview"
-          aria-label="导入预览"
-        >
+          aria-label="导入预览">
           <h3>导入预览</h3>
           <p>{{ preview.storageVersion }} · {{ preview.recordCount }} 条记录</p>
           <ul>
@@ -544,18 +559,22 @@ onUnmounted(() => {
           <template v-if="preview.conflicts?.length"
             ><p>以下账号在本端有独立副本。确认后保留内置副本，迁移时使用共享当前值。</p>
             <ul>
-              <li v-for="item in preview.conflicts" :key="item.id">{{ item.maskedIdentifier }}</li>
+              <li v-for="item in preview.conflicts" :key="item.id">
+                {{ item.maskedIdentifier }}
+              </li>
             </ul></template
           >
           <button
             class="primary-action"
             :disabled="busy || !enabled('confirmImport')"
-            @click="confirmImport"
-          >
+            @click="confirmImport">
             确认导入
           </button>
         </section>
-        <section v-if="status.migrationReview && ready" class="key-delivery" aria-label="迁移变更">
+        <section
+          v-if="status.migrationReview && ready"
+          class="key-delivery"
+          aria-label="迁移变更">
           <h3>核对迁移变更</h3>
           <p>凭据已发生变化。迁移将使用共享库当前值，保留本端私有副本。</p>
           <ul>
@@ -569,8 +588,9 @@ onUnmounted(() => {
             v-if="ready"
             class="primary-action"
             :disabled="busy || !installed || !enabled('enableShared')"
-            @click="action(() => service.enableShared(status?.migrationReview?.id), 'migrate')"
-          >
+            @click="
+              action(() => service.enableShared(status?.migrationReview?.id), 'migrate')
+            ">
             {{
               status.migrationReview
                 ? "使用共享当前值并迁移"
@@ -584,8 +604,7 @@ onUnmounted(() => {
             v-if="desktop && (state === 'shared' || state === 'private-ready')"
             class="outline-action"
             :disabled="busy || !enabled('returnToPrivate')"
-            @click="preparePrivate"
-          >
+            @click="preparePrivate">
             {{
               failed && lastFailure === "prepare"
                 ? "重试准备"
@@ -598,36 +617,37 @@ onUnmounted(() => {
             v-if="state === 'private-ready'"
             class="primary-action"
             :disabled="busy"
-            @click="action(() => service.switchToPrivate(), 'switch')"
-          >
+            @click="action(() => service.switchToPrivate(), 'switch')">
             {{ failed && lastFailure === "switch" ? "重试切换" : "切换到内置存储" }}
           </button>
           <button
-            v-if="status.activeBackend === 'unavailable' && status.selectedBackend === 'shared'"
+            v-if="
+              status.activeBackend === 'unavailable' &&
+              status.selectedBackend === 'shared'
+            "
             class="outline-action"
             :disabled="busy || !enabled('retry')"
-            @click="action(() => service.retry())"
-          >
+            @click="action(() => service.retry())">
             重试连接
           </button>
           <button
-            v-if="desktop && state !== 'private' && !status.rememberedKey && !revalidating"
+            v-if="
+              desktop && state !== 'private' && !status.rememberedKey && !revalidating
+            "
             class="outline-action"
             :disabled="busy || !installed"
             @click="
               start('import');
               revalidating = true;
               directory = status.vaultDirectory ?? '';
-            "
-          >
+            ">
             重新验证密钥
           </button>
           <button
             v-if="status.keyCleanupPending || status.sessionCleanupPending"
             class="outline-action"
             :disabled="busy"
-            @click="action(() => service.retry())"
-          >
+            @click="action(() => service.retry())">
             重试清理
           </button>
           <button
@@ -639,8 +659,7 @@ onUnmounted(() => {
             "
             class="outline-action"
             :disabled="busy"
-            @click="relocate"
-          >
+            @click="relocate">
             变更共享目录
           </button>
         </div>
@@ -652,8 +671,7 @@ onUnmounted(() => {
               status.capabilities?.recoverDelivery?.state === 'enabled')
           "
           aria-label="迁移密钥交付"
-          class="key-delivery"
-        >
+          class="key-delivery">
           <h3>迁移密钥交付</h3>
           <template v-if="delivery"
             ><label>迁移密钥<textarea readonly :value="delivery" /></label>
@@ -666,8 +684,7 @@ onUnmounted(() => {
                   if (r.ok) delivery = '';
                   return r;
                 })
-              "
-            >
+              ">
               我已保存
             </button></template
           >
@@ -675,8 +692,7 @@ onUnmounted(() => {
             v-else
             class="outline-action"
             :disabled="busy || !installed"
-            @click="publish(true)"
-          >
+            @click="publish(true)">
             恢复密钥交付
           </button>
         </section>
@@ -694,7 +710,10 @@ onUnmounted(() => {
       </section>
       <section class="settings-card" aria-label="凭据服务组件">
         <h2>凭据服务组件</h2>
-        <p v-if="status.installState === 'incompatible'" class="setting-hint" role="status">
+        <p
+          v-if="status.installState === 'incompatible'"
+          class="setting-hint"
+          role="status">
           当前组件需要升级。请安装支持 API
           {{ status.requiredApiLevel }}
           及以上的兼容组件。
@@ -705,7 +724,9 @@ onUnmounted(() => {
             <small v-if="desktop"
               >GitHub · Windows x64<span v-if="status.downloadVersion">
                 · 最新兼容版 v{{ status.downloadVersion }}</span
-              ><span v-if="status.cachedVersion"> · 已缓存 v{{ status.cachedVersion }}</span></small
+              ><span v-if="status.cachedVersion">
+                · 已缓存 v{{ status.cachedVersion }}</span
+              ></small
             ></span
           >
           <span role="status"
@@ -716,7 +737,9 @@ onUnmounted(() => {
           >
         </div>
         <div class="setting-row">
-          <span><strong>本地安装包</strong><small>完整自包含包，包含 component.json</small></span
+          <span
+            ><strong>本地安装包</strong
+            ><small>完整自包含包，包含 component.json</small></span
           ><span>{{ packageLabels[status.localPackageState] }}</span>
         </div>
         <code class="path-field" :title="status.localPackageDirectory">{{
@@ -725,14 +748,15 @@ onUnmounted(() => {
         <div class="setting-row">
           <span
             ><strong>组件安装</strong
-            ><small v-if="status.installedVersion">版本 {{ status.installedVersion }}</small></span
+            ><small v-if="status.installedVersion"
+              >版本 {{ status.installedVersion }}</small
+            ></span
           ><span>{{ installedLabels[status.installState] }}</span>
         </div>
         <p
           v-if="status.installationDirectory"
           class="path-field"
-          :title="status.installationDirectory"
-        >
+          :title="status.installationDirectory">
           {{ status.installationDirectory }}
         </p>
         <div class="setting-row">
@@ -747,8 +771,7 @@ onUnmounted(() => {
             <button
               class="outline-action"
               :disabled="busy"
-              @click="action(() => service.checkRelease())"
-            >
+              @click="action(() => service.checkRelease())">
               检查最新版本
             </button>
             <button class="outline-action" :disabled="busy" @click="installRelease()">
@@ -758,16 +781,14 @@ onUnmounted(() => {
               v-if="status.cachedVersion"
               class="outline-action"
               :disabled="busy"
-              @click="installRelease(true)"
-            >
+              @click="installRelease(true)">
               安装已缓存的发行包
             </button>
           </template>
           <button
             class="outline-action"
             :disabled="busy || !desktop || status.localPackageState !== 'ready'"
-            @click="install"
-          >
+            @click="install">
             {{
               status.installState === "installed"
                 ? "从本地包重新安装"
@@ -780,23 +801,22 @@ onUnmounted(() => {
             v-if="status.installState === 'installed' && desktop"
             class="outline-action"
             :disabled="busy"
-            @click="uninstall"
-          >
+            @click="uninstall">
             卸载组件
           </button>
         </div>
         <div
-          v-if="desktop && status.downloadState !== 'not-configured' && status.releaseAuth"
-          class="release-auth-row"
-        >
+          v-if="
+            desktop && status.downloadState !== 'not-configured' && status.releaseAuth
+          "
+          class="release-auth-row">
           <label class="release-auth-toggle">
             <input
               type="checkbox"
               data-action="release-auth-reuse"
               :checked="releaseReuse"
               :disabled="busy || !releaseAccounts.length"
-              @change="onReleaseReuseChange"
-            />
+              @change="onReleaseReuseChange" />
             <span>复用 GitHub 账号授权检查更新</span>
           </label>
           <RichSelect
@@ -808,8 +828,7 @@ onUnmounted(() => {
             placeholder="选择 GitHub 账号"
             disabled-placeholder="暂无可用的 GitHub 账号"
             empty-text="暂无可用的 GitHub 账号"
-            @select="onReleaseAccountSelect"
-          />
+            @select="onReleaseAccountSelect" />
         </div>
       </section>
       <p class="setting-hint">服务运行状态 · {{ status.serviceState }}</p>

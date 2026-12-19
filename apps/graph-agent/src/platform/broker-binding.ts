@@ -51,7 +51,8 @@ export function readBrokerBinding(directory: string): BrokerBindingRead {
   if (!existsSync(file)) return { state: "missing" };
   try {
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { state: "invalid" };
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+      return { state: "invalid" };
     const record = parsed as Record<string, unknown>;
     const keys = Object.keys(record);
     if (
@@ -106,10 +107,12 @@ export function resolveWebBrokerBinding(
   const clientId = env.GRAPH_AGENT_BROKER_CLIENT_ID;
   if (!!vault !== !!clientId)
     throw new Error("GraphAgent broker vault and client id must be configured together");
-  if (vault && clientId) return { binding: { vaultDirectory: path.resolve(vault), clientId } };
+  if (vault && clientId)
+    return { binding: { vaultDirectory: path.resolve(vault), clientId } };
   const saved = readBrokerBinding(directory);
   if (saved.state === "ok") return { binding: saved.binding };
-  if (saved.state === "invalid") return { rememberedError: invalidRememberedBindingMessage };
+  if (saved.state === "invalid")
+    return { rememberedError: invalidRememberedBindingMessage };
   try {
     const binding = readSelectedSharedBinding(
       path.join(directory, "credential-sharing"),
@@ -152,7 +155,8 @@ async function readVaultId(directory: string): Promise<string> {
   try {
     return id(object(parseJson(bytes)).vaultId);
   } catch (error) {
-    if (error instanceof BrokerError && error.code === "vault-directory-missing") throw error;
+    if (error instanceof BrokerError && error.code === "vault-directory-missing")
+      throw error;
     throw new BrokerError("invalid-vault-directory");
   }
 }
@@ -166,7 +170,7 @@ function grantNames(profile: string): string[] {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw error;
   }
-  return names.filter((name) => {
+  return names.filter(name => {
     try {
       return statSync(path.join(directory, name)).isFile();
     } catch {
@@ -189,7 +193,7 @@ export function resolveGrantClientId(
     return clientId;
   }
   const prefix = `${vaultId}.`;
-  const matches = names.flatMap((name) => {
+  const matches = names.flatMap(name => {
     if (!name.startsWith(prefix) || !name.endsWith(".dpapi")) return [];
     const middle = name.slice(prefix.length, -".dpapi".length);
     return clientIdPattern.test(middle) ? [middle] : [];
@@ -197,7 +201,8 @@ export function resolveGrantClientId(
   if (matches.length === 0)
     throw new AppError("access-denied", "本 profile 没有该共享库的客户端授权");
   if (matches.length > 1) {
-    if (preferredClientId && matches.includes(preferredClientId)) return preferredClientId;
+    if (preferredClientId && matches.includes(preferredClientId))
+      return preferredClientId;
     throw new AppError("validation", "有多个客户端授权，请指定客户端身份");
   }
   return matches[0]!;
@@ -216,7 +221,9 @@ export async function resolveAdoptedBinding(
     throw new BrokerError("overlapping-product-and-vault-paths");
   const vaultId = await readVaultId(actual);
   const preferred =
-    current && path.relative(current.vaultDirectory, actual) === "" ? current.clientId : undefined;
+    current && path.relative(current.vaultDirectory, actual) === ""
+      ? current.clientId
+      : undefined;
   return {
     vaultDirectory: actual,
     clientId: resolveGrantClientId(profile, vaultId, clientId, preferred),

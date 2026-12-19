@@ -28,7 +28,7 @@ export function defaultUsageFilter(): UsageFilterState {
 }
 
 export function statusCounts(accounts: readonly PublicAccount[]) {
-  const enabled = accounts.filter((account) => account.enabled).length;
+  const enabled = accounts.filter(account => account.enabled).length;
   return { all: accounts.length, enabled, disabled: accounts.length - enabled };
 }
 
@@ -60,11 +60,14 @@ export function activeOfferings(
   filter: UsageFilterState,
   accounts: readonly PublicAccount[],
 ): string[] {
-  const known = new Set(accounts.map((account) => account.offeringId));
-  return filter.offerings.filter((offering) => known.has(offering));
+  const known = new Set(accounts.map(account => account.offeringId));
+  return filter.offerings.filter(offering => known.has(offering));
 }
 
-export function isFilterActive(filter: UsageFilterState, accounts: readonly PublicAccount[]) {
+export function isFilterActive(
+  filter: UsageFilterState,
+  accounts: readonly PublicAccount[],
+) {
   return filter.status !== "all" || activeOfferings(filter, accounts).length > 0;
 }
 
@@ -80,7 +83,7 @@ export function visibleAccounts(
 ): PublicAccount[] {
   const offerings = new Set(activeOfferings(filter, accounts));
   const list = accounts.filter(
-    (account) =>
+    account =>
       (filter.status === "all" || account.enabled === (filter.status === "enabled")) &&
       (offerings.size === 0 || offerings.has(account.offeringId)),
   );
@@ -94,7 +97,7 @@ export function visibleAccounts(
   }
   if (filter.sort === "provider") {
     const names = new Map(
-      list.map((account) => [account.id, accountPresentation(account, providers).name]),
+      list.map(account => [account.id, accountPresentation(account, providers).name]),
     );
     return list.sort((left, right) =>
       (names.get(left.id) ?? "").localeCompare(names.get(right.id) ?? "", "zh-CN"),
@@ -108,7 +111,7 @@ export function attentionCount(
   accounts: readonly PublicAccount[],
   usage: Readonly<Record<string, PublicUsage | null>>,
 ): number {
-  return accounts.filter((account) => {
+  return accounts.filter(account => {
     const remaining = usage[account.id]?.overallRemainingPercentage;
     return (
       account.enabled &&
@@ -124,7 +127,7 @@ export function alertCount(
   accounts: readonly PublicAccount[],
   usage: Readonly<Record<string, PublicUsage | null>>,
 ): number {
-  return accounts.filter((account) => {
+  return accounts.filter(account => {
     const remaining = usage[account.id]?.overallRemainingPercentage;
     return account.enabled && remaining != null && remaining <= ALERT_THRESHOLD;
   }).length;

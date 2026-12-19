@@ -7,7 +7,7 @@ const NOTIFICATION_DELIVERY_TIMEOUT_MS = 3_000;
 export class ElectronSystemNotificationPort implements SystemNotificationPort {
   async deliver(options: SystemNotificationOptions): Promise<boolean> {
     if (!Notification.isSupported()) return false;
-    return new Promise((resolve) => {
+    return new Promise(resolve => {
       let settled = false;
       let notification: Notification | null = null;
       const finish = (delivered: boolean): void => {

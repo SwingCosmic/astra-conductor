@@ -10,15 +10,13 @@ defineProps<{ collapsed?: boolean }>();
     viewBox="0 0 16 16"
     width="14"
     height="14"
-    aria-hidden="true"
-  >
+    aria-hidden="true">
     <path
       d="M4 6l4 4 4-4"
       fill="none"
       stroke="currentColor"
       stroke-width="1.8"
       stroke-linecap="round"
-      stroke-linejoin="round"
-    />
+      stroke-linejoin="round" />
   </svg>
 </template>

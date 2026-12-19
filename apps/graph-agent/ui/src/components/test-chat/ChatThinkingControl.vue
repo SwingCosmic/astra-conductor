@@ -20,7 +20,9 @@ const emit = defineEmits<{
 }>();
 
 const effortLevels = computed(() => props.endpoint?.effortLevels ?? []);
-const effective = computed(() => resolveEffectiveThinking(props.endpoint, props.override));
+const effective = computed(() =>
+  resolveEffectiveThinking(props.endpoint, props.override),
+);
 const isCustom = computed(() => props.override !== null);
 
 const buttonLabel = computed(() =>
@@ -84,8 +86,7 @@ function onToggle() {
       :class="{ 'is-off': !effective.thinkingEnabled }"
       :disabled="streaming"
       :aria-expanded="open"
-      @click.stop="onToggle"
-    >
+      @click.stop="onToggle">
       <span class="pill-label">{{ buttonLabel }}</span>
       <AppIcon name="chevron-down" :size="12" />
     </button>
@@ -95,8 +96,7 @@ function onToggle() {
       class="composer-popover thinking-popover"
       role="dialog"
       aria-label="思考强度控制"
-      @click.stop
-    >
+      @click.stop>
       <!-- Row 1: Standard Toggle Switch | Current effort text | Reset to default -->
       <div class="thinking-row-head">
         <button
@@ -105,12 +105,13 @@ function onToggle() {
           class="thinking-switch"
           :aria-checked="effective.thinkingEnabled"
           aria-label="思考开关"
-          @click="toggleEnabled"
-        >
+          @click="toggleEnabled">
           <span class="thinking-switch-thumb" />
         </button>
         <span class="thinking-current-label">
-          {{ effective.thinkingEnabled ? formatEffortLabel(effective.effort) : "思考已关闭" }}
+          {{
+            effective.thinkingEnabled ? formatEffortLabel(effective.effort) : "思考已关闭"
+          }}
         </span>
         <button
           type="button"
@@ -118,14 +119,15 @@ function onToggle() {
           :disabled="!isCustom"
           title="恢复模型默认"
           aria-label="恢复模型默认"
-          @click="resetToDefault"
-        >
+          @click="resetToDefault">
           <AppIcon name="refresh" :size="14" />
         </button>
       </div>
 
       <!-- Row 2: Solid stepped pill slider -->
-      <div class="thinking-slider-row" :class="{ 'is-disabled': !effective.thinkingEnabled }">
+      <div
+        class="thinking-slider-row"
+        :class="{ 'is-disabled': !effective.thinkingEnabled }">
         <div class="thinking-slider-track">
           <div class="thinking-slider-fill" :style="{ width: fillWidth }" />
           <span
@@ -133,8 +135,7 @@ function onToggle() {
             :key="level"
             class="thinking-stop-dot"
             :class="{ 'is-filled': idx <= activeIndex }"
-            :style="{ left: stopPosition(idx) }"
-          />
+            :style="{ left: stopPosition(idx) }" />
           <input
             type="range"
             class="thinking-range-input"
@@ -144,8 +145,7 @@ function onToggle() {
             :value="activeIndex"
             :disabled="!effective.thinkingEnabled"
             aria-label="思考强度档位"
-            @input="onSliderInput"
-          />
+            @input="onSliderInput" />
         </div>
       </div>
     </div>

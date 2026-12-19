@@ -12,7 +12,10 @@ import {
 import { createPolyQuotaBrokerHost } from "../common/credential-broker-host.js";
 import { createHonoApp } from "../../server/http/create-hono-app.js";
 import { withPageBoundary } from "../../server/http/inbound-adapter.js";
-import { startRuntime, type PolyQuotaRuntime } from "../../server/runtime/start-runtime.js";
+import {
+  startRuntime,
+  type PolyQuotaRuntime,
+} from "../../server/runtime/start-runtime.js";
 import { createPolyQuotaUpgradePlan } from "../../server/startup/polyquota-upgrader.js";
 import { acquireDataOwner } from "./data-owner.js";
 import { NodeHttpService } from "./http-service.js";
@@ -32,7 +35,8 @@ export interface ServerOptions {
 export async function startServer(options: ServerOptions = {}) {
   const env = options.env ?? process.env;
   const port = options.port ?? Number(env.POLYQUOTA_SERVER_PORT ?? 4877);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid server port");
+  if (!Number.isInteger(port) || port < 0 || port > 65535)
+    throw new Error("Invalid server port");
   const directory = path.resolve(
     options.dataDirectory ??
       env.POLYQUOTA_SERVER_DATA ??
@@ -46,7 +50,7 @@ export async function startServer(options: ServerOptions = {}) {
   ].filter((value): value is string => Boolean(value));
   if (
     forbidden.some(
-      (value) =>
+      value =>
         (existsSync(value) ? realpathSync(value) : path.resolve(value)).toLowerCase() ===
         dataDirectory.toLowerCase(),
     )
@@ -61,7 +65,7 @@ export async function startServer(options: ServerOptions = {}) {
   let stopped = false;
 
   const startupGate = new StartupGateController({
-    execute: async (emitter) => {
+    execute: async emitter => {
       const http = new NodeHttpService(env);
       activeHttp = http;
       const host =
@@ -83,7 +87,7 @@ export async function startServer(options: ServerOptions = {}) {
             if (stopped) throw new Error("Server stopped before activation");
             const available = options.cipher ? await options.cipher.isAvailable() : false;
             const started = await startRuntime(
-              (registry) =>
+              registry =>
                 registerNodeServices(registry, {
                   dataDirectory,
                   owner,
@@ -123,7 +127,7 @@ export async function startServer(options: ServerOptions = {}) {
           overrideGlobalObjects: false,
           port,
           hostname: "127.0.0.1",
-          fetch: (request) => {
+          fetch: request => {
             const url = new URL(request.url);
             if (url.hostname !== "127.0.0.1" || request.headers.get("host") !== url.host)
               return new Response(null, { status: 403 });
@@ -172,7 +176,7 @@ export async function startServer(options: ServerOptions = {}) {
       stopping ??= (async () => {
         stopped = true;
         const closed = new Promise<void>((resolve, reject) =>
-          server.close((error) => (error ? reject(error) : resolve())),
+          server.close(error => (error ? reject(error) : resolve())),
         );
         startupGate.dispose();
         const stopRuntime = runtime ? runtime.stop() : null;

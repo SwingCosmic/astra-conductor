@@ -5,7 +5,7 @@ describe("credential export barrier", () => {
   it("rejects new provider work immediately, drains old work, then freezes persistence", async () => {
     const gate = new CredentialMutationGate();
     let finish!: () => void;
-    const delayed = new Promise<void>((resolve) => {
+    const delayed = new Promise<void>(resolve => {
       finish = resolve;
     });
     let saved = false;

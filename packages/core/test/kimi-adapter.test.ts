@@ -61,7 +61,9 @@ class FakeCipher implements CredentialCipherPort {
   async encrypt(plaintext: string): Promise<Uint8Array> {
     return Buffer.from(plaintext);
   }
-  async decrypt(ciphertext: Uint8Array): Promise<{ plaintext: string; shouldReEncrypt: boolean }> {
+  async decrypt(
+    ciphertext: Uint8Array,
+  ): Promise<{ plaintext: string; shouldReEncrypt: boolean }> {
     return { plaintext: Buffer.from(ciphertext).toString(), shouldReEncrypt: false };
   }
 }
@@ -101,12 +103,25 @@ function recorder(respond: (request: Recorded) => Response | Promise<Response>):
 
 function usagePayload(boosterWallet?: unknown) {
   return {
-    user: { membership: { level: "LEVEL_ADVANCED" }, email: "must-not-be-exposed@example.invalid" },
-    usage: { limit: "1000", used: "400", remaining: "600", resetTime: "2099-08-03T05:20:51Z" },
+    user: {
+      membership: { level: "LEVEL_ADVANCED" },
+      email: "must-not-be-exposed@example.invalid",
+    },
+    usage: {
+      limit: "1000",
+      used: "400",
+      remaining: "600",
+      resetTime: "2099-08-03T05:20:51Z",
+    },
     limits: [
       {
         window: { duration: 300, timeUnit: "TIME_UNIT_MINUTE" },
-        detail: { limit: "100", used: "81", remaining: "19", resetTime: "2099-08-01T13:38:00Z" },
+        detail: {
+          limit: "100",
+          used: "81",
+          remaining: "19",
+          resetTime: "2099-08-01T13:38:00Z",
+        },
       },
     ],
     ...(boosterWallet === undefined ? {} : { boosterWallet }),
@@ -391,7 +406,11 @@ describe("vendored Kimi usage leaf", () => {
         limit_month_code: { used_ratio: 0, reset_time: "2026-10-22T14:26:29Z" },
       },
     });
-    expect(exhausted.quotas.code_5h).toMatchObject({ used: 100, remaining: 0, rawAmounts: true });
+    expect(exhausted.quotas.code_5h).toMatchObject({
+      used: 100,
+      remaining: 0,
+      rawAmounts: true,
+    });
     expect(exhausted.quotas.month_total).toMatchObject({ used: 55.31, remaining: 44.69 });
 
     // CodexBar #3754（国际版 Allegro）：计数非零而比例池为 0，时钟相差约 1.45 秒。
@@ -527,10 +546,16 @@ describe("vendored Kimi usage leaf", () => {
         })
       ).plan,
     ).toBe("");
-    expect((await read({ user: { membership: { level: "LEVEL_FREE" } } })).plan).toBe("free");
+    expect((await read({ user: { membership: { level: "LEVEL_FREE" } } })).plan).toBe(
+      "free",
+    );
     expect(
-      (await read({ user: { membership: { level: "LEVEL_ULTRA" } }, usage: { limit: "100" } }))
-        .plan,
+      (
+        await read({
+          user: { membership: { level: "LEVEL_ULTRA" } },
+          usage: { limit: "100" },
+        })
+      ).plan,
     ).toBe("ultra");
 
     // 空对象（全部字段缺省的 proto 消息）与已知键是“已连接但无窗口”的正常形态。
@@ -563,7 +588,9 @@ describe("vendored Kimi OAuth leaves", () => {
     });
     expect(http.calls[0]?.url).toBe(globalEndpoints.deviceCodeUrl);
     expect(http.calls[0]?.body.get("client_id")).toBe(clientId);
-    expect(http.calls[0]?.headers.get("content-type")).toBe("application/x-www-form-urlencoded");
+    expect(http.calls[0]?.headers.get("content-type")).toBe(
+      "application/x-www-form-urlencoded",
+    );
     expect(http.calls[0]?.headers.get("user-agent")).toBe("astra-conductor");
     expect(http.calls[0]?.headers.get("x-msh-platform")).toBeNull();
     expect(http.calls[0]?.headers.get("x-msh-version")).toBeNull();
@@ -591,11 +618,14 @@ describe("vendored Kimi OAuth leaves", () => {
       "https://evil.example/\nverify",
     ]) {
       const http = recorder(() =>
-        json({ ...deviceCodeResponse, verification_uri_complete: verificationUriComplete }),
+        json({
+          ...deviceCodeResponse,
+          verification_uri_complete: verificationUriComplete,
+        }),
       );
-      await expect(requestKimiDeviceCode(cnEndpoints, identity, http.fetch)).rejects.toThrow(
-        /verification URL/,
-      );
+      await expect(
+        requestKimiDeviceCode(cnEndpoints, identity, http.fetch),
+      ).rejects.toThrow(/verification URL/);
     }
   });
 
@@ -618,13 +648,19 @@ describe("vendored Kimi OAuth leaves", () => {
   it("derives the token lifetime from expires_in, then the JWT exp", () => {
     const exp = Math.floor(now.getTime() / 1000) + 900;
     expect(
-      mapKimiCodingTokens({ access_token: jwt({ sub: "u" }), expires_in: 120 }, identity).expiresIn,
+      mapKimiCodingTokens({ access_token: jwt({ sub: "u" }), expires_in: 120 }, identity)
+        .expiresIn,
     ).toBe(120);
-    const fromJwt = mapKimiCodingTokens({ access_token: jwt({ sub: "u", exp }) }, identity);
+    const fromJwt = mapKimiCodingTokens(
+      { access_token: jwt({ sub: "u", exp }) },
+      identity,
+    );
     expect(fromJwt.expiresIn).toBeGreaterThan(0);
     expect(fromJwt.expiresIn).toBeLessThanOrEqual(900);
     expect(fromJwt.refreshToken).toBeNull();
-    expect(mapKimiCodingTokens({ access_token: "opaque" }, identity).expiresIn).toBe(1800);
+    expect(mapKimiCodingTokens({ access_token: "opaque" }, identity).expiresIn).toBe(
+      1800,
+    );
     expect(() => mapKimiCodingTokens({ refresh_token: "r" }, identity)).toThrow(
       "missing access_token",
     );
@@ -632,13 +668,21 @@ describe("vendored Kimi OAuth leaves", () => {
 
   it("refreshes with the persisted device identity and classifies unrecoverable errors", async () => {
     const ok = recorder(() =>
-      json({ access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 }),
+      json({
+        access_token: "new-access",
+        refresh_token: "new-refresh",
+        expires_in: 3600,
+      }),
     );
     await expect(
       refreshKimiCodingToken("refresh-1", identity, cnEndpoints, ok.fetch, {
         userAgent: "astra-conductor",
       }),
-    ).resolves.toEqual({ accessToken: "new-access", refreshToken: "new-refresh", expiresIn: 3600 });
+    ).resolves.toEqual({
+      accessToken: "new-access",
+      refreshToken: "new-refresh",
+      expiresIn: 3600,
+    });
     expect(ok.calls[0]?.url).toBe(cnEndpoints.tokenUrl);
     expect(ok.calls[0]?.body.get("grant_type")).toBe("refresh_token");
     expect(ok.calls[0]?.body.get("refresh_token")).toBe("refresh-1");
@@ -692,7 +736,9 @@ describe("Kimi adapter", () => {
   it("validates a Kimi Code API key against the matching regional usage endpoint", async () => {
     const { http, adapter } = build(() => json(usagePayload()));
     const cn = await adapter.createProvisioning("  sk-cn-key  ", "kimi-code-cn");
-    expect(http.calls.map((call) => call.url)).toEqual(["https://api.kimi.com/coding/v1/usages"]);
+    expect(http.calls.map(call => call.url)).toEqual([
+      "https://api.kimi.com/coding/v1/usages",
+    ]);
     expect(cn).toMatchObject({
       authMethod: "api-key",
       offeringId: "kimi-code-cn",
@@ -700,7 +746,10 @@ describe("Kimi adapter", () => {
       maskedIdentifier: "sk-cn-***",
       publicMetadata: {},
     });
-    const fingerprint = createHash("sha256").update("sk-cn-key").digest("hex").slice(0, 32);
+    const fingerprint = createHash("sha256")
+      .update("sk-cn-key")
+      .digest("hex")
+      .slice(0, 32);
     expect(cn.stableIdentity).toBe(`kimi-code:mainland-cn:${fingerprint}`);
     expect(cn.credentials).toEqual({
       version: 1,
@@ -736,19 +785,27 @@ describe("Kimi adapter", () => {
   });
 
   it("runs the device-code login with a persisted device identity", async () => {
-    const accessToken = jwt({ sub: "user-42", exp: Math.floor(now.getTime() / 1000) + 3600 });
+    const accessToken = jwt({
+      sub: "user-42",
+      exp: Math.floor(now.getTime() / 1000) + 3600,
+    });
     const { http, storage, vault, flow } = build(({ url }) => {
       if (url.endsWith("/device_authorization")) {
         return json({
           device_code: "device-1",
           user_code: "KM-1234",
           verification_uri: "https://auth.kimi.com/coding/device",
-          verification_uri_complete: "https://auth.kimi.com/coding/device?user_code=KM-1234",
+          verification_uri_complete:
+            "https://auth.kimi.com/coding/device?user_code=KM-1234",
           interval: 5,
           expires_in: 600,
         });
       }
-      return json({ access_token: accessToken, refresh_token: "refresh-1", expires_in: 3600 });
+      return json({
+        access_token: accessToken,
+        refresh_token: "refresh-1",
+        expires_in: 3600,
+      });
     });
 
     const started = await flow.start("kimi-code-cn", "device-code", {});
@@ -807,7 +864,8 @@ describe("Kimi adapter", () => {
         ? json({
             device_code: "device-1",
             user_code: "KM-1234",
-            verification_uri_complete: "https://auth.kimi.ai/coding/device?user_code=KM-1234",
+            verification_uri_complete:
+              "https://auth.kimi.ai/coding/device?user_code=KM-1234",
             expires_in: 600,
           })
         : json({ access_token: accessToken, refresh_token: "refresh-1" }),
@@ -840,7 +898,8 @@ describe("Kimi adapter", () => {
         return json({
           device_code: "device-1",
           user_code: "KM-1234",
-          verification_uri_complete: "https://auth.kimi.com/coding/device?user_code=KM-1234",
+          verification_uri_complete:
+            "https://auth.kimi.com/coding/device?user_code=KM-1234",
           interval: 1,
           expires_in: 600,
         });
@@ -868,7 +927,8 @@ describe("Kimi adapter", () => {
         ? json({
             device_code: "device-2",
             user_code: "KM-5678",
-            verification_uri_complete: "https://auth.kimi.com/coding/device?user_code=KM-5678",
+            verification_uri_complete:
+              "https://auth.kimi.com/coding/device?user_code=KM-5678",
             interval: 30,
           })
         : json({ error: "authorization_pending" }, 400),
@@ -883,8 +943,12 @@ describe("Kimi adapter", () => {
 
   it("refreshes OAuth tokens with the persisted identity and leaves API keys alone", async () => {
     let response: (request: Recorded) => Response = () =>
-      json({ access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 });
-    const { http, adapter } = build((request) => response(request));
+      json({
+        access_token: "new-access",
+        refresh_token: "new-refresh",
+        expires_in: 3600,
+      });
+    const { http, adapter } = build(request => response(request));
     const keyAccount = account({
       id: "kimi-key",
       authMethod: "api-key",
@@ -892,14 +956,19 @@ describe("Kimi adapter", () => {
     });
     const keyEnvelope = envelope(keyAccount, { apiKey: "sk-kimi" }, null);
     expect(adapter.canUseCurrentCredentials(keyAccount, keyEnvelope)).toBe(true);
-    await expect(adapter.refreshCredentials(keyAccount, keyEnvelope, true)).resolves.toEqual({
+    await expect(
+      adapter.refreshCredentials(keyAccount, keyEnvelope, true),
+    ).resolves.toEqual({
       envelope: keyEnvelope,
       changed: false,
     });
     expect(http.calls).toEqual([]);
 
     const globalAccount = account({ offeringId: "kimi-code-global" });
-    const expiring = envelope(globalAccount, { accessToken: "old", refreshToken: "refresh-1" });
+    const expiring = envelope(globalAccount, {
+      accessToken: "old",
+      refreshToken: "refresh-1",
+    });
     expect(adapter.canUseCurrentCredentials(globalAccount, expiring)).toBe(true);
     const soon = envelope(
       globalAccount,
@@ -919,12 +988,16 @@ describe("Kimi adapter", () => {
     expect(http.calls[0]?.headers.get("x-msh-platform")).toBeNull();
 
     response = () => json({ error: "invalid_grant" }, 400);
-    await expect(adapter.refreshCredentials(globalAccount, soon, true)).rejects.toMatchObject({
+    await expect(
+      adapter.refreshCredentials(globalAccount, soon, true),
+    ).rejects.toMatchObject({
       code: "authentication",
       message: "Kimi Code 授权已失效，请重新接入",
     });
     response = () => new Response("bad gateway", { status: 502 });
-    await expect(adapter.refreshCredentials(globalAccount, soon, true)).rejects.toMatchObject({
+    await expect(
+      adapter.refreshCredentials(globalAccount, soon, true),
+    ).rejects.toMatchObject({
       code: "network",
       retryable: true,
     });
@@ -946,7 +1019,10 @@ describe("Kimi adapter", () => {
     let response: () => Response = () => Response.json(usagePayload(activeWallet));
     const { adapter } = build(() => response());
     const owner = account();
-    const snapshot = await adapter.fetchUsage(owner, envelope(owner, { accessToken: "token" }));
+    const snapshot = await adapter.fetchUsage(
+      owner,
+      envelope(owner, { accessToken: "token" }),
+    );
     expect(snapshot).toMatchObject({
       accountId: owner.id,
       plan: "Allegro",
@@ -1002,7 +1078,10 @@ describe("Kimi adapter", () => {
           status: "STATUS_FROZEN",
         },
       });
-    const fallback = await adapter.fetchUsage(owner, envelope(owner, { accessToken: "token" }));
+    const fallback = await adapter.fetchUsage(
+      owner,
+      envelope(owner, { accessToken: "token" }),
+    );
     expect(fallback.plan).toBe("plus");
     expect(fallback.groups[0]?.quotas).toEqual([
       {
@@ -1027,7 +1106,10 @@ describe("Kimi adapter", () => {
 
     // 有等级但没有窗口（如 Go）：保留上游等级，用量区为空。
     response = () => json({ user: { membership: { level: "LEVEL_BASIC" } } });
-    const tiered = await adapter.fetchUsage(owner, envelope(owner, { accessToken: "token" }));
+    const tiered = await adapter.fetchUsage(
+      owner,
+      envelope(owner, { accessToken: "token" }),
+    );
     expect(tiered).toMatchObject({ plan: "Moderato", overallRemainingPercentage: null });
     expect(tiered.groups[0]?.quotas).toEqual([]);
     expect(tiered.extras).toEqual([{ key: "extra-usage", value: "不可用" }]);
@@ -1035,7 +1117,10 @@ describe("Kimi adapter", () => {
     // 2026-12-02 真实账号验证（Free，设备码登录）：既没有等级也没有任何窗口。
     // 套餐归为 Free，公开快照解析出目录档位，界面在用量区说明“暂无额度信息”。
     response = () => json({});
-    const free = await adapter.fetchUsage(owner, envelope(owner, { accessToken: "token" }));
+    const free = await adapter.fetchUsage(
+      owner,
+      envelope(owner, { accessToken: "token" }),
+    );
     expect(free).toMatchObject({ plan: "free", overallRemainingPercentage: null });
     expect(free.groups[0]?.quotas).toEqual([]);
     expect(free.extras).toEqual([{ key: "extra-usage", value: "不可用" }]);
@@ -1047,7 +1132,10 @@ describe("Kimi adapter", () => {
 
     // 新版套餐的比例池：有窗口但没有等级时不改写成 Free，套餐标签留空而不是未识别。
     response = () => json(ratioPoolPayload);
-    const pooled = await adapter.fetchUsage(owner, envelope(owner, { accessToken: "token" }));
+    const pooled = await adapter.fetchUsage(
+      owner,
+      envelope(owner, { accessToken: "token" }),
+    );
     expect(pooled.plan).toBe("");
     expect(pooled.overallRemainingPercentage).toBe(75);
     expect(pooled.groups[0]?.quotas).toEqual([
@@ -1092,7 +1180,8 @@ describe("Kimi adapter", () => {
         },
       });
     expect(
-      (await adapter.fetchUsage(owner, envelope(owner, { accessToken: "token" }))).extras[0],
+      (await adapter.fetchUsage(owner, envelope(owner, { accessToken: "token" })))
+        .extras[0],
     ).toEqual({ key: "month-code-share", value: "4.3%" });
 
     // 只剩未知键：形态漂移保持可见，不伪装成“暂无额度信息”。
@@ -1129,7 +1218,9 @@ describe("Kimi adapter", () => {
       code: "network",
       retryable: true,
     });
-    await expect(adapter.fetchUsage(owner, envelope(owner, {}, null))).rejects.toMatchObject({
+    await expect(
+      adapter.fetchUsage(owner, envelope(owner, {}, null)),
+    ).rejects.toMatchObject({
       code: "authentication",
     });
   });
@@ -1146,10 +1237,12 @@ describe("Kimi model policy", () => {
     for (const offeringId of ["kimi-code-cn", "kimi-code-global"]) {
       const owner = account({ offeringId });
       expect(resolveModelRoutes(owner)).toEqual([]);
-      expect(getBuiltInModelPolicy({ providerId: "moonshot", offeringId })).toEqual({ offeringId });
+      expect(getBuiltInModelPolicy({ providerId: "moonshot", offeringId })).toEqual({
+        offeringId,
+      });
     }
     const api = account({ offeringId: "kimi-api-key", authMethod: "api-key" });
-    expect(resolveModelRoutes(api).map((route) => route.protocol)).toEqual([]);
+    expect(resolveModelRoutes(api).map(route => route.protocol)).toEqual([]);
   });
 
   it("compiles pay-as-you-go requests with fixed sampling and always-on thinking", () => {
@@ -1160,7 +1253,9 @@ describe("Kimi model policy", () => {
       maxOutputTokens: 4096,
       ...overrides,
     });
-    const context = (protocol: "openai-chat" | "openai-responses" | "anthropic-messages") => ({
+    const context = (
+      protocol: "openai-chat" | "openai-responses" | "anthropic-messages",
+    ) => ({
       providerId: "moonshot",
       offeringId: "kimi-api-key",
       protocol,
@@ -1249,8 +1344,10 @@ describe("Kimi model policy", () => {
     expect(native.constraints.forbiddenFields).not.toContain("thinking");
     // 未设置采样参数时不产生告警。
     expect(
-      transform(buildBaseRequestPlan("kimi-k3", facts, parameters()), context("openai-chat"))
-        .warnings,
+      transform(
+        buildBaseRequestPlan("kimi-k3", facts, parameters()),
+        context("openai-chat"),
+      ).warnings,
     ).toEqual([]);
   });
 
@@ -1277,7 +1374,9 @@ describe("Kimi model policy", () => {
     ).toEqual({ Authorization: "<redacted>" });
     // 自定义供应商显式选择鉴权头时尊重其选择；OpenAI 族协议保持原样。
     const openAi = { Authorization: "Bearer sk-moonshot" };
-    expect(auth(openAi, { ...base, route: { protocol: "openai-chat" } as never })).toEqual(openAi);
+    expect(
+      auth(openAi, { ...base, route: { protocol: "openai-chat" } as never }),
+    ).toEqual(openAi);
     expect(
       auth(
         { "x-api-key": "k" },
@@ -1299,10 +1398,17 @@ describe("Kimi model policy", () => {
       operation: "chat" as const,
       modelId: "kimi-k3",
     };
-    expect(modelFacts({ reasoningMode: "effort" }, context).reasoningOutputMode).toBe("full");
-    expect(modelFacts({ reasoningMode: "none" }, context).reasoningOutputMode).toBe("none");
+    expect(modelFacts({ reasoningMode: "effort" }, context).reasoningOutputMode).toBe(
+      "full",
+    );
+    expect(modelFacts({ reasoningMode: "none" }, context).reasoningOutputMode).toBe(
+      "none",
+    );
     expect(
-      modelFacts({ reasoningMode: "effort" }, { ...context, operation: "image-generation" }),
+      modelFacts(
+        { reasoningMode: "effort" },
+        { ...context, operation: "image-generation" },
+      ),
     ).toEqual({
       reasoningMode: "effort",
     });

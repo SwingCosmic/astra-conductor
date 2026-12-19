@@ -1,17 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
-import { CoreServices, ServiceRegistry, serviceId, CodexAdapter } from "../src/internal.js";
+import {
+  CoreServices,
+  ServiceRegistry,
+  serviceId,
+  CodexAdapter,
+} from "../src/internal.js";
 
 describe("application service registry", () => {
   const a = serviceId<{ value: number }>("a");
   const b = serviceId<{ value: number }>("b");
 
   it("validates missing, duplicate and cyclic dependencies with service chains", () => {
-    const missing = new ServiceRegistry().register(a, [b], (services) => services.get(b));
+    const missing = new ServiceRegistry().register(a, [b], services => services.get(b));
     expect(() => missing.validate()).toThrow("a -> b");
     expect(() => missing.register(a, [], () => ({ value: 1 }))).toThrow("Duplicate");
     const cycle = new ServiceRegistry()
-      .register(a, [b], (services) => services.get(b))
-      .register(b, [a], (services) => services.get(a));
+      .register(a, [b], services => services.get(b))
+      .register(b, [a], services => services.get(a));
     expect(() => cycle.validate()).toThrow("a -> b -> a");
   });
 
@@ -31,7 +36,7 @@ describe("application service registry", () => {
   it("audits actual reads and rejects deferred resolution", async () => {
     const undeclared = new ServiceRegistry()
       .value(b, { value: 1 })
-      .register(a, [], (services) => services.get(b));
+      .register(a, [], services => services.get(b));
     expect(() => undeclared.get(a)).toThrow("Undeclared dependency");
     const unused = new ServiceRegistry()
       .value(b, { value: 1 })
@@ -39,11 +44,13 @@ describe("application service registry", () => {
     expect(() => unused.get(a)).toThrow("Unused dependencies");
     expect(() => unused.get(a)).toThrow("Unused dependencies");
     let late = () => ({ value: 0 });
-    const deferred = new ServiceRegistry().value(b, { value: 1 }).register(a, [b], (services) => {
-      const value = services.get(b);
-      late = () => services.get(b);
-      return value;
-    });
+    const deferred = new ServiceRegistry()
+      .value(b, { value: 1 })
+      .register(a, [b], services => {
+        const value = services.get(b);
+        late = () => services.get(b);
+        return value;
+      });
     deferred.get(a);
     expect(late).toThrow("Deferred service lookup");
     await Promise.all([undeclared.dispose(), unused.dispose(), deferred.dispose()]);
@@ -63,7 +70,7 @@ describe("application service registry", () => {
       .register(
         a,
         [b],
-        (services) => {
+        services => {
           services.get(b);
           return { value: 2 };
         },
@@ -80,7 +87,7 @@ describe("application service registry", () => {
       .value(b, { value: 1 }, () => {
         order.push("failed.b");
       })
-      .register(a, [b], (services) => {
+      .register(a, [b], services => {
         services.get(b);
         throw new Error("factory");
       });

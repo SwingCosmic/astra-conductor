@@ -1,5 +1,14 @@
 import { createHash } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import {
   BROKER_DISTRIBUTION,
@@ -41,10 +50,14 @@ export interface ReleaseDownloadStatus {
 export type ReleaseApiTokenProvider = () => Promise<string | undefined>;
 
 function validApiToken(value: unknown): string | undefined {
-  return typeof value === "string" && /^[\x21-\x7e]{1,4096}$/.test(value) ? value : undefined;
+  return typeof value === "string" && /^[\x21-\x7e]{1,4096}$/.test(value)
+    ? value
+    : undefined;
 }
 
-async function resolveApiToken(provider?: ReleaseApiTokenProvider): Promise<string | undefined> {
+async function resolveApiToken(
+  provider?: ReleaseApiTokenProvider,
+): Promise<string | undefined> {
   if (!provider) return undefined;
   try {
     return validApiToken(await provider());
@@ -98,7 +111,9 @@ async function fetchAsset(
     }
     return Buffer.concat(chunks, size);
   } catch (error) {
-    throw error instanceof BrokerError ? error : new BrokerError("release-download-failed");
+    throw error instanceof BrokerError
+      ? error
+      : new BrokerError("release-download-failed");
   }
 }
 
@@ -169,7 +184,14 @@ export async function findLatestRelease(
   const versions = new Set<string>();
   for (let page = 1; ; page++) {
     const url = `https://api.github.com/repos/${repository}/releases?per_page=100&page=${page}`;
-    const bytes = await fetchAsset(fetcher, url, 16 * 1024 * 1024, signal, undefined, apiToken);
+    const bytes = await fetchAsset(
+      fetcher,
+      url,
+      16 * 1024 * 1024,
+      signal,
+      undefined,
+      apiToken,
+    );
     let releases: unknown;
     try {
       releases = JSON.parse(bytes.toString("utf8"));
@@ -189,8 +211,9 @@ export async function findLatestRelease(
       requireValue(Array.isArray(entry.assets), integrityError);
       if (
         !entry.assets.some(
-          (asset) =>
-            object(asset).name === "release.json" || object(asset).name === "provenance.json",
+          asset =>
+            object(asset).name === "release.json" ||
+            object(asset).name === "provenance.json",
         )
       )
         continue;
@@ -207,7 +230,8 @@ export async function findLatestRelease(
     try {
       return await verified(version, bundle, manifest);
     } catch (error) {
-      if (!(error instanceof BrokerError && error.code === "component-incompatible")) throw error;
+      if (!(error instanceof BrokerError && error.code === "component-incompatible"))
+        throw error;
     }
   }
   throw new BrokerError("release-no-compatible-version");
@@ -236,10 +260,10 @@ export class BrokerRelease {
       return [] as string[];
     });
     return names
-      .filter((name) => name.startsWith("v") && name.endsWith(".release-proof.json"))
-      .map((name) => name.slice(1, -".release-proof.json".length))
+      .filter(name => name.startsWith("v") && name.endsWith(".release-proof.json"))
+      .map(name => name.slice(1, -".release-proof.json".length))
       .filter(validVersion)
-      .filter((version) => names.includes(zipName(version)))
+      .filter(version => names.includes(zipName(version)))
       .sort(newestFirst);
   }
 
@@ -251,7 +275,9 @@ export class BrokerRelease {
       cachedVersion,
       downloadVersion: this.latest,
       downloadState:
-        cachedVersion && (!this.latest || this.latest === cachedVersion) ? "cached" : "available",
+        cachedVersion && (!this.latest || this.latest === cachedVersion)
+          ? "cached"
+          : "available",
       ...this.progress,
     };
   }
@@ -273,7 +299,8 @@ export class BrokerRelease {
       try {
         return await this.readProof(version);
       } catch (error) {
-        if (!(error instanceof BrokerError && error.code === "component-incompatible")) throw error;
+        if (!(error instanceof BrokerError && error.code === "component-incompatible"))
+          throw error;
       }
     }
     throw new BrokerError("release-cache-missing");
@@ -320,7 +347,8 @@ export class BrokerRelease {
         if (err.code !== "ENOENT") throw err;
         return null;
       });
-      let bytes = stat?.isFile() && stat.size === asset.size ? await readFile(archive) : null;
+      let bytes =
+        stat?.isFile() && stat.size === asset.size ? await readFile(archive) : null;
       if (!bytes || sha256(bytes) !== asset.sha256) {
         requireValue(allowDownload, integrityError);
         this.progress = {
@@ -332,14 +360,17 @@ export class BrokerRelease {
           assetUrl(version, asset.name),
           asset.size,
           AbortSignal.timeout(240_000),
-          (received) => {
+          received => {
             this.progress = {
               downloadState: "downloading",
               downloadPercent: Math.floor((100 * received) / asset.size),
             };
           },
         );
-        requireValue(bytes.length === asset.size && sha256(bytes) === asset.sha256, integrityError);
+        requireValue(
+          bytes.length === asset.size && sha256(bytes) === asset.sha256,
+          integrityError,
+        );
         const temp = path.join(stage, "download.zip");
         await writeFile(temp, bytes, { flag: "wx" });
         await rename(temp, archive);

@@ -35,14 +35,19 @@ const examples: OperationImplementation[] = [
     ...base,
     feature: "async-task",
     protocol: "openai-batch",
-    taskId: (response) => (response as { id: string }).id,
-    statusTarget: (id) => ({ relativePath: "status/" + id, query: {} }),
-    status: (r) => (r === "done" ? "complete" : r === "error" ? "failed" : "pending"),
-    resultTarget: (id) => ({ relativePath: "result/" + id, query: {} }),
+    taskId: response => (response as { id: string }).id,
+    statusTarget: id => ({ relativePath: "status/" + id, query: {} }),
+    status: r => (r === "done" ? "complete" : r === "error" ? "failed" : "pending"),
+    resultTarget: id => ({ relativePath: "result/" + id, query: {} }),
   },
 ];
 const compose = (ops: OperationImplementation[]) =>
-  createProtocolRegistry([], [protocolRegistry.findNativeFamily("openai")!], [openAiCatalog], ops);
+  createProtocolRegistry(
+    [],
+    [protocolRegistry.findNativeFamily("openai")!],
+    [openAiCatalog],
+    ops,
+  );
 const registry = compose(examples);
 const account: Account = {
   id: "local",
@@ -86,10 +91,20 @@ function setup(protocol: EndpointProtocol) {
     offeringId: "main",
     route,
     localModelId: "model",
-    parameters: { thinkingEnabled: false, effort: null, contextWindow: null, maxOutputTokens: 100 },
+    parameters: {
+      thinkingEnabled: false,
+      effort: null,
+      contextWindow: null,
+      maxOutputTokens: 100,
+    },
   });
   expect(plan.chat).toBeUndefined();
-  const prepared = { binding: createNativeBinding(route), plan, ruleHeaders: {}, fixedQuery: {} };
+  const prepared = {
+    binding: createNativeBinding(route),
+    plan,
+    ruleHeaders: {},
+    fixedQuery: {},
+  };
   const abort = new AbortController();
   const fetch = vi.fn<typeof globalThis.fetch>();
   const options: TransferOptions = {
@@ -114,9 +129,9 @@ describe("operation adapters", () => {
       expect(protocolRegistry.list(e.feature)).toEqual([]);
       expect(registry.find(e.feature, e.protocol)).toBe(e);
       expect(registry.list(e.feature)).toEqual([e]);
-      expect(registry.supportedEndpoints({ feature: e.feature, family: "openai" })).toEqual([
-        e.protocol,
-      ]);
+      expect(
+        registry.supportedEndpoints({ feature: e.feature, family: "openai" }),
+      ).toEqual([e.protocol]);
       expect(() => protocolRegistry.resolve(e.feature, e.protocol)).toThrow(
         expect.objectContaining({ code: "capability-unavailable" }),
       );
@@ -128,12 +143,16 @@ describe("operation adapters", () => {
         family: "openai",
       }),
     ).toEqual(["openai-embeddings"]);
-    expect(registry.supportedEndpoints({ feature: "media", operation: "embeddings" })).toEqual([]);
+    expect(
+      registry.supportedEndpoints({ feature: "media", operation: "embeddings" }),
+    ).toEqual([]);
     expect(() => compose([...examples, examples[0]])).toThrow(/Duplicate/);
     expect(() =>
       compose([{ ...base, feature: "json-sync", protocol: "openai-images-edits" }]),
     ).toThrow(/Incompatible/);
-    expect(() => createProtocolRegistry([], [], [], examples)).toThrow(/Missing protocol family/);
+    expect(() => createProtocolRegistry([], [], [], examples)).toThrow(
+      /Missing protocol family/,
+    );
   });
   it("shares model mapping, validation, authorization, retry classification and response guards", async () => {
     const { route, prepared, options, fetch } = setup("openai-embeddings");
@@ -143,15 +162,23 @@ describe("operation adapters", () => {
       constraints: { requiredFields: { format: "float" }, forbiddenFields: [] },
     };
     const prepare = (fields: Record<string, unknown>) =>
-      prepareNativeOperation("json-sync", { encoding: "json", fields }, prepared, route, registry);
+      prepareNativeOperation(
+        "json-sync",
+        { encoding: "json", fields },
+        prepared,
+        route,
+        registry,
+      );
     await expect(prepare({})).rejects.toMatchObject({ code: "validation" });
     const dispatch = await prepare({ format: "float" });
-    expect(JSON.parse(new TextDecoder().decode(dispatch.bytes))).toMatchObject({ model: "actual" });
+    expect(JSON.parse(new TextDecoder().decode(dispatch.bytes))).toMatchObject({
+      model: "actual",
+    });
     fetch
       .mockResolvedValueOnce(Response.json({ error: { type: secret } }, { status: 401 }))
       .mockResolvedValueOnce(Response.json({ vector: [1] }))
       .mockResolvedValueOnce(Response.json({ value: secret }));
-    const failure = await transferNative(dispatch, options).catch((e) => e);
+    const failure = await transferNative(dispatch, options).catch(e => e);
     expect(nativeAuthRecovery(failure, { published: false, aborted: false })).toBe(true);
     expect(failure.nativeType).toBeUndefined();
     expect(options.open).not.toHaveBeenCalled();
@@ -160,7 +187,9 @@ describe("operation adapters", () => {
       "Bearer " + secret,
     );
     expect(options.open).toHaveBeenCalledTimes(1);
-    await expect(transferNative(dispatch, options)).rejects.toMatchObject({ code: "upstream" });
+    await expect(transferNative(dispatch, options)).rejects.toMatchObject({
+      code: "upstream",
+    });
     expect(options.open).toHaveBeenCalledTimes(1);
   });
   it("bounds multipart and preserves binary bytes while holding the transfer until consumption", async () => {
@@ -183,20 +212,27 @@ describe("operation adapters", () => {
     expect(form.get("model")).toBe("model");
     expect(await (form.get("image") as Blob).text()).toBe("pixels");
     await expect(
-      transferNative({ ...dispatch, bytes: new ArrayBuffer(MAX_NATIVE_UPLOAD_BYTES + 1) }, options),
+      transferNative(
+        { ...dispatch, bytes: new ArrayBuffer(MAX_NATIVE_UPLOAD_BYTES + 1) },
+        options,
+      ),
     ).rejects.toMatchObject({ code: "validation" });
     expect(fetch).not.toHaveBeenCalled();
     const bytes = new Uint8Array([0, 255, 128, 1, 2]);
     fetch
-      .mockResolvedValueOnce(new Response(bytes, { headers: { "content-type": "image/png" } }))
+      .mockResolvedValueOnce(
+        new Response(bytes, { headers: { "content-type": "image/png" } }),
+      )
       .mockResolvedValueOnce(Response.json({}));
     let read: Promise<ArrayBuffer> | undefined;
-    options.open = (r) => {
+    options.open = r => {
       read = r.arrayBuffer();
     };
     await transferNative(dispatch, options);
     expect(new Uint8Array(await read!)).toEqual(bytes);
-    await expect(transferNative(dispatch, options)).rejects.toMatchObject({ code: "upstream" });
+    await expect(transferNative(dispatch, options)).rejects.toMatchObject({
+      code: "upstream",
+    });
     const reader = new ReadableStream<Uint8Array>({
       start(c) {
         c.enqueue(Buffer.from("fixture-"));
@@ -219,10 +255,14 @@ describe("operation adapters", () => {
     );
     const cancel = vi.fn();
     fetch.mockResolvedValueOnce(
-      new Response(new ReadableStream({ cancel }), { headers: { "content-type": "image/png" } }),
+      new Response(new ReadableStream({ cancel }), {
+        headers: { "content-type": "image/png" },
+      }),
     );
     options.idleTimeoutMs = 25;
-    await expect(transferNative(dispatch, options)).rejects.toMatchObject({ code: "network" });
+    await expect(transferNative(dispatch, options)).rejects.toMatchObject({
+      code: "network",
+    });
     expect(cancel).toHaveBeenCalledOnce();
     const reader = new ReadableStream<Uint8Array>({
       start(c) {
@@ -230,7 +270,9 @@ describe("operation adapters", () => {
         c.close();
       },
     }).getReader();
-    await expect(approvedBinaryBytes(reader, [], options.signal).next()).rejects.toMatchObject({
+    await expect(
+      approvedBinaryBytes(reader, [], options.signal).next(),
+    ).rejects.toMatchObject({
       code: "upstream",
     });
   });

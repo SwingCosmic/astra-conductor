@@ -50,7 +50,7 @@ export function isUnrecognizedPlan(usage: PublicUsage | null): boolean {
  */
 export function isMissingPlan(usage: PublicUsage | null): boolean {
   return Boolean(
-    usage && !usage.plan.trim() && usage.groups.some((group) => group.quotas.length > 0),
+    usage && !usage.plan.trim() && usage.groups.some(group => group.quotas.length > 0),
   );
 }
 

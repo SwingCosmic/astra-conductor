@@ -38,20 +38,22 @@ export function registerElectronServices(
       dataOwner,
       [],
       () => acquireDataOwner(options.dataDirectory),
-      (owner) => owner.dispose(),
+      owner => owner.dispose(),
     )
     .register(
       Services.businessStorage,
       [dataOwner],
-      (services) => {
+      services => {
         const directory = services.get(dataOwner).directory;
         const open = (name: string) =>
-          new SqliteStorage(path.join(directory, name), { nativeBinding: options.nativeBinding });
-        return new SelectedBusinessStorage(open("polyquota.db"), (identity) =>
+          new SqliteStorage(path.join(directory, name), {
+            nativeBinding: options.nativeBinding,
+          });
+        return new SelectedBusinessStorage(open("polyquota.db"), identity =>
           open(`shared-business.${identity}.db`),
         );
       },
-      (storage) => storage.close(),
+      storage => storage.close(),
     )
     .value(CoreServices.http, {
       fetch: (input, init) =>
@@ -60,12 +62,19 @@ export function registerElectronServices(
           signal: AbortSignal.any([
             options.signal,
             AbortSignal.timeout(30_000),
-            ...(init?.signal ? [init.signal] : input instanceof Request ? [input.signal] : []),
+            ...(init?.signal
+              ? [init.signal]
+              : input instanceof Request
+                ? [input.signal]
+                : []),
           ]),
         }),
     })
-    .value(CoreServices.files, { readText: (filename) => readFile(filename, "utf8") })
-    .value(CoreServices.environment, { homeDirectory: homedir, env: (name) => process.env[name] })
+    .value(CoreServices.files, { readText: filename => readFile(filename, "utf8") })
+    .value(CoreServices.environment, {
+      homeDirectory: homedir,
+      env: name => process.env[name],
+    })
     .value(CoreServices.clock, { now: () => new Date() })
     .value(CoreServices.logger, options.logger)
     .value(CoreServices.callbackServer, { start: startOAuthCallbackServer })
@@ -80,7 +89,10 @@ export function registerElectronServices(
       releaseFetch: (input, init) =>
         options.session.fetch(input instanceof URL ? input.toString() : input, {
           ...init,
-          signal: AbortSignal.any([options.signal, ...(init?.signal ? [init.signal] : [])]),
+          signal: AbortSignal.any([
+            options.signal,
+            ...(init?.signal ? [init.signal] : []),
+          ]),
         }),
       directoryPicker: createElectronDirectoryPicker(dialog, BrowserWindow),
     })

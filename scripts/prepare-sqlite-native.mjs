@@ -56,10 +56,20 @@ export async function prepareSqliteNative(productRoot) {
       await rename(target, backup);
       movedExisting = true;
     } catch (error) {
-      if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) {
-        throw new Error(`Unable to replace ${target}. Exit the application and try again.`, {
-          cause: error,
-        });
+      if (
+        !(
+          error &&
+          typeof error === "object" &&
+          "code" in error &&
+          error.code === "ENOENT"
+        )
+      ) {
+        throw new Error(
+          `Unable to replace ${target}. Exit the application and try again.`,
+          {
+            cause: error,
+          },
+        );
       }
     }
     try {
@@ -83,7 +93,7 @@ export async function prepareSqliteNative(productRoot) {
     await mkdir(path.dirname(temporaryModule), { recursive: true });
     await cp(packageRoot, temporaryModule, {
       recursive: true,
-      filter: (source) => !includesGeneratedContent(source),
+      filter: source => !includesGeneratedContent(source),
     });
     await writeFile(
       path.join(temporaryRoot, "package.json"),
@@ -110,7 +120,12 @@ export async function prepareSqliteNative(productRoot) {
       force: true,
     });
 
-    const builtBinary = path.join(temporaryModule, "build", "Release", "better_sqlite3.node");
+    const builtBinary = path.join(
+      temporaryModule,
+      "build",
+      "Release",
+      "better_sqlite3.node",
+    );
     const binary = await readFile(builtBinary);
     const manifest = {
       ...target,

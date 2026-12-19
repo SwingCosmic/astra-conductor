@@ -1,6 +1,14 @@
 import type { InitialRecord } from "./transfer.js";
 import { randomUUID } from "node:crypto";
-import { BrokerError, canonical, id, object, requireValue, text, unb64 } from "./format.js";
+import {
+  BrokerError,
+  canonical,
+  id,
+  object,
+  requireValue,
+  text,
+  unb64,
+} from "./format.js";
 
 export interface BrokerConnection {
   call(method: string, params?: unknown): Promise<unknown>;
@@ -149,7 +157,13 @@ function operation(value: unknown): BrokerOperation {
     "retryable",
     "upstreamOutcome",
   ]);
-  for (const key of ["operationId", "credentialId", "clientId", "instanceId", "generation"])
+  for (const key of [
+    "operationId",
+    "credentialId",
+    "clientId",
+    "instanceId",
+    "generation",
+  ])
     id(op[key]);
   requireValue(
     [
@@ -216,7 +230,7 @@ export class SharedBrokerClient {
   private readonly completions = new Set<Promise<void>>();
   private tracking(): () => void {
     let complete!: () => void;
-    const pending = new Promise<void>((resolve) => {
+    const pending = new Promise<void>(resolve => {
       complete = resolve;
     });
     this.completions.add(pending);
@@ -228,7 +242,10 @@ export class SharedBrokerClient {
   constructor(private readonly connect: () => Promise<BrokerConnection>) {}
 
   private async rpc(method: string, params: unknown = {}): Promise<unknown> {
-    requireValue(!this.closed && (!this.disconnecting || method === "disconnect"), "client-closed");
+    requireValue(
+      !this.closed && (!this.disconnecting || method === "disconnect"),
+      "client-closed",
+    );
     const pending = (this.connection ??= this.connect());
     let connection: BrokerConnection;
     try {
@@ -320,7 +337,13 @@ export class SharedBrokerClient {
       "preparedClientIds",
       "ownership",
     ]);
-    for (const key of ["vaultId", "storageVersion", "attemptId", "keyId", "sourceClientId"])
+    for (const key of [
+      "vaultId",
+      "storageVersion",
+      "attemptId",
+      "keyId",
+      "sourceClientId",
+    ])
       id(state[key]);
     text(state.sourceWatermark);
     requireValue(Array.isArray(state.preparedClientIds));
@@ -361,15 +384,22 @@ export class SharedBrokerClient {
       while (!controller.signal.aborted) {
         try {
           const page = eventPage(
-            await watcher.replay("watchEvents", { cursor, limit: 200, waitMilliseconds: 5000 }),
+            await watcher.replay("watchEvents", {
+              cursor,
+              limit: 200,
+              waitMilliseconds: 5000,
+            }),
             cursor,
           );
           if (controller.signal.aborted) break;
           const latest = new Map<string, CredentialEvent>();
           for (const item of page.items) {
             const known =
-              latest.get(item.credentialId)?.revision ?? revisions.get(item.credentialId) ?? "0";
-            if (BigInt(item.revision) > BigInt(known)) latest.set(item.credentialId, item);
+              latest.get(item.credentialId)?.revision ??
+              revisions.get(item.credentialId) ??
+              "0";
+            if (BigInt(item.revision) > BigInt(known))
+              latest.set(item.credentialId, item);
           }
           const fresh = [...latest.values()];
           await onPage({ items: fresh, nextCursor: page.nextCursor });
@@ -377,7 +407,9 @@ export class SharedBrokerClient {
           cursor = page.nextCursor;
         } catch (error) {
           if (controller.signal.aborted) break;
-          options.onError?.(error instanceof BrokerError ? error.code : "event-sync-failed");
+          options.onError?.(
+            error instanceof BrokerError ? error.code : "event-sync-failed",
+          );
           await delay(1000, controller.signal);
         }
       }
@@ -422,7 +454,8 @@ export class SharedBrokerClient {
     try {
       requireValue(!controller.signal.aborted, "cancelled");
       const observed =
-        observedRevision ?? (await worker.getCredential(credentialId)).description.revision;
+        observedRevision ??
+        (await worker.getCredential(credentialId)).description.revision;
       const request = {
         credentialId: id(credentialId),
         observedRevision: revision(observed),
@@ -512,7 +545,9 @@ export class SharedBrokerClient {
       committing = true;
       let committed: BrokerOperation;
       try {
-        committed = operation(await worker.replay("commitUpdate", { lease, ...result.commit }));
+        committed = operation(
+          await worker.replay("commitUpdate", { lease, ...result.commit }),
+        );
       } catch (error) {
         // A commit response may be lost. Never report upstream failure or repeat the provider call.
         try {
@@ -531,7 +566,10 @@ export class SharedBrokerClient {
           .replay("cancelQueuedUpdate", { operationId })
           .then(operation)
           .catch(() => undefined);
-        if (pending?.leaseId && (pending.status === "granted" || pending.status === "started"))
+        if (
+          pending?.leaseId &&
+          (pending.status === "granted" || pending.status === "started")
+        )
           lease = {
             operationId,
             leaseId: pending.leaseId,
@@ -581,7 +619,7 @@ export class SharedBrokerClient {
     this.closed = true;
     for (const operation of this.operations) operation.abort();
     void this.connection?.then(
-      (connection) => connection.close(),
+      connection => connection.close(),
       () => undefined,
     );
     this.connection = undefined;

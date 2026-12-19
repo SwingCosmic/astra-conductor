@@ -65,7 +65,9 @@ const sortOptions: RichSelectOption[] = [
   { value: "provider", label: "按供应商名称", iconName: "providers" },
 ];
 
-const providerOptions = computed(() => providerFilterOptions(props.accounts, props.providers));
+const providerOptions = computed(() =>
+  providerFilterOptions(props.accounts, props.providers),
+);
 const selectedOfferings = computed(() => activeOfferings(filter.value, props.accounts));
 const providerTags = computed<TagOption[]>(() => [
   { value: ALL_PROVIDERS, label: "全部供应商" },
@@ -95,7 +97,7 @@ function toggleProvider(offering: string): void {
   }
   const current = selectedOfferings.value;
   const offerings = current.includes(offering)
-    ? current.filter((item) => item !== offering)
+    ? current.filter(item => item !== offering)
     : [...current, offering];
   filter.value = { ...filter.value, offerings };
 }
@@ -115,8 +117,7 @@ function clearFilters(): void {
       <ActionButton
         icon="refresh"
         :disabled="busy || !accounts.length"
-        @click="$emit('refreshAll')"
-      >
+        @click="$emit('refreshAll')">
         刷新全部
       </ActionButton>
     </header>
@@ -151,12 +152,15 @@ function clearFilters(): void {
               :model-value="filter.status"
               :options="statusOptions"
               aria-label="按启用状态筛选"
-              @update:model-value="setStatus"
-            />
+              @update:model-value="setStatus" />
           </div>
           <p v-if="filtered" class="usage-result-count" role="status">
             显示 {{ visible.length }} / {{ accounts.length }} 个账号
-            <ActionButton variant="ghost" size="sm" icon="rotate-ccw" @click="clearFilters">
+            <ActionButton
+              variant="ghost"
+              size="sm"
+              icon="rotate-ccw"
+              @click="clearFilters">
               清除筛选
             </ActionButton>
           </p>
@@ -166,8 +170,7 @@ function clearFilters(): void {
               :options="sortOptions"
               aria-label="排序方式"
               size="sm"
-              @update:model-value="setSort"
-            />
+              @update:model-value="setSort" />
           </div>
         </div>
         <TagToggleGroup
@@ -176,8 +179,7 @@ function clearFilters(): void {
           :options="providerTags"
           aria-label="按供应商筛选"
           hide-state-note
-          @toggle="toggleProvider"
-        />
+          @toggle="toggleProvider" />
       </div>
 
       <div v-if="visible.length" class="quota-grid">
@@ -190,8 +192,7 @@ function clearFilters(): void {
           :providers="providers"
           @refresh="$emit('refresh', account)"
           @toggle="$emit('toggle', account)"
-          @redeem="$emit('redeem', account, $event)"
-        />
+          @redeem="$emit('redeem', account, $event)" />
       </div>
       <div v-else class="empty-state usage-filter-empty">
         <h2>没有符合条件的账号</h2>

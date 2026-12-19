@@ -4,7 +4,10 @@ import {
   CURRENT_BUSINESS_DATA_VERSION,
   CURRENT_CREDENTIAL_DATA_VERSION,
 } from "../providers/identity-migration.js";
-import type { StartupUpgradeRunOutcome, StartupUpgradeStatusEmitter } from "./upgrade-runner.js";
+import type {
+  StartupUpgradeRunOutcome,
+  StartupUpgradeStatusEmitter,
+} from "./upgrade-runner.js";
 
 const PROGRESS_THROTTLE_MS = 30;
 const HEARTBEAT_INTERVAL_MS = 15_000;
@@ -59,7 +62,8 @@ export class StartupGateController {
   readonly app: Hono;
 
   constructor(private readonly options: StartupGateControllerOptions) {
-    this.targetBusinessVersion = options.targetBusinessVersion ?? CURRENT_BUSINESS_DATA_VERSION;
+    this.targetBusinessVersion =
+      options.targetBusinessVersion ?? CURRENT_BUSINESS_DATA_VERSION;
     this.targetCredentialVersion =
       options.targetCredentialVersion ?? CURRENT_CREDENTIAL_DATA_VERSION;
     this.status = this.initialStatus();
@@ -301,7 +305,7 @@ export class StartupGateController {
 
   private isRecoveryRoute(method: string, pathname: string): boolean {
     return RECOVERY_ALLOWED_ROUTES.some(
-      (route) => route.method === method && route.path === pathname,
+      route => route.method === method && route.path === pathname,
     );
   }
 
@@ -311,7 +315,7 @@ export class StartupGateController {
     let cleanup = (): void => undefined;
 
     const stream = new ReadableStream<Uint8Array>({
-      start: (controller) => {
+      start: controller => {
         let closed = false;
         let handedOff = false;
         let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -335,7 +339,7 @@ export class StartupGateController {
         };
 
         const client: GateStreamClient = {
-          sendStatus: (next) => {
+          sendStatus: next => {
             if (closed || handedOff) return;
             sendFrame("startup-upgrade", next);
           },
@@ -437,12 +441,12 @@ export class StartupGateController {
   private createProxyApp(): Hono {
     const app = new Hono();
 
-    app.get("/api/v1/startup/upgrade", (c) => {
+    app.get("/api/v1/startup/upgrade", c => {
       c.header("Cache-Control", "no-store");
       return c.json({ ok: true, value: this.status });
     });
 
-    app.post("/api/v1/startup/upgrade/retry", (c) => {
+    app.post("/api/v1/startup/upgrade/retry", c => {
       c.header("Cache-Control", "no-store");
       const retried = this.retry();
       if (!retried) {
@@ -461,7 +465,7 @@ export class StartupGateController {
       return c.json({ ok: true, value: this.status });
     });
 
-    app.post("/api/v1/startup/exit", (c) => {
+    app.post("/api/v1/startup/exit", c => {
       c.header("Cache-Control", "no-store");
       if (!this.options.onExit) {
         return c.json(
@@ -500,14 +504,14 @@ export class StartupGateController {
       return c.json({ ok: true, value: null });
     });
 
-    app.get("/api/v1/events", (c) => {
+    app.get("/api/v1/events", c => {
       if (this.businessApp) {
         return this.businessApp.fetch(c.req.raw);
       }
       return this.createStartupEventStream(c.req.raw);
     });
 
-    app.all("*", async (c) => {
+    app.all("*", async c => {
       if (this.businessApp) {
         return this.businessApp.fetch(c.req.raw);
       }

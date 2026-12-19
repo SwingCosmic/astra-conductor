@@ -12,16 +12,25 @@ async function workspace() {
   return root;
 }
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(
+    roots.splice(0).map(root => rm(root, { recursive: true, force: true })),
+  );
 });
 
 it("refuses extraction of unsafe or duplicate Windows filenames before writing files", async () => {
   const directory = await workspace();
-  for (const name of ["../foreign", "C:/foreign", "NUL.dll", "a:b", "broker.EXE", "name."]) {
+  for (const name of [
+    "../foreign",
+    "C:/foreign",
+    "NUL.dll",
+    "a:b",
+    "broker.EXE",
+    "name.",
+  ]) {
     const archive = zipSync({ "broker.exe": new Uint8Array(), [name]: new Uint8Array() });
-    await expect(extractRelease(Buffer.from(archive), directory, "1.0.0")).rejects.toThrow(
-      "unsafe-component-path",
-    );
+    await expect(
+      extractRelease(Buffer.from(archive), directory, "1.0.0"),
+    ).rejects.toThrow("unsafe-component-path");
   }
   expect(await readdir(directory)).toEqual([]);
 });
@@ -52,9 +61,14 @@ it("denies unsupported hosts before accessing disk or network", async () => {
 });
 
 it("verifies the public release against Sigstore and binds the signature to the tag and manifest", async () => {
-  const { verifyReleaseMetadata } = await import("../../../src/host/windows/release-provenance.js");
+  const { verifyReleaseMetadata } = await import(
+    "../../../src/host/windows/release-provenance.js"
+  );
   const fixture = JSON.parse(
-    await readFile(new URL("./fixtures/v0.3.1-attestation.json", import.meta.url), "utf8"),
+    await readFile(
+      new URL("./fixtures/v0.3.1-attestation.json", import.meta.url),
+      "utf8",
+    ),
   );
   const bundle = Buffer.from(JSON.stringify(fixture.bundle));
   const manifest = Buffer.from(fixture.manifest, "base64");

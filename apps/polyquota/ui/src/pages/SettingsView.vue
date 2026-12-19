@@ -7,7 +7,10 @@ import type { IpcResult, PublicRefreshSchedulerState, Settings } from "../models
 import { systemProxyLabel } from "../presentation";
 import { usePolyQuotaService } from "../services/polyquota-service-vue";
 
-const props = defineProps<{ settings: Settings; scheduler: PublicRefreshSchedulerState }>();
+const props = defineProps<{
+  settings: Settings;
+  scheduler: PublicRefreshSchedulerState;
+}>();
 const draft = ref<Settings>({ ...props.settings });
 const proxy = ref("正在读取…");
 const busy = ref(false);
@@ -35,7 +38,7 @@ async function save(): Promise<void> {
 }
 watch(
   () => props.settings,
-  (value) => {
+  value => {
     draft.value = { ...value };
   },
 );
@@ -54,8 +57,7 @@ onMounted(() => void load());
       <h2>外观与主题</h2>
       <ThemeSettingsPanel
         product="polyquota"
-        hint="外观偏好即时生效并自动保存，与下方“保存设置”独立"
-      />
+        hint="外观偏好即时生效并自动保存，与下方“保存设置”独立" />
     </section>
     <section class="settings-card">
       <h2>自动刷新</h2>
@@ -75,12 +77,16 @@ onMounted(() => void load());
           ><small>关闭后仍保留托盘换色与用量概览双环</small></span
         ><input v-model="draft.taskbarProgressEnabled" type="checkbox"
       /></label>
-      <ActionButton variant="primary" :loading="busy" @click="save">保存设置</ActionButton>
+      <ActionButton variant="primary" :loading="busy" @click="save"
+        >保存设置</ActionButton
+      >
       <span v-if="message" class="save-message">{{ message }}</span>
       <p class="setting-hint">
         当前状态：{{ scheduler.status
         }}{{
-          scheduler.nextRunAt ? ` · 下次 ${new Date(scheduler.nextRunAt).toLocaleString()}` : ""
+          scheduler.nextRunAt
+            ? ` · 下次 ${new Date(scheduler.nextRunAt).toLocaleString()}`
+            : ""
         }}
       </p>
     </section>
@@ -88,7 +94,9 @@ onMounted(() => void load());
     <section class="settings-card">
       <h2>网络与代理</h2>
       <div class="setting-row">
-        <span><strong>当前代理</strong><small>由应用服务读取环境变量与系统代理配置得出</small></span
+        <span
+          ><strong>当前代理</strong
+          ><small>由应用服务读取环境变量与系统代理配置得出</small></span
         ><code>{{ proxy }}</code>
       </div>
     </section>

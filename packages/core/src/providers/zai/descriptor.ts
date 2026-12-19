@@ -1,5 +1,8 @@
 import type { ProviderDescriptor } from "../types.js";
-import { bigmodelCodingPlanRouteConfig, zaiCodingPlanRouteConfig } from "./model-policy.js";
+import {
+  bigmodelCodingPlanRouteConfig,
+  zaiCodingPlanRouteConfig,
+} from "./model-policy.js";
 import { ZCODE_CREDENTIALS_PATH_HINT } from "./zcode-credentials.js";
 
 // Official weekly credits Lite 10000 / Pro 60000 / Max 140000 → 1 : 6 : 14.

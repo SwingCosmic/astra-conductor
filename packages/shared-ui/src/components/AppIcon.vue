@@ -29,16 +29,14 @@ const def = computed<IconDefinition | undefined>(() => getIcon(props.name));
     :stroke-width="strokeWidth"
     stroke-linecap="round"
     stroke-linejoin="round"
-    aria-hidden="true"
-  >
+    aria-hidden="true">
     <path v-for="(d, index) in def.paths" :key="'p' + index" :d="d" />
     <circle
       v-for="(circle, index) in def.circles"
       :key="'c' + index"
       :cx="circle.cx"
       :cy="circle.cy"
-      :r="circle.r"
-    />
+      :r="circle.r" />
     <rect
       v-for="(rect, index) in def.rects"
       :key="'r' + index"
@@ -46,17 +44,18 @@ const def = computed<IconDefinition | undefined>(() => getIcon(props.name));
       :y="rect.y"
       :width="rect.width"
       :height="rect.height"
-      :rx="rect.rx"
-    />
+      :rx="rect.rx" />
     <line
       v-for="(line, index) in def.lines"
       :key="'l' + index"
       :x1="line.x1"
       :y1="line.y1"
       :x2="line.x2"
-      :y2="line.y2"
-    />
-    <polyline v-for="(points, index) in def.polylines" :key="'pl' + index" :points="points" />
+      :y2="line.y2" />
+    <polyline
+      v-for="(points, index) in def.polylines"
+      :key="'pl' + index"
+      :points="points" />
   </svg>
 </template>
 

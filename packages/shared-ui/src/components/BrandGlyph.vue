@@ -12,7 +12,9 @@ const props = defineProps<{
 const emit = defineEmits<{ error: [] }>();
 
 const { resolvedScheme } = useTheme();
-const effectiveScheme = computed<ResolvedColorScheme>(() => props.scheme ?? resolvedScheme.value);
+const effectiveScheme = computed<ResolvedColorScheme>(
+  () => props.scheme ?? resolvedScheme.value,
+);
 const resolved = computed(() => resolveIconDisplay(props.icon, effectiveScheme.value));
 
 const maskStyle = computed(() => {
@@ -31,15 +33,13 @@ const maskStyle = computed(() => {
     v-if="resolved && resolved.kind === 'monochrome'"
     class="brand-glyph brand-glyph--mask"
     :style="maskStyle"
-    aria-hidden="true"
-  />
+    aria-hidden="true" />
   <img
     v-else-if="resolved"
     class="brand-glyph brand-glyph--img"
     :src="resolved.src"
     alt=""
-    @error="emit('error')"
-  />
+    @error="emit('error')" />
 </template>
 
 <style>

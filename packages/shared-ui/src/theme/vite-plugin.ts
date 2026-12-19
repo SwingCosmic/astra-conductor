@@ -16,7 +16,7 @@ export function extractThemeVariables(css: string, file: string): ThemeVariables
     let target = result.base;
     if (rule.selector !== selector) {
       const product = (["polyquota", "graph-agent"] as const).find(
-        (name) => rule.selector === `${selector}[data-product="${name}"]`,
+        name => rule.selector === `${selector}[data-product="${name}"]`,
       );
       if (!product) throw rule.error("Unsupported theme selector");
       target = result.products[product] ??= {};

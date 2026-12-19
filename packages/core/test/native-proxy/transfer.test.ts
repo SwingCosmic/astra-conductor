@@ -21,7 +21,10 @@ import { recordingHttp } from "../helpers/recording-http.js";
 
 function makeFixture(baseUrl: string) {
   const secret = "fictional-transfer-key";
-  const [rawRoute] = bindModelRoutes([{ protocol: "gemini-generate-content", baseUrl }], secret);
+  const [rawRoute] = bindModelRoutes(
+    [{ protocol: "gemini-generate-content", baseUrl }],
+    secret,
+  );
   const route = { ...rawRoute, familyBindingRevision: "family-rev-1" };
   const account: Account = {
     id: "stall-account",
@@ -57,7 +60,8 @@ function makeFixture(baseUrl: string) {
     method: "POST",
     contentType: "application/json",
     responseTypes: ["application/json"],
-    bytes: new TextEncoder().encode(JSON.stringify({ contents: [] })).buffer as ArrayBuffer,
+    bytes: new TextEncoder().encode(JSON.stringify({ contents: [] }))
+      .buffer as ArrayBuffer,
   };
   return { account, envelope, route, dispatch, secret };
 }
@@ -153,7 +157,9 @@ describe("core transferNative", () => {
 
   it("aborts SSE cleanly when check() revokes access mid-stream and works with a test endpoint double", async () => {
     const encoder = new TextEncoder();
-    const { account, envelope, route, dispatch } = makeFixture("https://stream.invalid/v1beta");
+    const { account, envelope, route, dispatch } = makeFixture(
+      "https://stream.invalid/v1beta",
+    );
     let revoked = false;
     let cancelCount = 0;
     let publishedResponse: Response | undefined;
@@ -209,20 +215,20 @@ describe("core transferNative", () => {
       family: "openai",
       versionHeaders: () => ({}),
       readErrorType: () => undefined,
-      formatError: (detail) => ({ error: detail }),
+      formatError: detail => ({ error: detail }),
     };
     const fictionalChat: ChatProtocol = {
       protocol: "openai-chat",
       encode: () => ({ relativePath: "custom/chat", body: {}, headers: {}, query: {} }),
       parse: () => ({ model: "fictional", stream: false }),
-      restore: (body) => body,
+      restore: body => body,
       validate() {},
       target: () => ({ relativePath: "custom/chat", query: {} }),
     };
     const testRegistry = createProtocolRegistry(
       [fictionalChat],
       [fictionalFamily],
-      [...protocolRegistry.list("catalog").filter((c) => c.family === "openai")],
+      [...protocolRegistry.list("catalog").filter(c => c.family === "openai")],
     );
     const parsed = await readNativeChat(
       testRegistry.resolveNativeChat("openai-chat"),

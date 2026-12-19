@@ -47,12 +47,15 @@ const data = [
 ];
 describe("OpenRouter complete public catalog", () => {
   it("reads anonymously, keeps media and conditional channel rates without inferring missing capabilities", async () => {
-    const fetch = vi.fn(async (_url: Parameters<typeof globalThis.fetch>[0], _init?: RequestInit) =>
-      Response.json({ data }),
+    const fetch = vi.fn(
+      async (_url: Parameters<typeof globalThis.fetch>[0], _init?: RequestInit) =>
+        Response.json({ data }),
     );
     const { models } = await readOpenRouterCatalog({ fetch });
     expect(fetch.mock.calls[0][0]).toBe(openRouterCatalogUrl);
-    expect(new URL(openRouterCatalogUrl).searchParams.get("output_modalities")).toBe("all");
+    expect(new URL(openRouterCatalogUrl).searchParams.get("output_modalities")).toBe(
+      "all",
+    );
     expect(fetch.mock.calls[0][1]).toMatchObject({
       credentials: "omit",
       redirect: "error",
@@ -71,9 +74,9 @@ describe("OpenRouter complete public catalog", () => {
     expect(row.model.facts.effortLevels).toBeUndefined();
     expect(row.model.facts.structuredOutput).toBeUndefined();
     expect(row.model.catalogParameters).toMatchObject({ temperature: 0, topP: 0.9 });
-    expect(row.model.prices.map((p) => p.amount)).toEqual(["2.5", "0"]);
-    expect(row.originals.find((p) => p.field === "image")?.operation).toBe("chat");
-    expect(row.originals.find((p) => p.field === "image_output")?.operation).toBe(
+    expect(row.model.prices.map(p => p.amount)).toEqual(["2.5", "0"]);
+    expect(row.originals.find(p => p.field === "image")?.operation).toBe("chat");
+    expect(row.originals.find(p => p.field === "image_output")?.operation).toBe(
       "image-generation",
     );
     expect(row.model.catalogRateCard).toMatchObject({
@@ -99,8 +102,12 @@ describe("OpenRouter complete public catalog", () => {
     expect(matchOpenRouterModels(models, base.canonical_slug)).toHaveLength(2);
     expect(matchOpenRouterModels(models, "writer")).toHaveLength(0);
     expect(matchOpenRouterModels(models, base.id + "-preview")).toHaveLength(0);
-    expect(matchOpenRouterModels(models, "claude-sonnet-4-6", "anthropic")).toHaveLength(1);
-    expect(matchOpenRouterModels(models, "claude-sonnet-4-6:free", "anthropic")).toHaveLength(0);
+    expect(matchOpenRouterModels(models, "claude-sonnet-4-6", "anthropic")).toHaveLength(
+      1,
+    );
+    expect(
+      matchOpenRouterModels(models, "claude-sonnet-4-6:free", "anthropic"),
+    ).toHaveLength(0);
   });
   it("preserves the last complete revision on failure and rejects partial listings", async () => {
     const cache = createCatalogReader(openRouterCatalog);
@@ -222,7 +229,10 @@ describe("OpenRouter complete public catalog", () => {
     expect(models[2]!.model.facts.operations).toEqual(["image-generation"]);
     expect(models[2]!.types).toEqual(["image"]);
 
-    expect(models[3]!.model.facts.operations).toEqual(["image-generation", "audio-speech"]);
+    expect(models[3]!.model.facts.operations).toEqual([
+      "image-generation",
+      "audio-speech",
+    ]);
     expect(models[3]!.types).toEqual(["image", "tts"]);
   });
 });

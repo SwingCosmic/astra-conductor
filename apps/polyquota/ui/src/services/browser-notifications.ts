@@ -12,7 +12,9 @@ export function notificationPermission(): NotificationPermissionState {
 
 /** Called only from the permission button's user gesture. */
 export async function requestNotificationPermission(): Promise<NotificationPermissionState> {
-  return typeof Notification === "undefined" ? "unsupported" : Notification.requestPermission();
+  return typeof Notification === "undefined"
+    ? "unsupported"
+    : Notification.requestPermission();
 }
 
 /** One page-local receipt per id; reconnect replay never displays the same item twice. */
@@ -24,7 +26,12 @@ export function startBrowserNotifications(client: HostClient): () => void {
     const now = Date.now();
     const expiry = Date.parse(request.expiresAt);
     for (const [id, expires] of seen) if (expires <= now) seen.delete(id);
-    if (disposed || !Number.isFinite(expiry) || expiry <= now || seen.has(request.notificationId))
+    if (
+      disposed ||
+      !Number.isFinite(expiry) ||
+      expiry <= now ||
+      seen.has(request.notificationId)
+    )
       return;
     // Receipts are bounded independently of the server and retained until expiry.
     if (seen.size >= 64) return;

@@ -11,13 +11,26 @@ import {
   type PublicConnection,
 } from "@astra-conductor/contract/graph-agent";
 
-import { fictionalSecret, temporaryDirectory, cipher, fixture } from "../helpers/graph-server.js";
+import {
+  fictionalSecret,
+  temporaryDirectory,
+  cipher,
+  fixture,
+} from "../helpers/graph-server.js";
 
 describe("model type governance phase 1", () => {
   const prefix = "/api/v1/graph-agent/models/";
-  const overridden = ["contextWindow", "maxOutputTokens", "inputModalities", "structuredOutput"];
+  const overridden = [
+    "contextWindow",
+    "maxOutputTokens",
+    "inputModalities",
+    "structuredOutput",
+  ];
   /** 内置接入点中 DeepSeek 允许账号自定义地址；目录内容用 OpenAI 型号以命中带容量事实的预置。 */
-  const openAiAccount = async (graph: Awaited<ReturnType<typeof fixture>>, operationId: string) => {
+  const openAiAccount = async (
+    graph: Awaited<ReturnType<typeof fixture>>,
+    operationId: string,
+  ) => {
     const response = await graph.command("/api/v1/accounts/connections/create", {
       providerId: "deepseek",
       offeringId: "deepseek-api-key",
@@ -56,7 +69,8 @@ describe("model type governance phase 1", () => {
     const command = async (action: string, data: Record<string, unknown>) =>
       (await graph.command(prefix + action, data)).json();
     const snapshot = async () =>
-      (await (await graph.app.request(prefix + "snapshot")).json()).value as GraphModelSnapshot;
+      (await (await graph.app.request(prefix + "snapshot")).json())
+        .value as GraphModelSnapshot;
     const run = async (action: string, data: Record<string, unknown>) => {
       const result = await command(action, data);
       expect(result.ok, JSON.stringify(result.error)).toBe(true);
@@ -90,8 +104,8 @@ describe("model type governance phase 1", () => {
     protocol: EndpointProtocol = "openai-chat",
   ) =>
     snap.accountCatalogs
-      .find((acc) => acc.accountId === connection.accountId)!
-      .endpoints.find((ep) => ep.protocol === protocol)!.bindingRevision;
+      .find(acc => acc.accountId === connection.accountId)!
+      .endpoints.find(ep => ep.protocol === protocol)!.bindingRevision;
   const refresh = async (harness: Awaited<ReturnType<typeof sandbox>>) =>
     harness.run("catalogs/refresh", {
       accountId: harness.connection.accountId,
@@ -117,13 +131,17 @@ describe("model type governance phase 1", () => {
     };
     expect((await support()).mode).toBe("auto");
     await set("offering", "openai-chat");
-    expect((await support()).effectiveEndpoints.map((e) => e.protocol)).toEqual(["openai-chat"]);
+    expect((await support()).effectiveEndpoints.map(e => e.protocol)).toEqual([
+      "openai-chat",
+    ]);
     await set("account", "openai-responses");
-    expect((await support()).effectiveEndpoints.map((e) => e.protocol)).toEqual([
+    expect((await support()).effectiveEndpoints.map(e => e.protocol)).toEqual([
       "openai-responses",
     ]);
     await set("account", null);
-    expect((await support()).effectiveEndpoints.map((e) => e.protocol)).toEqual(["openai-chat"]);
+    expect((await support()).effectiveEndpoints.map(e => e.protocol)).toEqual([
+      "openai-chat",
+    ]);
     await set("offering", null);
     expect((await support()).mode).toBe("auto");
   });
@@ -188,9 +206,9 @@ describe("model type governance phase 1", () => {
       readModelPackDirectory(new URL("../../resources/model-presets/", import.meta.url)),
     );
     pack.revision = "fixture-frozen";
-    const file = pack.files.find((item) => item.path === "families/openai.json")!;
+    const file = pack.files.find(item => item.path === "families/openai.json")!;
     const mini = file.presets.find(
-      (row) => (row as { modelId: string }).modelId === "gpt-4.1-mini",
+      row => (row as { modelId: string }).modelId === "gpt-4.1-mini",
     ) as { capabilities: { facts: Record<string, unknown> }[] };
     Reflect.deleteProperty(mini, "displayName");
     Object.assign(mini.capabilities[0]!.facts, {
@@ -209,16 +227,16 @@ describe("model type governance phase 1", () => {
         }),
       )
       .digest("hex");
-    pack.manifest.find((item) => item.path === file.path)!.sha256 = file.sha256;
+    pack.manifest.find(item => item.path === file.path)!.sha256 = file.sha256;
     await run("packs/change", {
       action: "import",
       pack,
       expectedSettingsRevision: snap.settingsRevision,
     });
     snap = await snapshot();
-    expect(snap.presets.find((item) => item.key === "openai/gpt-4.1-mini")?.displayName).toBe(
-      "GPT 4.1 Mini",
-    );
+    expect(
+      snap.presets.find(item => item.key === "openai/gpt-4.1-mini")?.displayName,
+    ).toBe("GPT 4.1 Mini");
     expect((await entry("gpt-4.1-mini-brand")).fields.contextWindow.value).toBe(400000);
     expect((await entry()).fields.contextWindow.value).toBe(1047576);
     expect((await entry()).fields.batchSupported.value).not.toBe("supported");
@@ -235,7 +253,10 @@ describe("model type governance phase 1", () => {
   });
 
   it("overrides reduced remote catalog values with preset facts, resets single fields back, and keeps quotes and type", async () => {
-    const harness = await sandbox(async () => Response.json({ data: reduced }), "override-remote");
+    const harness = await sandbox(
+      async () => Response.json({ data: reduced }),
+      "override-remote",
+    );
     const { connection, command, snapshot, run } = harness;
     let snap = await refresh(harness);
     const entry = async (modelId: string) => (await harness.detail(modelId)).sharedEntry!;
@@ -287,12 +308,14 @@ describe("model type governance phase 1", () => {
       },
     ]);
     // 系列参考继承来的字段同样可以改为取预置值。
-    expect((await entry("gpt-4.1-mini-2025-04-14")).presetOverRemoteOptions).toMatchObject({
+    expect(
+      (await entry("gpt-4.1-mini-2025-04-14")).presetOverRemoteOptions,
+    ).toMatchObject({
       contextWindow: 1047576,
       structuredOutput: "schema",
     });
 
-    const eligible = overridden.filter((key) => key !== "inputModalities");
+    const eligible = overridden.filter(key => key !== "inputModalities");
     // 本地修改在预置与远端目录之上，覆盖后仍然生效。
     await save("gpt-4.1-mini", {
       scope: "account",
@@ -308,13 +331,19 @@ describe("model type governance phase 1", () => {
         contextWindow: { value: 1047576, source: { kind: "preset" } },
         maxOutputTokens: { value: 32768, source: { kind: "preset" } },
         structuredOutput: { value: "schema", source: { kind: "preset" } },
-        inputModalities: { value: ["text", "audio"], source: { kind: "user", scope: "account" } },
+        inputModalities: {
+          value: ["text", "audio"],
+          source: { kind: "user", scope: "account" },
+        },
         operations: { value: ["chat"], source: { kind: "preset" } },
       },
     });
     expect(afterApply.prices).toEqual(quotes);
     expect(afterApply.accountOverrides).toMatchObject({ presetOverRemote: eligible });
-    expect(afterApply.accountOverrides).toHaveProperty("presetKey", "openai/gpt-4.1-mini");
+    expect(afterApply.accountOverrides).toHaveProperty(
+      "presetKey",
+      "openai/gpt-4.1-mini",
+    );
     // 自动精确匹配也在保存时固定参考型号。
     snap = await snapshot();
     expect((await entry("gpt-4.1-mini")).presetOverRemote).toEqual(eligible);
@@ -322,7 +351,7 @@ describe("model type governance phase 1", () => {
     // 对其中一个字段重置：改回远端取值，其余字段不变。
     await save("gpt-4.1-mini", {
       scope: "account",
-      presetOverRemote: eligible.filter((field) => field !== "contextWindow"),
+      presetOverRemote: eligible.filter(field => field !== "contextWindow"),
     });
     expect(await entry("gpt-4.1-mini")).toMatchObject({
       presetOverRemote: ["maxOutputTokens", "structuredOutput"],
@@ -336,7 +365,10 @@ describe("model type governance phase 1", () => {
     expect([...(await entry("gpt-4.1-mini")).presetOverRemote].sort()).toEqual(
       [...eligible].sort(),
     );
-    await save("gpt-4.1-mini-2025-04-14", { scope: "account", applyPresetOverRemote: true });
+    await save("gpt-4.1-mini-2025-04-14", {
+      scope: "account",
+      applyPresetOverRemote: true,
+    });
     const dated = await entry("gpt-4.1-mini-2025-04-14");
     expect(dated).toMatchObject({
       presetOverRemote: ["contextWindow", "structuredOutput"],
@@ -372,7 +404,10 @@ describe("model type governance phase 1", () => {
       fields: {
         contextWindow: { value: 1200, source: { kind: "remote" } },
         structuredOutput: { value: "unsupported", source: { kind: "remote" } },
-        inputModalities: { value: ["text", "audio"], source: { kind: "user", scope: "account" } },
+        inputModalities: {
+          value: ["text", "audio"],
+          source: { kind: "user", scope: "account" },
+        },
       },
     });
   });
@@ -390,8 +425,8 @@ describe("model type governance phase 1", () => {
     );
     await refresh(harness);
     const effortChoices = async (modelId: string) =>
-      (await harness.detail(modelId)).endpointEntries["openai-chat"]!.parameterTemplate.fields
-        .effort?.choices;
+      (await harness.detail(modelId)).endpointEntries["openai-chat"]!.parameterTemplate
+        .fields.effort?.choices;
     // 预置没有给出档位：提供通用档位，供选择推理强度与勾选可选推理强度。
     expect(await effortChoices("gpt-4.1-mini")).toEqual([
       "none",
@@ -480,7 +515,7 @@ describe("model type governance phase 1", () => {
     const { connection, command, run, directory } = harness;
     let snap = await refresh(harness);
     const item = async () =>
-      (await harness.list()).items.find((row) => row.modelId === "legacy-model")!;
+      (await harness.list()).items.find(row => row.modelId === "legacy-model")!;
     expect(await item()).toMatchObject({ modelType: null, typeSource: "unverified" });
     // 旧版本在共享层和端点层分别保存过「支持的操作」。
     const legacy: StoredOverrideLayer = {
@@ -510,8 +545,13 @@ describe("model type governance phase 1", () => {
       typeSource: "user",
       typeSourceLabel: "用户覆盖",
     });
-    expect((await item()).effectiveProtocols).toEqual(["openai-chat", "openai-responses"]);
-    expect((await harness.detail("legacy-model")).endpointEntries["openai-chat"]).toMatchObject({
+    expect((await item()).effectiveProtocols).toEqual([
+      "openai-chat",
+      "openai-responses",
+    ]);
+    expect(
+      (await harness.detail("legacy-model")).endpointEntries["openai-chat"],
+    ).toMatchObject({
       typeSource: "user",
       fields: {
         operations: {
@@ -570,7 +610,7 @@ describe("model type governance phase 1", () => {
     const { connection, run } = harness;
     let snap = await refresh(harness);
     const item = async () =>
-      (await harness.list()).items.find((row) => row.modelId === "unverified-model")!;
+      (await harness.list()).items.find(row => row.modelId === "unverified-model")!;
     const detail = () => harness.detail("unverified-model");
     expect(await item()).toMatchObject({
       modelType: null,
@@ -636,7 +676,10 @@ describe("model type governance phase 1", () => {
   });
 
   it("keeps a manual registration accessible after changing its type", async () => {
-    const harness = await sandbox(async () => Response.json({ data: [] }), "manual-retype");
+    const harness = await sandbox(
+      async () => Response.json({ data: [] }),
+      "manual-retype",
+    );
     const { run, connection } = harness;
     let snap = await refresh(harness);
     const modelId = "manual-retype";
@@ -662,7 +705,9 @@ describe("model type governance phase 1", () => {
       parameterChanges: [],
       priceChanges: [],
     });
-    expect((await harness.list()).items.find((row) => row.modelId === modelId)).toMatchObject({
+    expect(
+      (await harness.list()).items.find(row => row.modelId === modelId),
+    ).toMatchObject({
       displayName: "Manual speech",
       modelType: "tts",
       presence: "manual",
@@ -698,7 +743,7 @@ describe("model type governance phase 1", () => {
     const speech = () => draft("openai-audio-speech", "tts");
     snap = await run("draft/save", {
       ...chat(),
-      parameterChanges: ["maxConcurrency", "rpm", "tpm"].map((field) => ({
+      parameterChanges: ["maxConcurrency", "rpm", "tpm"].map(field => ({
         field,
         operation: "set",
         value: 12,
@@ -710,8 +755,13 @@ describe("model type governance phase 1", () => {
       expectedBindingRevision,
       expectedSettingsRevision,
       operation: "chat",
-      parameters: (await harness.detail(modelId)).endpointEntries["openai-chat"]!.parameters,
-      draft: { ...chat(), instanceId: snap.stamp.instanceId, contextId: snap.backend.contextId },
+      parameters: (await harness.detail(modelId)).endpointEntries["openai-chat"]!
+        .parameters,
+      draft: {
+        ...chat(),
+        instanceId: snap.stamp.instanceId,
+        contextId: snap.backend.contextId,
+      },
     });
     expect(request.ok, JSON.stringify(request.error)).toBe(true);
     expect(JSON.stringify(request.value)).not.toMatch(
@@ -769,7 +819,7 @@ describe("model type governance phase 1", () => {
       readModelPackDirectory(new URL("../../resources/model-presets/", import.meta.url)),
     );
     pack.revision = "fixture-recognition";
-    const file = pack.files.find((item) => item.path === "families/openai.json")!;
+    const file = pack.files.find(item => item.path === "families/openai.json")!;
     file.presets.push({
       ...(file.presets[0] as Record<string, unknown>),
       key: "fixture/ocr-vision-1",
@@ -811,7 +861,7 @@ describe("model type governance phase 1", () => {
         }),
       )
       .digest("hex");
-    pack.manifest.find((item) => item.path === file.path)!.sha256 = file.sha256;
+    pack.manifest.find(item => item.path === file.path)!.sha256 = file.sha256;
     await run("packs/change", {
       expectedSettingsRevision: (await snapshot()).settingsRevision,
       action: "import",
@@ -820,10 +870,10 @@ describe("model type governance phase 1", () => {
     const snap = await refresh(harness);
     expect(snap.pack.active).toBe("fixture-recognition");
     const accountSummary = snap.accountCatalogs.find(
-      (row) => row.accountId === connection.accountId,
+      row => row.accountId === connection.accountId,
     )!;
     expect(
-      (await harness.list()).items.find((row) => row.modelId === "ocr-vision-1"),
+      (await harness.list()).items.find(row => row.modelId === "ocr-vision-1"),
     ).toMatchObject({
       modelType: "image-recognition",
       typeSource: "preset",
@@ -832,7 +882,9 @@ describe("model type governance phase 1", () => {
     });
     expect((await harness.detail("ocr-vision-1")).endpointEntries).toEqual({});
     expect(
-      accountSummary.endpoints.some((endpoint) => endpoint.operation === "image-recognition"),
+      accountSummary.endpoints.some(
+        endpoint => endpoint.operation === "image-recognition",
+      ),
     ).toBe(false);
     // 主输入与主输出由类型给出：图像 → 文本。
     expect(modelTypeDescriptor("image-recognition")).toMatchObject({

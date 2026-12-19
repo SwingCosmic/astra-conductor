@@ -7,7 +7,7 @@ export function subscriptionUsageEligibility(
   account: Account,
   providers: ProviderRegistry,
 ): "eligible" | "ineligible" | "unknown" {
-  if (isLocalKeyAccount(account, (id) => providers.findOffering(id))) return "ineligible";
+  if (isLocalKeyAccount(account, id => providers.findOffering(id))) return "ineligible";
   const offering = providers.findOffering(account.offeringId);
   const eligibility = account.publicMetadata.supportsUsage;
   if (
@@ -25,6 +25,9 @@ export function subscriptionUsageEligibility(
   return providers.getUsage(account.provider) ? "eligible" : "unknown";
 }
 
-export function supportsSubscriptionUsage(account: Account, providers: ProviderRegistry): boolean {
+export function supportsSubscriptionUsage(
+  account: Account,
+  providers: ProviderRegistry,
+): boolean {
   return subscriptionUsageEligibility(account, providers) === "eligible";
 }

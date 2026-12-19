@@ -42,7 +42,7 @@ export function eventStream(
               common && data && typeof data === "object" && "stamp" in data
                 ? `changed:${(data as { stamp: { scope: string } }).stamp.scope}`
                 : type;
-            const existing = queue.findIndex((item) => item.type === key);
+            const existing = queue.findIndex(item => item.type === key);
             if (existing >= 0) queue.splice(existing, 1);
           }
           // Disconnect instead of silently dropping auth/notification messages.
@@ -52,7 +52,11 @@ export function eventStream(
           }
           queue.push({
             type:
-              common && type === "changed" && data && typeof data === "object" && "stamp" in data
+              common &&
+              type === "changed" &&
+              data &&
+              typeof data === "object" &&
+              "stamp" in data
                 ? `changed:${(data as { stamp: { scope: string } }).stamp.scope}`
                 : type,
             text:
@@ -95,7 +99,7 @@ export function eventStream(
           revision: runtime.application.getRevision(),
           ...(common
             ? {
-                stamps: ["providers", "credentials", "polyquota"].map((scope) => ({
+                stamps: ["providers", "credentials", "polyquota"].map(scope => ({
                   instanceId: runtime.application.instanceId,
                   scope,
                   revision:
@@ -106,7 +110,8 @@ export function eventStream(
               }
             : {}),
         });
-        for (const request of runtime.browserNotifications.pending()) send("notification", request);
+        for (const request of runtime.browserNotifications.pending())
+          send("notification", request);
         if (closed) return;
         heartbeat = setInterval(() => {
           if (!queue.length) send("heartbeat", null);

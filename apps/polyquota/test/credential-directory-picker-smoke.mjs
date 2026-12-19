@@ -49,7 +49,8 @@ app
       .get(Services.sharingPaths)
       .directoryPicker.selectDirectory(credentialDirectoryRequest);
     clearTimeout(timer);
-    const passed = selected === null || (typeof selected === "string" && path.isAbsolute(selected));
+    const passed =
+      selected === null || (typeof selected === "string" && path.isAbsolute(selected));
     const result = {
       passed,
       cancelled: selected === null,

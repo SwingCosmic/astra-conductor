@@ -77,17 +77,25 @@ function validateAuthOptions(
   const seenKeys = new Set<string>();
   for (const option of options) {
     if (!authOptionKeyPattern.test(option.key)) {
-      throw new Error(`Provider catalog declares invalid auth option key: ${label}/${option.key}`);
+      throw new Error(
+        `Provider catalog declares invalid auth option key: ${label}/${option.key}`,
+      );
     }
     if (seenKeys.has(option.key)) {
-      throw new Error(`Provider catalog declares duplicate auth option: ${label}/${option.key}`);
+      throw new Error(
+        `Provider catalog declares duplicate auth option: ${label}/${option.key}`,
+      );
     }
     seenKeys.add(option.key);
     if (option.type !== "boolean") {
-      throw new Error(`Provider catalog declares invalid auth option type: ${label}/${option.key}`);
+      throw new Error(
+        `Provider catalog declares invalid auth option type: ${label}/${option.key}`,
+      );
     }
     if (typeof option.label !== "string" || !option.label.trim()) {
-      throw new Error(`Provider catalog has empty auth option label: ${label}/${option.key}`);
+      throw new Error(
+        `Provider catalog has empty auth option label: ${label}/${option.key}`,
+      );
     }
     if (
       option.description !== undefined &&
@@ -98,7 +106,9 @@ function validateAuthOptions(
       );
     }
     if (option.default !== undefined && typeof option.default !== "boolean") {
-      throw new Error(`Provider catalog has invalid auth option default: ${label}/${option.key}`);
+      throw new Error(
+        `Provider catalog has invalid auth option default: ${label}/${option.key}`,
+      );
     }
   }
 }
@@ -111,7 +121,7 @@ const regexProbeStrings = ["a", "ab", "0", "x y"] as const;
 
 function isMatchAllRegex(pattern: RegExp): boolean {
   if (pattern.test("")) return true;
-  return regexProbeStrings.every((probe) => pattern.test(probe));
+  return regexProbeStrings.every(probe => pattern.test(probe));
 }
 
 function validateExcludedUsageGroups(offering: ProviderOfferingDescriptor): Set<string> {
@@ -142,17 +152,23 @@ function validatePlans(
   const seenPlanMatches = new Set<string>();
   for (const plan of plans) {
     if (!identifierPattern.test(plan.key)) {
-      throw new Error(`Provider catalog has invalid plan key: ${offering.id}/${plan.key}`);
+      throw new Error(
+        `Provider catalog has invalid plan key: ${offering.id}/${plan.key}`,
+      );
     }
     if (seenPlanKeys.has(plan.key)) {
-      throw new Error(`Provider catalog declares duplicate plan: ${offering.id}/${plan.key}`);
+      throw new Error(
+        `Provider catalog declares duplicate plan: ${offering.id}/${plan.key}`,
+      );
     }
     seenPlanKeys.add(plan.key);
     if (!plan.displayName.trim()) {
       throw new Error(`Provider catalog has empty plan name: ${offering.id}/${plan.key}`);
     }
     if (!Number.isFinite(plan.multiplier) || plan.multiplier <= 0) {
-      throw new Error(`Provider catalog has invalid plan multiplier: ${offering.id}/${plan.key}`);
+      throw new Error(
+        `Provider catalog has invalid plan multiplier: ${offering.id}/${plan.key}`,
+      );
     }
     if (plan.groupMultipliers !== undefined) {
       for (const [rawGroupKey, weight] of Object.entries(plan.groupMultipliers)) {
@@ -162,7 +178,10 @@ function validatePlans(
             `Provider catalog plan has invalid group multiplier key: ${offering.id}/${plan.key}/${rawGroupKey}`,
           );
         }
-        if (excludedUsageGroups.has(groupKey) || groupKey === GLOBAL_EXCLUDED_USAGE_GROUP_KEY) {
+        if (
+          excludedUsageGroups.has(groupKey) ||
+          groupKey === GLOBAL_EXCLUDED_USAGE_GROUP_KEY
+        ) {
           throw new Error(
             `Provider catalog plan declares multiplier for excluded usage group: ${offering.id}/${plan.key}/${groupKey}`,
           );
@@ -175,7 +194,9 @@ function validatePlans(
       }
     }
     if (plan.source !== "published" && plan.source !== "inferred") {
-      throw new Error(`Provider catalog has invalid plan source: ${offering.id}/${plan.key}`);
+      throw new Error(
+        `Provider catalog has invalid plan source: ${offering.id}/${plan.key}`,
+      );
     }
     if (plan.legacyUntil !== undefined) {
       if (plan.legacy !== true) {
@@ -190,7 +211,9 @@ function validatePlans(
       }
     }
     if (plan.sourceUrl !== undefined && !isHttpUrl(plan.sourceUrl)) {
-      throw new Error(`Provider catalog plan has invalid sourceUrl: ${offering.id}/${plan.key}`);
+      throw new Error(
+        `Provider catalog plan has invalid sourceUrl: ${offering.id}/${plan.key}`,
+      );
     }
     if (plan.verifiedAt !== undefined && !isIsoDate(plan.verifiedAt)) {
       throw new Error(
@@ -198,7 +221,9 @@ function validatePlans(
       );
     }
     if (!plan.match.length) {
-      throw new Error(`Provider catalog plan has no match keys: ${offering.id}/${plan.key}`);
+      throw new Error(
+        `Provider catalog plan has no match keys: ${offering.id}/${plan.key}`,
+      );
     }
     for (const raw of plan.match) {
       if (raw instanceof RegExp) {
@@ -211,25 +236,35 @@ function validatePlans(
       }
       const key = normalizePlanMatch(raw);
       if (!key) {
-        throw new Error(`Provider catalog plan has empty match key: ${offering.id}/${plan.key}`);
+        throw new Error(
+          `Provider catalog plan has empty match key: ${offering.id}/${plan.key}`,
+        );
       }
       if (seenPlanMatches.has(key)) {
-        throw new Error(`Provider catalog declares duplicate plan match: ${offering.id}/${key}`);
+        throw new Error(
+          `Provider catalog declares duplicate plan match: ${offering.id}/${key}`,
+        );
       }
       seenPlanMatches.add(key);
     }
   }
 }
 
-export function validateProviderCatalog(descriptors: readonly ProviderDescriptor[]): void {
+export function validateProviderCatalog(
+  descriptors: readonly ProviderDescriptor[],
+): void {
   const seenProviders = new Set<string>();
   const seenOfferings = new Set<string>();
   for (const descriptor of descriptors) {
     if (!identifierPattern.test(descriptor.provider)) {
-      throw new Error(`Provider catalog declares invalid provider id: ${descriptor.provider}`);
+      throw new Error(
+        `Provider catalog declares invalid provider id: ${descriptor.provider}`,
+      );
     }
     if (seenProviders.has(descriptor.provider)) {
-      throw new Error(`Provider catalog declares duplicate provider: ${descriptor.provider}`);
+      throw new Error(
+        `Provider catalog declares duplicate provider: ${descriptor.provider}`,
+      );
     }
     seenProviders.add(descriptor.provider);
     if (descriptor.iconKey !== undefined && !identifierPattern.test(descriptor.iconKey)) {
@@ -274,7 +309,9 @@ export function validateProviderCatalog(descriptors: readonly ProviderDescriptor
           );
         }
         if (seenMethods.has(method.method)) {
-          throw new Error(`Offering ${offering.id} declares duplicate method: ${method.method}`);
+          throw new Error(
+            `Offering ${offering.id} declares duplicate method: ${method.method}`,
+          );
         }
         seenMethods.add(method.method);
         if (
@@ -296,21 +333,21 @@ validateProviderCatalog(builtInProviderDescriptors);
 export const providerCatalog: readonly ProviderDescriptor[] = builtInProviderDescriptors;
 
 export const providerIds: readonly ProviderId[] = providerCatalog.map(
-  (descriptor) => descriptor.provider,
+  descriptor => descriptor.provider,
 );
 
 export const authMethods: readonly AuthMethod[] = [
   ...new Set(
-    providerCatalog.flatMap((descriptor) =>
-      descriptor.offerings.flatMap((offering) =>
-        offering.authMethods.map((method) => method.method),
+    providerCatalog.flatMap(descriptor =>
+      descriptor.offerings.flatMap(offering =>
+        offering.authMethods.map(method => method.method),
       ),
     ),
   ),
 ];
 
 export function getProviderDescriptor(provider: ProviderId): ProviderDescriptor {
-  const descriptor = providerCatalog.find((item) => item.provider === provider);
+  const descriptor = providerCatalog.find(item => item.provider === provider);
   if (!descriptor) throw new Error(`Provider is not registered in catalog: ${provider}`);
   return descriptor;
 }
@@ -319,7 +356,7 @@ export function findOffering(
   offeringId: string,
 ): { provider: ProviderId; offering: ProviderOfferingDescriptor } | null {
   for (const descriptor of providerCatalog) {
-    const offering = descriptor.offerings.find((item) => item.id === offeringId);
+    const offering = descriptor.offerings.find(item => item.id === offeringId);
     if (offering) return { provider: descriptor.provider, offering };
   }
   return null;
@@ -327,9 +364,10 @@ export function findOffering(
 
 export function isLocalKeyAccount(
   account: { provider: string; offeringId: string; authMethod: string },
-  lookupOffering: (
-    offeringId: string,
-  ) => { provider: ProviderId; offering: ProviderOfferingDescriptor } | null = findOffering,
+  lookupOffering: (offeringId: string) => {
+    provider: ProviderId;
+    offering: ProviderOfferingDescriptor;
+  } | null = findOffering,
 ): boolean {
   if (account.authMethod !== "api-key") return false;
   if (isCustomProviderId(account.provider)) return true;
@@ -344,12 +382,13 @@ export function isLocalKeyAccount(
 
 export function resolveAuthMethodLabel(
   account: { offeringId: string; authMethod: string },
-  lookupOffering: (
-    offeringId: string,
-  ) => { provider: ProviderId; offering: ProviderOfferingDescriptor } | null = findOffering,
+  lookupOffering: (offeringId: string) => {
+    provider: ProviderId;
+    offering: ProviderOfferingDescriptor;
+  } | null = findOffering,
 ): string {
   const sourceLabel = lookupOffering(account.offeringId)?.offering.authMethods.find(
-    (item) => item.method === account.authMethod,
+    item => item.method === account.authMethod,
   )?.sourceLabel;
   if (sourceLabel) return sourceLabel;
   switch (account.authMethod) {
@@ -375,7 +414,7 @@ export function toPublicProviderDescriptor(
     ...(descriptor.iconKey ? { iconKey: descriptor.iconKey } : {}),
     isCustom: isCustomProviderId(descriptor.provider),
     capabilities: [...descriptor.capabilities],
-    offerings: descriptor.offerings.map((offering) => {
+    offerings: descriptor.offerings.map(offering => {
       const connectionKind =
         offering.connectionKind ??
         (offering.supportsSubscriptionUsage === false && offering.routeConfig
@@ -394,14 +433,14 @@ export function toPublicProviderDescriptor(
         ...(offering.description ? { description: offering.description } : {}),
         ...(offering.websiteUrl ? { websiteUrl: offering.websiteUrl } : {}),
         ...(offering.iconKey ? { iconKey: offering.iconKey } : {}),
-        authMethods: offering.authMethods.map((method) => ({
+        authMethods: offering.authMethods.map(method => ({
           method: method.method,
           interaction: method.interaction,
           ...(method.sourceLabel ? { sourceLabel: method.sourceLabel } : {}),
           ...(method.sourcePathHint ? { sourcePathHint: method.sourcePathHint } : {}),
           ...(method.options?.length
             ? {
-                options: method.options.map((option) => ({
+                options: method.options.map(option => ({
                   key: option.key,
                   type: option.type,
                   label: option.label,
@@ -428,11 +467,16 @@ export function resolveBuiltInModelPolicy(binding: {
       ? customTemplatePolicies[kind]
       : undefined;
     if (!template) {
-      throw new AppError("capability-unavailable", `未注册的自定义供应商模板策略：${String(kind)}`);
+      throw new AppError(
+        "capability-unavailable",
+        `未注册的自定义供应商模板策略：${String(kind)}`,
+      );
     }
     return template;
   }
-  const policy = builtInProviderModelPolicies.get(`${binding.providerId}\0${binding.offeringId}`);
+  const policy = builtInProviderModelPolicies.get(
+    `${binding.providerId}\0${binding.offeringId}`,
+  );
   if (!policy) {
     throw new AppError(
       "capability-unavailable",
@@ -465,7 +509,8 @@ export function matchOfferingPlan(
   if (!key) return null;
   for (const item of found.offering.plans) {
     for (const candidate of item.match) {
-      if (typeof candidate === "string" && normalizePlanMatch(candidate) === key) return item;
+      if (typeof candidate === "string" && normalizePlanMatch(candidate) === key)
+        return item;
     }
   }
   for (const item of found.offering.plans) {
@@ -476,7 +521,10 @@ export function matchOfferingPlan(
   return null;
 }
 
-export function planMultiplier(offeringId: string, plan: string | null | undefined): number {
+export function planMultiplier(
+  offeringId: string,
+  plan: string | null | undefined,
+): number {
   return matchOfferingPlan(offeringId, plan)?.multiplier ?? DEFAULT_PLAN_MULTIPLIER;
 }
 
@@ -485,7 +533,7 @@ export function isUsageGroupExcluded(offeringId: string, groupKey: string): bool
   if (!normalized) return false;
   if (normalized === GLOBAL_EXCLUDED_USAGE_GROUP_KEY) return true;
   const excluded = findOffering(offeringId)?.offering.excludedUsageGroups;
-  return Boolean(excluded?.some((item) => normalizeUsageGroupKey(item) === normalized));
+  return Boolean(excluded?.some(item => normalizeUsageGroupKey(item) === normalized));
 }
 
 export function groupMultiplier(

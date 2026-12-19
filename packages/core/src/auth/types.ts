@@ -48,7 +48,11 @@ export type AuthFlowStart =
 export interface ProviderAuthFlow {
   provider: ProviderId;
   supportedMethods: readonly AuthMethod[];
-  start(offeringId: string, method: AuthMethod, options: AuthStartOptions): Promise<AuthFlowStart>;
+  start(
+    offeringId: string,
+    method: AuthMethod,
+    options: AuthStartOptions,
+  ): Promise<AuthFlowStart>;
 }
 
 /**

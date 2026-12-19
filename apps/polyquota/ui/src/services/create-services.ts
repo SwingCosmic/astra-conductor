@@ -12,7 +12,8 @@ export function createServices(mode?: string, apiBase?: string) {
     };
   const client = new HttpPolyQuotaService(
     new FetchServiceTransport({
-      baseUrl: mode === "web" ? (apiBase ?? "http://127.0.0.1:4877/api") : "polyquota-app://app",
+      baseUrl:
+        mode === "web" ? (apiBase ?? "http://127.0.0.1:4877/api") : "polyquota-app://app",
     }),
   );
   return {

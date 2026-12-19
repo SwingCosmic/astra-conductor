@@ -24,7 +24,9 @@ const emit = defineEmits<{ reset: []; unknown: [] }>();
       <component :is="group ? 'div' : 'label'" class="config-field-label">
         <span class="config-field-title">
           {{ label
-          }}<span v-if="required" class="config-required" role="img" aria-label="必填">*</span>
+          }}<span v-if="required" class="config-required" role="img" aria-label="必填"
+            >*</span
+          >
           <span v-if="dirty" role="img" aria-label="未保存" class="config-dirty" />
         </span>
         <span class="config-field-control" :class="{ 'has-unit': !!unit }">
@@ -43,8 +45,7 @@ const emit = defineEmits<{ reset: []; unknown: [] }>();
           { id: 'unknown', label: '设为未知', disabled: disabled || !unknownable },
           { id: 'reset', label: '重置', disabled: !resettable },
         ]"
-        @select="$event === 'reset' ? emit('reset') : emit('unknown')"
-      />
+        @select="$event === 'reset' ? emit('reset') : emit('unknown')" />
     </div>
     <small v-if="hint" class="config-field-hint">{{ hint }}</small>
   </div>
@@ -97,7 +98,11 @@ const emit = defineEmits<{ reset: []; unknown: [] }>();
   --source-border: var(--brand-text);
 }
 .config-field:is(.is-local, .is-preset).is-disabled {
-  --field-border: color-mix(in srgb, var(--source-border) 60%, var(--control-disabled-bg));
+  --field-border: color-mix(
+    in srgb,
+    var(--source-border) 60%,
+    var(--control-disabled-bg)
+  );
 }
 .config-field[class*="is-"]
   .config-field-control

@@ -20,21 +20,22 @@ const busy = ref(false);
 const message = ref("");
 const apiKey = ref("");
 const selectedMethod = computed(() =>
-  props.provider.authMethods.find((method) => method.id === selected.value),
+  props.provider.authMethods.find(method => method.id === selected.value),
 );
 // 目录声明的授权选项：这里只按 type 准备控件与初值，不解释任何选项语义。
 const methodOptions = computed(() => selectedMethod.value?.options ?? []);
 const booleanOptions = computed(() =>
-  methodOptions.value.filter((option) => option.type === "boolean"),
+  methodOptions.value.filter(option => option.type === "boolean"),
 );
 const optionValues = ref<Record<string, boolean>>({});
 const secretForm = computed(() => selectedMethod.value?.interaction === "secret-form");
 const cliImportSourceLabel = computed(
-  () => props.provider.authMethods.find((method) => method.id === "cli-import")?.label ?? "CLI",
+  () =>
+    props.provider.authMethods.find(method => method.id === "cli-import")?.label ?? "CLI",
 );
 function resetOptions(): void {
   optionValues.value = Object.fromEntries(
-    methodOptions.value.map((option) => [option.key, option.default === true]),
+    methodOptions.value.map(option => [option.key, option.default === true]),
   );
 }
 resetOptions();
@@ -163,7 +164,7 @@ async function begin(): Promise<void> {
       ...(methodOptions.value.length
         ? {
             options: Object.fromEntries(
-              methodOptions.value.map((option) => [
+              methodOptions.value.map(option => [
                 option.key,
                 optionValues.value[option.key] === true,
               ]),
@@ -174,11 +175,13 @@ async function begin(): Promise<void> {
     apiKey.value = "";
     const result = unwrap(await service.startAuth(request, commandContext));
     if (dismissed) {
-      if (result.status === "pending") await service.cancelAuth(result.sessionId, commandContext);
+      if (result.status === "pending")
+        await service.cancelAuth(result.sessionId, commandContext);
       return;
     }
     if (disposed) {
-      if (result.status === "pending") sessionStorage.setItem(sessionKey, result.sessionId);
+      if (result.status === "pending")
+        sessionStorage.setItem(sessionKey, result.sessionId);
       return;
     }
     if (result.status === "completed") {
@@ -242,14 +245,17 @@ onBeforeUnmount(() => {
       @keydown="trapFocus"
       role="dialog"
       aria-modal="true"
-      :aria-label="`添加 ${provider.name}`"
-    >
+      :aria-label="`添加 ${provider.name}`">
       <header>
         <div>
           <h2>添加 {{ provider.name }}</h2>
           <p>选择接入方式并按步骤完成验证</p>
         </div>
-        <button class="icon-button" data-action="close-dialog" aria-label="关闭" @click="close">
+        <button
+          class="icon-button"
+          data-action="close-dialog"
+          aria-label="关闭"
+          @click="close">
           <AppIcon name="close" :size="16" />
         </button>
       </header>
@@ -259,8 +265,7 @@ onBeforeUnmount(() => {
           :key="method.id"
           :class="{ active: selected === method.id }"
           :disabled="busy"
-          @click="select(method.id)"
-        >
+          @click="select(method.id)">
           {{ method.label }}
         </button>
       </div>
@@ -272,13 +277,19 @@ onBeforeUnmount(() => {
             <p>仅在本次授权期间监听本机回调。</p>
           </div>
         </div>
-        <div class="auth-step" :class="{ active: pending?.interaction === 'browser-callback' }">
+        <div
+          class="auth-step"
+          :class="{ active: pending?.interaction === 'browser-callback' }">
           <span>2</span>
           <div>
             <strong>在浏览器完成授权</strong>
-            <p>{{ pending ? "正在等待浏览器回调…" : "启动后使用授权链接前往供应商页面。" }}</p>
+            <p>
+              {{ pending ? "正在等待浏览器回调…" : "启动后使用授权链接前往供应商页面。" }}
+            </p>
             <a
-              v-if="pending?.interaction === 'browser-callback' && pending.authorizationUrl"
+              v-if="
+                pending?.interaction === 'browser-callback' && pending.authorizationUrl
+              "
               :href="pending.authorizationUrl"
               target="_blank"
               rel="noreferrer"
@@ -337,10 +348,13 @@ onBeforeUnmount(() => {
           autocomplete="off"
           spellcheck="false"
           :placeholder="`输入 ${provider.name} API Key`"
-          :disabled="busy"
-        />
+          :disabled="busy" />
         <p>应用会先验证配额接口，再通过系统安全存储保存加密副本。</p>
-        <a v-if="provider.websiteUrl" :href="provider.websiteUrl" target="_blank" rel="noreferrer"
+        <a
+          v-if="provider.websiteUrl"
+          :href="provider.websiteUrl"
+          target="_blank"
+          rel="noreferrer"
           >前往供应商管理页面</a
         >
       </div>
@@ -350,8 +364,7 @@ onBeforeUnmount(() => {
           <input
             v-model="optionValues[option.key]"
             type="checkbox"
-            :disabled="busy || Boolean(pending)"
-          />
+            :disabled="busy || Boolean(pending)" />
           <span>
             <strong>{{ option.label }}</strong>
             <small v-if="option.description">{{ option.description }}</small>
@@ -366,16 +379,14 @@ onBeforeUnmount(() => {
           v-if="selected === 'device-code' && pending?.interaction === 'device-code'"
           class="primary-action"
           :disabled="busy"
-          @click="completeDevice"
-        >
+          @click="completeDevice">
           我已完成授权
         </button>
         <button
           v-else
           class="primary-action"
           :disabled="busy || Boolean(pending) || (secretForm && !apiKey.trim())"
-          @click="begin"
-        >
+          @click="begin">
           {{
             secretForm
               ? "验证并添加"

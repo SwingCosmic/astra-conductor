@@ -9,7 +9,12 @@ import {
 import { apiOperation } from "../common/api.js";
 import type { ServiceResult } from "../common/dto/errors.js";
 import type { CommandContext } from "../common/service.js";
-import { exact, fail, object, parseCommandContext } from "../common/validation/request.js";
+import {
+  exact,
+  fail,
+  object,
+  parseCommandContext,
+} from "../common/validation/request.js";
 
 const proxy = "/api/v1/graph-agent/proxy";
 const chatOperations = {
@@ -18,13 +23,16 @@ const chatOperations = {
   "anthropic-messages": "/messages",
 } as const;
 /** Gemini 在路径里命名模型，并用动作而非请求体字段选择流式。 */
-const geminiActions = { single: "generateContent", stream: "streamGenerateContent" } as const;
+const geminiActions = {
+  single: "generateContent",
+  stream: "streamGenerateContent",
+} as const;
 
 // Provider base URLs may include custom prefixes or omit the API version.
 export function isNativeChatPath(pathname: string): boolean {
   return (
-    Object.values(chatOperations).some((operation) => pathname.endsWith(operation)) ||
-    Object.values(geminiActions).some((action) => pathname.endsWith(":" + action))
+    Object.values(chatOperations).some(operation => pathname.endsWith(operation)) ||
+    Object.values(geminiActions).some(action => pathname.endsWith(":" + action))
   );
 }
 
@@ -33,7 +41,10 @@ export const nativeChatPaths = {
   "openai-responses": proxy + "/openai/v1" + chatOperations["openai-responses"],
   "anthropic-messages": proxy + "/anthropic/v1" + chatOperations["anthropic-messages"],
   "gemini-generate-content":
-    proxy + "/gemini" + protocolFamilyDescriptors.gemini.nativeVersionPath + "/models/:modelAction",
+    proxy +
+    "/gemini" +
+    protocolFamilyDescriptors.gemini.nativeVersionPath +
+    "/models/:modelAction",
 } as const;
 export type NativeChatProtocol = keyof typeof nativeChatPaths;
 
@@ -63,9 +74,13 @@ export function mergeChatThinking(
   override?: ChatThinkingOverride | null,
 ) {
   const thinkingEnabled =
-    reasoningMode !== "none" && (override?.thinkingEnabled ?? defaults.thinkingEnabled ?? true);
+    reasoningMode !== "none" &&
+    (override?.thinkingEnabled ?? defaults.thinkingEnabled ?? true);
   const effort = override?.effort === undefined ? defaults.effort : override.effort;
-  return { thinkingEnabled, effort: thinkingEnabled && reasoningMode === "effort" ? effort : null };
+  return {
+    thinkingEnabled,
+    effort: thinkingEnabled && reasoningMode === "effort" ? effort : null,
+  };
 }
 
 export interface PrepareChatRequest extends CommandContext {
@@ -134,12 +149,15 @@ export interface IGraphAgentChatService {
 
 /** Gemini 用本请求的 `stream` 决定路径动作；其余协议读取原生请求体的 `stream`。 */
 const streaming = (input: NativeChatRequest) =>
-  input.protocol === "gemini-generate-content" ? input.stream === true : input.body.stream === true;
+  input.protocol === "gemini-generate-content"
+    ? input.stream === true
+    : input.body.stream === true;
 
 export const nativeChatOperation = {
   method: "POST" as const,
   path: (input: NativeChatRequest) => {
-    if (input.protocol !== "gemini-generate-content") return nativeChatPaths[input.protocol];
+    if (input.protocol !== "gemini-generate-content")
+      return nativeChatPaths[input.protocol];
     if (!input.model) throw new Error("Gemini 对话缺少路径中的模型名");
     return geminiChatPath(input.model, input.stream === true);
   },
@@ -167,14 +185,23 @@ function revision(
   key: "expectedSettingsRevision" | "expectedBindingRevision",
 ) {
   const field = request[key];
-  if (typeof field !== "string" || !field || field.length > 256 || /[\s\x00-\x1f]/.test(field))
+  if (
+    typeof field !== "string" ||
+    !field ||
+    field.length > 256 ||
+    /[\s\x00-\x1f]/.test(field)
+  )
     return fail(key);
   return field;
 }
 
 function parseChatSelection(value: unknown): ModelSelection {
   const row = object(value, "selection");
-  exact(row, ["accountId", "providerId", "protocol", "protocolFamily", "modelId"], "selection");
+  exact(
+    row,
+    ["accountId", "providerId", "protocol", "protocolFamily", "modelId"],
+    "selection",
+  );
   const protocol = resolveEndpointProtocol(row.protocol, row.protocolFamily);
   if (!isNativeChatProtocol(protocol)) return fail("selection.protocol");
   return {
@@ -194,7 +221,9 @@ function parseThinkingOverride(value: unknown): ChatThinkingOverride {
     label(row.effort, "thinking.effort", 64);
   }
   return {
-    ...(typeof row.thinkingEnabled === "boolean" && { thinkingEnabled: row.thinkingEnabled }),
+    ...(typeof row.thinkingEnabled === "boolean" && {
+      thinkingEnabled: row.thinkingEnabled,
+    }),
     ...(row.effort !== undefined && { effort: row.effort as string | null }),
   };
 }
@@ -221,7 +250,9 @@ export function parsePrepareChatRequest(value: unknown): PrepareChatRequest {
     selection: parseChatSelection(request.selection),
     expectedSettingsRevision: revision(request, "expectedSettingsRevision"),
     expectedBindingRevision: revision(request, "expectedBindingRevision"),
-    ...(request.thinking !== undefined && { thinking: parseThinkingOverride(request.thinking) }),
+    ...(request.thinking !== undefined && {
+      thinking: parseThinkingOverride(request.thinking),
+    }),
     ...(request.previewOnly !== undefined && { previewOnly: request.previewOnly }),
   };
 }
@@ -232,5 +263,5 @@ export const prepareChatPath = chatPath + "/prepare";
 export const prepareChatOperation = apiOperation<PrepareChatRequest, PrepareChatResult>(
   "POST",
   prepareChatPath,
-  { body: (input) => input, parseInput: parsePrepareChatRequest },
+  { body: input => input, parseInput: parsePrepareChatRequest },
 );

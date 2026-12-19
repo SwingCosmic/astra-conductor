@@ -50,7 +50,14 @@ export const anthropicDescriptor: ProviderDescriptor = {
           displayName: "Ultra",
           // Officially the $200 tier since 2026-12-18 (upgrade id `max_20x`,
           // internal strings unchanged); `ultra` keys catch marketing forms.
-          match: ["max 20x", "max20x", "20x", "default claude max 20x", "ultra", /\bultra\b/],
+          match: [
+            "max 20x",
+            "max20x",
+            "20x",
+            "default claude max 20x",
+            "ultra",
+            /\bultra\b/,
+          ],
           multiplier: 20,
           source: "published",
         },
