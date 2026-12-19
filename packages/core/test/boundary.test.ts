@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -58,6 +58,33 @@ describe("core boundary", () => {
           /(?:["']electron["']|@astra-conductor\/(?:core|credentials)(?:\/|["'])|references\/omniroute)/,
         );
       }
+    }
+  });
+
+  it("keeps protocol and native proxy modules free of host, product and vendor code", () => {
+    const forbidden =
+      /from\s+["'](?:hono(?:\/[^"']*)?|@astra-conductor\/contract\/(?:graph-agent|polyquota)(?:\/[^"']*)?|@omniroute\/[^"']*)["']/;
+    const providerImport = /import\s+(type\s+)?[^;]*?from\s+["'][^"']*\/providers\/[^"']*["']/g;
+    const scan = (directory: string, check: (text: string, file: string) => void) => {
+      const root = path.join(repoRoot, "packages", "core", "src", directory);
+      if (!existsSync(root)) return;
+      for (const file of sourceFiles(root)) check(readFileSync(file, "utf8"), file);
+    };
+    scan("protocols", (text, file) => {
+      expect(text, file).not.toMatch(forbidden);
+      // Providers call the endpoints at runtime; a runtime import back would close a cycle.
+      for (const statement of text.matchAll(providerImport)) {
+        expect(statement[0], file).toMatch(/^import\s+type\b/);
+      }
+    });
+    scan("native-proxy", (text, file) => expect(text, file).not.toMatch(forbidden));
+  });
+
+  it("keeps product contracts out of Core source", () => {
+    for (const file of sourceFiles(path.join(repoRoot, "packages", "core", "src"))) {
+      expect(readFileSync(file, "utf8"), file).not.toMatch(
+        /@astra-conductor\/contract\/(?:graph-agent|polyquota)/,
+      );
     }
   });
 

@@ -1,4 +1,4 @@
-import { AppError } from "@astra-conductor/core/internal";
+import { AppError } from "../errors.js";
 
 const maxResponseBytes = 8 * 1024 * 1024;
 const encoder = new TextEncoder();
@@ -88,62 +88,25 @@ export class SecretGuard {
   }
 }
 
-class CatalogStreamObserver {
-  private buffer = "";
-
-  constructor(private readonly observe: (value: unknown) => void) {}
-
-  push(text: string): void {
-    this.buffer += text;
-    const frames = this.buffer.split(/\r?\n\r?\n|\r\r/);
-    this.buffer = frames.pop() ?? "";
-    for (const frame of frames) this.inspectFrame(frame);
-  }
-
-  flush(): void {
-    if (this.buffer) {
-      this.inspectFrame(this.buffer);
-      this.buffer = "";
-    }
-  }
-
-  private inspectFrame(frame: string): void {
-    const data = frame
-      .replace(/^\uFEFF/, "")
-      .split(/\r\n|\r|\n/)
-      .filter((line) => line === "data" || line.startsWith("data:"))
-      .map((line) => line.slice(5).replace(/^ /, ""))
-      .join("\n");
-    if (!data || data === "[DONE]") return;
-    try {
-      const value = JSON.parse(data);
-      if (value && typeof value === "object") {
-        this.observe(value);
-      }
-    } catch {
-      /* Catalog observer ignores non-JSON SSE payloads. */
-    }
-  }
-}
-
-function decodeJson(text: string): unknown {
+function decodeJson(text: string): void {
   try {
-    return JSON.parse(text);
+    JSON.parse(text);
   } catch {
     throw unsafe();
   }
 }
 
-/** Scan upstream bytes through the sliding-window secret guard and optionally inspect catalog entries. */
+/**
+ * Scans upstream chat bytes through the sliding-window secret guard. JSON responses are
+ * fully decoded and validated before yielding; SSE streams pass through without JSON parsing.
+ */
 export async function* approvedProxyBytes(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   stream: boolean,
-  secrets: string[],
+  secrets: readonly string[],
   signal: AbortSignal,
-  observe?: (value: unknown) => void,
 ): AsyncGenerator<Uint8Array> {
   const guard = new SecretGuard(secrets);
-  const observer = stream && observe ? new CatalogStreamObserver(observe) : undefined;
   const jsonParts: string[] = [];
   let total = 0;
 
@@ -156,12 +119,8 @@ export async function* approvedProxyBytes(
       if (total > maxResponseBytes) throw new AppError("upstream", "模型响应超过读取上限");
       const safe = guard.push(value);
       if (safe) {
-        if (stream) {
-          observer?.push(safe);
-          yield encoder.encode(safe);
-        } else {
-          jsonParts.push(safe);
-        }
+        if (stream) yield encoder.encode(safe);
+        else jsonParts.push(safe);
       }
     }
     if (done) break;
@@ -169,17 +128,12 @@ export async function* approvedProxyBytes(
 
   const tail = guard.flush();
   if (stream) {
-    if (tail) {
-      observer?.push(tail);
-      yield encoder.encode(tail);
-    }
-    observer?.flush();
+    if (tail) yield encoder.encode(tail);
     return;
   }
 
   if (tail) jsonParts.push(tail);
   const fullText = jsonParts.join("");
-  const parsed = decodeJson(fullText.replace(/^\uFEFF/, ""));
-  observe?.(parsed);
+  decodeJson(fullText.replace(/^\uFEFF/, ""));
   yield encoder.encode(fullText);
 }

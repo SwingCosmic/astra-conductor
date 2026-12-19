@@ -30,6 +30,9 @@ import {
   type PublicError,
 } from "@astra-conductor/contract/common";
 import { AppError, toPublicError } from "../errors.js";
+import { UpstreamStatus } from "../native-proxy/errors.js";
+import { defaultErrorType } from "../protocols/shared.js";
+import type { NativeFamily, SafeErrorDetail } from "../protocols/types.js";
 
 type Awaitable<T> = T | Promise<T>;
 export interface ProviderHttpService {
@@ -452,6 +455,26 @@ export function errorStatus(error: PublicError): HttpErrorStatus {
     "service-unavailable": 503,
   };
   return Object.hasOwn(statuses, error.code) ? statuses[error.code] : 500;
+}
+
+/**
+ * A failure of a native proxy entry takes the shell of that entry's family, or the plain shell
+ * for an unknown family. Local failures pass through the public projection; a controlled
+ * upstream refusal keeps its status, its safe native type and its safe retry hint.
+ */
+export function formatNativeError(family: NativeFamily | undefined, error: unknown): Response {
+  const safe = publicError(error);
+  const status = error instanceof UpstreamStatus ? error.status : errorStatus(safe);
+  const detail: SafeErrorDetail = {
+    type: (error instanceof UpstreamStatus && error.nativeType) || defaultErrorType(status),
+    message: safe.message,
+  };
+  const headers = new Headers({ "cache-control": "no-store" });
+  if (error instanceof UpstreamStatus && error.retryAfter) {
+    headers.set("retry-after", error.retryAfter);
+  }
+  if (status === 304) return new Response(null, { status, headers });
+  return Response.json(family?.formatError(detail) ?? { error: detail }, { status, headers });
 }
 
 /** Apply once before mounting common and product subapps. */

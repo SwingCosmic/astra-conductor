@@ -4,7 +4,7 @@
 
 请求管道接收已核验的绑定、模型事实、调用参数和规则，决定各项变换的顺序、约束与执行次数。调用方负责自己的会话和选型。供应商能力从 [ProviderRegistry](./core-design.md#3-providerregistry) 获取，标准字段与原生动作由[协议族和端点](./protocol-design.md)实现。
 
-[计划编译](../../../../packages/core/src/providers/model-request-rule.ts)、[策略接口](../../../../packages/core/src/providers/model-policy.ts)与[草稿编译](../../../../packages/core/src/providers/model-chat.ts)已有实现。当前原生调用在准备模板和消费模板时分别编译计划。下文的跨入口计划复用、独立端点实现与原生重试判定为待实施目标，由[原生代理重构专项](../../../graph-agent/native-proxy-refactor/implementation-plan.md)交付。
+[计划编译](../../../../packages/core/src/providers/model-request-rule.ts)、[策略接口](../../../../packages/core/src/providers/model-policy.ts)、[草稿与计划投影](../../../../packages/core/src/providers/model-chat.ts)、[原生请求与出站准备](../../../../packages/core/src/native-proxy/request.ts)、[透明传输](../../../../packages/core/src/native-proxy/transfer.ts)与[受控认证恢复](../../../../packages/core/src/refresh-coordinator.ts)均已实现，并经[协议注册表](../../../../packages/core/src/protocols/registry.ts)调用独立的端点与目录实现。[原生代理重构专项](../../../graph-agent/native-proxy-refactor/implementation-plan.md)已完成。
 
 ## 2. 计划、草稿与内部快照
 
@@ -165,7 +165,7 @@ flowchart TD
 
 `resolveEffectiveModelRule` 在本地型号上选择端点规则和 `byModel` 覆写。保存时按供应商、接入点、操作和型号校验范围，调用时复核实际绑定。别名精确匹配，只改变上游名。模板只允许 `model`、`effort`、`windowLabel` 等已登记变量，禁止脚本。标记已消费的强度与窗口参数，编码器跳过已消费项。未消费的本地上下文窗口不写成上游字段，并产生提示。
 
-Body 按族 → 端点 → 型号合并，普通对象递归合并，数组整项替换。先解析规则层次内的覆盖关系，再与编码器、供应商已设置的字段比较。保留键、同优先级歧义、类型冲突和改写受保护字段返回字段级 `validation`。头名按大小写无关方式处理，禁止规则覆盖固定族头。目录 GET 不应用推理 Body。
+Body 按族 → 端点 → 型号合并，普通对象递归合并，数组整项替换。先解析规则层次内的覆盖关系，再与编码器、供应商已设置的字段比较。保留键、同优先级歧义、类型冲突和改写受保护字段返回字段级 `validation`。头名按大小写无关方式处理，禁止规则覆盖固定族头。目录读取不应用推理 Body。
 
 | 对象 | 校验规则 |
 | --- | --- |
@@ -184,7 +184,7 @@ Body 按族 → 端点 → 型号合并，普通对象递归合并，数组整�
 1. 先核实入口协议与准备上下文一致。将解析出的型号与 `plan.localModelId`、`plan.upstreamModelId` 精确比较，两者均不匹配时返回 `validation`。Body 型号需要转换时只替换该字段。路径型号始终由 `target` 使用上游 ID 重建。
 2. 计划启用思考、未抑制、未被模板消费且存在有效档位时，缺失则补齐，匹配则保留，不同则拒绝。缺失父对象可创建，已有父值类型错误则拒绝，禁止覆盖原生兄弟字段。
 3. 关闭、未设档位、抑制或模板消费时不补强度。模板已消费时拒绝重复强度。策略在 `requiredFields` 声明的关闭值必须存在且值相同，见 [DeepSeek 策略](./core-design.md#46-deepseek-内置-api-key-绑定)。其余未授权的强度拒绝。策略同时要求和禁止同一路径时在准备阶段报错。
-4. `validateNativeBody` 统一检查模型位置、禁用路径、必需值深比较、非空字符串和数组必含项，再调用端点的 `validate` 检查标准思考字段。端点校验细节见[协议字段规则](./protocol-design.md#7-原生字段编码与校验)。生成的草稿与还原后的请求共用该校验器，校验器本身不写字段。
+4. `validateNativeBody` 检查禁用路径、必需值深比较、非空字符串和数组必含项，再调用端点的 `validate` 核对 Body 型号与标准思考字段。端点校验细节见[协议字段规则](./protocol-design.md#7-原生字段编码与校验)。生成的草稿与还原后的请求共用该校验器，校验器本身不写字段。
 5. `restore` 未修改时返回原对象，沿用原字节和空白。需要还原时仅复制沿途对象，整包编码一次并复核大小。未知扩展、签名、工具、消息与采样值按原结构保留。仅改变路径、查询或请求头时不重编码 Body。
 
 ## 7. 调用级与尝试级执行契约
@@ -214,7 +214,7 @@ Body 按族 → 端点 → 型号合并，普通对象递归合并，数组整�
 
 ## 8. 目录策略与计量
 
-管理目录由[发现模式](./core-design.md#模型目录与发现模式)确定来源。按族参数调用 `transformCatalogQuery`，逐页调用 `transformCatalogPage`，收齐并去重后才运行 `transformCatalogCandidates` 或按明细投影。原生目录透传只取一页，复用查询链及标准格式检查，不返回管理侧候选列表。
+管理目录由[发现模式](./core-design.md#模型目录与发现模式)确定来源。页形状、续页游标与条目转换由[目录协议](./protocol-design.md#5-目录协议与错误格式)提供。按族参数调用 `transformCatalogQuery`，逐页调用 `transformCatalogPage`，收齐并去重后才运行 `transformCatalogCandidates` 或按明细投影。目录只经这条路径读取，不设原生代理入口。
 
 兼容单轮发送在完成响应解码后提取标准用量，按策略顺序执行 `transformUsage`。公开结果只携带允许展示的正文、用量和安全回执字段。原生响应流不参与这条解码链。
 

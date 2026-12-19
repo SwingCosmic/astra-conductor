@@ -53,7 +53,7 @@ GraphAgent 是以自由执行图为核心的多智能体协作产品。用户提
 专项补充：
 
 - [跨设备任务派发设计](./cross-device-dispatch-design.md)：细化第 3 层调度与第 6 层设备连接，复用既有任务与员工模型。
-- [原生协议透明代理设计](./native-proxy.md)：定义各协议独立的原生聊天/目录代理与转发安全边界（原 `test-chat-streaming.md` 服务端部分）。
+- [原生协议透明代理设计](./native-proxy.md)：定义各协议独立的原生聊天代理、模型目录的归属与转发安全边界（原 `test-chat-streaming.md` 服务端部分）。
 - [正式 Chat 模式升级与输入区选型](../test-chat-selection/design.md)：定义试聊升级为正式 Chat 模式、输入区选型、提示词/环境准备与全局测试绑定退役。
 - [前端服务契约](./frontend-contract.md)与[业务表结构](./business-database.md)：定义当前模型配置页契约与 profile 业务库边界。
 

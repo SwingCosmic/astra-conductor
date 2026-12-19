@@ -620,7 +620,7 @@ type ModelCapabilityRequirement =
 
 管理刷新按后端可见范围、供应商、offering、账号与 `protocolFamily` 解析族绑定并固定 `familyBindingRevision`；目录查询参数、单页解析与候选过滤统一委托给 `ProviderOfferingModelPolicy` 的 `transformCatalogQuery`、`transformCatalogPage` 与 `transformCatalogCandidates` 回调链，写入完整族目录后按明细投影。[发现与分页](../../../../packages/core/src/providers/model-discovery.ts) · [快照仓储](../../../../apps/graph-agent/src/server/models/repository.ts)
 
-管理刷新读取完整列表，按族和接入点的游标规则续页。只在管理投影内提取白名单字段，限制页数与条数，拒绝重复游标或内容冲突的重复 ID。未注册目录能力的协议族允许手工登记。原生单页读取不更新管理快照。
+管理刷新读取完整列表，按目录协议的游标规则续页，接入点的私有页形状由策略修正。只在管理投影内提取白名单字段，限制页数与条数，拒绝重复游标或内容冲突的重复 ID。未注册目录能力的协议族允许手工登记。页形状、游标键与条目转换由[目录协议](./protocol-design.md#5-目录协议与错误格式)提供，迁移前在 `model-discovery.ts` 内按族分支。
 
 建议先用产品 SQLite 的两类数据实现仓储端口，内存适配器执行同一组 contract tests。
 

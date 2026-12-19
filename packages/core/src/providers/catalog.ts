@@ -19,7 +19,6 @@ import type {
   ProviderPlanDescriptor,
 } from "./types.js";
 
-export { createPublicModelCatalog } from "./contributions.js";
 /** Unmatched or unpublished plans use the mid 5x rung. */
 export const DEFAULT_PLAN_MULTIPLIER = 5;
 

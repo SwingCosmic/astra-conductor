@@ -1,15 +1,19 @@
 import { describe, it, expect, vi } from "vitest";
 import {
-  readOpenRouterCatalog,
-  OpenRouterCatalog,
-  matchOpenRouterModels,
-  openRouterCatalogUrl,
+  createCatalogReader,
   discoverRouteModels,
+  matchOpenRouterModels,
+  openRouterCatalog,
+  openRouterCatalogUrl,
   resolveModelRoutes,
-  type ConnectionProviderSource,
   type Account,
+  type ConnectionProviderSource,
   type CredentialEnvelope,
+  type HttpPort,
 } from "../src/internal.js";
+
+const readOpenRouterCatalog = (http: HttpPort, signal?: AbortSignal) =>
+  createCatalogReader(openRouterCatalog).read(http, null, signal, { allowStale: false });
 const base = {
   id: "example/writer",
   canonical_slug: "example/writer-2026",
@@ -99,17 +103,17 @@ describe("OpenRouter complete public catalog", () => {
     expect(matchOpenRouterModels(models, "claude-sonnet-4-6:free", "anthropic")).toHaveLength(0);
   });
   it("preserves the last complete revision on failure and rejects partial listings", async () => {
-    const cache = new OpenRouterCatalog();
+    const cache = createCatalogReader(openRouterCatalog);
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(Response.json({ data }))
       .mockResolvedValueOnce(Response.json({ data: [base], has_more: true }))
       .mockResolvedValueOnce(new Response(null, { status: 503 }));
-    const first = await cache.read({ fetch });
-    const second = await cache.read({ fetch });
+    const first = await cache.read({ fetch }, null);
+    const second = await cache.read({ fetch }, null);
     expect(second.revision).toBe(first.revision);
     expect(second.models).toHaveLength(data.length);
-    expect(second.models[0].model.metadataUnavailable).toBe(true);
+    expect(second.stale).toBe(true);
     await expect(readOpenRouterCatalog({ fetch })).rejects.toThrow("503");
   });
   it("does not supplement a generic relay from OpenRouter", async () => {

@@ -229,12 +229,8 @@ describe("GraphAgent single-turn chat route", () => {
         Cookie: "untrusted=cookie",
       });
       const base = "/api/v1/graph-agent/proxy/" + family + "/v1/";
-      expect(await (await graph.app.request(base + "models?limit=5", { headers: h })).text()).toBe(
-        directory,
-      );
-      expect(
-        (await graph.app.request(base + "models?api_key=outside", { headers: h })).status,
-      ).toBe(400);
+      expect((await graph.app.request(base + "models?limit=5", { headers: h })).status).toBe(404);
+      expect(sent).toBe(0);
       const selection = {
         accountId: account.accountId,
         providerId: prov.providerId,
@@ -285,7 +281,7 @@ describe("GraphAgent single-turn chat route", () => {
         expect(wrong.status).toBe(409);
         expect((await wrong.json()).type).toBe("error");
       }
-      expect(sent).toBe(1);
+      expect(sent).toBe(0);
       const streamAbort = new AbortController();
       const streamPrepareId = await nextPrepareId();
       const response = await graph.app.request(base + path, {
@@ -344,7 +340,7 @@ describe("GraphAgent single-turn chat route", () => {
       expect(nativeError.type).toBe(family === "anthropic" ? "error" : undefined);
       expect(JSON.stringify(nativeError)).not.toContain(fictionalSecret);
       expect((await post(" ".repeat(4 * 1024 * 1024 + 1))).status).toBe(400);
-      expect(sent).toBe(6);
+      expect(sent).toBe(5);
     },
   );
   it("uses the saved binding, validates chat prepare and cancels in-flight native calls when the binding changes", async () => {

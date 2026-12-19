@@ -8,6 +8,8 @@ import type {
 import { AppError } from "../errors.js";
 import type { Account, CredentialEnvelope } from "../models.js";
 import type { HttpPort } from "../ports.js";
+import { createNativeBinding, type PreparedNativePlan } from "../native-proxy/request.js";
+import { protocolRegistry } from "../protocols/registry.js";
 import { getBuiltInModelPolicy } from "./catalog.js";
 import {
   applyPolicyChain,
@@ -74,7 +76,7 @@ function resolveChatPolicy(
   );
 }
 
-/** Step 3a: Pure protocol encoder for openai-chat, openai-responses, and anthropic-messages. */
+/** Step 3a: Pure protocol encoder. The registered endpoint owns every standard field. */
 export function encodeProtocolDraft(
   plan: RequestPlan,
   route: ModelRoute,
@@ -82,104 +84,9 @@ export function encodeProtocolDraft(
   facts: Partial<ModelFacts> = {},
   systemPrompt?: string,
 ): ProtocolRequestDraft {
-  const { maxOutputTokens, temperature, topP } = plan.parameters;
-  const effort =
-    plan.thinkingActive && !plan.suppressEffortField && !plan.consumedParameters.includes("effort")
-      ? plan.parameters.effort
-      : null;
-  const outputMode = facts.reasoningOutputMode;
-  const trimmedSystem = systemPrompt?.trim() ? systemPrompt : undefined;
-  const messages = [
-    ...(trimmedSystem ? [{ role: "system", content: trimmedSystem }] : []),
-    { role: "user", content: prompt },
-  ];
-  const body: Record<string, JsonValue> = { model: plan.upstreamModelId };
-  let relativePath: string;
-
-  switch (route.protocol) {
-    case "openai-chat":
-      relativePath = "chat/completions";
-      body.messages = messages;
-      if (effort !== null) body.reasoning_effort = effort;
-      if (maxOutputTokens !== null) {
-        body[plan.outputLimitField ?? "max_completion_tokens"] = maxOutputTokens;
-      }
-      break;
-    case "openai-responses":
-      relativePath = "responses";
-      if (trimmedSystem) body.instructions = trimmedSystem;
-      body.input = [{ role: "user", content: [{ type: "input_text", text: prompt }] }];
-      body.store = false;
-      if (effort !== null) body.reasoning = { effort };
-      if (
-        plan.thinkingActive &&
-        !plan.suppressSummaryRequest &&
-        effort !== "none" &&
-        outputMode === "summary"
-      ) {
-        body.reasoning = { ...(effort ? { effort } : {}), summary: "auto" };
-      }
-      if (maxOutputTokens !== null) body.max_output_tokens = maxOutputTokens;
-      break;
-    case "anthropic-messages":
-      relativePath = "messages";
-      if (trimmedSystem) body.system = trimmedSystem;
-      body.messages = [{ role: "user", content: prompt }];
-      // Anthropic requires max_tokens: an unset request budget falls back to the model's
-      // declared output limit, then to a floor large enough for a full answer.
-      body.max_tokens = maxOutputTokens ?? facts.maxOutputTokens ?? 65536;
-      if (effort !== null) body.output_config = { effort };
-      if (plan.thinkingActive && !plan.suppressSummaryRequest && outputMode === "summary") {
-        body.thinking = { type: "adaptive", display: "summarized" };
-      }
-      break;
-    case "gemini-generate-content": {
-      relativePath = `models/${encodeURIComponent(plan.upstreamModelId)}:generateContent`;
-      const generationConfig: Record<string, JsonValue> = {};
-      if (maxOutputTokens !== null) generationConfig.maxOutputTokens = maxOutputTokens;
-      if (temperature != null) generationConfig.temperature = temperature;
-      if (topP != null) generationConfig.topP = topP;
-      if (effort !== null && effort !== "none") {
-        generationConfig.thinkingConfig = {
-          thinkingLevel: effort.toUpperCase(),
-          ...(plan.thinkingActive && !plan.suppressSummaryRequest && outputMode === "summary"
-            ? { includeThoughts: true }
-            : {}),
-        };
-      } else if (!plan.thinkingActive && facts.reasoningMode !== "none") {
-        generationConfig.thinkingConfig = { thinkingBudget: 0 };
-      }
-      return {
-        relativePath,
-        body: {
-          // systemInstruction is a Content whose parts carry the text-only developer instruction.
-          ...(trimmedSystem ? { systemInstruction: { parts: [{ text: trimmedSystem }] } } : {}),
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          ...(Object.keys(generationConfig).length ? { generationConfig } : {}),
-        },
-        headers: {
-          "content-type": "application/json",
-          accept: "application/json",
-        },
-        query: { ...(route.familyPolicy?.query ?? {}) },
-      };
-    }
-    default:
-      throw new AppError("capability-unavailable", "所选路由不支持测试对话");
-  }
-
-  if (temperature != null) body.temperature = temperature;
-  if (topP != null) body.top_p = topP;
-
-  return {
-    relativePath,
-    body,
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json",
-    },
-    query: { ...(route.familyPolicy?.query ?? {}) },
-  };
+  return protocolRegistry
+    .resolveNativeChat(route.protocol)
+    .endpoint.encode(plan, { route, facts, prompt, systemPrompt });
 }
 
 function compileChatRequest(
@@ -254,24 +161,18 @@ export interface CompiledModelChatPreview {
   readonly warnings: { code: string; message: string }[];
 }
 
-/** Step 4a: Pure preview (zero credential reads, strict DTO fields with no leaked internal headers). */
-export function previewModelChat(
+export interface PreparedModelChat {
+  readonly preview: CompiledModelChatPreview;
+  readonly plan: PreparedNativePlan;
+}
+
+function projectChatPreview(
   account: Account,
   route: ModelRoute,
-  modelId: string,
-  parameters: ModelParameters,
+  compiled: ReturnType<typeof compileChatRequest>,
   source?: ConnectionProviderSource,
-  outputModeOrOptions?: ModelFacts["reasoningOutputMode"] | ModelChatOptions,
 ): CompiledModelChatPreview {
-  const { plan, draft, policy, ruleSources } = compileChatRequest(
-    account,
-    route,
-    modelId,
-    parameters,
-    previewPrompt,
-    source,
-    outputModeOrOptions,
-  );
+  const { plan, draft, policy, ruleSources } = compiled;
   const url = applyDraftQuery(new URL(route.baseUrl), draft.query);
   const authHeaders = modelAuthorization(
     account,
@@ -292,6 +193,63 @@ export function previewModelChat(
     headers: Object.fromEntries(mergeRequestHeaders(draft.headers, authHeaders)),
     body: draft.body,
     warnings: [...plan.warnings],
+  };
+}
+
+/** Step 4a: Pure preview (zero credential reads, strict DTO fields with no leaked internal headers). */
+export function previewModelChat(
+  account: Account,
+  route: ModelRoute,
+  modelId: string,
+  parameters: ModelParameters,
+  source?: ConnectionProviderSource,
+  outputModeOrOptions?: ModelFacts["reasoningOutputMode"] | ModelChatOptions,
+): CompiledModelChatPreview {
+  const compiled = compileChatRequest(
+    account,
+    route,
+    modelId,
+    parameters,
+    previewPrompt,
+    source,
+    outputModeOrOptions,
+  );
+  return projectChatPreview(account, route, compiled, source);
+}
+
+/** Step 4b: Compiles once and projects both the public preview and the isolated internal plan. */
+export function prepareModelChat(
+  account: Account,
+  route: ModelRoute,
+  modelId: string,
+  parameters: ModelParameters,
+  source?: ConnectionProviderSource,
+  outputModeOrOptions?: ModelFacts["reasoningOutputMode"] | ModelChatOptions,
+): PreparedModelChat {
+  const compiled = compileChatRequest(
+    account,
+    route,
+    modelId,
+    parameters,
+    previewPrompt,
+    source,
+    outputModeOrOptions,
+  );
+  const ruleHeaders: Record<string, string> = {};
+  for (const [name, value] of Object.entries(compiled.draft.headers)) {
+    const lower = name.toLowerCase();
+    if (lower === "content-type" || lower === "accept") continue;
+    ruleHeaders[name] = value;
+  }
+  const plan: PreparedNativePlan = Object.freeze({
+    binding: createNativeBinding(route),
+    plan: structuredClone(compiled.plan),
+    ruleHeaders: Object.freeze(ruleHeaders),
+    fixedQuery: Object.freeze({ ...compiled.draft.query }),
+  });
+  return {
+    preview: projectChatPreview(account, route, compiled, source),
+    plan,
   };
 }
 

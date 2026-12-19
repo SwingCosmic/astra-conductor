@@ -1,1 +1,1 @@
-export const openRouterBase = "https://openrouter.ai/api/v1";
+export { openRouterApiBase as openRouterBase } from "../../protocols/openrouter/catalog.js";

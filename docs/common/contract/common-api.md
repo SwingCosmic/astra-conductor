@@ -219,9 +219,9 @@ interface ProtocolRouteDescriptor {
 }
 ```
 
-GraphAgent 原生代理以 `/api/v1/graph-agent/proxy/{protocolFamily}` 分派，再匹配登记的 HTTP 方法和原生路径。例如 `GET .../proxy/openai/v1/models` 与 `GET .../proxy/anthropic/v1/models` 读取两个不同的原生列表。代理各转发所请求的一页及其原生分页信息；内部目录刷新另行按族聚合候选模型。两种读法共用同一个已授权族绑定。offering 的目录能力分别声明可透传的族原生列表与管理发现方式；若上游只提供专用目录方言，管理端仍可发现模型，标准族列表则返回能力不可用。列表请求从当前账号与族绑定取得授权，允许在保存测试模型之前调用。[供应商族连接与存量升级](../core/provider/connections-and-models.md#协议族连接与存量升级)
+GraphAgent 原生代理以 `/api/v1/graph-agent/proxy/{protocolFamily}` 分派，再匹配登记的 HTTP 方法和原生路径，只开放四个聊天 POST。模型目录不设代理入口：三个协议族的原生目录与 New API 站点目录、OpenRouter 公开目录由 Core 的目录协议读取，转换为公共模型条目后按族聚合，见[目录协议与错误格式](../core/provider/protocol-design.md#5-目录协议与错误格式)。原 `GET .../proxy/{family}/.../models` 入口已移除，访问时由族兜底返回 404。offering 的目录能力声明管理发现方式；上游只提供专用目录方言时，管理端仍可发现模型。[供应商族连接与存量升级](../core/provider/connections-and-models.md#协议族连接与存量升级)
 
-升级后的连接摘要以 `protocolFamily`、`familyBindingRevision` 和目录能力标识可访问的族，端点描述带所属 `protocolFamily`。目录 GET 的本地上下文含实例、后端、账号 ID 和期望族绑定修订；provider 与 offering 从账号所属记录取得。明细推理调用继续使用已保存选择的设置修订及期望明细绑定修订。认证方式和适用的公共参数由供应商的族配置统一解析，当前账号提供凭据，HTTP 认证头和秘密值均留在服务端。
+升级后的连接摘要以 `protocolFamily`、`familyBindingRevision` 和目录能力标识可访问的族，端点描述带所属 `protocolFamily`。目录刷新按实例、后端、账号 ID 和期望族绑定修订定位绑定；provider 与 offering 从账号所属记录取得。明细推理调用继续使用已保存选择的设置修订及期望明细绑定修订。认证方式和适用的公共参数由供应商的族配置统一解析，当前账号提供凭据，HTTP 认证头和秘密值均留在服务端。
 
 ### 2.2 来源目录与选择
 

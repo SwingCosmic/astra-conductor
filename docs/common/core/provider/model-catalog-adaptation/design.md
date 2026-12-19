@@ -38,7 +38,7 @@
 | **聚合目录快照（`model_catalogs`）** | 按账号保存 **1 份**去重模型列表，主事实存 1 份，跨来源差异字段用稀疏嵌套字典记录 | `model_catalogs`（账号级单行） |
 | **模型统一配置（`model_configs`）** | 按「供应商 + 接入点 + 账号/全部账号 + 模型 ID」保存 **1 行**，含 `endpoints`（多选支持集合）、`shared`（公共配置）与 `endpointOverrides`（按端点稀疏覆盖） | `model_configs`（模型级单行） |
 
-核心入口：[目录与模型服务](../../../../../apps/graph-agent/src/server/models/service.ts)、[配置存储](../../../../../apps/graph-agent/src/server/models/repository.ts)、[NewAPI 解析](../../../../../packages/core/src/providers/new-api/model-catalog.ts)、[NewAPI 策略](../../../../../packages/core/src/providers/new-api/model-policy.ts)、[OpenRouter 目录](../../../../../packages/core/src/providers/openrouter/model-catalog.ts)。
+核心入口：[目录与模型服务](../../../../../apps/graph-agent/src/server/models/service.ts)、[配置存储](../../../../../apps/graph-agent/src/server/models/repository.ts)、[NewAPI 目录协议](../../../../../packages/core/src/protocols/new-api/catalog.ts)、[NewAPI 策略](../../../../../packages/core/src/providers/new-api/model-policy.ts)、[OpenRouter 目录协议](../../../../../packages/core/src/protocols/openrouter/catalog.ts)、[OpenRouter 匹配](../../../../../packages/core/src/model-catalog/openrouter-match.ts)。目录读取统一通过 `createCatalogReader`，见[目录协议与错误格式](../protocol-design.md#5-目录协议与错误格式)。
 
 ```mermaid
 flowchart TD
@@ -73,7 +73,7 @@ flowchart TD
 | **协议原生目录（`protocol-native`）** | 普通内置供应商、通用自定义中转站 | 对当前接入点已配置、且对应协议具备原生 `/models` 目录接口的来源（当前为 `openai`、`anthropic`、`gemini` 三个协议族）并发执行完整分页拉取并合并。未提供目录接口的协议（如 `grok-video`、`cohere`、`jev` 或后续新增协议）跳过目录拉取，不影响其他来源刷新，且其端点在模型编辑时照常可选。 |
 | **仅手工登记（`manual-only`）** | 既无平台目录也未配置原生目录协议的接入点（如纯 `jev` 或纯 `cohere` 接入） | 不发起远端拉取，目录由该范围的手工登记与已保存配置构成；刷新按钮禁用并说明通过手工登记管理模型。 |
 
-**原生代理边界**：GraphAgent 的透明原生代理 `GET /proxy/{openai|anthropic|gemini}/.../models` 保持为这三个协议族各自的单页原生转发入口，与后台聚合目录管理互相独立。
+**目录与代理的边界**：三个协议族的原生目录只服务于本节的管理发现，不设透明代理入口，原 `GET /proxy/{openai|anthropic|gemini}/.../models` 已移除。
 
 账号模型列表由单份聚合目录、该范围的手工登记和已保存配置合并生成，端点适配结果与支持集合挂到对应模型条目上。默认展示全部模型，包括类型待核实、只有未知协议、已识别但尚不能执行、没有匹配端点的模型；「可调用」「已配置」「异常」「未适配」等状态由用户主动筛选。模型总数按当前账号范围内的完整模型 ID 去重。
 

@@ -2,7 +2,6 @@ import { isDeepStrictEqual } from "node:util";
 import {
   assertFamilyRoots,
   endpointProtocols,
-  modelEndpointDescriptor,
   parseHttpBaseUrl,
   type ActionAvailability,
   type CatalogDiscoveryMode,
@@ -23,6 +22,12 @@ import {
 import { AppError } from "../errors.js";
 import type { Account, CredentialEnvelope } from "../models.js";
 import type { HttpPort } from "../ports.js";
+import { protocolRegistry, type ProtocolRegistry } from "../protocols/registry.js";
+import { readPath } from "../protocols/shared.js";
+import type { CatalogPage } from "../protocols/types.js";
+import type { CatalogReader } from "./model-discovery.js";
+
+export type { CatalogPage };
 
 /** Synchronous transform callback: receives current value and read-only context, returns next value. */
 export type PolicyTransform<TValue, TContext> = (current: TValue, context: TContext) => TValue;
@@ -155,22 +160,10 @@ export interface CatalogQueryContext {
   readonly route: ModelRoute;
 }
 
-export interface CatalogPage {
-  readonly entries: readonly unknown[] | null;
-  readonly hasMore: boolean;
-  readonly lastId?: string;
-}
-
 export interface CatalogPageContext {
   readonly account: Account;
   readonly route: ModelRoute;
   readonly raw: unknown;
-}
-
-/** 通用站点目录缓存端口，避免公共策略模块反向依赖具体中转站模板。 */
-export interface SiteCatalogPort {
-  beginRefresh(): () => void;
-  read(http: HttpPort, root: string): Promise<unknown>;
 }
 
 export interface CatalogCandidatesContext {
@@ -178,7 +171,7 @@ export interface CatalogCandidatesContext {
   readonly account: Account;
   readonly route: ModelRoute;
   readonly scope: "route" | "family";
-  readonly siteCache?: SiteCatalogPort;
+  readonly siteReader?: CatalogReader<unknown, unknown>;
   readonly siteBaseUrl?: string;
   readonly signal: AbortSignal;
   readonly rawEntriesByModelId: ReadonlyMap<string, readonly unknown[]>;
@@ -344,75 +337,50 @@ export function buildBaseRequestPlan(
   };
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function readDotPath(
-  source: Record<string, unknown>,
-  dotPath: string,
-): { exists: boolean; value: unknown } {
-  const segments = dotPath.split(".");
-  let current: unknown = source;
-  for (const segment of segments) {
-    if (!isPlainObject(current) || !Object.hasOwn(current, segment)) {
-      return { exists: false, value: undefined };
-    }
-    current = current[segment];
-  }
-  return { exists: current !== undefined, value: current };
-}
-
 /**
  * Step 4c: Read-only native proxy body validator against RequestPlan constraints.
- * Asserts model match, forbidden fields, required fields, thinking-off guard, and consumed effort,
- * while passing all other native messages, tools, sampling, and extension fields through intact.
+ * Asserts forbidden fields, required fields and the endpoint's own model, thinking-off and
+ * consumed-effort rules, while passing all other native messages, tools, sampling, and
+ * extension fields through intact.
  */
 export function validateNativeBody(
   parsedBody: Record<string, unknown>,
   plan: RequestPlan,
   protocol: EndpointProtocol,
+  registry: ProtocolRegistry = protocolRegistry,
 ): void {
   const reject = (message = "请求参数与当前供应商或模型配置不符"): never => {
     throw new AppError("validation", message);
   };
 
-  // 1. Model matches compiled upstreamModelId (skipped when protocol puts modelId in URL path)
-  if (
-    modelEndpointDescriptor(protocol).modelIdLocation === "body" &&
-    parsedBody.model !== plan.upstreamModelId
-  ) {
-    throw new AppError("conflict", "请求模型标识与当前绑定映射结果不符");
-  }
-
-  // 2. Forbidden fields (top-level keys or dot-paths) must be absent
+  // 1. Forbidden fields (top-level keys or dot-paths) must be absent
   for (const field of plan.constraints.forbiddenFields) {
-    if (readDotPath(parsedBody, field).exists) {
+    if (readPath(parsedBody, field).exists) {
       reject(`请求体包含当前配置禁止的字段：${field}`);
     }
   }
 
-  // 3. Required fields must match exact values at their dot-paths
+  // 2. Required fields must match exact values at their dot-paths
   for (const [fieldPath, expected] of Object.entries(plan.constraints.requiredFields)) {
-    const actual = readDotPath(parsedBody, fieldPath);
+    const actual = readPath(parsedBody, fieldPath);
     if (!actual.exists || !isDeepStrictEqual(actual.value, expected)) {
       reject(`请求体缺少或偏离必需字段：${fieldPath}`);
     }
   }
 
-  // 3b. Required non-empty strings (e.g. instructions)
+  // 2b. Required non-empty strings (e.g. instructions)
   for (const fieldPath of plan.constraints.requiredNonEmptyStrings ?? []) {
-    const actual = readDotPath(parsedBody, fieldPath);
+    const actual = readPath(parsedBody, fieldPath);
     if (!actual.exists || typeof actual.value !== "string" || !actual.value.trim()) {
       reject(`请求体缺少必需的非空文本字段：${fieldPath}`);
     }
   }
 
-  // 3c. Required array entries (e.g. include entries)
+  // 2c. Required array entries (e.g. include entries)
   for (const [fieldPath, requiredItems] of Object.entries(
     plan.constraints.requiredArrayItems ?? {},
   )) {
-    const actual = readDotPath(parsedBody, fieldPath);
+    const actual = readPath(parsedBody, fieldPath);
     if (!actual.exists || !Array.isArray(actual.value)) {
       reject(`请求体缺少必需数组项：${fieldPath}`);
     }
@@ -422,59 +390,6 @@ export function validateNativeBody(
     }
   }
 
-  // 4. When thinking is inactive, standard thinking fields for this protocol must not be enabled
-  if (!plan.thinkingActive) {
-    if (protocol === "openai-chat") {
-      const effort = parsedBody.reasoning_effort;
-      if (effort !== undefined && effort !== "none") reject();
-      if (isPlainObject(parsedBody.thinking) && parsedBody.thinking.type !== "disabled") reject();
-    } else if (protocol === "openai-responses") {
-      if (isPlainObject(parsedBody.reasoning)) {
-        const effort = parsedBody.reasoning.effort;
-        if (effort !== undefined && effort !== "none") reject();
-        if (parsedBody.reasoning.summary !== undefined) reject();
-      }
-      if (
-        Array.isArray(parsedBody.include) &&
-        parsedBody.include.some((v) => typeof v === "string" && /^(reasoning|thinking)[._]/.test(v))
-      ) {
-        reject();
-      }
-    } else if (protocol === "anthropic-messages") {
-      if (isPlainObject(parsedBody.thinking) && parsedBody.thinking.type !== "disabled") reject();
-      if (
-        isPlainObject(parsedBody.output_config) &&
-        parsedBody.output_config.effort !== undefined
-      ) {
-        reject();
-      }
-    } else if (protocol === "gemini-generate-content") {
-      const genConfig = isPlainObject(parsedBody.generationConfig)
-        ? parsedBody.generationConfig
-        : undefined;
-      if (genConfig && isPlainObject(genConfig.thinkingConfig)) {
-        const tc = genConfig.thinkingConfig;
-        if (tc.includeThoughts === true) reject();
-        if (typeof tc.thinkingBudget === "number" && tc.thinkingBudget > 0) reject();
-        if (typeof tc.thinkingLevel === "string" && tc.thinkingLevel.toUpperCase() !== "NONE") {
-          reject();
-        }
-      }
-    }
-  }
-
-  // 5. When effort was consumed into the model name template, reject duplicate effort field
-  if (plan.consumedParameters.includes("effort")) {
-    if (protocol === "openai-chat" && readDotPath(parsedBody, "reasoning_effort").exists) reject();
-    if (protocol === "openai-responses" && readDotPath(parsedBody, "reasoning.effort").exists) {
-      reject();
-    }
-    if (protocol === "anthropic-messages" && readDotPath(parsedBody, "output_config.effort").exists)
-      reject();
-    if (
-      protocol === "gemini-generate-content" &&
-      readDotPath(parsedBody, "generationConfig.thinkingConfig.thinkingLevel").exists
-    )
-      reject();
-  }
+  // 3. The endpoint owns the body model, its thinking-off rules and the consumed effort
+  registry.findNativeChat(protocol)?.endpoint.validate(parsedBody, plan);
 }

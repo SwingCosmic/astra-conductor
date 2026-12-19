@@ -12,8 +12,63 @@ import {
   type SaveModelDraftRequest,
   type ModelOverrides,
 } from "@astra-conductor/contract/graph-agent";
-import { openRouterCatalogUrl, type RouterModel } from "@astra-conductor/core/internal";
+import {
+  openRouterCatalogUrl,
+  type OpenRouterSkipReason,
+  type OpenRouterSkippedItem,
+  type RouterModel,
+} from "@astra-conductor/core/internal";
 import { priceKey } from "./resolution.js";
+
+const openRouterFieldLabels: Record<string, string> = {
+  inputModalities: "输入模态",
+  outputModalities: "输出模态",
+  temperature: "默认温度",
+  top_p: "核采样 (top_p)",
+  top_k: "候选采样 (top_k)",
+  frequency_penalty: "频率惩罚",
+  presence_penalty: "存在惩罚",
+  repetition_penalty: "重复惩罚",
+  min_p: "最小概率阈值",
+  top_a: "自适应采样 (top_a)",
+  seed: "随机种子",
+  max_tokens: "最大输出",
+  prompt: "输入单价",
+  completion: "输出单价",
+  input_cache_read: "缓存读取单价",
+  input_cache_write: "缓存写入单价",
+  image: "输入图像单价",
+  image_output: "图像输出单价",
+  image_token: "图像输入 token 单价",
+  request: "单次请求费",
+  web_search: "联网搜索单价",
+  internal_reasoning: "推理 token 单价",
+  audio: "音频输入单价",
+  audio_output: "音频输出单价",
+  input_audio_cache: "音频缓存单价",
+  input_cache_write_1h: "1 小时缓存写入单价",
+};
+
+const openRouterSkipReasons: Record<OpenRouterSkipReason, string> = {
+  "unknown-modality": "包含未识别模态",
+  "default-out-of-range": "默认值超出有效范围",
+  "unsupported-default": "默认参数暂不支持",
+  "unknown-price-field": "未识别计费项",
+  "invalid-price-amount": "非固定或超出精度的报价",
+  "unsupported-override": "条件规则无法无损转换",
+};
+
+function formatOpenRouterSkipped(item: OpenRouterSkippedItem) {
+  const label =
+    item.reason === "unsupported-override" && item.index !== undefined
+      ? `条件费率 #${item.index + 1}`
+      : (openRouterFieldLabels[item.field] ?? item.field);
+  return {
+    field: item.field,
+    label,
+    reason: openRouterSkipReasons[item.reason],
+  };
+}
 
 const factLabels: Partial<Record<keyof ModelFacts, string>> = {
   contextWindow: "上下文窗口",
@@ -82,7 +137,7 @@ export function projectMatch(
     changes: [],
     parameterChanges: [],
     priceChanges: [],
-    skipped: [...row.skipped],
+    skipped: row.skipped.map(formatOpenRouterSkipped),
   };
   if (!types.includes(type)) return candidate;
   const ep = input.selection.protocol ? modelEndpointDescriptor(input.selection.protocol) : null;

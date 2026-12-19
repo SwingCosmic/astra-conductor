@@ -1,8 +1,8 @@
 import { Decimal } from "decimal.js";
 import {
   endpointProtocols,
-  parseHttpBaseUrl,
   modelEndpointDescriptor,
+  parseHttpBaseUrl,
   protocolFamilyDescriptors,
   type EndpointDeclarationState,
   type EndpointProtocol,
@@ -12,8 +12,8 @@ import {
   type UpstreamEndpointDeclaration,
 } from "@astra-conductor/contract/common";
 import { AppError } from "../../errors.js";
-import type { HttpPort } from "../../ports.js";
-import { readModelJson } from "../model-response.js";
+import { catalogLabel, catalogRecord, invalidCatalog } from "../shared.js";
+import type { CatalogProtocol } from "../types.js";
 
 export interface NewApiCatalogModel {
   modelId: string;
@@ -38,12 +38,11 @@ export interface NewApiEndpointPath {
   method: string | null;
 }
 
-export interface NewApiSiteCatalog {
+export interface NewApiSiteCatalogData {
   /** 响应是否返回端点声明，即顶层 supported_endpoint。 */
-  endpointDeclaration: EndpointDeclarationState;
+  readonly endpointDeclaration: EndpointDeclarationState;
   /** 顶层端点路径表，协议键按原样保留。 */
-  endpointPaths: ReadonlyMap<string, NewApiEndpointPath>;
-  models: NewApiCatalogModel[];
+  readonly endpointPaths: ReadonlyMap<string, NewApiEndpointPath>;
 }
 
 // Only map New API downstream endpoints with the same request contract. For example,
@@ -79,44 +78,34 @@ export function newApiContractKey(protocol: EndpointProtocol): string | undefine
   )?.[0];
 }
 
-function record(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-function label(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    !!value.trim() &&
-    value.length <= 512 &&
-    !/[\x00-\x1f\x7f]/.test(value)
-  );
+function isLabel(value: unknown): value is string {
+  return catalogLabel(value) !== undefined;
 }
 /** 单模型端点声明的容量上限，独立于本地支持的协议数量。 */
 const maxEndpointDeclarations = 256;
 const maxLabels = maxEndpointDeclarations;
 const maxEndpointPaths = 1024;
 const maxSiteDeclarations = 100_000;
-function labels(value: unknown): string[] | undefined {
-  return Array.isArray(value) && value.length <= maxLabels && value.every(label)
+function uniqueLabels(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.length <= maxLabels && value.every(isLabel)
     ? [...new Set<string>(value)]
     : undefined;
 }
 export function newApiModelEndpointTypes(entry: unknown): string[] | undefined {
-  const value = record(entry).supported_endpoint_types;
+  const value = catalogRecord(entry).supported_endpoint_types;
   // 超限的声明无法完整保留：让本次读取带诊断失败，由调用方保留上次成功的目录。
   if (Array.isArray(value) && value.length > maxEndpointDeclarations)
     throw new AppError(
       "upstream",
       `New API 模型的端点声明超过 ${maxEndpointDeclarations} 项（${value.length} 项），本次读取已取消`,
     );
-  return labels(value);
+  return uniqueLabels(value);
 }
 function ratio(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 function invalid(): never {
-  throw new AppError("upstream", "New API 站点模型目录格式无效");
+  return invalidCatalog("New API 站点模型目录格式无效");
 }
 function modelBilling(row: Record<string, unknown>): NewApiCatalogModel["billing"] {
   const kind =
@@ -149,11 +138,11 @@ function modelFacts(row: Record<string, unknown>, modelId?: string): Partial<Mod
     ["maxOutputTokens", row.max_output_tokens],
   ] as const)
     if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) facts[field] = value;
-  const inputs = labels(row.input_modalities),
-    outputs = labels(row.output_modalities);
+  const inputs = uniqueLabels(row.input_modalities),
+    outputs = uniqueLabels(row.output_modalities);
   if (inputs) facts.inputModalities = inputs;
   if (outputs) facts.outputModalities = outputs;
-  const caps = labels(row.capabilities) ?? [];
+  const caps = uniqueLabels(row.capabilities) ?? [];
   if (caps.includes("function_calling") || caps.includes("tools")) facts.toolCalling = "supported";
   if (caps.includes("json_mode")) facts.structuredOutput = "json";
   if (outputs?.includes("image") || (modelId && isGeminiImageModelId(modelId))) {
@@ -167,13 +156,13 @@ function groupPrices(
   groupRatios: Record<string, unknown>,
 ): ModelPrice[] {
   if (billing.modelRatio === null) return [];
-  const enabled = labels(row.enable_groups);
+  const enabled = uniqueLabels(row.enable_groups);
   if (!enabled?.length) return [];
   const groups = enabled.includes("all") ? Object.keys(groupRatios) : enabled;
   const prices: ModelPrice[] = [];
   for (const group of groups) {
     const groupRatio = Object.hasOwn(groupRatios, group) ? ratio(groupRatios[group]) : null;
-    if (groupRatio === null || !label(group)) continue;
+    if (groupRatio === null || !isLabel(group)) continue;
     // Upstream web/src/features/pricing/lib/price.ts publishes base USD per million
     // tokens as 2 * model_ratio. Keep every quote scoped to its advertised group.
     const base = new Decimal(billing.modelRatio).mul(2).mul(groupRatio);
@@ -301,8 +290,8 @@ function endpointPathTable(value: unknown): Map<string, NewApiEndpointPath> | nu
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const table = new Map<string, NewApiEndpointPath>();
   for (const [key, raw] of Object.entries(value).slice(0, maxEndpointPaths)) {
-    if (!label(key)) continue;
-    const info = record(raw);
+    if (!isLabel(key)) continue;
+    const info = catalogRecord(raw);
     const path = endpointPath(typeof raw === "string" ? raw : info.path);
     const method =
       typeof raw !== "string" && typeof info.method === "string" && info.method.trim()
@@ -352,71 +341,69 @@ export function newApiEndpointDeclarations(
   });
 }
 
-/** Public listing only. Relay API keys and management credentials are never sent. */
-export async function readNewApiCatalog(
-  http: HttpPort,
-  siteBaseUrl: string,
-  signal?: AbortSignal,
-): Promise<NewApiSiteCatalog> {
-  const siteRoot = newApiSiteRoot(siteBaseUrl);
-  const url = siteRoot + "/api/pricing";
-  const deadline = AbortSignal.timeout(10_000);
-  const boundSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
-  let response: Response;
-  try {
-    boundSignal.throwIfAborted();
-    response = await http.fetch(url, {
-      headers: { accept: "application/json" },
-      credentials: "omit",
-      redirect: "error",
-      signal: boundSignal,
-    });
-  } catch {
-    throw new AppError("network", "无法读取 New API 站点模型目录", true);
-  }
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new AppError(
-      response.status === 401 || response.status === 403
-        ? "permission"
-        : response.status === 429
-          ? "rate-limit"
-          : "upstream",
-      "New API 站点模型目录请求失败（HTTP " + response.status + "）",
-      response.status === 429 || response.status >= 500,
-    );
-  }
-  const body = record(await readModelJson(response, 4 * 1024 * 1024, invalid));
-  if (boundSignal.aborted) throw new AppError("network", "读取 New API 模型目录已中止", true);
-  if (body.success !== true || !Array.isArray(body.data) || body.data.length > 10000)
-    return invalid();
-  const groups = record(body.group_ratio);
-  if (Object.keys(groups).length > 256) return invalid();
-  const table = endpointPathTable(body.supported_endpoint);
-  const endpointPaths: ReadonlyMap<string, NewApiEndpointPath> = table ?? new Map();
-  const models = new Map<string, NewApiCatalogModel>();
-  let priceCount = 0;
-  let declarationCount = 0;
-  for (const value of body.data) {
-    const row = record(value);
-    if (!label(row.model_name) || models.has(row.model_name)) return invalid();
+// Keep page-scoped group ratios private to the parsed endpointPaths map so public
+// snapshot data only exposes endpointDeclaration and endpointPaths.
+const pageGroups = new WeakMap<ReadonlyMap<string, NewApiEndpointPath>, Record<string, unknown>>();
+
+/** New API site-level public catalog: anonymous GET {siteRoot}/api/pricing. */
+export const newApiCatalog: CatalogProtocol<NewApiCatalogModel, NewApiSiteCatalogData> = {
+  protocol: "new-api",
+  source: "site-catalog",
+  maxBytes: 4 * 1024 * 1024,
+  defaultTimeoutMs: 10_000,
+  page: () => ({ relativePath: "api/pricing", query: {} }),
+  parsePage(raw) {
+    const body = catalogRecord(raw);
+    if (body.success !== true || !Array.isArray(body.data) || body.data.length > 10000) {
+      return invalid();
+    }
+    const groups = catalogRecord(body.group_ratio);
+    if (Object.keys(groups).length > 256) return invalid();
+    const table = endpointPathTable(body.supported_endpoint);
+    const endpointPaths: ReadonlyMap<string, NewApiEndpointPath> = table ?? new Map();
+    const seenIds = new Set<string>();
+    let priceCount = 0;
+    let declarationCount = 0;
+    for (const value of body.data) {
+      const row = catalogRecord(value);
+      if (!isLabel(row.model_name) || seenIds.has(row.model_name)) return invalid();
+      seenIds.add(row.model_name);
+      const endpointTypes = newApiModelEndpointTypes(row) ?? [];
+      declarationCount += endpointTypes.length;
+      if (declarationCount > maxSiteDeclarations) return invalid();
+      const billing = modelBilling(row);
+      const prices = groupPrices(row, billing, groups);
+      priceCount += prices.length;
+      if (priceCount > 100_000) return invalid();
+    }
+    pageGroups.set(endpointPaths, groups);
+    return {
+      entries: body.data,
+      hasMore: false,
+      data: {
+        endpointDeclaration: table ? "returned" : "not-returned",
+        endpointPaths,
+      },
+    };
+  },
+  parseModel(entry, read) {
+    const row = catalogRecord(entry);
+    if (!isLabel(row.model_name)) return invalid();
     const endpointTypes = newApiModelEndpointTypes(row) ?? [];
-    declarationCount += endpointTypes.length;
-    if (declarationCount > maxSiteDeclarations) return invalid();
     const billing = modelBilling(row);
+    const groups = pageGroups.get(read.endpointPaths) ?? {};
     const prices = groupPrices(row, billing, groups);
-    priceCount += prices.length;
-    if (priceCount > 100_000) return invalid();
     const facts = modelFacts(row, row.model_name);
-    models.set(row.model_name, {
+    const siteRoot = read.root ? newApiSiteRoot(read.root) : undefined;
+    return {
       modelId: row.model_name,
-      displayName: label(row.display_name) ? row.display_name : row.model_name,
+      displayName: isLabel(row.display_name) ? row.display_name : row.model_name,
       endpointTypes,
-      endpointDeclarations: newApiEndpointDeclarations(endpointTypes, endpointPaths, {
+      endpointDeclarations: newApiEndpointDeclarations(endpointTypes, read.endpointPaths, {
         source: "site-catalog",
         protocolFamily: null,
         familyBindingRevision: null,
-        siteRoot,
+        ...(siteRoot ? { siteRoot } : {}),
         modelHint: {
           modelId: row.model_name,
           outputModalities: facts.outputModalities ?? undefined,
@@ -425,55 +412,6 @@ export async function readNewApiCatalog(
       facts,
       prices,
       billing,
-    });
-  }
-  return {
-    endpointDeclaration: table ? "returned" : "not-returned",
-    endpointPaths,
-    models: [...models.values()],
-  };
-}
-
-export type SiteSnapshot = {
-  catalog: NewApiSiteCatalog;
-  observedAt: string;
-  revision: string;
-  stale: boolean;
-};
-/** Share anonymous reads across families. Only a fully parsed response replaces the last snapshot. */
-export class SiteCatalogCache {
-  private readonly latest = new Map<string, SiteSnapshot>();
-  private readonly pending = new Map<string, Promise<SiteSnapshot>>();
-  private readers = 0;
-  beginRefresh() {
-    this.readers++;
-    return () => {
-      if (--this.readers === 0) this.pending.clear();
     };
-  }
-  read(http: HttpPort, root: string) {
-    const running = this.pending.get(root);
-    if (running) return running;
-    const task = readNewApiCatalog(http, root, AbortSignal.timeout(4000))
-      .then((catalog) => {
-        const snapshot = {
-          catalog,
-          observedAt: new Date().toISOString(),
-          revision: crypto.randomUUID(),
-          stale: false,
-        };
-        this.latest.set(root, snapshot);
-        return snapshot;
-      })
-      .catch((error: unknown) => {
-        const previous = this.latest.get(root);
-        if (!previous) throw error;
-        return { ...previous, stale: true };
-      })
-      .finally(() => {
-        if (!this.readers && this.pending.get(root) === task) this.pending.delete(root);
-      });
-    this.pending.set(root, task);
-    return task;
-  }
-}
+  },
+};

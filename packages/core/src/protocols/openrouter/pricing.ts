@@ -1,34 +1,25 @@
 import type {
   ModelPrice,
+  ProviderOperation,
   RateCard,
   RateCondition,
-  ProviderOperation,
 } from "@astra-conductor/contract/common";
-import { decimalAmount } from "../model-response.js";
 import { parseRateCard } from "../../model-catalog/pricing.js";
+import { decimalAmount } from "../shared.js";
+
+export type OpenRouterSkipReason =
+  | "unknown-modality"
+  | "default-out-of-range"
+  | "unsupported-default"
+  | "unknown-price-field"
+  | "invalid-price-amount"
+  | "unsupported-override";
 
 export interface OpenRouterSkippedItem {
-  field: string;
-  label: string;
-  reason: string;
+  readonly field: string;
+  readonly reason: OpenRouterSkipReason;
+  readonly index?: number;
 }
-
-const priceFieldLabels: Record<string, string> = {
-  prompt: "输入单价",
-  completion: "输出单价",
-  input_cache_read: "缓存读取单价",
-  input_cache_write: "缓存写入单价",
-  image: "输入图像单价",
-  image_output: "图像输出单价",
-  image_token: "图像输入 token 单价",
-  request: "单次请求费",
-  web_search: "联网搜索单价",
-  internal_reasoning: "推理 token 单价",
-  audio: "音频输入单价",
-  audio_output: "音频输出单价",
-  input_audio_cache: "音频缓存单价",
-  input_cache_write_1h: "1 小时缓存写入单价",
-};
 
 const meters: Record<string, [string, string, ModelPrice["kind"]?]> = {
   prompt: ["uncachedInputTokens", "tokens", "input"],
@@ -125,15 +116,14 @@ export function routerPrices(
   }[] = [];
   for (const [field, value] of Object.entries(raw)) {
     if (field === "overrides") continue;
-    const fieldLabel = priceFieldLabels[field] ?? field;
     if (!Object.hasOwn(meters, field)) {
-      skipped.push({ field, label: fieldLabel, reason: "未识别计费项" });
+      skipped.push({ field, reason: "unknown-price-field" });
       continue;
     }
     const [meter, unit, kind] = meters[field];
     const amount = normalized(value, unit);
     if (amount === undefined) {
-      skipped.push({ field, label: fieldLabel, reason: "非固定或超出精度的报价" });
+      skipped.push({ field, reason: "invalid-price-amount" });
       continue;
     }
     originals.push({
@@ -171,8 +161,8 @@ export function routerPrices(
       if (!when || !Object.keys(setAmounts).length || i >= 500) {
         skipped.push({
           field: `pricing.overrides[${i}]`,
-          label: `条件费率 #${i + 1}`,
-          reason: "条件规则无法无损转换",
+          reason: "unsupported-override",
+          index: i,
         });
         continue;
       }

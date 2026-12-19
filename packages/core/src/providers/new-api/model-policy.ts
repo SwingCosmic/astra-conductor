@@ -5,18 +5,19 @@ import {
   type EndpointProtocol,
 } from "@astra-conductor/contract/common";
 import { AppError } from "../../errors.js";
-import type { DiscoveredModel, ProviderOfferingModelPolicy } from "../model-policy.js";
 import {
+  newApiCatalog,
   newApiContractKey,
   newApiDiscoverableProtocols,
   newApiEndpointDeclarations,
   newApiModelEndpointTypes,
   newApiSiteRoot,
-  readNewApiCatalog,
   type NewApiCatalogModel,
   type NewApiEndpointPath,
-  type SiteSnapshot,
-} from "./model-catalog.js";
+  type NewApiSiteCatalogData,
+} from "../../protocols/new-api/catalog.js";
+import { createCatalogReader, type CatalogReader } from "../model-discovery.js";
+import type { DiscoveredModel, ProviderOfferingModelPolicy } from "../model-policy.js";
 
 const maxModelPrices = 64;
 const noEndpointPaths: ReadonlyMap<string, NewApiEndpointPath> = new Map();
@@ -73,18 +74,10 @@ export const newApiModelPolicy: ProviderOfferingModelPolicy = {
   discoveryMode: "vendor-filtered",
   discoverableProtocols: newApiDiscoverableProtocols,
 
-  transformCatalogPage(page, { route, raw }) {
+  transformCatalogPage(page, { raw }) {
     const data = record(raw);
     if (data.success === false || data.error != null) {
       return { ...page, entries: null };
-    }
-    if (!page.entries) return page;
-    const kindField = route.protocol === "anthropic-messages" ? "type" : "object";
-    for (const entry of page.entries) {
-      const kind = record(entry)[kindField];
-      if (kind !== undefined && kind !== "model") {
-        return { ...page, entries: null };
-      }
     }
     return page;
   },
@@ -123,29 +116,25 @@ export const newApiModelPolicy: ProviderOfferingModelPolicy = {
       (ctx.route.baseUrl === expectedFamilyRoot || ctx.route.baseUrl === siteRoot + "/v1")
     ) {
       try {
-        const snapshot = (await ctx.siteCache?.read(ctx.http, siteRoot)) as
-          | SiteSnapshot
-          | undefined;
-        if (snapshot) {
-          stamp = { revision: snapshot.revision, observedAt: snapshot.observedAt };
-          metadataUnavailable = snapshot.stale;
-        }
-        const site =
-          snapshot?.catalog ??
-          (await readNewApiCatalog(
-            ctx.http,
-            ctx.siteBaseUrl,
-            AbortSignal.any([ctx.signal, AbortSignal.timeout(4_000)]),
-          ));
-        for (const row of site.models) {
+        const reader =
+          (ctx.siteReader as
+            | CatalogReader<NewApiCatalogModel, NewApiSiteCatalogData>
+            | undefined) ?? createCatalogReader(newApiCatalog);
+        const snapshot = await reader.read(ctx.http, siteRoot, ctx.signal, {
+          timeoutMs: 4_000,
+          allowStale: Boolean(ctx.siteReader),
+        });
+        stamp = { revision: snapshot.revision, observedAt: snapshot.observedAt };
+        metadataUnavailable = snapshot.stale;
+        for (const row of snapshot.models) {
           if (modelIds.has(row.modelId) && !ctx.containsCredential(row)) {
             advertised.set(row.modelId, row);
           }
         }
         // The path table is shared by every model, so it passes the same reflection check.
-        if (!ctx.containsCredential([...site.endpointPaths])) {
-          paths = site.endpointPaths;
-          declarationState = site.endpointDeclaration;
+        if (!ctx.containsCredential([...snapshot.data.endpointPaths])) {
+          paths = snapshot.data.endpointPaths;
+          declarationState = snapshot.data.endpointDeclaration;
         }
       } catch {
         metadataUnavailable = true;

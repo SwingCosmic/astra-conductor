@@ -2,7 +2,6 @@ import type { OfferingRouteConfig } from "@astra-conductor/contract/common";
 import type { ProviderDescriptor } from "../types.js";
 import type { ProviderOfferingModelPolicy } from "../model-policy.js";
 import { openRouterBase } from "./base.js";
-export * from "./model-catalog.js";
 const routes: OfferingRouteConfig = {
   mode: "fixed",
   allowedProtocols: ["openai-chat", "openai-responses"],

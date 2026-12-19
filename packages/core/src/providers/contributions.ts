@@ -34,18 +34,10 @@ import {
 } from "./moonshot/model-policy.js";
 import { createMoonshotProvider } from "./moonshot/bundle.js";
 import { compatibleKeyDescriptor, compatibleKeyId } from "./compatible-api-key/descriptor.js";
-import {
-  openRouterDescriptor,
-  openRouterModelPolicy,
-  OpenRouterCatalog,
-} from "./openrouter/index.js";
+import { openRouterDescriptor, openRouterModelPolicy } from "./openrouter/index.js";
 import { deepSeekDescriptor, deepSeekModelPolicy } from "./deepseek/index.js";
 import { genericModelPolicy } from "./custom-templates/generic.js";
 import { newApiModelPolicy } from "./new-api/model-policy.js";
-
-export function createPublicModelCatalog() {
-  return new OpenRouterCatalog();
-}
 
 const compatibleKeyModelPolicy: ProviderOfferingModelPolicy = {
   ...genericModelPolicy,

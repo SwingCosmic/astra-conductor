@@ -204,8 +204,9 @@ export class RefreshCoordinator {
     account: Account,
     operation: (envelope: CredentialEnvelope) => Promise<T>,
     beforeRefresh?: (envelope: CredentialEnvelope) => void,
+    options?: { readonly retryOn?: (error: unknown) => boolean },
   ): Promise<T> {
-    return this.withCurrentCredential(account, operation, true, beforeRefresh);
+    return this.withCurrentCredential(account, operation, true, beforeRefresh, options);
   }
 
   private async withCurrentCredential<T>(
@@ -213,6 +214,7 @@ export class RefreshCoordinator {
     operation: (envelope: CredentialEnvelope) => Promise<T>,
     queueRefresh = false,
     beforeRefresh?: (envelope: CredentialEnvelope) => void,
+    options?: { readonly retryOn?: (error: unknown) => boolean },
   ): Promise<T> {
     const capability = this.registry.getRefreshAccount(account);
     const refresh = capability?.refreshCredentials;
@@ -233,7 +235,13 @@ export class RefreshCoordinator {
     try {
       return await operation(queueRefresh ? await currentEnvelope() : current.envelope);
     } catch (error) {
-      if (!(error instanceof AppError) || error.code !== "authentication") throw error;
+      if (
+        !(error instanceof AppError) ||
+        error.code !== "authentication" ||
+        (options?.retryOn && !options.retryOn(error))
+      ) {
+        throw error;
+      }
       const rejected = current.envelope.secrets.accessToken;
       const recovered = await rotate(
         "authentication",

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type {
   JsonValue,
   ModelFacts,
@@ -6,6 +7,7 @@ import type {
   ModelRoute,
 } from "@astra-conductor/contract/common";
 import { AppError } from "../errors.js";
+import { protocolRegistry } from "../protocols/registry.js";
 import {
   applyPolicyChain,
   buildBaseRequestPlan,
@@ -259,9 +261,11 @@ export function compileModelRequestPlan(input: CompileModelRequestPlanInput): Re
     });
   }
 
+  // The hint is dropped only when a policy already demands the endpoint's own off value.
+  const disable = protocolRegistry.findNativeChat(input.route.protocol)?.endpoint.nativeDisable;
   const hasNativeThinkingDisable =
-    compiled.constraints.requiredFields["thinking.type"] === "disabled" ||
-    compiled.constraints.requiredFields["reasoning.effort"] === "none";
+    disable !== undefined &&
+    isDeepStrictEqual(compiled.constraints.requiredFields[disable.field], disable.value);
 
   if (
     input.parameters.thinkingEnabled === false &&

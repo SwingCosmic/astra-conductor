@@ -1,14 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
 import type { EndpointProtocol } from "@astra-conductor/contract/common";
 import {
+  createCatalogReader,
   discoverRouteModels,
+  newApiCatalog,
   projectNewApiFamilyModels,
-  readNewApiCatalog,
   resolveModelRoutes,
   type Account,
   type ConnectionProviderSource,
   type CredentialEnvelope,
+  type HttpPort,
 } from "../src/internal.js";
+
+const readNewApiCatalog = async (http: HttpPort, root: string) => {
+  const snapshot = await createCatalogReader(newApiCatalog).read(http, root, undefined, {
+    allowStale: false,
+  });
+  return {
+    models: snapshot.models,
+    endpointDeclaration: snapshot.data.endpointDeclaration,
+    endpointPaths: snapshot.data.endpointPaths,
+  };
+};
 
 const site = "https://relay.example/tenant";
 const key = "fixture-private-relay-key";

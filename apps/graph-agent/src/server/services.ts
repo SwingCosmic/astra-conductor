@@ -6,7 +6,8 @@ import {
   AuthCoordinator,
   CommonProviderApplicationService,
   CredentialVault,
-  readNewApiCatalog,
+  createCatalogReader,
+  newApiCatalog,
   CredentialMutationGate,
   CredentialMigrationService,
   SelectedBusinessStorage,
@@ -366,6 +367,8 @@ async function assembleGraphServices(
   if (migration) await migration.start();
   else if (binding) await retryWeb().catch(() => undefined);
 
+  const siteReader = createCatalogReader(newApiCatalog);
+
   return {
     appearance,
     providers,
@@ -383,7 +386,10 @@ async function assembleGraphServices(
         if (!url) throw new AppError("capability-unavailable", "此接入点没有 New API 站点目录");
         return url;
       };
-      const { models } = await readNewApiCatalog(options.http, site(), signal);
+      const { models } = await siteReader.read(options.http, site(), signal, {
+        allowStale: false,
+        timeoutMs: 10_000,
+      });
       site();
       return models.map(({ modelId, displayName, endpointTypes, prices, billing }) => ({
         modelId,

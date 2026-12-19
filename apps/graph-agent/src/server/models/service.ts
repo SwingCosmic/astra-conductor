@@ -16,7 +16,6 @@ import {
   type ModelListPage,
   type ModelParameters,
   type ModelRequestPreview,
-  type ModelRoute,
   type ModelSelection,
   type PreviewModelRequest,
   type ReadEndpointSelectionRequest,
@@ -29,13 +28,10 @@ import {
 } from "@astra-conductor/contract/graph-agent";
 import {
   AppError,
-  compileModelRequestPlan,
   estimateCharge,
   parseBillingWorkload,
   parseRateCard,
-  resolveModelRoutes,
   type CredentialEnvelope,
-  type RequestPlan,
 } from "@astra-conductor/core/internal";
 import { settingsConflict } from "./repository.js";
 import { extractEntryFacts, isPublicOffering, validateParameters } from "./resolution.js";
@@ -175,58 +171,6 @@ export class GraphModelService {
     this.options.providers.assertContext(context);
   }
 
-  readFamilyDirectory(
-    input: CommandContext & {
-      accountId: string;
-      family: "openai" | "anthropic" | "gemini";
-      revision: string;
-    },
-  ) {
-    const source = this.options.connectionProviders;
-    const current = () => {
-      this.options.providers.assertContext(input);
-      const account = this.options.storage.accounts.get(input.accountId);
-      if (!account || this.options.visible()?.has(account.id) === false)
-        throw new AppError("not-found", "账号不存在或不可访问");
-      available(this.bindings.access(account));
-      const policy = this.bindings.getPolicy(account.provider, account.offeringId);
-      const routes = resolveModelRoutes(account, undefined, source, policy ?? undefined);
-      const route = routes.find(
-        (r) => r.protocolFamily === input.family && r.familyBindingRevision === input.revision,
-      );
-      if (!route || !policy) throw new AppError("stale-binding", "该协议族目录不可用或绑定已更新");
-      if (route.familyCatalog !== "native")
-        throw new AppError("capability-unavailable", "该供应商未开放此族的原生目录");
-      return { account, route, policy };
-    };
-    const { account, route, policy } = current();
-    const check = () => {
-      const active = current();
-      if (
-        identity(active.account) !== identity(account) ||
-        active.account.offeringId !== account.offeringId
-      )
-        settingsConflict();
-    };
-    return {
-      account,
-      policy,
-      source,
-      check,
-      route: (envelope: CredentialEnvelope) => {
-        check();
-        const target = resolveModelRoutes(account, envelope, source, policy).find(
-          (r) =>
-            r.protocol === route.protocol &&
-            r.familyBindingRevision === input.revision &&
-            r.familyCatalog === "native",
-        );
-        if (!target) throw new AppError("stale-binding", "协议族目录绑定已更新");
-        return target;
-      },
-    };
-  }
-
   readChatCall(
     input: CommandContext & {
       selection: ModelSelection;
@@ -326,20 +270,6 @@ export class GraphModelService {
       if (current.offeringId !== account.offeringId || identity(current) !== accountIdentity)
         settingsConflict();
     };
-    const compilePlan = (route: ModelRoute): RequestPlan => {
-      const plan = compileModelRequestPlan({
-        providerId: account.provider,
-        offeringId: account.offeringId,
-        route,
-        localModelId: sel.modelId,
-        facts,
-        parameters,
-        policy,
-        catalogModels,
-      });
-      if (route.requestRule) validateParameters(entry, plan.parameters);
-      return plan;
-    };
     return {
       account,
       entry,
@@ -354,7 +284,7 @@ export class GraphModelService {
       modelId: sel.modelId,
       parameters,
       reasoningMode,
-      compilePlan,
+      validateParameters: (next: ModelParameters) => validateParameters(entry, next),
       check,
       source,
       route: (envelope: CredentialEnvelope) => {

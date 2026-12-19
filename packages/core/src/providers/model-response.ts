@@ -1,24 +1,5 @@
 import { AppError } from "../errors.js";
-
-/** Quoted prices are nonnegative decimal strings, possibly longer than double precision. */
-export function decimalAmount(value: unknown): string | undefined {
-  let amount =
-    typeof value === "string"
-      ? value
-      : typeof value === "number" &&
-          Number.isFinite(value) &&
-          value >= 0 &&
-          value <= Number.MAX_SAFE_INTEGER
-        ? String(value)
-        : "";
-  // JSON numbers below 1e-6 are emitted in exponential notation by JS.
-  if (typeof value === "number" && amount.includes("e-")) {
-    const [digits, exponent] = amount.split("e-");
-    if (Number(exponent) > 32) return;
-    amount = "0." + "0".repeat(Number(exponent) - 1) + digits.replace(".", "");
-  }
-  return /^\d{1,32}(?:\.\d{1,32})?$/.test(amount) ? amount : undefined;
-}
+export { decimalAmount } from "../protocols/shared.js";
 
 export async function readModelJson(
   response: Response,

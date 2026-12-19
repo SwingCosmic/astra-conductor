@@ -71,12 +71,12 @@ Core 按接入点声明和账号适用性计算“可查询订阅用量”，供
 
 | 目录来源 | 适配规则 |
 | --- | --- |
-| OpenAI 族 | 原生 `GET .../proxy/openai/v1/models` 返回该族绑定上游的一页原生响应。标准 OpenAI 列表按 `object: "list"` 与 `data[].id` 读取。Codex、Grok Build 等接入点的私有目录在管理刷新中沿用已登记的解析器、身份头和查询参数。只有绑定也支持标准列表时才开放这个原生 GET。标准列表未提供的模态、操作与价格保持未知。[OpenAI Docs · List models](https://developers.openai.com/api/reference/resources/models/methods/list) |
-| Anthropic 族 | 原生 `GET .../proxy/anthropic/v1/models` 使用本族认证与协议版本，传递允许的分页参数及原生 `data`、`first_id`、`last_id`、`has_more`。内部完整刷新按 `has_more`、`last_id` 构造下一页的 `after_id`。[Claude API · List Models](https://platform.claude.com/docs/en/api/models/list) |
-| Gemini 族 | 原生 `GET .../proxy/gemini/v1beta/models` 使用 `x-goog-api-key`，以 `nextPageToken` 续页。管理刷新读取 `models[]`，把 `inputTokenLimit` / `outputTokenLimit` 写入输入与输出上限，并按 `supportedGenerationMethods` 推导型号的操作：`generateContent` 对应 `chat`（名称含 `tts` 段的型号对应 `audio-speech`），`embedContent` / `batchEmbedContents` 对应 `embeddings`，`predict` 且名称含 `imagen` 的型号对应 `image-generation`。[列表解析](../../../../packages/core/src/providers/model-discovery.ts) |
+| OpenAI 族 | 管理刷新请求该族绑定上游的 `GET /models`，以 `after` 续页。标准 OpenAI 列表按 `data[].id` 读取。Codex、Grok Build 等接入点的私有目录沿用已登记的解析器、身份头和查询参数。标准列表未提供的模态、操作与价格保持未知。[OpenAI Docs · List models](https://developers.openai.com/api/reference/resources/models/methods/list) |
+| Anthropic 族 | 管理刷新请求 `GET /models`，使用本族认证与协议版本，按 `has_more`、`last_id` 构造下一页的 `after_id`。[Claude API · List Models](https://platform.claude.com/docs/en/api/models/list) |
+| Gemini 族 | 管理刷新请求 `GET /models`，使用 `x-goog-api-key`，以 `nextPageToken` 续页。读取 `models[]`，把 `inputTokenLimit` / `outputTokenLimit` 写入输入与输出上限，并按 `supportedGenerationMethods` 推导型号的操作：`generateContent` 对应 `chat`（名称含 `tts` 段的型号对应 `audio-speech`），`embedContent` / `batchEmbedContents` 对应 `embeddings`，`predict` 且名称含 `imagen` 的型号对应 `image-generation`。[列表解析](../../../../packages/core/src/protocols/gemini/catalog.ts) |
 | 无列表或部署名不同 | 用户可以录入精确的上游模型 ID 或部署名，标记来源为手工。发现成功后按完整 ID 对齐，保留用户覆盖和来源 |
 
-族级列表通过调用方所选的具体账号及路径中的协议族取得授权，宿主从账号读出 provider 和 offering，可以先取目录再选择聊天模型。原生 GET 仅转发请求的一页，完整刷新则由目录服务处理分页和模型事实解析。缓存按可见性范围、provider、offering、账号、`protocolFamily` 和 `familyBindingRevision` 隔离，在途刷新还限定在同一活动上下文。Chat 与 Responses 对同一有效 OpenAI 绑定的并发刷新只产生一轮上游分页；另一个账号或 Anthropic 族独立查询。同族各明细共用候选模型 ID，执行资格仍逐个核对明细路由、操作与能力。无列表的族可按明细端点手工登记，Suno Music、Doubao Video 等扩展也只开放实际声明的发现能力。
+族级列表按所选账号的族绑定取得授权，宿主从账号读出 provider 和 offering。三个族的页形状、游标与条目转换均位于 `packages/core/src/protocols/{openai,anthropic,gemini}/catalog.ts`，由 [model-discovery.ts](../../../../packages/core/src/providers/model-discovery.ts) 经协议注册表统一读取；产品不设目录的代理入口。缓存按可见性范围、provider、offering、账号、`protocolFamily` 和 `familyBindingRevision` 隔离，在途刷新还限定在同一活动上下文。Chat 与 Responses 对同一有效 OpenAI 绑定的并发刷新只产生一轮上游分页；另一个账号或 Anthropic 族独立查询。同族各明细共用候选模型 ID，执行资格仍逐个核对明细路由、操作与能力。无列表的族可按明细端点手工登记，Suno Music、Doubao Video 等扩展也只开放实际声明的发现能力。
 
 OpenAI 与 Anthropic 的标准列表只返回型号 ID 和少量属性，不说明用途；Gemini 列表与 New API 站点会声明部分型号支持的调用方式。族目录中的型号按自身的操作证据决定可投影的明细端点，没有证据的型号以待核实条目展示。协议族已有真实连接时，同族明细端点都可编辑参数；连接里保存的协议决定实际上游路由和试聊能否执行。规则见[型号的类型如何确定](./model-type-governance/design.md#型号的类型如何确定)。
 

@@ -1,21 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
-import { approvedProxyBytes } from "../../src/server/native-proxy/body.js";
+import { approvedProxyBytes } from "../../src/internal.js";
 
 const encoder = new TextEncoder();
+
 function approved(
-  parts: string[],
+  parts: (string | Uint8Array)[],
   stream = true,
   secrets: string[] = ["secret-key-123"],
-  observe?: (value: unknown) => void,
 ) {
   const reader = new ReadableStream<Uint8Array>({
     start(c) {
-      for (const p of parts) c.enqueue(encoder.encode(p));
+      for (const p of parts) {
+        c.enqueue(typeof p === "string" ? encoder.encode(p) : p);
+      }
       c.close();
     },
   }).getReader();
-  return approvedProxyBytes(reader, stream, secrets, new AbortController().signal, observe);
+  return approvedProxyBytes(reader, stream, secrets, new AbortController().signal);
 }
+
 async function drainUntilError(stream: AsyncGenerator<Uint8Array>) {
   const emitted: Uint8Array[] = [];
   let error: unknown;
@@ -26,21 +29,20 @@ async function drainUntilError(stream: AsyncGenerator<Uint8Array>) {
   }
   return { error, emitted: Buffer.concat(emitted).toString() };
 }
-describe("native proxy response boundary", () => {
-  it("forwards chat SSE without JSON decoding while still inspecting catalog frames", async () => {
+
+describe("core native proxy response boundary", () => {
+  it("forwards chat SSE without JSON decoding", async () => {
     const frame = 'data: {"data":[]}\n\n';
     const parse = vi.spyOn(JSON, "parse");
     try {
       const chat = await drainUntilError(approved([frame]));
       expect(parse).not.toHaveBeenCalled();
       expect(chat).toEqual({ error: undefined, emitted: frame });
-      const observe = vi.fn();
-      await drainUntilError(approved([frame], true, [], observe));
-      expect(observe).toHaveBeenCalledWith({ data: [] });
     } finally {
       parse.mockRestore();
     }
   });
+
   it("blocks a plaintext secret spanning chunk boundaries before emitting affected bytes", async () => {
     const safePrefix = 'data: {"choices":[{"delta":{"content":"safe-padding-0123456789"}}]}\n\n';
     const { error, emitted } = await drainUntilError(
@@ -54,6 +56,7 @@ describe("native proxy response boundary", () => {
     expect(emitted).not.toContain("secr");
     expect(emitted).not.toContain("secret-key-123");
   });
+
   it("blocks JSON-escaped secrets in both non-streaming JSON and chunked SSE streams", async () => {
     const secretWithEscapes = 'sec"ret\\key-123';
     const escaped = JSON.stringify(secretWithEscapes).slice(1, -1);
@@ -80,11 +83,37 @@ describe("native proxy response boundary", () => {
     expect(sseResult.emitted).not.toContain(escaped.slice(0, splitPoint));
     expect(sseResult.emitted).not.toContain(escaped);
   });
+
+  it("handles split UTF-8 multibyte characters and surrogate pairs safely", async () => {
+    const emoji = "😀";
+    const text = `data: {"delta":"你好${emoji}sec"}\n\n`;
+    const raw = encoder.encode(text);
+    const chunks: Uint8Array[] = [];
+    for (let i = 0; i < raw.length; i += 2) {
+      chunks.push(raw.subarray(i, i + 2));
+    }
+    const result = await drainUntilError(approved(chunks, true, ["secret-key-123"]));
+    expect(result.error).toBeUndefined();
+    expect(result.emitted).toBe(text);
+  });
+
+  it("rejects malformed JSON and responses exceeding the 8 MiB limit", async () => {
+    const invalidJson = await drainUntilError(approved(["{broken"], false, []));
+    expect(invalidJson.error).toMatchObject({ code: "upstream" });
+    expect(invalidJson.emitted).toBe("");
+
+    const oversized = await drainUntilError(
+      approved([new Uint8Array(8 * 1024 * 1024 + 1)], true, []),
+    );
+    expect(oversized.error).toMatchObject({ code: "upstream", message: "模型响应超过读取上限" });
+  });
+
   it("blocks plaintext secrets in non-streaming JSON without emitting bytes", async () => {
     const result = await drainUntilError(approved(['{"content":"secret-key-123"}'], false));
     expect(result.error).toBeInstanceOf(Error);
     expect(result.emitted).toBe("");
   });
+
   it("releases unmatched candidate prefixes, comments, multiline and unknown frames verbatim", async () => {
     const parts = [
       ": beat\r\n\r\n",
@@ -93,11 +122,8 @@ describe("native proxy response boundary", () => {
       'data: {"delta":{"content":"tion"}}]}\n\n',
       "data: [DONE]\r\n\r\n",
     ];
-    const observed: unknown[] = [];
-    const actual: Uint8Array[] = [];
-    for await (const value of approved(parts, true, ["secret-key-123"], (v) => observed.push(v)))
-      actual.push(value);
-    expect(Buffer.concat(actual).toString()).toBe(parts.join(""));
-    expect(observed).toHaveLength(2);
+    const result = await drainUntilError(approved(parts, true, ["secret-key-123"]));
+    expect(result.error).toBeUndefined();
+    expect(result.emitted).toBe(parts.join(""));
   });
 });

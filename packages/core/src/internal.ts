@@ -35,9 +35,36 @@ export {
   type CompileModelRequestPlanInput,
 } from "./providers/model-request-rule.js";
 export * from "./providers/model-discovery.js";
-export * from "./providers/new-api/model-catalog.js";
-export * from "./providers/openrouter/index.js";
-export { decimalAmount, readModelJson } from "./providers/model-response.js";
+export { openAiCatalog } from "./protocols/openai/catalog.js";
+export { anthropicCatalog } from "./protocols/anthropic/catalog.js";
+export { geminiCatalog } from "./protocols/gemini/catalog.js";
+export {
+  canDiscoverNewApiRoute,
+  newApiCatalog,
+  newApiContractKey,
+  newApiDiscoverableProtocols,
+  newApiEndpointDeclarations,
+  newApiEndpointTypes,
+  newApiLocalEndpoints,
+  newApiModelEndpointTypes,
+  newApiSiteRoot,
+  type NewApiCatalogModel,
+  type NewApiDeclarationContext,
+  type NewApiEndpointPath,
+  type NewApiSiteCatalogData,
+} from "./protocols/new-api/catalog.js";
+export {
+  openRouterApiBase,
+  openRouterCatalog,
+  openRouterCatalogUrl,
+  type RouterModel,
+} from "./protocols/openrouter/catalog.js";
+export type {
+  OpenRouterSkipReason,
+  OpenRouterSkippedItem,
+} from "./protocols/openrouter/pricing.js";
+export { matchOpenRouterModels } from "./model-catalog/openrouter-match.js";
+export { readModelJson } from "./providers/model-response.js";
 export * from "./providers/usage-eligibility.js";
 export * from "./memory-storage.js";
 export * from "./selected-business-storage.js";
@@ -54,6 +81,13 @@ export * from "./credential-migration-service.js";
 export * from "./shared-credential-service.js";
 export * from "./provider-application-service.js";
 export * from "./providers/model-chat.js";
+export * from "./protocols/registry.js";
+export * from "./protocols/shared.js";
+export * from "./protocols/types.js";
+export * from "./native-proxy/body.js";
+export * from "./native-proxy/errors.js";
+export * from "./native-proxy/request.js";
+export * from "./native-proxy/transfer.js";
 export {
   MigrationProfileUpgradeRequired,
   readSelectedSharedBinding,

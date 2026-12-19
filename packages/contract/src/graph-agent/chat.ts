@@ -127,23 +127,10 @@ export interface NativeChatRequest {
   stream?: boolean;
 }
 
-export interface NativeModelsRequest extends CommandContext {
-  family: "openai" | "anthropic" | "gemini";
-  accountId: string;
-  familyBindingRevision: string;
-  query?: Record<string, string>;
-}
-
 export interface IGraphAgentChatService {
   prepareChat(input: PrepareChatRequest): Promise<ServiceResult<PrepareChatResult>>;
   nativeChat(input: NativeChatRequest, signal?: AbortSignal): Promise<Response>;
-  nativeModels(input: NativeModelsRequest, signal?: AbortSignal): Promise<Response>;
 }
-
-const localHeaders = (input: CommandContext) => ({
-  "X-GraphAgent-Instance-Id": input.instanceId,
-  "X-GraphAgent-Context-Id": input.contextId,
-});
 
 /** Gemini 用本请求的 `stream` 决定路径动作；其余协议读取原生请求体的 `stream`。 */
 const streaming = (input: NativeChatRequest) =>
@@ -162,23 +149,6 @@ export const nativeChatOperation = {
     Accept: streaming(input) ? "text/event-stream, application/json" : "application/json",
   }),
   body: (input: NativeChatRequest) => input.body,
-};
-
-export const nativeModelsOperation = {
-  method: "GET" as const,
-  path: (input: NativeModelsRequest) => {
-    const query = new URLSearchParams(input.query).toString();
-    if (input.family !== "openai" && input.family !== "anthropic" && input.family !== "gemini")
-      throw new Error("未知的协议族");
-    const versionPath = protocolFamilyDescriptors[input.family].nativeVersionPath;
-    return proxy + "/" + input.family + versionPath + "/models" + (query ? "?" + query : "");
-  },
-  headers: (input: NativeModelsRequest) => ({
-    ...localHeaders(input),
-    "X-GraphAgent-Account-Id": input.accountId,
-    "X-GraphAgent-Family-Binding-Revision": input.familyBindingRevision,
-    Accept: "application/json",
-  }),
 };
 
 function label(value: unknown, path: string, max = 256): string {

@@ -15,17 +15,19 @@ import {
 } from "@astra-conductor/contract/graph-agent";
 import {
   AppError,
-  OpenRouterCatalog,
-  SiteCatalogCache,
+  createCatalogReader,
   discoverRouteModels,
   discoverVendorFullCatalog,
   isLocalKeyAccount,
+  newApiCatalog,
+  openRouterCatalog,
   resolveAccountDisplay,
   resolveCatalogDiscoveryMode,
   resolveModelRoutes,
   toPublicError,
   type Account,
   type CatalogModelHint,
+  type CatalogReader,
 } from "@astra-conductor/core/internal";
 import {
   filterCatalogByActiveBindings,
@@ -65,8 +67,8 @@ export class ModelCatalog {
     return this.options.repository;
   }
 
-  readonly publicCatalog = new OpenRouterCatalog();
-  private readonly siteCache = new SiteCatalogCache();
+  readonly publicCatalog = createCatalogReader(openRouterCatalog);
+  private readonly siteReader = createCatalogReader(newApiCatalog);
   private revision = 0;
   private readonly observers = new Set<(stopping?: boolean) => void>();
   private readonly tasks = new Map<
@@ -501,7 +503,7 @@ export class ModelCatalog {
         }
       };
 
-      const endRefresh = this.siteCache.beginRefresh();
+      const endRefresh = this.siteReader.beginRefresh();
       const endPublicRefresh = this.publicCatalog.beginRefresh();
       const done = this.options.mutations
         .run(async () => {
@@ -555,7 +557,7 @@ export class ModelCatalog {
                     this.options.connectionProviders,
                     "family",
                     policy,
-                    this.siteCache,
+                    this.siteReader as CatalogReader<unknown, unknown>,
                     this.publicCatalog,
                   );
                   return {

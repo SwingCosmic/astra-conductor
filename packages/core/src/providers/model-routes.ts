@@ -15,6 +15,7 @@ import {
 } from "@astra-conductor/contract/common";
 import { AppError } from "../errors.js";
 import type { Account, CredentialEnvelope } from "../models.js";
+import { protocolRegistry } from "../protocols/registry.js";
 import { findOffering, getBuiltInModelPolicy, isLocalKeyAccount } from "./catalog.js";
 import {
   applyPolicyChain,
@@ -493,9 +494,11 @@ export function modelAuthorization(
   if (!secret) throw new AppError("authentication", "账号缺少所需凭据");
 
   const baseHeaders: Record<string, string> = { ...route.familyPolicy?.headers };
-  if (route.protocol === "anthropic-messages") {
-    baseHeaders["anthropic-version"] = route.protocolVersion ?? "2023-06-01";
-  }
+  // The family decides which version header its requests carry and which bound value goes in it.
+  const family = protocolRegistry.findNativeFamily(
+    modelEndpointDescriptor(route.protocol).protocolFamily,
+  );
+  if (family) Object.assign(baseHeaders, family.versionHeaders(route));
   const authentication =
     route.familyPolicy?.authentication ?? modelEndpointDescriptor(route.protocol).authentication;
   if (authentication === "bearer") {
