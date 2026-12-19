@@ -7,7 +7,7 @@ import {
 } from "@astra-conductor/contract/graph-agent";
 import {
   defineServiceSlice,
-  ServiceClientBase,
+  type ServiceClientBase,
 } from "@astra-conductor/shared-ui/services";
 
 export const withGraphModels = defineServiceSlice(

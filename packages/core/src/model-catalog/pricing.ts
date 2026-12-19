@@ -1,5 +1,6 @@
 import { Decimal } from "decimal.js";
 import {
+  hasC0Control,
   ContractValidationError,
   type BillingEstimate,
   type BillingWorkload,
@@ -27,7 +28,7 @@ function word(v: unknown, field: string, max = 128): string {
     typeof v !== "string" ||
     !v.trim() ||
     v.length > max ||
-    /[\x00-\x1f]/.test(v) ||
+    hasC0Control(v) ||
     Object.hasOwn(Object.prototype, v) ||
     v === "prototype"
   )

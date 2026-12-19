@@ -20,8 +20,11 @@ const bundles = [
   path.join(root, "dist/protocol-client.js"),
 ];
 const temporary = await mkdtemp(path.join(tmpdir(), "polyquota-protocol-"));
+if (path.dirname(temporary) !== path.resolve(tmpdir()))
+  throw new Error("Unexpected temporary path");
 let backend;
 let vite;
+const failures = [];
 try {
   await build({
     entryPoints: [path.join(root, "test/protocol-smoke-entry.ts")],
@@ -93,16 +96,23 @@ try {
   } finally {
     clearTimeout(timeout);
   }
-} finally {
-  const stopped = await Promise.allSettled([vite?.close(), backend?.stop()]);
-  await Promise.all(bundles.map(filename => rm(filename, { force: true })));
-  const failures = stopped.filter(result => result.status === "rejected");
-  if (failures.length)
-    throw new AggregateError(
-      failures.map(result => result.reason),
-      "Protocol smoke shutdown failed; temporary data retained",
-    );
-  if (!path.resolve(temporary).startsWith(path.resolve(tmpdir()) + path.sep))
-    throw new Error("Unexpected temporary path");
-  await rm(temporary, { recursive: true, force: true });
+} catch (error) {
+  failures.push(error);
 }
+
+const stopped = await Promise.allSettled([vite?.close(), backend?.stop()]);
+const cleanup = await Promise.allSettled(
+  bundles.map(filename => rm(filename, { force: true })),
+);
+for (const result of [...stopped, ...cleanup]) {
+  if (result.status === "rejected") failures.push(result.reason);
+}
+if (stopped.every(result => result.status === "fulfilled")) {
+  try {
+    await rm(temporary, { recursive: true, force: true });
+  } catch (error) {
+    failures.push(error);
+  }
+}
+if (failures.length === 1) throw failures[0];
+if (failures.length > 1) throw new AggregateError(failures, "Protocol smoke failed");

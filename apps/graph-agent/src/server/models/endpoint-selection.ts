@@ -11,9 +11,9 @@ import { type ModelConfigDocument } from "./repository.js";
 import { isPublicOffering } from "./resolution.js";
 
 import { identity } from "./support.js";
-import { ModelBindings, type ModelServiceOptions } from "./bindings.js";
-import { ModelCatalog } from "./catalog.js";
-import { ModelViews } from "./views.js";
+import type { ModelBindings, ModelServiceOptions } from "./bindings.js";
+import type { ModelCatalog } from "./catalog.js";
+import type { ModelViews } from "./views.js";
 export class ModelEndpointSelection {
   constructor(
     private readonly options: Pick<ModelServiceOptions, "repository">,

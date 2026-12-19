@@ -1,5 +1,6 @@
 import { Decimal } from "decimal.js";
 import {
+  hasAsciiControl,
   endpointProtocols,
   modelEndpointDescriptor,
   parseHttpBaseUrl,
@@ -222,7 +223,9 @@ function endpointPath(value: unknown): string | null {
   if (
     typeof value !== "string" ||
     value.length > 512 ||
-    !/^[^\s\x00-\x1f\x7f]+$/.test(value)
+    !value ||
+    /\s/.test(value) ||
+    hasAsciiControl(value)
   )
     return null;
   return /^https?:\/\//i.test(value) ? fullAddress(value) : value;

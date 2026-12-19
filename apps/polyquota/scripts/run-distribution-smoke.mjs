@@ -66,6 +66,8 @@ async function run(env, expected) {
 }
 
 const temporary = await mkdtemp(path.join(tmpdir(), "polyquota-distribution-"));
+if (path.dirname(temporary) !== path.resolve(tmpdir()))
+  throw new Error("Unexpected temporary directory");
 try {
   await run(
     { POLYQUOTA_USER_DATA: temporary, POLYQUOTA_STORAGE_SMOKE: "1" },
@@ -97,7 +99,5 @@ try {
   }
   console.log("POLYQUOTA_DISTRIBUTION_SMOKE_OK");
 } finally {
-  if (path.dirname(temporary) !== path.resolve(tmpdir()))
-    throw new Error("Unexpected temporary directory");
   await rm(temporary, { recursive: true, force: true });
 }

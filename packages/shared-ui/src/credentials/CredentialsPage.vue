@@ -245,6 +245,7 @@ function publish(recover = false) {
         op?.kind === "export" &&
         op.vaultDirectory &&
         op.failedVaultId &&
+        // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
         window.confirm(
           `已有共享库无法继续导出。清空 ${op.vaultDirectory} 将删除库内的凭据和旧授权。是否清空并重新导出？`,
         )
@@ -307,6 +308,7 @@ function preparePrivate() {
       ? "当前获准的共享记录"
       : "上次已验证的快照（" + (status.value?.snapshotAt ?? "暂无") + "）";
   if (
+    // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
     window.confirm(
       "将从" +
         source +
@@ -376,12 +378,14 @@ function onReleaseAccountSelect(accountId: string) {
   saveReleaseAuth(releaseReuse.value, accountId || null);
 }
 function uninstall() {
+  // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
   if (window.confirm("卸载会暂停本机使用该组件的客户端。确认卸载？"))
     action(() => service.uninstall());
 }
 function close() {
   if (
     delivery.value &&
+    // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
     !window.confirm("迁移密钥尚未确认保存。离开后可恢复交付，是否继续？")
   )
     return;

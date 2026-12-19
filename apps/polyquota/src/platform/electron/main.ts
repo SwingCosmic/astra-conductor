@@ -38,8 +38,8 @@ import {
   createStartupRecoveryApp,
   type StartupRecoveryHandle,
 } from "@astra-conductor/core/http";
-import { PollingService } from "../../server/polling-service.js";
-import { PolyQuotaApplicationService } from "../../server/polyquota-application-service.js";
+import type { PollingService } from "../../server/polling-service.js";
+import type { PolyQuotaApplicationService } from "../../server/polyquota-application-service.js";
 import { envProxyAddress } from "../common/proxy-detection.js";
 import {
   resolveSystemTrayPolarity,
@@ -50,7 +50,7 @@ import {
   type TrayPolarity,
   type TrayTone,
 } from "./quota-chrome.js";
-import { RefreshScheduler } from "../../server/refresh-scheduler.js";
+import type { RefreshScheduler } from "../../server/refresh-scheduler.js";
 import { ElectronSafeStorageCipher } from "./safe-storage-cipher.js";
 import { runStorageSmoke, verifyStorageSmoke } from "../common/storage-smoke.js";
 

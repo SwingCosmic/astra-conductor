@@ -131,6 +131,7 @@ function togglePlanPopover(): void {
 /** 分体消耗：带对应重置卡 id；兑换协议会重新校验列表。 */
 function useResetCreditItem(item: { id: string; type: string }): void {
   const label = resetCreditTypeLabel(item.type);
+  // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
   if (!window.confirm(`确定使用这张${label}吗？该操作会立即消耗一次重置机会。`)) return;
   showResetCredits.value = false;
   emit("redeem", { kind: "item", itemId: item.id });
@@ -139,6 +140,7 @@ function useResetCreditItem(item: { id: string; type: string }): void {
 /** 聚合消耗：按类型消耗，由服务端在该类型的计数中挑选；单桶不标注类型。 */
 function useAggregateResetCredit(type: string | null): void {
   const label = type ? resetCreditTypeLabel(type) : "重置额度";
+  // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
   if (!window.confirm(`确定使用一次${label}吗？该操作会立即消耗一次重置机会。`)) return;
   showResetCredits.value = false;
   emit("redeem", type ? { kind: "aggregate", type } : { kind: "aggregate" });

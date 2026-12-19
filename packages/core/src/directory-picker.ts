@@ -1,3 +1,4 @@
+import { hasC0Control } from "@astra-conductor/contract/common";
 import { statSync } from "node:fs";
 import path from "node:path";
 import { AppError } from "./errors.js";
@@ -28,7 +29,7 @@ export const unavailableDirectoryPicker: DirectoryPicker = {
 };
 
 function pickerLabel(value: string): boolean {
-  return value.length >= 1 && value.length <= 120 && !/[\x00-\x1f]/.test(value);
+  return value.length >= 1 && value.length <= 120 && !hasC0Control(value);
 }
 
 export function assertDirectoryPickerRequest(request: DirectoryPickerRequest): void {
@@ -36,7 +37,7 @@ export function assertDirectoryPickerRequest(request: DirectoryPickerRequest): v
     throw new AppError("validation", "目录选择说明无效");
   const start = request.startingDirectory;
   if (start === undefined) return;
-  if (typeof start !== "string" || !path.isAbsolute(start) || /[\x00-\x1f]/.test(start))
+  if (typeof start !== "string" || !path.isAbsolute(start) || hasC0Control(start))
     throw new AppError("validation", "目录选择的起始位置无效");
   try {
     if (!statSync(start).isDirectory()) throw new Error("not a directory");

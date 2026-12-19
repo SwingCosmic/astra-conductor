@@ -1,4 +1,8 @@
 import {
+  hasC0Control,
+  hasAsciiControl,
+} from "../common/validation/control-characters.js";
+import {
   protocolFamilyDescriptors,
   resolveEndpointProtocol,
   parseAccountId,
@@ -174,7 +178,7 @@ function label(value: unknown, path: string, max = 256): string {
     typeof value !== "string" ||
     !value.trim() ||
     value.length > max ||
-    /[\x00-\x1f\x7f]/.test(value)
+    hasAsciiControl(value)
   )
     return fail(path);
   return value;
@@ -189,7 +193,8 @@ function revision(
     typeof field !== "string" ||
     !field ||
     field.length > 256 ||
-    /[\s\x00-\x1f]/.test(field)
+    /\s/.test(field) ||
+    hasC0Control(field)
   )
     return fail(key);
   return field;

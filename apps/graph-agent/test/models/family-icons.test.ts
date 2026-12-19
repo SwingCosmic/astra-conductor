@@ -425,7 +425,7 @@ describe("model family resolution and manual family override", () => {
       priceChanges: [],
       parameterChanges: [],
     });
-    snapshot = await command("draft/save", {
+    await command("draft/save", {
       selection,
       expectedSettingsRevision: snapshot.settingsRevision,
       target: "shared",

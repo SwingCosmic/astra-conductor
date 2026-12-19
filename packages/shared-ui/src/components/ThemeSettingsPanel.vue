@@ -113,7 +113,7 @@ function handleGroupKeydown(
   event: KeyboardEvent,
 ) {
   if (!list.length) return;
-  let nextIndex = index;
+  let nextIndex: number;
   if (event.key === "ArrowRight" || event.key === "ArrowDown") {
     nextIndex = (index + 1) % list.length;
   } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {

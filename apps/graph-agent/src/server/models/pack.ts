@@ -1,3 +1,4 @@
+import { hasC0Control } from "@astra-conductor/contract/common";
 import { familyNames, modelDisplayName, modelFamily } from "../../model-family.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -208,12 +209,7 @@ function record(raw: unknown, keys: string[], field: string): Record<string, unk
   return raw as Record<string, unknown>;
 }
 function text(raw: unknown, field: string, max = 256): string {
-  if (
-    typeof raw !== "string" ||
-    !raw.trim() ||
-    raw.length > max ||
-    /[\u0000-\u001f]/u.test(raw)
-  )
+  if (typeof raw !== "string" || !raw.trim() || raw.length > max || hasC0Control(raw))
     return invalid(field);
   return raw;
 }

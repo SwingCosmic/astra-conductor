@@ -6,7 +6,7 @@ import {
 } from "@astra-conductor/contract/common";
 import {
   defineServiceSlice,
-  ServiceClientBase,
+  type ServiceClientBase,
 } from "@astra-conductor/shared-ui/services";
 export const withHost = defineServiceSlice(
   ["getCapabilities", "showWindow", "acknowledge", "subscribeNotifications"],

@@ -1,3 +1,4 @@
+import { hasAsciiControl } from "@astra-conductor/contract/common";
 import { randomUUID } from "node:crypto";
 import {
   ContractValidationError,
@@ -35,11 +36,11 @@ import {
 } from "./resolution.js";
 
 import { endpoint, identity } from "./support.js";
-import { ModelBindings, type ModelServiceOptions } from "./bindings.js";
-import { ModelCatalog } from "./catalog.js";
-import { ModelViews } from "./views.js";
-import { ModelEndpointSelection } from "./endpoint-selection.js";
-import { OpenRouterMatches } from "./openrouter-matches.js";
+import type { ModelBindings, ModelServiceOptions } from "./bindings.js";
+import type { ModelCatalog } from "./catalog.js";
+import type { ModelViews } from "./views.js";
+import type { ModelEndpointSelection } from "./endpoint-selection.js";
+import type { OpenRouterMatches } from "./openrouter-matches.js";
 function defaultLayer(): StoredOverrideLayer {
   return {
     facts: {},
@@ -239,7 +240,7 @@ export class ModelDrafts {
         delete doc.family;
       } else {
         const trimmed = input.family.trim();
-        if (trimmed.length > 64 || /[\x00-\x1f\x7f]/.test(trimmed)) {
+        if (trimmed.length > 64 || hasAsciiControl(trimmed)) {
           throw new ContractValidationError("模型家族名称无效", "family");
         }
         doc.family = pack.familyNames.get(trimmed.toLowerCase()) ?? trimmed;

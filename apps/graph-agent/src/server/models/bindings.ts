@@ -38,7 +38,11 @@ import {
   type SelectedBusinessStorage,
 } from "@astra-conductor/core/internal";
 import { type AvailableEndpointInfo } from "./aggregation.js";
-import { GraphModelRepository, settingsConflict, type ConfigKey } from "./repository.js";
+import {
+  settingsConflict,
+  type GraphModelRepository,
+  type ConfigKey,
+} from "./repository.js";
 import { disabled, enabled } from "./resolution.js";
 
 import { endpoint, available } from "./support.js";

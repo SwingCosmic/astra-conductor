@@ -15,7 +15,7 @@ import { SqliteStorage } from "../common/sqlite-storage.js";
 import { startOAuthCallbackServer } from "../common/auth/callback-server.js";
 import { Services } from "../../server/runtime/register-common-services.js";
 import { acquireDataOwner } from "./data-owner.js";
-import { NodeHttpService } from "./http-service.js";
+import type { NodeHttpService } from "./http-service.js";
 
 const dataOwner = serviceId<ReturnType<typeof acquireDataOwner>>("node.data-owner");
 

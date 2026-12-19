@@ -264,7 +264,7 @@ async function inspectPrivateCredentials(
     return { targets: [], pendingWithoutCipher: false };
   }
   const db = new Database(mainDbPath, { readonly: true, nativeBinding });
-  let rows: PolyQuotaCredentialRow[] = [];
+  let rows: PolyQuotaCredentialRow[];
   try {
     if (!hasTable(db, "credentials")) {
       return { targets: [], pendingWithoutCipher: false };

@@ -235,7 +235,7 @@ void app.whenReady().then(async () => {
       error instanceof Error ? error.stack : "unknown",
     );
     window?.destroy();
-    adapter!?.abortRequests();
+    adapter?.abortRequests();
     await runtime?.stop();
     await isolated?.stop();
     app.exit(1);

@@ -1,3 +1,4 @@
+import { hasC0Control } from "../common/validation/control-characters.js";
 import {
   apiOperation,
   parseHttpBaseUrl,
@@ -90,7 +91,7 @@ function label(value: unknown, key: string): string {
     typeof value !== "string" ||
     !value.trim() ||
     value.length > 128 ||
-    /[\x00-\x1f]/.test(value)
+    hasC0Control(value)
   )
     return fail(key);
   return value.trim();
@@ -128,7 +129,7 @@ export function parseProviderDraft(
   );
   if (
     v.icon != null &&
-    (typeof v.icon !== "string" || v.icon.length > 2048 || /[\x00-\x1f]/.test(v.icon))
+    (typeof v.icon !== "string" || v.icon.length > 2048 || hasC0Control(v.icon))
   )
     return fail("icon");
   if (!Array.isArray(v.offerings) || !v.offerings.length || v.offerings.length > 64)

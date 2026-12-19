@@ -1,3 +1,4 @@
+import { hasC0Control } from "@astra-conductor/contract/common";
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -38,7 +39,7 @@ function rememberedPath(value: unknown): value is string {
     value.length <= 4096 &&
     path.isAbsolute(value) &&
     vaultPathPattern.test(value) &&
-    !/[\x00-\x1f]/.test(value)
+    !hasC0Control(value)
   );
 }
 

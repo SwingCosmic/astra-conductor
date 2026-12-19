@@ -3,7 +3,7 @@ import {
   type AppearancePreference,
   type IAppearanceService,
 } from "@astra-conductor/contract/common";
-import { ServiceClientBase } from "../service-client-base.js";
+import type { ServiceClientBase } from "../service-client-base.js";
 import { defineServiceSlice } from "../mixin.js";
 
 export const withAppearance = defineServiceSlice(

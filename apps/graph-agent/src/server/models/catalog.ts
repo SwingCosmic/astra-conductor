@@ -34,7 +34,7 @@ import {
   available,
   identity,
 } from "./support.js";
-import { ModelBindings, type ModelServiceOptions } from "./bindings.js";
+import type { ModelBindings, ModelServiceOptions } from "./bindings.js";
 export class ModelCatalog {
   constructor(
     private readonly options: Pick<

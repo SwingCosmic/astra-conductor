@@ -32,8 +32,8 @@ import {
   resolveEndpointSupport,
   identity,
 } from "./support.js";
-import { ModelBindings, type ModelServiceOptions } from "./bindings.js";
-import { ModelCatalog } from "./catalog.js";
+import type { ModelBindings, ModelServiceOptions } from "./bindings.js";
+import type { ModelCatalog } from "./catalog.js";
 export class ModelViews {
   constructor(
     private readonly options: Pick<ModelServiceOptions, "repository" | "visibilityRef">,

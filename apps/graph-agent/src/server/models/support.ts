@@ -9,7 +9,7 @@ import {
 } from "@astra-conductor/contract/graph-agent";
 import {
   AppError,
-  resolveCatalogDiscoveryMode,
+  type resolveCatalogDiscoveryMode,
   type Account,
 } from "@astra-conductor/core/internal";
 import {
@@ -18,8 +18,8 @@ import {
 } from "./aggregation.js";
 import { matchPreset } from "./pack.js";
 import {
-  GraphModelRepository,
   isLayerEmpty,
+  type GraphModelRepository,
   type ConfigRow,
   type StoredAccountCatalog,
   type StoredCatalogModel,

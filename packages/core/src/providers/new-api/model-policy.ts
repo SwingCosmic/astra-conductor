@@ -218,7 +218,7 @@ export const newApiModelPolicy: ProviderOfferingModelPolicy = {
   },
 
   transformRequestPlan(plan, { protocol, route, catalogModels }) {
-    let next =
+    const next =
       protocol === "openai-chat"
         ? {
             ...plan,

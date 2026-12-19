@@ -19,7 +19,7 @@ vi.mock("../../../src/host/windows/release-provenance.js", () => ({
 it("discovers each new compatible version, checks again with a warm cache, and reinstalls offline", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "broker-discovery-"));
   const directory = path.join(root, "manual");
-  let published = ["1.10.0-beta.1", "1.9.0", "5.0.0"];
+  const published = ["1.10.0-beta.1", "1.9.0", "5.0.0"];
   let tampered = false;
   const archives: string[] = [];
   const fetcher: typeof fetch = async input => {

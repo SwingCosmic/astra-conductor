@@ -1,3 +1,4 @@
+import { hasC0Control, hasAsciiControl } from "./control-characters.js";
 import type { AppearanceColorMode, AppearancePreference } from "../dto/appearance.js";
 import type { PublicProviderDescriptor, StartAuthRequest } from "../dto/auth.js";
 import {
@@ -136,7 +137,7 @@ export function parseSetAccountEnabledRequest(value: unknown): {
 export function parseAccountDisplayName(value: unknown): string {
   const text = string(value, "displayName");
   const trimmed = text.trim();
-  if (trimmed.length > 128 || /[\x00-\x1f\x7f]/.test(trimmed)) return fail("displayName");
+  if (trimmed.length > 128 || hasAsciiControl(trimmed)) return fail("displayName");
   return trimmed;
 }
 
@@ -205,7 +206,7 @@ export function parseCredentialExportRequest(value: unknown): { vaultDirectory: 
   if (
     !/^(?:[a-zA-Z]:[\\/]|\\\\[^\\]+\\[^\\]+)/.test(vaultDirectory) ||
     vaultDirectory.length > 4096 ||
-    /[\x00-\x1f]/.test(vaultDirectory)
+    hasC0Control(vaultDirectory)
   )
     return fail("credentialExport.vaultDirectory");
   return { vaultDirectory };

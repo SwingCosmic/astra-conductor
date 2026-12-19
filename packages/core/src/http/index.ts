@@ -12,6 +12,7 @@ export {
 import { bodyLimit } from "hono/body-limit";
 import { BrokerError } from "@astra-conductor/credentials";
 import {
+  hasC0Control,
   ContractValidationError,
   parseAccountDisplayName,
   parseAccountId,
@@ -222,7 +223,8 @@ export function createProviderRoutes(
       typeof request.expectedRecordRevision !== "string" ||
       !request.expectedRecordRevision ||
       request.expectedRecordRevision.length > 128 ||
-      /[\s\x00-\x1f]/.test(request.expectedRecordRevision)
+      /\s/.test(request.expectedRecordRevision) ||
+      hasC0Control(request.expectedRecordRevision)
     )
       invalid();
     return service.deleteAccount(id, request.expectedRecordRevision);

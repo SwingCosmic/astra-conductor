@@ -5,7 +5,7 @@ import {
 } from "@astra-conductor/contract/polyquota";
 import {
   defineServiceSlice,
-  ServiceClientBase,
+  type ServiceClientBase,
 } from "@astra-conductor/shared-ui/services";
 export const withSnapshot = defineServiceSlice(
   ["getSnapshot", "subscribe"],

@@ -25,8 +25,8 @@ import {
   resolveEndpointSupport,
   readModelRows,
 } from "../models/support.js";
-import { ModelBindings, type ModelServiceOptions } from "../models/bindings.js";
-import { ModelCatalog } from "../models/catalog.js";
+import type { ModelBindings, ModelServiceOptions } from "../models/bindings.js";
+import type { ModelCatalog } from "../models/catalog.js";
 export class ChatCandidates {
   constructor(
     private readonly options: Pick<

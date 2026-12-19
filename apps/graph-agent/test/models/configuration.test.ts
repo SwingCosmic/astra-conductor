@@ -583,7 +583,7 @@ describe("v6 unified model storage and split list/detail APIs", () => {
     ).value;
     expect((await readDetail()).overriddenProtocols).toEqual([]);
 
-    snap = (
+    expect(
       await (
         await graph.command(prefix + "draft/save", {
           selection: sel,
@@ -597,8 +597,8 @@ describe("v6 unified model storage and split list/detail APIs", () => {
           priceChanges: [],
           parameterChanges: [{ field: "maxOutputTokens", operation: "clear" }],
         })
-      ).json()
-    ).value;
+      ).json(),
+    ).toMatchObject({ ok: true });
 
     const probe = new GraphBusinessDatabase(directory);
     try {
@@ -649,10 +649,10 @@ describe("v6 unified model storage and split list/detail APIs", () => {
     ).value as PublicConnection;
     const oldBinding = conn.routes[0].bindingRevision;
 
-    let snap = (await (await graph.app.request(prefix + "snapshot")).json())
+    const snap = (await (await graph.app.request(prefix + "snapshot")).json())
       .value as GraphModelSnapshot;
     // Register manual model without expectedBindingRevision and with custom endpointSelection
-    snap = (
+    expect(
       await (
         await graph.command(prefix + "entries/edit", {
           selection: {
@@ -668,8 +668,8 @@ describe("v6 unified model storage and split list/detail APIs", () => {
             modelType: "text-llm",
           },
         })
-      ).json()
-    ).value;
+      ).json(),
+    ).toMatchObject({ ok: true });
 
     // Rotate API key -> bindingRevision changes
     const rotatedRes = await graph.command(

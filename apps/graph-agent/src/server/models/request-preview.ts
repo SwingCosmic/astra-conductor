@@ -11,10 +11,10 @@ import { settingsConflict } from "./repository.js";
 import { extractEntryFacts, validateParameters } from "./resolution.js";
 
 import { available } from "./support.js";
-import { ModelBindings, type ModelServiceOptions } from "./bindings.js";
-import { ModelCatalog } from "./catalog.js";
-import { ModelViews } from "./views.js";
-import { ModelDrafts } from "./drafts.js";
+import type { ModelBindings, ModelServiceOptions } from "./bindings.js";
+import type { ModelCatalog } from "./catalog.js";
+import type { ModelViews } from "./views.js";
+import type { ModelDrafts } from "./drafts.js";
 export class ModelRequestPreviewService {
   constructor(
     private readonly options: Pick<

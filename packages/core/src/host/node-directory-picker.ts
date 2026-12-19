@@ -1,3 +1,4 @@
+import { hasC0Control } from "@astra-conductor/contract/common";
 import { execFile, type ExecFileOptionsWithBufferEncoding } from "node:child_process";
 import { win32 } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,11 +35,7 @@ export function createNodeDirectoryPicker(run?: RunPicker): DirectoryPicker {
       if (!stdout.length) return null;
       // The helper writes the Shell's UTF-16 path verbatim (no BOM or line terminator).
       const directory = stdout.toString("utf16le");
-      if (
-        stdout.length % 2 ||
-        !win32.isAbsolute(directory) ||
-        /[\x00-\x1f]/.test(directory)
-      )
+      if (stdout.length % 2 || !win32.isAbsolute(directory) || hasC0Control(directory))
         throw new Error("Invalid directory-picker output");
       return directory;
     } catch (cause) {

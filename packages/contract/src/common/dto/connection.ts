@@ -1,3 +1,4 @@
+import { hasC0Control, hasAsciiControl } from "../validation/control-characters.js";
 import {
   parseModelExtensionBody,
   parseModelRequestRule,
@@ -165,7 +166,8 @@ export function parseHttpBaseUrl(value: unknown, field: string): string {
     typeof value !== "string" ||
     !value ||
     value.length > 2048 ||
-    /[\s\\?#\x00-\x1f]/.test(value) ||
+    /[\s\\?#]/.test(value) ||
+    hasC0Control(value) ||
     !/^https?:\/\//i.test(value)
   )
     return fail(field);
@@ -304,7 +306,7 @@ export function parseConnectionRequest(
     typeof r.displayName !== "string" ||
     !r.displayName.trim() ||
     r.displayName.length > 128 ||
-    /[\x00-\x1f]/.test(r.displayName)
+    hasC0Control(r.displayName)
   )
     return fail("displayName");
   const scoped = r.providerId !== undefined || r.offeringId !== undefined;
@@ -351,7 +353,7 @@ export function parseConnectionRequest(
       (typeof identifier !== "string" ||
         !identifier.trim() ||
         identifier.length > 256 ||
-        /[\x00-\x1f\x7f]/.test(identifier))
+        hasAsciiControl(identifier))
     )
       return fail("accountIdentifier");
     return {

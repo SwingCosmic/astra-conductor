@@ -9,9 +9,9 @@ import { getRefreshLeadMs } from "../src/vendor/omniroute/open-sse/services/toke
 import { refreshCodexToken } from "../src/vendor/omniroute/open-sse/services/tokenRefresh/providers/codex.ts";
 import { getCodexUsage } from "../src/vendor/omniroute/open-sse/services/usage/codex.ts";
 import {
-  CodexDeviceFlowError,
   requestUserCode,
   runCodexDeviceFlow,
+  type CodexDeviceFlowError,
 } from "../src/vendor/omniroute/src/lib/oauth/codexDeviceFlow.ts";
 import { CODEX_CONFIG } from "../src/vendor/omniroute/src/lib/oauth/constants/oauth.ts";
 import { codex } from "../src/vendor/omniroute/src/lib/oauth/providers/codex.ts";

@@ -30,17 +30,20 @@ export function acquireDataOwner(directory: string): {
       throw new Error("Data directory ownership cannot be verified");
     }
     if (!Number.isInteger(owner.pid) || owner.pid <= 0)
-      throw new Error("Invalid data directory owner");
+      throw new Error("Invalid data directory owner", { cause: error });
     try {
       process.kill(owner.pid, 0);
     } catch (failure) {
       if ((failure as NodeJS.ErrnoException).code !== "ESRCH")
-        throw new Error("Data directory is already owned");
+        throw new Error("Data directory is already owned", { cause: failure });
       throw new Error(
         "Data owner process no longer exists; verify and remove the stale .runtime-owner.json lock before restarting",
+        { cause: failure },
       );
     }
-    throw new Error("Data directory is already owned by another runtime");
+    throw new Error("Data directory is already owned by another runtime", {
+      cause: error,
+    });
   }
   try {
     writeFileSync(descriptor, JSON.stringify({ pid: process.pid, token }));

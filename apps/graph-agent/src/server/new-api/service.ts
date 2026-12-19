@@ -1,3 +1,4 @@
+import { hasAsciiControl } from "@astra-conductor/contract/common";
 import type {
   NewApiAccountRequest,
   NewApiOfferingRequest,
@@ -108,7 +109,7 @@ function keyPage(
     if (
       typeof value !== "string" ||
       value.length > 128 ||
-      /[\x00-\x1f\x7f]/.test(value) ||
+      hasAsciiControl(value) ||
       /(?:sk-|nap_)[a-z\d_-]+/i.test(value) ||
       secrets.some(key => key && value.includes(key)) ||
       (typeof fieldKey === "string" && fieldKey && value.includes(fieldKey))

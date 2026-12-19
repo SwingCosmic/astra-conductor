@@ -360,6 +360,7 @@ function deleteAccount(a: PublicAccount) {
   if (
     !revision ||
     !ctx.value ||
+    // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
     !window.confirm("删除账号 " + a.displayName + " 及其关联凭据？")
   )
     return;

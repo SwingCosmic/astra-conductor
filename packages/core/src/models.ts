@@ -75,7 +75,7 @@ export const credentialSecretKeys = [
 
 export type CredentialSecretKey = (typeof credentialSecretKeys)[number];
 
-export interface CredentialSecrets extends Partial<Record<CredentialSecretKey, string>> {}
+export type CredentialSecrets = Partial<Record<CredentialSecretKey, string>>;
 
 export interface CredentialEnvelope {
   version: 1;

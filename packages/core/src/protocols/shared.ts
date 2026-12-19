@@ -1,3 +1,4 @@
+import { hasAsciiControl } from "@astra-conductor/contract/common";
 import { isDeepStrictEqual } from "node:util";
 import type {
   JsonValue,
@@ -287,7 +288,7 @@ export function catalogLabel(value: unknown): string | undefined {
   return typeof value === "string" &&
     value.trim() &&
     value.length <= 512 &&
-    !/[\x00-\x1f\x7f]/.test(value)
+    !hasAsciiControl(value)
     ? value
     : undefined;
 }

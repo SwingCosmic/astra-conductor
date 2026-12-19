@@ -1,3 +1,4 @@
+import { hasAsciiControl } from "../validation/control-characters.js";
 import { exact, fail, object } from "../validation/request.js";
 import type { JsonValue } from "./model.js";
 
@@ -82,7 +83,8 @@ function identifier(value: unknown): string {
     typeof value !== "string" ||
     !value.trim() ||
     value.length > 512 ||
-    /[\x00-\x1f\x7f{}]/.test(value) ||
+    /[{}]/.test(value) ||
+    hasAsciiControl(value) ||
     ["constructor", "prototype", "__proto__"].includes(value)
   )
     return fail("requestRule.model");

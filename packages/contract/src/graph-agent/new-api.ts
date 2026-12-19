@@ -1,3 +1,4 @@
+import { hasAsciiControl } from "../common/validation/control-characters.js";
 import {
   apiOperation,
   type CommandContext,
@@ -169,7 +170,7 @@ export const newApiOperations = {
           typeof row.displayName !== "string" ||
           !row.displayName.trim() ||
           row.displayName.length > 128 ||
-          /[\x00-\x1f\x7f]/.test(row.displayName) ||
+          hasAsciiControl(row.displayName) ||
           row.displayName.includes(token)
         )
           return fail("displayName");

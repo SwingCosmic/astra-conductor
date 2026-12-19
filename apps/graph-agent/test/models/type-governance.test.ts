@@ -581,7 +581,7 @@ describe("model type governance phase 1", () => {
     expect(write).toMatchObject({ ok: false });
     expect(write.error.fields[0].path).toBe("operations");
     // 在全部账号范围重置并保存：所有层的覆盖一起删除，型号回到按证据判定，空行自动清理。
-    snap = await run("draft/save", {
+    await run("draft/save", {
       ...bound,
       expectedSettingsRevision: snap.settingsRevision,
       scope: "offering",
@@ -658,7 +658,7 @@ describe("model type governance phase 1", () => {
       effectiveProtocols: [],
     });
     // 草稿命令确认的类型记为用户覆盖。
-    snap = await run("draft/save", {
+    await run("draft/save", {
       ...bound,
       expectedSettingsRevision: snap.settingsRevision,
       scope: "offering",

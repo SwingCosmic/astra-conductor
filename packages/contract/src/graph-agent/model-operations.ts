@@ -1,3 +1,4 @@
+import { hasAsciiControl } from "../common/validation/control-characters.js";
 import {
   apiOperation,
   resolveEndpointProtocol,
@@ -59,7 +60,7 @@ function label(value: unknown, path: string, max = 256): string {
     typeof value !== "string" ||
     !value.trim() ||
     value.length > max ||
-    /[\x00-\x1f\x7f]/.test(value)
+    hasAsciiControl(value)
   )
     return fail(path);
   return value;
@@ -405,7 +406,7 @@ function parseModelType(value: unknown, path: string): ModelType {
 }
 function optionalFamily(value: unknown): string | null {
   if (value === null) return null;
-  if (typeof value !== "string" || /[\x00-\x1f\x7f]/.test(value)) return fail("family");
+  if (typeof value !== "string" || hasAsciiControl(value)) return fail("family");
   const trimmed = value.trim();
   if (!trimmed) return null;
   if (trimmed.length > 64) return fail("family");
@@ -667,7 +668,7 @@ const listModelsOperation = {
       if (
         typeof row.search !== "string" ||
         row.search.length > 256 ||
-        /[\x00-\x1f\x7f]/.test(row.search)
+        hasAsciiControl(row.search)
       )
         fail("search");
       search = row.search;

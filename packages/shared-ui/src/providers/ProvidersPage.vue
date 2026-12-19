@@ -173,6 +173,7 @@ function remove(provider: ProviderPresentation, account: PublicAccount): void {
   const expectedRecordRevision = connectionOf(account)?.recordRevision;
   if (!baseline || !expectedRecordRevision) return;
   const label = accountDisplay(provider, account).primary;
+  // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
   if (!window.confirm(`删除 ${label}？本端账号与关联凭据将一并删除。`)) return;
   void runAccountAction(account.id, "delete", async () => {
     unwrap(

@@ -13,7 +13,7 @@ import {
   preserveCustomDisplayName,
   sharedCredentialContentType,
   subscriptionCredentialContentType,
-  SwitchingCredentialService,
+  type SwitchingCredentialService,
   type StoragePort,
   type FileService,
   type StartOAuthCallbackServer,

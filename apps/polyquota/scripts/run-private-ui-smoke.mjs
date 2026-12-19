@@ -7,6 +7,8 @@ import { build } from "esbuild";
 import electron from "electron";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const temporary = await mkdtemp(path.join(tmpdir(), "polyquota-private-ui-"));
+if (path.dirname(temporary) !== path.resolve(tmpdir()))
+  throw new Error("Unexpected temporary path");
 const bundle = path.join(root, "dist/private-ui-smoke.mjs");
 try {
   await build({
@@ -37,7 +39,5 @@ try {
   }
 } finally {
   await rm(bundle, { force: true });
-  if (!path.resolve(temporary).startsWith(path.resolve(tmpdir()) + path.sep))
-    throw new Error("Unexpected temporary path");
   await rm(temporary, { recursive: true, force: true });
 }

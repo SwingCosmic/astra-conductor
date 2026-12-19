@@ -4,7 +4,7 @@ import {
 } from "@astra-conductor/contract/polyquota";
 import {
   defineServiceSlice,
-  ServiceClientBase,
+  type ServiceClientBase,
 } from "@astra-conductor/shared-ui/services";
 export const withUsage = defineServiceSlice(
   ["refreshAccount", "refreshAll", "redeemResetCredit", "getUsagePlanDetail"],
