@@ -371,7 +371,7 @@ interface ModelRequestPreview {
 
 - **候选读取**：`GET /api/v1/graph-agent/models/chat-candidates` 直接从各可见账号已保存的聚合目录与有效手工登记读取可执行文本端点，不自动发起远端目录刷新。
 - **准备与上下文初始化**：`POST /api/v1/graph-agent/chat/prepare` 接收当前上下文、`selection`、绑定/配置修订及可选临时思考覆写 `thinking`（以及可选 `previewOnly`），服务端按 `Admit → Compose → Prepare` 组合权威 Chat 模式提示词与宿主环境快照、编译原生请求体模板，非预览模式下签发短生命周期、单次消费的 `prepareId`。
-- **单状态头原生透明代理**：聊天代理路径位于 `/api/v1/graph-agent/proxy/openai/v1/chat/completions`、`/proxy/openai/v1/responses` 与 `/proxy/anthropic/v1/messages`，仅携带唯一本地控制头 `X-GraphAgent-Prepare-Id` 与纯原生协议请求体，出站前剥离该控制头并透传原生 JSON 或 SSE（本轮不做旁路 `usage` 解析或费用结算）。目录代理 `GET /models` 继续按协议族携带账号与族绑定修订。[原生协议透明代理](./native-proxy.md)
+- **单状态头原生透明代理**：聊天代理路径位于 `/api/v1/graph-agent/proxy/openai/v1/chat/completions`、`/proxy/openai/v1/responses`、`/proxy/anthropic/v1/messages` 与 `/proxy/gemini/v1beta/models/<model>:<action>`，仅携带唯一本地控制头 `X-GraphAgent-Prepare-Id` 与纯原生协议请求体，出站前剥离该控制头并透传原生 JSON 或 SSE（本轮不做旁路 `usage` 解析或费用结算）。Gemini 在路径中命名模型并以动作选择流式，`NativeChatRequest` 用 `model` 与 `stream` 给出这两项，请求体不含 `model` 与 `stream`。目录代理 `GET /models` 继续按协议族携带账号与族绑定修订。[原生协议透明代理](./native-proxy.md)
 - **单轮 JSON 兼容入口**：`POST /api/v1/graph-agent/chat` 接收当前上下文、`selection`、绑定和配置修订、可选 `thinking` 及 `prompt`，走同一套 Chat 上下文与准备管线并返回 `{ text }`，问题和回答均不写入业务库。[聊天契约](../../../packages/contract/src/graph-agent/chat.ts)
 
 ## 5. 校验、错误与并发写入

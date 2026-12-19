@@ -202,4 +202,95 @@ describe("native test chat replies", () => {
     ctrl.abort();
     await expect(cancel).rejects.toThrow();
   });
+  it("reads Gemini thought summaries and answer parts from SSE chunks and whole JSON", async () => {
+    const chunk = (parts: unknown[], finishReason?: string) => ({
+      candidates: [
+        {
+          content: { parts, role: "model" },
+          index: 0,
+          ...(finishReason ? { finishReason } : {}),
+        },
+      ],
+    });
+    // Each data event carries only the new parts; signatures never reach the segments.
+    const b = bubble();
+    expect(
+      await readNativeReply(
+        "gemini-generate-content",
+        stream(
+          {
+            candidates: [
+              {
+                content: { parts: [{ text: "先想", thought: true, thoughtSignature: "opaque" }] },
+                index: 0,
+              },
+            ],
+          },
+          chunk([{ text: "一下", thought: true }]),
+          chunk([{ text: "**答案**" }]),
+          chunk([{ text: "！" }], "STOP"),
+        ),
+        { thinkingEnabled: true, mode: "summary" },
+        b.receive,
+        signal,
+      ),
+    ).toEqual({ notice: "" });
+    expect(b.segments).toMatchObject([
+      { type: "ai-activity", data: { text: "先想一下", state: "completed" } },
+      { type: "stream", data: { markdown: "**答案**！", isFinished: true } },
+    ]);
+    expect(JSON.stringify(b.segments)).not.toContain("opaque");
+
+    // Gemini reports UPPER_SNAKE finish reasons and prompt blocks.
+    for (const [event, display, notice] of [
+      [chunk([{ text: "截断" }], "MAX_TOKENS"), full, "已达到输出长度上限"],
+      [{ promptFeedback: { blockReason: "SAFETY" } }, full, "模型服务过滤或拒绝了本次回答"],
+    ] as const) {
+      const target = bubble();
+      expect(
+        await readNativeReply(
+          "gemini-generate-content",
+          stream(event),
+          display,
+          target.receive,
+          signal,
+        ),
+      ).toEqual({ notice });
+    }
+    // A stream that ends before a finish reason is an interruption.
+    await expect(
+      readNativeReply(
+        "gemini-generate-content",
+        stream(chunk([{ text: "未完" }])),
+        full,
+        bubble().receive,
+        signal,
+      ),
+    ).rejects.toThrow("意外中断");
+
+    const json = bubble();
+    expect(
+      await readNativeReply(
+        "gemini-generate-content",
+        Response.json(chunk([{ text: "摘要", thought: true }, { text: "结果" }], "STOP")),
+        { ...full, mode: "summary" },
+        json.receive,
+        signal,
+      ),
+    ).toEqual({ notice: "" });
+    expect(json.segments).toMatchObject([
+      { data: { text: "摘要", state: "completed" } },
+      { data: { markdown: "结果", isFinished: true } },
+    ]);
+    // Thinking turned off updates only the answer.
+    const off = bubble();
+    await readNativeReply(
+      "gemini-generate-content",
+      Response.json(chunk([{ text: "隐藏", thought: true }, { text: "可见" }], "STOP")),
+      { thinkingEnabled: false, mode: "none" },
+      off.receive,
+      signal,
+    );
+    expect(off.segments).toMatchObject([{ data: { markdown: "可见", isFinished: true } }]);
+  });
 });

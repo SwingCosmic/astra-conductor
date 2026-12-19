@@ -1,6 +1,6 @@
 # 正式 Chat 模式升级与输入区选型设计
 
-状态：阶段 1–3 已实施交付（阶段 4 Gemini GenerateContent 待后续独立实施）。需求日期：2026-12-12（2026-12-15 升级为正式 Chat 模式）。本文定义将原单轮试聊升级为正式 `Chat` 模式入口、移除全局测试绑定、在输入区域直接选择模型/端点与思考强度，以及对齐正式聊天请求管线顺序的技术方案。任务分解与验收清单见[实施计划](./implementation-plan.md)。
+状态：四个阶段均已实施交付（阶段 4 Gemini GenerateContent 已于 2026-12-19 接入）。需求日期：2026-12-12（2026-12-15 升级为正式 Chat 模式）。本文定义将原单轮试聊升级为正式 `Chat` 模式入口、移除全局测试绑定、在输入区域直接选择模型/端点与思考强度，以及对齐正式聊天请求管线顺序的技术方案。任务分解与验收清单见[实施计划](./implementation-plan.md)。
 
 适用于 GraphAgent Web 与 Electron。可调用模型来自[模型目录适配](../../common/core/provider/model-catalog-adaptation/design.md)已交付的账号级聚合目录、手工登记和 `executableEndpoints`；目录解析、端点选择存储与模型配置界面仍由该专项维护。
 
@@ -21,7 +21,7 @@
 | Chat 模式提示词与宿主环境快照 | **本轮交付** | 由服务端生成，按协议原生槽位注入，显式声明当前无工具边界 |
 | 输入区跨账号选模型/端点与临时思考强度 | **本轮交付** | 替代全局测试绑定，经 `prepare` 固定上下文后以 `prepareId` 调用代理 |
 | OpenAI Chat / Responses / Anthropic Messages 原生代理与流式渲染 | **本轮交付** | 各自走原生透明代理，仅解析正文、公开思考与结束原因，复用 OmniChat 0.4.5 与 `ActivityPanel` |
-| Gemini GenerateContent 文本端点 | **本轮最后独立阶段** | 额外协议支持，不阻塞前面阶段的 Chat 模式与绑定退役交付 |
+| Gemini GenerateContent 文本端点 | **已交付（最后独立阶段）** | 额外协议支持，不阻塞前面阶段的 Chat 模式与绑定退役交付；模型名在路径、以动作选择流式，登记后自动进入 Chat 候选 |
 | 费用结算、延迟回执、上下文/Token 统计 | **留待后续阶段** | 本轮代理与页面不做旁路 usage 观察、Token 统计与费用估算/实扣，保持请求响应简单 |
 | 会话历史、消息与会话持久化、附件、`agentTempDir`、联网工具、Agent Loop 与 ToolCall | **留待后续阶段** | 本轮为单轮无历史纯文本交互，不新增会话或消息业务表 |
 
@@ -137,7 +137,7 @@ flowchart LR
 1. `modelType === "text-llm"` 且调用组合支持文本输入与文本回答；`modelType` 为空或含 `catalogAnomaly` 的模型排除。
 2. 端点属于模型的 `executableEndpoints`，且 `supportedModelTypes` 包含 `text-llm`。
 3. 账号可见、启用、有权访问且当前端点绑定有效。
-4. 端点协议已登记在 `nativeChatPaths`（当前为 `openai-chat`、`openai-responses`、`anthropic-messages`；`gemini-generate-content` 留待最后独立阶段接入后自动进入候选）。
+4. 端点协议已登记在 `nativeChatPaths`（`openai-chat`、`openai-responses`、`anthropic-messages` 与 `gemini-generate-content`）。
 
 ### 4.3 输入区选型、草稿与回答状态规则
 
@@ -211,19 +211,19 @@ sequenceDiagram
    - `openai-chat`：`messages` 首条 `{ role: "system", content: <chatSystemPrompt> }`
    - `openai-responses`：顶层 `instructions: <chatSystemPrompt>`（自然满足 Codex Responses 的 `requiredNonEmptyStrings: ["instructions"]` 约束，取代旧测试占位文案）
    - `anthropic-messages`：顶层 `system: <chatSystemPrompt>`
-   - （后续额外协议阶段）`gemini-generate-content`：顶层 `systemInstruction: { parts: [{ text: <chatSystemPrompt> }] }`
+   - `gemini-generate-content`：顶层 `systemInstruction: { parts: [{ text: <chatSystemPrompt> }] }`
 3. **4 步编译与上下文状态登记**：经由既有 4 步管道（`buildBaseRequestPlan → transformRequestPlan → encodeProtocolDraft → transformProtocolRequest → applyUserExtensions`）输出原生请求体模板。
    - 当 `previewOnly !== true` 时，服务端在内存中登记短生命周期、单次消费的上下文状态对象并返回不透明 UUID `prepareId`，其内部绑定固定后的 `instanceId`、`contextId`、`selection`、`account`、`bindingRevision`、`RequestPlan`、有效参数与实时检查函数 `check()`；带短 TTL（默认 5 分钟），后端切换或服务停止时统一清空。
    - 当 `previewOnly === true` 时仅返回脱敏预览结果，不登记 `prepareId`。模型配置页的 `previewRequest` 继续服务配置页草稿预览，职责与 Chat 准备解耦。
 
 ### 5.3 Stream：单状态 ID 透明代理与轻量原生目标值还原
 
-原生透明代理继续按协议族划分固定路径（`/api/v1/graph-agent/proxy/openai/v1/chat/completions`、`/proxy/openai/v1/responses`、`/proxy/anthropic/v1/messages`）。聊天请求体保持各协议 100% 原生 JSON，**除唯一本地控制头 `X-GraphAgent-Prepare-Id` 外，不再传递任何 `Provider-Id` / `Account-Id` / `Model-Id` / `Settings-Revision` / `Binding-Revision` / `Effort` 等额外内部状态头**（`X-GraphAgent-Prepare-Id` 在出站前剥离）：
+原生透明代理继续按协议族划分固定路径（`/api/v1/graph-agent/proxy/openai/v1/chat/completions`、`/proxy/openai/v1/responses`、`/proxy/anthropic/v1/messages`、`/proxy/gemini/v1beta/models/<model>:<action>`）。聊天请求体保持各协议 100% 原生 JSON，**除唯一本地控制头 `X-GraphAgent-Prepare-Id` 外，不再传递任何 `Provider-Id` / `Account-Id` / `Model-Id` / `Settings-Revision` / `Binding-Revision` / `Effort` 等额外内部状态头**（`X-GraphAgent-Prepare-Id` 在出站前剥离）：
 
 | 机制 | 行为规则 |
 | --- | --- |
 | 唯一上下文状态头 | 仅读取 `X-GraphAgent-Prepare-Id`，在服务端查找对应已初始化上下文并标记消费（防重放）。若状态不存在、已过期、已消费、服务已重启、当前后端 `contextId` 已切换，或 URL 所属协议与上下文 `protocol` 不一致，立即在读取凭据前拒绝。 |
-| 原生格式与轻量还原转换 | `model`、`reasoning_effort` / `reasoning.effort` / `output_config.effort`、`thinking` 等全部按对应协议原生字段出现在请求体中。代理层依据已初始化的上下文状态（`RequestPlan`、路由规则与供应商策略）对原生请求体做轻量的目标值还原与一致性校验：按协议原生字段核对或还原解析后的目标 `upstreamModelId`、有效思考字段与模板消费规则，再执行 `validateNativeBody` 校验全部必填与禁用约束，全程不跨协议翻译。 |
+| 原生格式与轻量还原转换 | `model`、`reasoning_effort` / `reasoning.effort` / `output_config.effort`、`generationConfig.thinkingConfig.thinkingLevel`、`thinking` 等全部按对应协议原生字段出现（Gemini 的型号在 URL 路径段中）。代理层依据已初始化的上下文状态（`RequestPlan`、路由规则与供应商策略）对原生请求做轻量的目标值还原与一致性校验：按协议原生位置核对或还原解析后的目标 `upstreamModelId`、有效思考字段与模板消费规则，再执行 `validateNativeBody` 校验全部必填与禁用约束，全程不跨协议翻译。 |
 | 实时授权核验与出站 | 校验通过后执行上下文的实时 `check()`（核验账号仍可见/启用/有权访问且该端点绑定修订未失效），随后仅读取一次凭据注入认证头并转发至上游。 |
 | 兼容单轮 JSON 入口 | `POST /api/v1/graph-agent/chat` 同步改为按请求携带的 `selection` 与可选思考参数走同一套 Admit → Compose → Prepare 管线。 |
 
@@ -236,9 +236,16 @@ sequenceDiagram
 
 ### 6.1 Gemini GenerateContent（最后独立阶段）
 
-`gemini-generate-content` 作为本轮最后的额外协议支持阶段交付，不阻塞正式 Chat 模式与全局测试绑定退役：
-- 与 OpenAI/Anthropic 将 `model` 放在 JSON body 不同，Gemini 原生路径将模型名放在 URL（`models/{model}:generateContent` 与 `models/{model}:streamGenerateContent?alt=sse`）。
-- 接入时在原生透明代理下按 Gemini 原生路径注册（`/api/v1/graph-agent/proxy/gemini/v1beta/models/:modelAction` 或等效固定前缀解析），仍走 Gemini 原生 JSON/SSE 透传（不经跨协议翻译），并补齐 `native-chat-reply.ts` 的 Gemini 文本与 `thought` 块解析及 `systemInstruction` 注入，登记进入 `nativeChatPaths` 后自动出现在 Chat 候选中。
+`gemini-generate-content` 在最后独立阶段接入，与另外三种协议共用同一套 Admit → Compose → Prepare → Stream 管线和 `X-GraphAgent-Prepare-Id` 上下文头；登记进 `nativeChatPaths` 后，具备可执行文本端点的模型自动进入 Chat 候选。其余协议把模型放在请求体并用 `stream` 字段选择流式，Gemini 把两者都放在 URL，由此产生以下规则：
+
+| 环节 | 规则 |
+| --- | --- |
+| 本地路径 | `/api/v1/graph-agent/proxy/gemini/v1beta/models/{model}:generateContent`，流式为 `…/{model}:streamGenerateContent?alt=sse`；流式动作必须且只能携带 `alt=sse`，非流式动作不接受查询参数 |
+| 请求体 | Chat 提示词与环境快照写入顶层 `systemInstruction: { parts: [{ text }] }`，用户输入写入 `contents[0].parts[0].text`；请求体不含 `model` 与 `stream`，出现 `stream` 字段时在读凭据前拒绝 |
+| 前端请求 | `NativeChatRequest` 以 `model` 给出准备结果中的 `upstreamModelId`，以 `stream: true` 选择流式动作；`Accept` 随之为 `text/event-stream, application/json` |
+| 代理校验 | 路径中的 `{model}` 只接受本地模型 ID 或 `RequestPlan.upstreamModelId`，上游地址按后者重建并补上 `alt=sse`。思考档位的原生字段是 `generationConfig.thinkingConfig.thinkingLevel`，取值为大写枚举 `MINIMAL` / `LOW` / `MEDIUM` / `HIGH` / `XHIGH`，与本地档位名按大写形式核对与补全 |
+| 响应 | `alt=sse` 下每个 `data:` 事件是一个只含新增部件的 `GenerateContentResponse`；按[原生响应流解析](../design/02_conversation-and-messaging.md#原生响应流解析与-omnichat-呈现)提取 `part.thought === true` 的公开思考摘要与正文，`finishReason` 与 `promptFeedback.blockReason` 给出结束原因 |
+| 上游超时 | Web 宿主用 `isNativeChatPath` 识别模型调用并豁免普通请求的 30 秒超时；该识别同时覆盖 `:generateContent` 与 `:streamGenerateContent` 两种上游路径 |
 
 ### 6.2 待确认事项
 

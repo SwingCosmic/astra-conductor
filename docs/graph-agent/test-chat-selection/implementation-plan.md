@@ -1,6 +1,6 @@
 # 正式 Chat 模式升级与输入区选型实施计划
 
-状态：阶段 1–3 已完成，阶段 4 待实施。设计依据：[正式 Chat 模式升级与输入区选型设计](./design.md)。交互、Chat 提示词、请求管线、数据库迁移与错误语义以设计为准，本文维护阶段顺序、依赖和验收状态。
+状态：四个阶段均已完成。设计依据：[正式 Chat 模式升级与输入区选型设计](./design.md)。交互、Chat 提示词、请求管线、数据库迁移与错误语义以设计为准，本文维护阶段顺序、依赖和验收状态。
 
 ## 总体顺序
 
@@ -95,22 +95,22 @@ flowchart LR
 
 ## 阶段 4：额外协议支持 — Gemini GenerateContent（不阻塞前序阶段）
 
-依赖：阶段 3（独立交付，不影响前序正式 Chat 模式上线）。
+依赖：阶段 3（独立交付，不影响前序正式 Chat 模式上线）。已完成。
 
-设计引用：[Gemini GenerateContent（最后独立阶段）](./design.md#61-gemini-generatecontent最后独立阶段)、[原生协议透明代理](../design/native-proxy.md)。
+设计引用：[Gemini GenerateContent（最后独立阶段）](./design.md#61-gemini-generatecontent最后独立阶段)、[原生协议透明代理](../design/native-proxy.md)、[原生响应流解析](../design/02_conversation-and-messaging.md#原生响应流解析与-omnichat-呈现)。
 
 步骤：
 
 1. 协议编码与 Chat 上下文：在 Core `encodeProtocolDraft` 与 `POST /chat/prepare` 中为 `gemini-generate-content` 补齐 `systemInstruction` 原生槽位编码（承载同一套 Chat 模式提示词与宿主环境快照）。
-2. 原生透明代理入口：在 `packages/contract/src/graph-agent/chat.ts` 与 `apps/graph-agent/src/server/native-proxy/routes.ts` / `native-proxy/transfer.ts` 为 Gemini 原生路径（`models/{model}:generateContent` 与 `:streamGenerateContent?alt=sse`）接入独立原生透明代理与入站校验（仍不引入跨协议翻译），并登记进入 `nativeChatPaths`。
+2. 原生透明代理入口：在 `packages/contract/src/graph-agent/chat.ts` 与 `apps/graph-agent/src/server/native-proxy/routes.ts` / `native-proxy/transfer.ts` 为 Gemini 原生路径（`models/{model}:generateContent` 与 `:streamGenerateContent?alt=sse`）接入独立原生透明代理与入站校验（仍不引入跨协议翻译），并登记进入 `nativeChatPaths`。`NativeChatRequest` 以 `model` 与 `stream` 给出路径中的模型名与动作；`isNativeChatPath` 同时识别两种上游动作，使 Web 宿主对其豁免普通请求超时。
 3. 前端响应流解析：在 `apps/graph-agent/ui/src/services/native-chat-reply.ts` 补齐 Gemini JSON 与 SSE 响应解析（仅提取正文 `parts[].text`、公开思考 `parts[].thought === true` 与 `finishReason` 提示，不做 Token 统计或费用结算），并在对话页发送逻辑接入 Gemini 原生路径与请求体填充。
 4. 测试与文档更新：补充 `chat/mode.test.ts` 与前端解析单测，验证 `gemini-generate-content` 登记后自动进入 Chat 候选并支持流式/JSON 问答；同步更新 `native-proxy.md` 与 `02_conversation-and-messaging.md` 中的已登记原生协议表。
 
 验收：
 
-- [ ] 具备可执行 `gemini-generate-content` 文本端点的模型自动出现在 Chat 候选中，其他三种协议行为不受影响。
-- [ ] Gemini 原生透明代理透传请求与 JSON/SSE 响应，Chat 提示词与环境快照写入原生 `systemInstruction`，公开思考与正文正确渲染。
-- [ ] 全量 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 通过。
+- [x] 具备可执行 `gemini-generate-content` 文本端点的模型自动出现在 Chat 候选中，其他三种协议行为不受影响。
+- [x] Gemini 原生透明代理透传请求与 JSON/SSE 响应，Chat 提示词与环境快照写入原生 `systemInstruction`，公开思考与正文正确渲染。
+- [x] 全量 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 通过。
 
 ## 说明
 

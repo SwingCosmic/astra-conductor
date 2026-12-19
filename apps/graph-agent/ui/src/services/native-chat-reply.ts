@@ -18,18 +18,29 @@ const list = (value: unknown) => (Array.isArray(value) ? value.map(row) : []);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const index = (v: unknown) => (Number.isSafeInteger(v) && Number(v) >= 0 ? Number(v) : 0);
 
+// Gemini reports UPPER_SNAKE reasons; the other protocols use lowercase names.
 function stopNotice(reason: unknown) {
-  switch (reason) {
+  switch (typeof reason === "string" ? reason.toLowerCase() : reason) {
     case "length":
     case "max_tokens":
     case "max_output_tokens":
       return "已达到输出长度上限";
     case "refusal":
     case "content_filter":
+    case "safety":
+    case "recitation":
+    case "language":
+    case "blocklist":
+    case "prohibited_content":
+    case "spii":
+    case "escalation":
       return "模型服务过滤或拒绝了本次回答";
     case "tool_calls":
     case "tool_use":
     case "function_call":
+    case "malformed_function_call":
+    case "unexpected_tool_call":
+    case "too_many_tool_calls":
       return "模型请求调用工具，单轮测试已结束";
     default:
       return "";
@@ -133,6 +144,32 @@ export async function readNativeReply(
     }
     if (type === "message_stop") ended = true;
   }
+  // Every streamed chunk is a GenerateContentResponse carrying only the new parts.
+  function gemini(data: Row) {
+    const candidate = list(data.candidates).find((c) => index(c.index) === 0);
+    // An empty finishReason means the candidate is still generating; a set blockReason
+    // means the prompt was blocked and no candidates are returned.
+    const reasons = [candidate?.finishReason, row(data.promptFeedback).blockReason].filter(
+      (reason) => str(reason),
+    );
+    for (const reason of reasons) notice = stopNotice(reason) || notice;
+    const finished = reasons.length > 0;
+    if (finished) ended = true;
+    list(row(candidate?.content).parts).forEach((item) => {
+      const text = str(item.text);
+      if (!text) return;
+      // Thought parts are the summaries Gemini exposes, shown under the same rule as Anthropic.
+      if (item.thought === true)
+        part(
+          "gemini-thought",
+          "reasoning",
+          display.mode === "summary" || showText ? text : "",
+          false,
+          finished,
+        );
+      else part("gemini-text", "text", text, false, finished);
+    });
+  }
   // Match each terminal snapshot to its own streamed output item and content block.
   const itemIndices = new Map<string, number>();
   const firstReasoningPart = new Map<number, string>();
@@ -206,6 +243,7 @@ export async function readNativeReply(
         if (type === "error" || data.error) throw new Error("模型在生成过程中发生错误");
         if (protocol === "openai-chat") chat(data, false);
         else if (protocol === "openai-responses") responses(type, data);
+        else if (protocol === "gemini-generate-content") gemini(data);
         else anthropic(type, data);
       },
       signal,
@@ -217,7 +255,10 @@ export async function readNativeReply(
     if (protocol === "openai-chat") chat(data, true);
     else if (protocol === "openai-responses")
       responses("response." + str(data.status || "completed"), { response: data });
-    else if (Array.isArray(data.content)) {
+    else if (protocol === "gemini-generate-content") {
+      gemini(data);
+      ended = true;
+    } else if (Array.isArray(data.content)) {
       list(data.content).forEach((block, i) => {
         blockTypes.set(i, block.type);
         anthropicBlock(i, block, true, true);

@@ -169,6 +169,11 @@ export function useChatSession(options: ChatSessionOptions) {
               prepareId: prepared.value.prepareId,
               protocol,
               body: buildNativeChatBody(protocol, prepared.value.body, promptText),
+              // Gemini 在 URL 路径里携带模型与流式动作。
+              ...(protocol === "gemini-generate-content" && {
+                model: prepared.value.upstreamModelId,
+                stream: true,
+              }),
             },
             request.signal,
           );

@@ -40,4 +40,20 @@ describe("buildNativeChatBody", () => {
       messages: [{ role: "user", content: "hi" }],
     });
   });
+
+  it("sends a single user turn to Gemini without a stream field", () => {
+    expect(
+      buildNativeChatBody(
+        "gemini-generate-content",
+        {
+          systemInstruction: { parts: [{ text: "policy" }] },
+          contents: [{ role: "user", parts: [{ text: "Hello from GraphAgent." }] }],
+        },
+        "新问题",
+      ),
+    ).toEqual({
+      systemInstruction: { parts: [{ text: "policy" }] },
+      contents: [{ role: "user", parts: [{ text: "新问题" }] }],
+    });
+  });
 });

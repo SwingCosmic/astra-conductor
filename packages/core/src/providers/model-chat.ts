@@ -125,7 +125,9 @@ export function encodeProtocolDraft(
       relativePath = "messages";
       if (trimmedSystem) body.system = trimmedSystem;
       body.messages = [{ role: "user", content: prompt }];
-      body.max_tokens = maxOutputTokens ?? 1024;
+      // Anthropic requires max_tokens: an unset request budget falls back to the model's
+      // declared output limit, then to a floor large enough for a full answer.
+      body.max_tokens = maxOutputTokens ?? facts.maxOutputTokens ?? 65536;
       if (effort !== null) body.output_config = { effort };
       if (plan.thinkingActive && !plan.suppressSummaryRequest && outputMode === "summary") {
         body.thinking = { type: "adaptive", display: "summarized" };
@@ -150,6 +152,8 @@ export function encodeProtocolDraft(
       return {
         relativePath,
         body: {
+          // systemInstruction is a Content whose parts carry the text-only developer instruction.
+          ...(trimmedSystem ? { systemInstruction: { parts: [{ text: trimmedSystem }] } } : {}),
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           ...(Object.keys(generationConfig).length ? { generationConfig } : {}),
         },

@@ -7,16 +7,19 @@ for (const [protocol, fields] of [
   ["openai-chat", { reasoning_effort: "high" }],
   ["openai-responses", { reasoning: { effort: "high" } }],
   ["anthropic-messages", { output_config: { effort: "high" } }],
+  // Gemini 在路径里命名模型，且 thinkingLevel 是大写枚举。
+  ["gemini-generate-content", { generationConfig: { thinkingConfig: { thinkingLevel: "HIGH" } } }],
 ] as const) {
   describe(protocol, () => {
-    const body = { model: "m", ...fields };
+    const base = protocol === "gemini-generate-content" ? {} : { model: "m" };
+    const body = { ...base, ...fields };
     const plan = buildBaseRequestPlan(
       "m",
       { reasoningMode: "effort" },
       { thinkingEnabled: true, effort: "high", contextWindow: null, maxOutputTokens: 100 },
     );
     it("fills omitted effort", () =>
-      expect(resolveNativeChatBody({ model: "m" }, plan, "m", protocol)).toEqual({
+      expect(resolveNativeChatBody(base, plan, "m", protocol)).toEqual({
         body,
         changed: true,
       }));

@@ -32,7 +32,7 @@
 | OpenAI Chat Completions | `choices[0].delta.content`（或整包 `message.content` / `refusal`）进入正文；启用思考且模式为全文或未知时拼接 `reasoning_content`（摘要模式不送入全文） | 记录 `finish_reason`，读至 `[DONE]` 结束 |
 | OpenAI Responses | `response.output_text.delta` 进入正文，`response.reasoning_summary_text.delta` 标识摘要；公开全文时读取 `response.reasoning_text.delta`。同项 `done`/终态快照只补缺失后缀；整包按 `output` 顺序读取 `output_text` 与 `reasoning.summary[]` | 分别处理 `response.completed`、`response.incomplete`、`response.failed` 与 `error` |
 | Anthropic Messages | 按 `content_block` 索引配对：`text_delta` 进入正文，`thinking_delta.thinking` 按全文或摘要语义进入活动，`content_block_stop` 封口；整包按 `content[]` 顺序读取 `text` 与 `thinking` 块 | `message_delta` 提供停止原因，`message_stop` 结束本轮 |
-| Gemini GenerateContent（后续独立阶段） | 逐候选读取 `candidates[0].content.parts[]`：`part.thought === true` 按思考模式进入活动，其余 `part.text` 进入正文 | 以最终块 `finishReason` 及流正常结束判定 |
+| Gemini GenerateContent | 每个 `data:` 事件是一个只含新增部件的 `GenerateContentResponse`：读取 `candidates[0].content.parts[]`，`part.thought === true` 按全文或摘要语义进入活动，其余 `part.text` 进入正文；`thoughtSignature` 不进入消息段。整包 JSON 按相同规则读取 | 任一块出现非空 `finishReason` 或 `promptFeedback.blockReason` 即结束本轮；`MAX_TOKENS` 提示限长，`SAFETY`、`RECITATION` 等过滤原因给出提示；流在出现结束原因前断开视为意外中断 |
 
 - **续写材料隔离**：签名、`encrypted_content` 等续写字段仅在当次调用读取器边界内处理，不进入界面消息段、普通日志或持久历史。
 - **OmniChat 0.4.5 接线**：外层 `<OmniChat>` 绑定 `v-model` 与 `operations`（仅按后端 `instanceId + contextId` 建 key，切换模型不重建组件）。用户消息使用 `text` 段；正文增量经 `appendDelta(content, "text", delta)` 更新 `stream` 段（默认 Markdown 渲染）；思考增量经 `appendDelta(content, "reasoning", delta)` 生成 `kind: "reasoning"` 的 `ai-activity` 段，通过 `#message-ai-activity` 挂接 `ActivityPanel`（按段 ID 独立展开，默认折叠，标题「思考过程」）。

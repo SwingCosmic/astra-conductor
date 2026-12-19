@@ -42,6 +42,7 @@ import {
   graphModelOperations,
   nativeChatOperation,
   nativeChatPaths,
+  geminiChatPath,
   isNativeChatPath,
 } from "../src/graph-agent/index";
 
@@ -712,11 +713,16 @@ describe("Contract naming refactor and simplified request validation", () => {
     });
 
     for (const pathname of Object.values(nativeChatPaths)) {
-      expect(isNativeChatPath(pathname)).toBe(true);
+      expect(
+        isNativeChatPath(pathname.replace(":modelAction", "gemini-2.5-flash:generateContent")),
+      ).toBe(true);
     }
     expect(isNativeChatPath("/custom/gateway/chat/completions")).toBe(true);
     expect(isNativeChatPath("/custom/v1/models")).toBe(false);
     expect(isNativeChatPath("/custom/v1/responses/metadata")).toBe(false);
+    // Gemini 上游路径同样豁免普通请求超时：流式与非流式动作都要识别。
+    expect(isNativeChatPath("/v1beta/models/gemini-2.5-flash:streamGenerateContent")).toBe(true);
+    expect(isNativeChatPath("/v1beta/models/gemini-2.5-flash")).toBe(false);
 
     expect(
       nativeChatOperation.path({
@@ -725,6 +731,32 @@ describe("Contract naming refactor and simplified request validation", () => {
         body: { model: "claude-3" },
       }),
     ).toBe("/api/v1/graph-agent/proxy/anthropic/v1/messages");
+    expect(nativeChatPaths["gemini-generate-content"]).toBe(
+      "/api/v1/graph-agent/proxy/gemini/v1beta/models/:modelAction",
+    );
+    expect(geminiChatPath("gemini-2.5-flash", true)).toBe(
+      "/api/v1/graph-agent/proxy/gemini/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
+    );
+    expect(geminiChatPath("tunedModels/x y", false)).toBe(
+      "/api/v1/graph-agent/proxy/gemini/v1beta/models/tunedModels%2Fx%20y:generateContent",
+    );
+    const gemini = {
+      prepareId: "00000000-0000-4000-8000-000000000001",
+      protocol: "gemini-generate-content" as const,
+      model: "gemini-2.5-flash",
+      // Gemini 的请求体没有 stream 字段，流式只由路径动作表达。
+      body: { contents: [{ role: "user", parts: [{ text: "hi" }] }] },
+    };
+    expect(nativeChatOperation.path({ ...gemini, stream: true })).toBe(
+      geminiChatPath("gemini-2.5-flash", true),
+    );
+    expect(nativeChatOperation.headers({ ...gemini, stream: true })).toEqual({
+      "X-GraphAgent-Prepare-Id": "00000000-0000-4000-8000-000000000001",
+      "Content-Type": "application/json",
+      Accept: "text/event-stream, application/json",
+    });
+    expect(nativeChatOperation.headers(gemini)["Accept"]).toBe("application/json");
+    expect(() => nativeChatOperation.path({ ...gemini, model: undefined })).toThrow("模型名");
     expect(
       nativeChatOperation.headers({
         prepareId: "00000000-0000-4000-8000-000000000001",

@@ -18,7 +18,12 @@ import {
 } from "@astra-conductor/core/internal";
 import { composeChatContext } from "./context.js";
 import type { GraphModelService } from "../models/service.js";
-import { nativeDestination, transferNative, type NativeInput } from "../native-proxy/transfer.js";
+import {
+  nativeDestination,
+  transferNative,
+  type NativeChat,
+  type NativeInput,
+} from "../native-proxy/transfer.js";
 
 const PREPARE_TTL_MS = 5 * 60_000;
 
@@ -38,11 +43,15 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 interface EffortField {
+  /** 该协议原生字段里的档位值。 */
+  encode(effort: string): unknown;
   read(body: Record<string, unknown>): unknown;
   write(body: Record<string, unknown>, effort: string): void;
 }
+const identity = (effort: string) => effort;
 function nestedEffort(key: string): EffortField {
   return {
+    encode: identity,
     read: (body) => asRecord(body[key])?.effort,
     write(body, effort) {
       body[key] = { ...asRecord(body[key]), effort };
@@ -51,6 +60,7 @@ function nestedEffort(key: string): EffortField {
 }
 const effortFields: Record<NativeChatProtocol, EffortField> = {
   "openai-chat": {
+    encode: identity,
     read: (body) => body.reasoning_effort,
     write(body, effort) {
       body.reasoning_effort = effort;
@@ -58,6 +68,21 @@ const effortFields: Record<NativeChatProtocol, EffortField> = {
   },
   "openai-responses": nestedEffort("reasoning"),
   "anthropic-messages": nestedEffort("output_config"),
+  // Gemini 的 thinkingLevel 是大写枚举，与本地档位名不同。
+  "gemini-generate-content": {
+    encode: (effort) => effort.toUpperCase(),
+    read: (body) => asRecord(asRecord(body.generationConfig)?.thinkingConfig)?.thinkingLevel,
+    write(body, effort) {
+      const config = asRecord(body.generationConfig);
+      body.generationConfig = {
+        ...config,
+        thinkingConfig: {
+          ...asRecord(config?.thinkingConfig),
+          thinkingLevel: effort.toUpperCase(),
+        },
+      };
+    },
+  },
 };
 
 /**
@@ -80,11 +105,12 @@ export function resolveNativeChatBody(
     }
     return next;
   };
-
-  if (body.model !== plan.upstreamModelId && body.model !== localModelId) {
+  // Gemini names the model in the URL path, which prepareRoute checks instead.
+  const bodyModel = modelEndpointDescriptor(protocol).modelIdLocation === "body";
+  if (bodyModel && body.model !== plan.upstreamModelId && body.model !== localModelId) {
     throw new AppError("validation", "请求体中的模型标识与准备上下文不符");
   }
-  if (body.model !== plan.upstreamModelId) {
+  if (bodyModel && body.model !== plan.upstreamModelId) {
     clone().model = plan.upstreamModelId;
   }
 
@@ -98,13 +124,25 @@ export function resolveNativeChatBody(
   if (expectedEffort === null) {
     if (rawEffort !== undefined)
       throw new AppError("validation", "当前调用已关闭思考或不允许传递思考强度");
-  } else if (rawEffort === undefined) {
-    field.write(clone(), expectedEffort);
-  } else if (rawEffort !== expectedEffort) {
-    throw new AppError("validation", "请求体中的思考强度与准备上下文不符");
+  } else {
+    if (rawEffort === undefined) {
+      field.write(clone(), expectedEffort);
+    } else if (rawEffort !== field.encode(expectedEffort)) {
+      throw new AppError("validation", "请求体中的思考强度与准备上下文不符");
+    }
   }
 
   return { body: next, changed };
+}
+
+/** Gemini 把模型与流式动作放在路径；其余协议使用端点登记的固定路径。 */
+function chatRelativePath(input: NativeChat, plan: RequestPlan): string | undefined {
+  if (input.protocol !== "gemini-generate-content") return undefined;
+  const path = modelEndpointDescriptor(input.protocol).relativePath.replace(
+    "{model}",
+    encodeURIComponent(plan.upstreamModelId),
+  );
+  return input.stream ? path.replace(/:generateContent$/, ":streamGenerateContent") : path;
 }
 
 export class GraphChatService {
@@ -266,11 +304,18 @@ export class GraphChatService {
               ? (new TextEncoder().encode(JSON.stringify(resolved.body)).buffer as ArrayBuffer)
               : input.bytes;
             const { rule } = resolveEffectiveModelRule(chat.modelId, route.requestRule);
+            // Gemini 的型号在路径里，同样只接受本地 ID 或解析后的上游 ID。
+            if (
+              input.model !== undefined &&
+              input.model !== plan.upstreamModelId &&
+              input.model !== chat.modelId
+            )
+              throw new AppError("validation", "请求路径中的模型标识与准备上下文不符");
             const url = nativeDestination(
               input,
               binding.account,
               route,
-              modelEndpointDescriptor(route.protocol).relativePath,
+              chatRelativePath(input, plan) ?? modelEndpointDescriptor(route.protocol).relativePath,
               binding.policy,
               binding.source,
             );

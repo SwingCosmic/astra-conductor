@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type {
   EndpointProtocol,
+  ModelFacts,
   ModelParameters,
   ProtocolFamilyPolicy,
 } from "@astra-conductor/contract/common";
@@ -264,6 +265,47 @@ describe("single-turn model calls", () => {
       ).resolves.toBe("answer");
     },
   );
+
+  it("falls back to the declared output limit for the required Anthropic max_tokens", () => {
+    const anthropic = relay("anthropic-messages");
+    const unbounded: ModelParameters = { ...parameters, maxOutputTokens: null };
+    const preview = (
+      facts: Partial<ModelFacts>,
+      params: ModelParameters = unbounded,
+      bound: ReturnType<typeof relay> = anthropic,
+    ) =>
+      previewModelChat(bound.boundAccount, bound.route, "vendor/model", params, undefined, {
+        facts,
+      }).body;
+    expect(preview({ maxOutputTokens: 131072 }).max_tokens).toBe(131072);
+    expect(preview({}).max_tokens).toBe(65536);
+    // An explicit request budget still wins over the declared limit.
+    expect(
+      preview({ maxOutputTokens: 131072 }, { ...unbounded, maxOutputTokens: 4096 }).max_tokens,
+    ).toBe(4096);
+    // Protocols that make the limit optional still leave it to the upstream.
+    expect(
+      preview({ maxOutputTokens: 131072 }, unbounded, relay("openai-chat")),
+    ).not.toHaveProperty("max_completion_tokens");
+  });
+
+  it("writes the system prompt into the Gemini systemInstruction slot", () => {
+    const gemini = relay("gemini-generate-content");
+    const preview = previewModelChat(
+      gemini.boundAccount,
+      gemini.route,
+      "vendor/model",
+      parameters,
+      undefined,
+      { systemPrompt: "chat policy" },
+    );
+    expect(preview.relativePath).toBe("models/vendor%2Fmodel:generateContent");
+    expect(preview.body).toEqual({
+      systemInstruction: { parts: [{ text: "chat policy" }] },
+      contents: [{ role: "user", parts: [{ text: "Hello from GraphAgent." }] }],
+      generationConfig: { maxOutputTokens: 128, thinkingConfig: { thinkingLevel: "HIGH" } },
+    });
+  });
 
   it("never follows a redirect and excludes upstream bodies from errors", async () => {
     const { boundAccount, route, credential } = relay("openai-chat");

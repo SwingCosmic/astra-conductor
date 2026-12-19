@@ -29,8 +29,18 @@ export interface NativeChat {
   protocol: NativeChatProtocol;
   bytes: ArrayBuffer;
   body: Record<string, unknown>;
+  /** 仅 Gemini：模型名位于 URL 路径，流式由 `:streamGenerateContent` 动作表达而非请求体字段。 */
+  model?: string;
+  stream?: boolean;
 }
 export type NativeInput = NativeDirectory | NativeChat;
+
+/** Gemini 以路径动作表达流式；其余协议读取原生请求体的 `stream`。 */
+export function nativeChatStreams(input: NativeChat): boolean {
+  return input.protocol === "gemini-generate-content"
+    ? input.stream === true
+    : input.body.stream === true;
+}
 
 export class UpstreamStatus extends AppError {
   constructor(
@@ -99,6 +109,9 @@ export function nativeDestination(
       url.searchParams.append(key, value);
     }
   }
+  // Only Gemini needs the query: its action streams as server-sent events with alt=sse.
+  if (chat && input.protocol === "gemini-generate-content" && nativeChatStreams(input))
+    url.searchParams.set("alt", "sse");
   return url;
 }
 export function createIdleTimer(idleTimeoutMs: number) {
@@ -180,7 +193,7 @@ export async function transferNative(input: NativeInput, options: Transfer) {
   if (chat) outgoing.set("Content-Type", "application/json");
   outgoing.set(
     "Accept",
-    chat && input.body.stream === true ? "text/event-stream, application/json" : "application/json",
+    chat && nativeChatStreams(input) ? "text/event-stream, application/json" : "application/json",
   );
   const idleTimeoutMs =
     options.idleTimeoutMs ?? (chat ? DEFAULT_CHAT_IDLE_TIMEOUT_MS : DEFAULT_DIRECTORY_TIMEOUT_MS);

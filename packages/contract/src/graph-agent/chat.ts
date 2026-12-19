@@ -17,21 +17,39 @@ const chatOperations = {
   "openai-responses": "/responses",
   "anthropic-messages": "/messages",
 } as const;
+/** Gemini 在路径里命名模型，并用动作而非请求体字段选择流式。 */
+const geminiActions = { single: "generateContent", stream: "streamGenerateContent" } as const;
 
 // Provider base URLs may include custom prefixes or omit the API version.
 export function isNativeChatPath(pathname: string): boolean {
-  return Object.values(chatOperations).some((operation) => pathname.endsWith(operation));
+  return (
+    Object.values(chatOperations).some((operation) => pathname.endsWith(operation)) ||
+    Object.values(geminiActions).some((action) => pathname.endsWith(":" + action))
+  );
 }
 
 export const nativeChatPaths = {
   "openai-chat": proxy + "/openai/v1" + chatOperations["openai-chat"],
   "openai-responses": proxy + "/openai/v1" + chatOperations["openai-responses"],
   "anthropic-messages": proxy + "/anthropic/v1" + chatOperations["anthropic-messages"],
+  "gemini-generate-content":
+    proxy + "/gemini" + protocolFamilyDescriptors.gemini.nativeVersionPath + "/models/:modelAction",
 } as const;
 export type NativeChatProtocol = keyof typeof nativeChatPaths;
 
 export function isNativeChatProtocol(value: string): value is NativeChatProtocol {
   return Object.hasOwn(nativeChatPaths, value);
+}
+
+/** Gemini 本地路径段：`{model}:generateContent`；流式改为 `{model}:streamGenerateContent?alt=sse`。 */
+export function geminiChatPath(model: string, stream: boolean): string {
+  const action = stream ? geminiActions.stream : geminiActions.single;
+  return (
+    nativeChatPaths["gemini-generate-content"].replace(
+      ":modelAction",
+      encodeURIComponent(model) + ":" + action,
+    ) + (stream ? "?alt=sse" : "")
+  );
 }
 
 export interface ChatThinkingOverride {
@@ -104,6 +122,9 @@ export interface NativeChatRequest {
   prepareId: string;
   protocol: NativeChatProtocol;
   body: Record<string, JsonValue>;
+  /** 仅 Gemini：模型名位于 URL 路径，流式由 `:streamGenerateContent` 动作表达，而非请求体字段。 */
+  model?: string;
+  stream?: boolean;
 }
 
 export interface NativeModelsRequest extends CommandContext {
@@ -124,13 +145,21 @@ const localHeaders = (input: CommandContext) => ({
   "X-GraphAgent-Context-Id": input.contextId,
 });
 
+/** Gemini 用本请求的 `stream` 决定路径动作；其余协议读取原生请求体的 `stream`。 */
+const streaming = (input: NativeChatRequest) =>
+  input.protocol === "gemini-generate-content" ? input.stream === true : input.body.stream === true;
+
 export const nativeChatOperation = {
   method: "POST" as const,
-  path: (input: NativeChatRequest) => nativeChatPaths[input.protocol],
+  path: (input: NativeChatRequest) => {
+    if (input.protocol !== "gemini-generate-content") return nativeChatPaths[input.protocol];
+    if (!input.model) throw new Error("Gemini 对话缺少路径中的模型名");
+    return geminiChatPath(input.model, input.stream === true);
+  },
   headers: (input: NativeChatRequest) => ({
     "X-GraphAgent-Prepare-Id": input.prepareId,
     "Content-Type": "application/json",
-    Accept: input.body.stream === true ? "text/event-stream, application/json" : "application/json",
+    Accept: streaming(input) ? "text/event-stream, application/json" : "application/json",
   }),
   body: (input: NativeChatRequest) => input.body,
 };

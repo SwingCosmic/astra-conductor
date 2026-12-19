@@ -495,4 +495,135 @@ describe("TestChatPage (formal Chat mode)", () => {
     expect(wrapper.find(".model-picker-trigger .brand-glyph--mask").exists()).toBe(true);
     wrapper.unmount();
   });
+
+  it("selects a Gemini GenerateContent endpoint and sends through the streaming path action", async () => {
+    const selection = {
+      providerId: "google",
+      accountId: "acc-gm-1",
+      modelId: "gemini-2.5-flash",
+      protocol: "gemini-generate-content" as const,
+    };
+    const candidates = makeCandidates({
+      accounts: [
+        {
+          providerId: "google",
+          providerDisplayName: "Google Gemini",
+          providerIconKey: "gemini",
+          offeringId: "gemini-api-key",
+          offeringDisplayName: "Gemini API Key",
+          accountId: "acc-gm-1",
+          accountDisplayName: "Personal Gemini",
+          discoveryMode: "protocol-native",
+          catalog: {
+            state: "ready",
+            catalogRevision: "cat-gm",
+            fetchedAt: "2026-12-15T00:00:00Z",
+            stale: false,
+          },
+          refreshing: false,
+          incomplete: false,
+          access: { state: "enabled" },
+          refresh: { state: "enabled" },
+          models: [
+            {
+              modelId: "gemini-2.5-flash",
+              displayName: "Gemini 2.5 Flash",
+              presence: "remote",
+              endpoints: [
+                {
+                  protocol: "gemini-generate-content",
+                  protocolFamily: "gemini",
+                  label: "Gemini GenerateContent",
+                  relativePath: "models/{model}:generateContent",
+                  bindingRevision: "bind-gm-gen",
+                  reasoningMode: "effort",
+                  reasoningOutputMode: "summary",
+                  effortLevels: ["low", "high"],
+                  defaultEffort: "low",
+                  defaultThinkingEnabled: true,
+                  contextWindow: 1048576,
+                  maxOutputTokens: 65536,
+                  parameters: {
+                    thinkingEnabled: true,
+                    effort: "low",
+                    contextWindow: 1048576,
+                    maxOutputTokens: 65536,
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const systemPrompt = "[Host Policy & Identity]\nYou are the assistant in GraphAgent Chat mode.";
+    const { service, prepareChat, nativeChat } = createMockService(candidates);
+    prepareChat.mockResolvedValue({
+      ok: true as const,
+      value: makePreviewResult({
+        selection,
+        bindingRevision: "bind-gm-gen",
+        protocol: "gemini-generate-content",
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+        relativePath: "models/gemini-2.5-flash:generateContent",
+        upstreamModelId: "gemini-2.5-flash",
+        systemPrompt,
+        environment: {
+          ...makePreviewResult().environment,
+          providerId: "google",
+          offeringId: "gemini-api-key",
+          modelId: "gemini-2.5-flash",
+          protocol: "gemini-generate-content",
+        },
+        body: {
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: "user", parts: [{ text: "Hello from GraphAgent." }] }],
+          generationConfig: { thinkingConfig: { thinkingLevel: "LOW", includeThoughts: true } },
+        },
+      }),
+    });
+    nativeChat.mockImplementationOnce(
+      async () =>
+        new Response(
+          'data: {"candidates":[{"content":{"parts":[{"text":"思考摘要","thought":true}],"role":"model"},"index":0}]}\n\n' +
+            'data: {"candidates":[{"content":{"parts":[{"text":"Gemini 的回答"}],"role":"model"},"index":0,"finishReason":"STOP"}]}\n\n',
+          { status: 200, headers: { "content-type": "text/event-stream" } },
+        ),
+    );
+    const wrapper = mount(TestChatPage, {
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+    await flushPromises();
+
+    // The registered Gemini endpoint is selectable and names itself on the protocol trigger.
+    expect(wrapper.find(".model-picker-trigger").text()).toContain("Gemini 2.5 Flash");
+    expect(wrapper.find(".protocol-icon-trigger").attributes("title")).toContain(
+      "Gemini GenerateContent",
+    );
+
+    await wrapper.find("textarea").setValue("你好");
+    await wrapper.find("form.ai-composer-wrap").trigger("submit");
+    await flushPromises();
+
+    expect(prepareChat).toHaveBeenCalledWith(expect.objectContaining({ selection }));
+    // Gemini names the model and the streaming action in the URL; its body has no stream field.
+    expect(nativeChat).toHaveBeenCalledWith(
+      {
+        prepareId: "00000000-0000-4000-8000-000000000001",
+        protocol: "gemini-generate-content",
+        model: "gemini-2.5-flash",
+        stream: true,
+        body: {
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: "user", parts: [{ text: "你好" }] }],
+          generationConfig: { thinkingConfig: { thinkingLevel: "LOW", includeThoughts: true } },
+        },
+      },
+      expect.any(AbortSignal),
+    );
+    expect(wrapper.text()).toContain("Gemini 的回答");
+    expect(wrapper.find(".sent-meta-strip").text()).toContain("Gemini 2.5 Flash");
+    expect(wrapper.find(".model-picker-trigger").attributes("disabled")).toBeUndefined();
+    wrapper.unmount();
+  });
 });
