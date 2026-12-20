@@ -2,6 +2,7 @@
   "name": "@astra-conductor/polyquota",
   "version": "0.7.2",
   "private": true,
+  "homepage": "https://github.com/SwingCosmic/astra-conductor",
   "description": "PolyQuota desktop application",
   "type": "module",
   "main": "dist/platform/electron/main.js",

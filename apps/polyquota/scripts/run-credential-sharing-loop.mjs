@@ -14,9 +14,13 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { localBrokerPackageDirectory } from "@astra-conductor/credentials/host/windows";
+import {
+  grantExtension,
+  localBrokerPackageDirectory,
+} from "@astra-conductor/credentials/host/desktop";
 import { startGraphServer } from "../../graph-agent/dist/platform/node/start-server.js";
 
+const dataVariable = process.platform === "linux" ? "XDG_DATA_HOME" : "LOCALAPPDATA";
 const index = process.argv.indexOf("--publish");
 const liveRelease = process.argv.includes("--release");
 if (!liveRelease && (index < 0 || !process.argv[index + 1]))
@@ -35,12 +39,12 @@ async function checkNodeWeb(root, ctl) {
   );
   const data = path.join(root, "node-web");
   const webSharing = path.join(data, "credential-sharing");
-  const grant = binding.version.vaultId + "." + binding.clientId + ".dpapi";
-  await mkdir(webSharing, { recursive: true });
+  const grant = binding.version.vaultId + "." + binding.clientId + grantExtension;
+  await mkdir(webSharing, { recursive: true, mode: 0o700 });
   await cp(path.join(sharing, grant), path.join(webSharing, grant));
-  const previous = process.env.LOCALAPPDATA;
+  const previous = process.env[dataVariable];
   const local = path.join(root, "local");
-  process.env.LOCALAPPDATA = local;
+  process.env[dataVariable] = local;
   const installation = path.join(
     local,
     "AstraCredentialBroker",
@@ -91,8 +95,8 @@ async function checkNodeWeb(root, ctl) {
     try {
       await server?.stop();
     } finally {
-      if (previous === undefined) delete process.env.LOCALAPPDATA;
-      else process.env.LOCALAPPDATA = previous;
+      if (previous === undefined) delete process.env[dataVariable];
+      else process.env[dataVariable] = previous;
     }
   }
 }
@@ -151,7 +155,7 @@ async function scenario(source, mode) {
   const staged = localBrokerPackageDirectory(home);
   const ctl = (command, ...args) =>
     execute(
-      path.join(staged, "brokerctl.exe"),
+      path.join(staged, process.platform === "linux" ? "brokerctl" : "brokerctl.exe"),
       [command, "--home", path.join(home, "v1"), ...args],
       { windowsHide: true, timeout: 120_000 },
     );
@@ -164,7 +168,7 @@ async function scenario(source, mode) {
     console.log("PASS " + source + " " + name);
   };
   async function launch(product, seed) {
-    const env = { ...process.env, LOCALAPPDATA: local };
+    const env = { ...process.env, [dataVariable]: local };
     delete env.ELECTRON_RUN_AS_NODE;
     const child = spawn(electron, [worker, product, root, ...(seed ? [seed] : [])], {
       env,
@@ -259,7 +263,7 @@ async function scenario(source, mode) {
     let a = await launch(source, performanceCheck ? "performance" : "source");
     if (liveRelease) {
       await a("install-release", "available");
-      pass("从公开 Release 下载、验证并安装 Windows x64 组件");
+      pass("从公开 Release 下载、验证并安装当前平台组件");
       await a("install-release", "cached");
       pass("从已校验缓存重装");
       const key = await a("export");
@@ -504,10 +508,10 @@ async function scenario(source, mode) {
   } finally {
     await Promise.allSettled([...running.keys()].map(stop));
     if (liveRelease) {
-      const { WindowsBrokerHost } = await import(
-        "@astra-conductor/credentials/host/windows"
+      const { DesktopBrokerHost } = await import(
+        "@astra-conductor/credentials/host/desktop"
       );
-      const host = new WindowsBrokerHost(
+      const host = new DesktopBrokerHost(
         path.join(home, "v1"),
         staged,
         path.join(root, "client"),

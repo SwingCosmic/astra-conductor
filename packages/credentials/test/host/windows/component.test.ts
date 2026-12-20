@@ -1,9 +1,10 @@
+import { vi } from "vitest";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { runPrivate, verifyComponent } from "../../../src/host/windows/index.js";
+import { runPrivate, verifyComponent } from "../../../src/host/desktop/index.js";
 const directories: string[] = [];
 afterEach(async () => {
   await Promise.all(
@@ -93,3 +94,11 @@ describe("local component execution boundary", () => {
     await expect(verifyComponent(c.directory)).rejects.toThrow("component-incompatible");
   });
 });
+
+vi.mock("../../../src/platform.js", async importOriginal => ({
+  ...(await importOriginal<typeof import("../../../src/platform.js")>()),
+  linux: false,
+  brokerRid: () => "win-x64",
+  controllerName: "brokerctl.exe",
+  archiveName: (v: string) => "astra-credential-broker-" + v + "-win-x64.zip",
+}));

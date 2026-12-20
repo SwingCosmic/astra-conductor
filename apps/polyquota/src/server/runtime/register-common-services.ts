@@ -1,8 +1,5 @@
 import path from "node:path";
-import {
-  localBrokerPackageDirectory,
-  WindowsBrokerHost,
-} from "../../platform/common/credential-broker-host.js";
+import { createPolyQuotaBrokerHost } from "../../platform/common/credential-broker-host.js";
 import {
   AuthCoordinator,
   CoreServices,
@@ -164,16 +161,7 @@ export function registerCommonServices(registry: ServiceRegistry): void {
       services => {
         const env = services.get(CoreServices.environment);
         const auth = services.get(Services.auth);
-        const local =
-          env.env("LOCALAPPDATA") ?? path.join(env.homeDirectory(), "AppData", "Local");
-        const cacheDirectory = path.join(
-          services.get(Services.sharingPaths).dataDirectory,
-          "credential-sharing",
-        );
-        const home = path.join(local, "AstraCredentialBroker", "v1");
-        const localPackageDirectory = localBrokerPackageDirectory(
-          path.join(local, "AstraCredentialBroker"),
-        );
+        const paths = services.get(Services.sharingPaths);
         const storage = services.get(Services.businessStorage);
         return new CredentialMigrationService({
           product: "polyquota",
@@ -186,16 +174,18 @@ export function registerCommonServices(registry: ServiceRegistry): void {
           cipher: services.get(Services.cipher),
           mutations: services.get(Services.mutations),
           providers: services.get(Services.providers),
-          host: new WindowsBrokerHost(
-            home,
-            localPackageDirectory,
-            cacheDirectory,
-            false,
-            services.get(Services.sharingPaths).releaseFetch,
+          host: createPolyQuotaBrokerHost(
+            paths.dataDirectory,
+            {
+              LOCALAPPDATA: env.env("LOCALAPPDATA"),
+              XDG_DATA_HOME: env.env("XDG_DATA_HOME"),
+            },
+            paths.releaseFetch,
+            env.homeDirectory(),
           ),
-          cacheDirectory,
-          privateDataDirectory: services.get(Services.sharingPaths).dataDirectory,
-          directoryPicker: services.get(Services.sharingPaths).directoryPicker,
+          cacheDirectory: path.join(paths.dataDirectory, "credential-sharing"),
+          privateDataDirectory: paths.dataDirectory,
+          directoryPicker: paths.directoryPicker,
           hasActiveAuth: () => auth.hasActiveSessions(),
         });
       },

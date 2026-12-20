@@ -14,6 +14,7 @@ import {
   parseJson,
   requireValue,
 } from "../../format.js";
+import { brokerRid, archiveName } from "../../platform.js";
 import type { ReleaseAsset } from "./release.js";
 
 const integrity = "release-integrity-failed";
@@ -86,7 +87,7 @@ export async function verifyReleaseMetadata(
   requireValue(Array.isArray(manifest.assets), integrity);
   const targets = manifest.assets
     .map(item => object(item))
-    .filter(item => item.rid === "win-x64");
+    .filter(item => item.rid === brokerRid());
   requireValue(targets.length > 0, "component-incompatible");
   requireValue(targets.length === 1, integrity);
   const asset = targets[0]!;
@@ -94,7 +95,7 @@ export async function verifyReleaseMetadata(
   const { name, size, sha256 } = asset;
   requireValue(
     typeof name === "string" &&
-      /^[A-Za-z0-9_-][A-Za-z0-9_.+-]*\.zip$/.test(name) &&
+      name === archiveName(version) &&
       typeof size === "number" &&
       Number.isSafeInteger(size) &&
       size > 0 &&

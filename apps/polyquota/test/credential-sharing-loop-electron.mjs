@@ -12,8 +12,8 @@ import {
 import { BrokerClient, SharedBrokerClient } from "@astra-conductor/credentials";
 import {
   localBrokerPackageDirectory,
-  WindowsBrokerHost,
-} from "@astra-conductor/credentials/host/windows";
+  DesktopBrokerHost,
+} from "@astra-conductor/credentials/host/desktop";
 import { SqliteStorage } from "../dist/platform/common/sqlite-storage.js";
 import { ElectronSafeStorageCipher } from "../dist/platform/electron/safe-storage-cipher.js";
 import { registerElectronServices } from "../dist/platform/electron/register-electron-services.js";
@@ -26,14 +26,15 @@ import { createGraphServices } from "../../graph-agent/dist/server/services.js";
 import { createGraphHonoApp } from "../../graph-agent/dist/server/create-hono-app.js";
 import { serve } from "@hono/node-server";
 
+const dataVariable = process.platform === "linux" ? "XDG_DATA_HOME" : "LOCALAPPDATA";
 const [product, root, seed] = process.argv.slice(2);
 assert(["polyquota", "graph-agent"].includes(product));
 const graph = product === "graph-agent";
 const apps = fileURLToPath(new URL("../../", import.meta.url));
 const directory = path.join(root, product);
 const sharing = path.join(directory, "credential-sharing");
-const home = path.join(process.env.LOCALAPPDATA, "AstraCredentialBroker");
-const host = new WindowsBrokerHost(
+const home = path.join(process.env[dataVariable], "AstraCredentialBroker");
+const host = new DesktopBrokerHost(
   path.join(home, "v1"),
   localBrokerPackageDirectory(home),
   sharing,
@@ -378,7 +379,7 @@ async function start() {
   async function webStart() {
     await stopWeb();
     const { binding } = await profile();
-    const existing = new WindowsBrokerHost(
+    const existing = new DesktopBrokerHost(
       host.home,
       host.localPackageDirectory,
       sharing,

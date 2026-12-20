@@ -1,9 +1,11 @@
 import { createServer, type Socket } from "node:net";
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { linux, linuxSocketPath } from "../src/platform.js";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { beforeAll, afterAll, vi, describe, expect, it } from "vitest";
 import { BrokerClient, canonicalApiArray } from "../src/index.js";
 
-const suite = process.platform === "win32" ? describe : describe.skip;
+const suite = linux || process.platform === "win32" ? describe : describe.skip;
 function frame(value: unknown): Buffer {
   const bytes = Buffer.from(JSON.stringify(value));
   const size = Buffer.alloc(4);
@@ -11,6 +13,20 @@ function frame(value: unknown): Buffer {
   return Buffer.concat([size, bytes]);
 }
 suite("broker named pipe authentication", () => {
+  let runtime: string;
+  beforeAll(async () => {
+    if (linux) {
+      runtime = await mkdtemp("/tmp/astra-");
+      await mkdir(runtime + "/astra-credential-broker", { mode: 0o700 });
+      vi.stubEnv("XDG_RUNTIME_DIR", runtime);
+    }
+  });
+  afterAll(async () => {
+    if (runtime) {
+      vi.unstubAllEnvs();
+      await rm(runtime, { recursive: true, force: true });
+    }
+  });
   for (const {
     validProof,
     tamperedCapabilities,
@@ -38,12 +54,12 @@ suite("broker named pipe authentication", () => {
           : tamperedCapabilities
             ? "binds the advertised API revision into both authentication proofs"
             : validProof
-              ? "uses the Windows pipe address and exchanges authenticated sequential requests"
+              ? "uses the native pipe address and exchanges authenticated sequential requests"
               : "refuses business requests when the server proof is forged",
       async () => {
         const identity = {
           vaultId: randomUUID(),
-          ownerSid: "S-1-5-21-1001",
+          ownerSid: linux ? "uid:" + process.geteuid!() : "S-1-5-21-1001",
           clientId: "test-client",
           instanceId: "test-instance",
           accessToken: Buffer.alloc(32, 8).toString("base64url"),
@@ -52,8 +68,15 @@ suite("broker named pipe authentication", () => {
           .update(`${identity.ownerSid}:${identity.vaultId}`)
           .digest("base64url");
         const slash = String.fromCharCode(92);
-        const pipe =
-          slash + slash + "." + slash + "pipe" + slash + `astra-credentials-v1-${suffix}`;
+        const pipe = linux
+          ? linuxSocketPath(suffix, process.env)
+          : slash +
+            slash +
+            "." +
+            slash +
+            "pipe" +
+            slash +
+            `astra-credentials-v1-${suffix}`;
         let businessRequests = 0;
         let authenticated = false;
         const sockets = new Set<Socket>();
@@ -173,7 +196,7 @@ suite("broker named pipe authentication", () => {
     async (_name, changes, code) => {
       const identity = {
         vaultId: randomUUID(),
-        ownerSid: "S-1-5-21-1001",
+        ownerSid: linux ? "uid:" + process.geteuid!() : "S-1-5-21-1001",
         clientId: "compatibility-client",
         instanceId: "compatibility-instance",
         accessToken: Buffer.alloc(32, 8).toString("base64url"),
@@ -181,7 +204,9 @@ suite("broker named pipe authentication", () => {
       const suffix = createHash("sha256")
         .update(`${identity.ownerSid}:${identity.vaultId}`)
         .digest("base64url");
-      const pipe = String.raw`\\.\pipe\astra-credentials-v1-${suffix}`;
+      const pipe = linux
+        ? linuxSocketPath(suffix, process.env)
+        : String.raw`\\.\pipe\astra-credentials-v1-${suffix}`;
       const sockets = new Set<Socket>();
       let bytesReceived = 0;
       const server = createServer(socket => {

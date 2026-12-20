@@ -3,7 +3,7 @@ import { mkdirSync, realpathSync, existsSync } from "node:fs";
 import path from "node:path";
 import { homedir } from "node:os";
 import type { Hono } from "hono";
-import type { BrokerHost } from "@astra-conductor/credentials/host/windows";
+import type { BrokerHost } from "@astra-conductor/credentials/host/desktop";
 import {
   StartupGateController,
   StartupUpgradeRunner,

@@ -19,7 +19,7 @@ import {
   verifyTransferKey,
   type ExportVersion,
 } from "@astra-conductor/credentials";
-import type { BrokerHost } from "@astra-conductor/credentials/host/windows";
+import type { BrokerHost } from "@astra-conductor/credentials/host/desktop";
 import type {
   BackendContext,
   CredentialAccountPreview,
@@ -122,9 +122,23 @@ function openLocalDirectory(directory: string): Promise<void> {
   });
 }
 const messages: Record<string, string> = {
+  "secret-service-lookup-failed":
+    "无法读取共享授权，请检查 /usr/bin/secret-tool 是否已安装并解锁桌面钥匙环",
+  "secret-service-unavailable": "请在桌面登录会话中启用 Secret Service",
+  "secret-service-no-default-keyring": "请为桌面钥匙环设置默认集合",
+  "secret-service-locked": "请解锁桌面钥匙环后重试",
+  "secret-service-prompt-timeout": "钥匙环解锁超时，请重新解锁",
+  "secret-service-key-missing": "钥匙环缺少共享库密钥，请使用主密钥恢复",
+  "insecure-runtime-directory": "请检查 XDG_RUNTIME_DIR 的属主及 0700 权限",
+  "pipe-path-too-long": "本地通信路径过长，请缩短运行目录路径",
+  "insecure-pipe-directory": "请检查临时目录的属主和权限",
+  "insecure-directory-permissions": "请检查共享目录的属主和写入权限",
+  "insecure-file-permissions": "请检查共享文件的属主和访问权限",
+  "owner-mismatch": "共享库文件不属于当前用户",
+  "component-not-executable": "请为 brokerctl 添加用户执行权限",
   "release-rate-limited":
     "GitHub 的发行查询已达到频率限制，请稍后重试或使用已缓存的发行包",
-  "release-no-compatible-version": "没有适用于当前客户端的 Windows x64 发行版",
+  "release-no-compatible-version": "没有适用于当前系统和客户端的发行版",
   "release-cache-missing": "请先在线下载已验证的发行包",
   "release-older-than-installed": "已安装的组件版本更高",
   "release-download-failed": "无法从 GitHub 下载凭据组件，请检查网络后重试",

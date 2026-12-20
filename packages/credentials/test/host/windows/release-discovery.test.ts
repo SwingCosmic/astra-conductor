@@ -5,11 +5,11 @@ import path from "node:path";
 import { zipSync } from "fflate";
 import { expect, it, vi } from "vitest";
 import { BrokerError } from "../../../src/format.js";
-import { BrokerRelease } from "../../../src/host/windows/release.js";
+import { BrokerRelease } from "../../../src/host/desktop/release.js";
 
 // Exercise version discovery and cache behavior with future releases. The separate
 // attestation test exercises the real verifier against the public signed fixture.
-vi.mock("../../../src/host/windows/release-provenance.js", () => ({
+vi.mock("../../../src/host/desktop/release-provenance.js", () => ({
   verifyReleaseMetadata(version: string, proof: Buffer, manifest: Buffer) {
     if (proof.toString() !== version) throw new BrokerError("release-integrity-failed");
     if (version === "5.0.0") throw new BrokerError("component-incompatible");
@@ -163,3 +163,11 @@ it("authenticates only release-list API requests and falls back anonymously on u
     await rm(root, { recursive: true, force: true });
   }
 });
+
+vi.mock("../../../src/platform.js", async importOriginal => ({
+  ...(await importOriginal<typeof import("../../../src/platform.js")>()),
+  linux: false,
+  brokerRid: () => "win-x64",
+  controllerName: "brokerctl.exe",
+  archiveName: (v: string) => "astra-credential-broker-" + v + "-win-x64.zip",
+}));

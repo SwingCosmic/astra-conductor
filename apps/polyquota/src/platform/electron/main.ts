@@ -372,6 +372,7 @@ function createTray(): void {
       },
     ]),
   );
+  if (process.platform === "linux") tray.on("click", () => mainWindow?.show());
   tray.on("double-click", () => BrowserWindow.getAllWindows()[0]?.show());
 }
 
@@ -584,6 +585,7 @@ if (hasSingleInstanceLock) {
   app.on("second-instance", () => {
     const window = BrowserWindow.getAllWindows()[0];
     if (window?.isMinimized()) window.restore();
+    window?.show();
     window?.focus();
   });
 }

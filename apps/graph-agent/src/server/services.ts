@@ -28,7 +28,7 @@ import type {
 import {
   BROKER_COMPATIBILITY,
   type BrokerHost,
-} from "@astra-conductor/credentials/host/windows";
+} from "@astra-conductor/credentials/host/desktop";
 import { migrationHttpService } from "@astra-conductor/core/http";
 import { CustomProviders } from "./custom-providers/service.js";
 import { GraphBusinessDatabase } from "../platform/business-database.js";

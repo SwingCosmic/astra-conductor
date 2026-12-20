@@ -212,7 +212,7 @@ function confirmUninstall(): void {
       <div class="component-row-meta">
         <strong>官方发行包</strong>
         <small v-if="desktop" class="tabular-nums">
-          GitHub · Windows x64<template v-if="status.downloadVersion">
+          GitHub · 当前平台<template v-if="status.downloadVersion">
             · 最新兼容版 v{{ status.downloadVersion }}</template
           ><template v-if="status.cachedVersion">
             · 已缓存 v{{ status.cachedVersion }}</template

@@ -231,6 +231,7 @@ AAD = UTF8(JCS(header))
 ### 7.4 独立发布、按需安装与组件管理
 
 - **按需下载与验签安装**：桌面客户端不捆绑 Broker 运行时，仅在用户开启共享或打开「凭据管理 → 凭据服务组件」时按需引导安装。客户端检索官方 Release 的兼容发行包，核对平台、协议与 API 能力，验证发行工作流签名与 SHA-256 摘要后调用独立控制器安装。
+- **桌面平台**：Windows x64 使用 ZIP、DPAPI 和命名管道。Linux x64 / arm64 使用 tar.gz，根据绝对 `XDG_DATA_HOME` 或默认 `~/.local/share` 定位 `AstraCredentialBroker`。按架构分开缓存，解包只接受根目录普通文件，仅给 `brokerctl` 增加用户执行权限。SDK 校验有效 UID、运行目录和 Unix socket 属主，继续执行双向认证。后端通过 `/usr/bin/secret-tool` 从 Secret Service 查询对应密钥，按 [Broker 0.3.2](https://github.com/SwingCosmic/astra-credential-broker/blob/v0.3.2/docs/linux.md) 的格式认证解密产品各自的 `.sskey` 授权文件。查找或认证失败即停止，不使用明文回退。
 - **跨产品缓存复用与离线重装**：通过校验的发行包缓存在本机用户目录供两款桌面客户端复用，离线重装前仍使用随包信任根重新核验签名与清单。
 - **透明状态管理**：界面将「安装状态（未安装/已安装/损坏/不兼容）」「服务运行状态」「Vault 解锁」与「共享接入状态」分别呈现；支持重检、安装、修复重装与卸载（卸载仅移除组件文件与启动注册，默认保留共享库与密钥）。
 

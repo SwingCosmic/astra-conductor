@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Hono } from "hono";
-import type { BrokerHost } from "@astra-conductor/credentials/host/windows";
+import type { BrokerHost } from "@astra-conductor/credentials/host/desktop";
 import {
   StartupGateController,
   StartupUpgradeRunner,

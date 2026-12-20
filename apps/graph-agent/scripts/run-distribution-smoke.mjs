@@ -10,7 +10,16 @@ import Database from "better-sqlite3";
 
 const exe = path.resolve(
   process.argv[2] ??
-    fileURLToPath(new URL("../release/win-unpacked/GraphAgent.exe", import.meta.url)),
+    fileURLToPath(
+      new URL(
+        process.platform === "linux"
+          ? process.arch === "arm64"
+            ? "../release/linux-arm64-unpacked/graph-agent"
+            : "../release/linux-unpacked/graph-agent"
+          : "../release/win-unpacked/GraphAgent.exe",
+        import.meta.url,
+      ),
+    ),
 );
 assert((await stat(exe)).isFile());
 const profile = await mkdtemp(path.join(tmpdir(), "graph-packaged-smoke-"));

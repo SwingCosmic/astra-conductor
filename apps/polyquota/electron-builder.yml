@@ -19,6 +19,20 @@ extraResources:
       - manifest.json
   - from: assets/icons
     to: icons
+linux:
+  target:
+    - deb
+    - AppImage
+  category: Utility
+  executableName: polyquota
+  icon: assets/icons/polyquota.png
+  artifactName: ${productName}-${version}-${arch}.${ext}
+deb:
+  packageName: polyquota
+  maintainer: SwingCosmic <SwingCosmic@users.noreply.github.com>
+  recommends:
+    - libsecret-tools
+    - libappindicator3-1
 win:
   icon: assets/icons/polyquota.ico
   target:

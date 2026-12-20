@@ -8,7 +8,7 @@ import {
   object,
   requireValue,
 } from "@astra-conductor/credentials";
-import type { BrokerHost } from "@astra-conductor/credentials/host/windows";
+import type { BrokerHost } from "@astra-conductor/credentials/host/desktop";
 import {
   AppError,
   CURRENT_BUSINESS_DATA_VERSION,

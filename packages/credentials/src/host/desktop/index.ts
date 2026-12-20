@@ -1,3 +1,7 @@
+import { brokerRid, controllerName, grantExtension, linux } from "../../platform.js";
+import { openLinuxGrant } from "./linux.js";
+export { brokerRoot, grantExtension } from "../../platform.js";
+
 import {
   BrokerRelease,
   type ReleaseApiTokenProvider,
@@ -27,9 +31,10 @@ import {
 } from "../../index.js";
 export { BROKER_COMPATIBILITY, BROKER_DISTRIBUTION } from "../../index.js";
 
+const pathKey = (value: string) => (linux ? value : value.toLowerCase());
 /** Preserve an existing manually staged package from older clients. New installs use a stable path. */
 export function localBrokerPackageDirectory(brokerRoot: string): string {
-  const parent = path.join(brokerRoot, "downloads", "win-x64");
+  const parent = path.join(brokerRoot, "downloads", brokerRid() ?? "unsupported");
   const manual = path.join(parent, "manual");
   if (existsSync(manual) || !existsSync(parent)) return manual;
   try {
@@ -100,6 +105,17 @@ export interface BrokerHost {
 }
 // Only documented, non-sensitive error codes may cross the native controller boundary.
 const controllerErrors = new Set([
+  "secret-service-unavailable",
+  "secret-service-no-default-keyring",
+  "secret-service-locked",
+  "secret-service-prompt-timeout",
+  "secret-service-key-missing",
+  "insecure-runtime-directory",
+  "insecure-pipe-directory",
+  "pipe-path-too-long",
+  "insecure-directory-permissions",
+  "insecure-file-permissions",
+  "owner-mismatch",
   "directory-permissions-too-broad",
   "directory-owner-mismatch",
   "file-permissions-too-broad",
@@ -128,7 +144,7 @@ export function runPrivate(
   executable: string,
   args: string[],
   input = "",
-  timeout = 90_000,
+  timeout = linux ? 150_000 : 90_000,
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = spawn(executable, args, {
@@ -148,6 +164,7 @@ export function runPrivate(
         child.kill();
         reject(error);
       } else resolve(Buffer.concat(chunks));
+      for (const chunk of chunks) chunk.fill(0);
     };
     const timer = setTimeout(
       () => finish(new BrokerError("controller-timeout")),
@@ -155,6 +172,10 @@ export function runPrivate(
     );
     child.on("error", () => finish(new BrokerError("controller-unavailable")));
     child.stdout.on("data", (chunk: Buffer) => {
+      if (finished) {
+        chunk.fill(0);
+        return;
+      }
       length += chunk.length;
       if (length > 3 * 1024 * 1024) finish(new BrokerError("message-too-large"));
       else chunks.push(chunk);
@@ -169,8 +190,15 @@ export function runPrivate(
       let errorCode = "controller-command-failed";
       if (code !== 0 && errorLength <= 4096) {
         try {
-          const result = object(parseJson(Buffer.concat(errorChunks)), ["error"]);
-          if (typeof result.error === "string" && controllerErrors.has(result.error))
+          const result = object(parseJson(Buffer.concat(errorChunks)));
+          if (
+            Object.keys(result).every(
+              k =>
+                k === "error" || (k === "message" && typeof result.message === "string"),
+            ) &&
+            typeof result.error === "string" &&
+            controllerErrors.has(result.error)
+          )
             errorCode = result.error;
         } catch {
           /* Malformed or untrusted stderr stays private. */
@@ -195,11 +223,10 @@ try {
   [Array]::Clear($plain, 0, $plain.Length)
 } catch { exit 1 }
 `;
-async function grantVerifier(
+async function openWindowsGrant(
   ciphertext: Buffer,
   vaultId: string,
   ownerSid: string,
-  clientId: string,
 ): Promise<Buffer> {
   const shell = path.join(
     process.env.SystemRoot ?? "C:\\Windows",
@@ -226,6 +253,20 @@ async function grantVerifier(
   );
   const bytes = Buffer.from(output.toString("utf8"), "base64");
   output.fill(0);
+  return bytes;
+}
+async function grantVerifier(
+  ciphertext: Buffer,
+  vaultId: string,
+  ownerSid: string,
+  clientId: string,
+) {
+  if (linux) requireValue(ownerSid === "uid:" + process.geteuid!(), "invalid-owner");
+  const bytes = linux
+    ? await openLinuxGrant(ciphertext, vaultId, args =>
+        runPrivate("/usr/bin/secret-tool", args),
+      )
+    : await openWindowsGrant(ciphertext, vaultId, ownerSid);
   try {
     const access = object(parseJson(bytes), ["clientId", "accessToken"]);
     requireValue(access.clientId === clientId, "client-identity-mismatch");
@@ -238,6 +279,20 @@ async function grantVerifier(
   } finally {
     bytes.fill(0);
   }
+}
+async function readGrant(file: string) {
+  if (linux) {
+    // brokerctl 0.3.2 requires a private parent but writes CLI secrets using the session umask.
+    const info = await lstat(file);
+    const parent = await lstat(path.dirname(file));
+    const uid = process.geteuid!();
+    requireValue(
+      parent.isDirectory() && parent.uid === uid && !(parent.mode & 0o077),
+      "insecure-directory-permissions",
+    );
+    requireValue(info.isFile() && info.uid === uid, "insecure-file-permissions");
+  }
+  return readFile(file);
 }
 async function exists(filename: string): Promise<boolean> {
   try {
@@ -256,7 +311,14 @@ export async function verifyComponent(
   requireValue(path.isAbsolute(directory), "invalid-component-path");
   let ancestor = path.resolve(directory);
   for (;;) {
-    requireValue(!(await lstat(ancestor)).isSymbolicLink(), "unsafe-component-path");
+    const info = await lstat(ancestor);
+    requireValue(!info.isSymbolicLink(), "unsafe-component-path");
+    if (linux && ancestor === path.resolve(directory)) {
+      requireValue(
+        info.uid === process.geteuid!() && !(info.mode & 0o022),
+        "unsafe-component-path",
+      );
+    }
     const parent = path.dirname(ancestor);
     if (parent === ancestor) break;
     ancestor = parent;
@@ -300,9 +362,17 @@ export async function verifyComponent(
         ),
       "unsafe-component-path",
     );
-    requireValue(!files.has(relative.toLowerCase()), "duplicate-component-file");
-    files.add(relative.toLowerCase());
-    const content = await readFile(path.join(directory, relative));
+    requireValue(!files.has(pathKey(relative)), "duplicate-component-file");
+    files.add(pathKey(relative));
+    const filename = path.join(directory, relative);
+    if (linux) {
+      const stat = await lstat(filename);
+      requireValue(
+        stat.isFile() && stat.uid === process.geteuid!() && !(stat.mode & 0o022),
+        "unsafe-component-path",
+      );
+    }
+    const content = await readFile(filename);
     requireValue(
       content.length === file.size &&
         createHash("sha256").update(content).digest("hex") === file.sha256,
@@ -310,15 +380,14 @@ export async function verifyComponent(
     );
   }
   for (const required of [
-    "brokerctl.exe",
+    controllerName,
     "brokerctl.dll",
     "brokerctl.deps.json",
     "brokerctl.runtimeconfig.json",
-    "hostfxr.dll",
-    "hostpolicy.dll",
-    "coreclr.dll",
-    "system.private.corelib.dll",
-    "e_sqlite3.dll",
+    pathKey("System.Private.CoreLib.dll"),
+    ...(linux
+      ? ["libhostfxr.so", "libhostpolicy.so", "libcoreclr.so", "libe_sqlite3.so"]
+      : ["hostfxr.dll", "hostpolicy.dll", "coreclr.dll", "e_sqlite3.dll"]),
   ])
     requireValue(files.has(required), "component-integrity-failed");
   const walk = async (current: string, prefix = ""): Promise<void> => {
@@ -329,12 +398,17 @@ export async function verifyComponent(
       else
         requireValue(
           entry.isFile() &&
-            (relative === "component.json" || files.has(relative.toLowerCase())),
+            (relative === "component.json" || files.has(pathKey(relative))),
           "unlisted-component-file",
         );
     }
   };
   await walk(directory);
+  if (linux)
+    requireValue(
+      (await lstat(path.join(directory, controllerName))).mode & 0o100,
+      "component-not-executable",
+    );
 }
 interface RegisteredEndpoint {
   vault: string;
@@ -353,7 +427,7 @@ interface LiveGrant {
   verifier: Buffer;
   connections: number;
 }
-export class WindowsBrokerHost implements BrokerHost {
+export class DesktopBrokerHost implements BrokerHost {
   private readonly grants = new Map<string, Promise<void>>();
   private readonly live = new Map<string, LiveGrant>();
   private readonly authorizationGenerations = new Map<string, number>();
@@ -371,9 +445,7 @@ export class WindowsBrokerHost implements BrokerHost {
     this.release = new BrokerRelease(
       localPackageDirectory,
       releaseFetch,
-      !existingAuthorizationOnly &&
-        process.platform === "win32" &&
-        process.arch === "x64",
+      !existingAuthorizationOnly && !!brokerRid(),
       releaseTokenProvider,
     );
   }
@@ -412,8 +484,7 @@ export class WindowsBrokerHost implements BrokerHost {
       installationDirectory: null,
       installedApiLevel: null,
     };
-    if (process.platform !== "win32" || process.arch !== "x64")
-      return { ...details, installState: "incompatible" };
+    if (!brokerRid()) return { ...details, installState: "incompatible" };
     try {
       const filename = path.join(this.home, "installation.json");
       if (!(await exists(filename))) return { ...details, installState: "not-installed" };
@@ -426,8 +497,7 @@ export class WindowsBrokerHost implements BrokerHost {
       details.installedVersion = text(installation.version);
       details.installationDirectory = directory;
       requireValue(
-        path.dirname(directory).toLowerCase() ===
-          path.join(this.home, "components").toLowerCase(),
+        pathKey(path.dirname(directory)) === pathKey(path.join(this.home, "components")),
         "unsafe-installation-path",
       );
       const manifest = object(
@@ -487,7 +557,7 @@ export class WindowsBrokerHost implements BrokerHost {
       directory = installed.installationDirectory;
     } else await verifyComponent(directory, manifestHash);
     const output = await runPrivate(
-      path.join(directory, "brokerctl.exe"),
+      path.join(directory, controllerName),
       [command, "--home", this.home, ...args],
       input === undefined ? "" : JSON.stringify(input),
     );
@@ -502,7 +572,7 @@ export class WindowsBrokerHost implements BrokerHost {
   ): Promise<{ serviceState: string; brokerOwnership: string }> {
     try {
       const grant = [...this.live.values()].find(
-        item => item.vault.toLowerCase() === path.resolve(vault).toLowerCase(),
+        item => pathKey(item.vault) === pathKey(path.resolve(vault)),
       );
       if (grant) {
         const endpoint = await this.registeredEndpoint(vault, grant.clientId);
@@ -597,7 +667,7 @@ export class WindowsBrokerHost implements BrokerHost {
   private async forgetVaultGrants(old: string) {
     if (await exists(this.clientDirectory))
       for (const file of await readdir(this.clientDirectory)) {
-        if (file.startsWith(old + ".") && file.endsWith(".dpapi"))
+        if (file.startsWith(old + ".") && file.endsWith(grantExtension))
           await this.forgetGrant(old, file.slice(old.length + 1, -6));
       }
   }
@@ -711,7 +781,10 @@ export class WindowsBrokerHost implements BrokerHost {
     ]);
   }
   private clientFile(vaultId: string, clientId: string): string {
-    return path.join(this.clientDirectory, id(vaultId) + "." + id(clientId) + ".dpapi");
+    return path.join(
+      this.clientDirectory,
+      id(vaultId) + "." + id(clientId) + grantExtension,
+    );
   }
   async forgetGrant(vaultId: string, clientId: string): Promise<void> {
     const file = this.clientFile(vaultId, clientId);
@@ -824,10 +897,7 @@ export class WindowsBrokerHost implements BrokerHost {
         readFile(path.join(root, "manifest.json")),
       ]);
       if (maintenance || journal) return;
-      requireValue(
-        location.toLowerCase() === root.toLowerCase(),
-        "vault-identity-mismatch",
-      );
+      requireValue(pathKey(location) === pathKey(root), "vault-identity-mismatch");
       const manifest = object(parseJson(manifestBytes));
       const vaultId = id(manifest.vaultId);
       const file = this.clientFile(vaultId, clientId);
@@ -836,7 +906,7 @@ export class WindowsBrokerHost implements BrokerHost {
           readFile(path.join(this.home, "vaults", vaultId + ".json")),
           readFile(path.join(root, "runtime", "endpoint.json")),
           readFile(path.join(this.home, "installation.json")),
-          readFile(file),
+          readGrant(file),
         ]);
       const ownerSid = text(manifest.ownerSid);
       const registration = object(parseJson(registrationBytes));
@@ -845,7 +915,7 @@ export class WindowsBrokerHost implements BrokerHost {
           registration.vaultId === vaultId &&
           registration.ownerSid === ownerSid &&
           registration.directoryIdentity === manifest.directoryIdentity &&
-          path.resolve(text(registration.root)).toLowerCase() === root.toLowerCase(),
+          pathKey(path.resolve(text(registration.root))) === pathKey(root),
         "vault-identity-mismatch",
       );
       // Process start ticks in this local hint can exceed JS safe integers. Only the generation
@@ -1043,10 +1113,7 @@ export class WindowsBrokerHost implements BrokerHost {
     options?: { existingGrantOnly?: boolean },
   ): Promise<BrokerConnection> {
     const started = this.authorizationSequence;
-    requireValue(
-      process.platform === "win32" && process.arch === "x64",
-      "platform-feature-unavailable",
-    );
+    requireValue(brokerRid(), "platform-feature-unavailable");
     const active = await this.registeredEndpoint(vault, clientId);
     if (active) {
       requireValue(
@@ -1083,8 +1150,7 @@ export class WindowsBrokerHost implements BrokerHost {
     const vaultId = id(registration.vaultId);
     requireValue(
       existingOnly ||
-        path.resolve(text(registration.root)).toLowerCase() ===
-          path.resolve(vault).toLowerCase(),
+        pathKey(path.resolve(text(registration.root))) === pathKey(path.resolve(vault)),
       "vault-identity-mismatch",
     );
     const file = this.clientFile(vaultId, clientId);
@@ -1099,3 +1165,5 @@ export class WindowsBrokerHost implements BrokerHost {
     return this.connectRegistered(endpoint, instanceId, false);
   }
 }
+
+export { DesktopBrokerHost as WindowsBrokerHost };

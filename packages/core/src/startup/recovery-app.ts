@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
-import type { BrokerHost } from "@astra-conductor/credentials/host/windows";
+import type { BrokerHost } from "@astra-conductor/credentials/host/desktop";
 import { AppError } from "../errors.js";
 import { CredentialMigrationService } from "../credential-migration-service.js";
 import { CredentialMutationGate } from "../credential-mutation-gate.js";

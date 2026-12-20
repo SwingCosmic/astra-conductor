@@ -30,7 +30,7 @@ packages/
 | 包 | 对外职责 | 可使用的 workspace 包 |
 | --- | --- | --- |
 | `@astra-conductor/contract` | 通过 `/common`、`/polyquota`、`/graph-agent` 子入口发布领域接口、产品 Service、共享传输抽象、HTTP 方法与路径、DTO、公开错误、事件及纯格式校验，浏览器与 Node 均可加载 | 无。不引入业务实现、Hono、Vue、Electron 或 broker SDK |
-| `@astra-conductor/credentials` | 主入口提供产品无关的 broker 协议、迁移包校验、记录许可和事件；平台子入口（如 `/host/windows`）按需提供本机安装、发现与认证连接，保留独立发布能力 | 无。broker 线协议随 SDK 管理，产品 HTTP API 归 `contract` |
+| `@astra-conductor/credentials` | 主入口提供产品无关的 broker 协议、迁移包校验、记录许可和事件；平台子入口（`/host/desktop`，兼容旧入口 `/host/windows`）按需提供本机安装、发现与认证连接，保留独立发布能力 | 无。broker 线协议随 SDK 管理，产品 HTTP API 归 `contract` |
 | `@astra-conductor/core` | 实现供应商、账号、凭据、用量、模型目录与请求映射，提供公共应用服务和宿主端口；业务主入口无框架依赖，可选 `/http` 子入口提供公共 Hono 路由适配 | `contract/common`、`credentials` 通用客户端；`/http` 按需使用 Hono |
 | `@astra-conductor/shared-ui` | 共用布局、主题、组件与页面；无 Vue 依赖的 `/services` 子入口实现共享 fetch/SSE 传输及公共服务客户端 | `contract/common`（Vue 为 peer 依赖）。前端不直接调用 Core、broker 或宿主系统 API |
 
@@ -83,6 +83,8 @@ Core 主入口保持无框架依赖；可选子入口 `@astra-conductor/core/htt
 | GraphAgent · Electron | 正式桌面交付 | 加载同一 GraphAgent 前端与 Hono 应用，支持系统私有加密存储或接入 broker，业务契约与 Web 保持一致 |
 
 GraphAgent 的桌面端与独立 Web 默认共用同一个本机 profile；切换入口前先退出当前进程，并行运行时指定独立 profile。Web 侧共享目录与绑定规则见[Web 共享目录记忆](./graph-agent/design/web-shared-vault.md)。
+
+**桌面交付。** 两款 Electron 应用在 Windows x64 生成 NSIS，在 glibc Linux x64 / arm64 生成 Debian 安装包和 AppImage。Debian 包支持通过系统包管理器安装和升级，便于从终端启动调试。SQLite 绑定随本机 Electron 架构构建，因此在目标平台原生打包。两端通过同一 SDK 按平台选择独立 Broker 组件和本机通信方式，沿用相同业务接口与授权边界。Linux 桌面共享依赖见[安装说明](../README.md#linux-桌面安装)。
 
 **启动门控。** 两款产品的桌面与 Web 宿主采用窗口优先启动。Electron 在出窗前只执行单实例锁、profile 独占锁、CSP 与可热切换的协议处理器注册；Node/Web 先挂载启动门控并监听 HTTP 端口。代理配置、安全存储检测、业务库打开、broker 验签、数据版本探测与升级在窗口显示后异步执行，业务路由在运行时就绪后原子切换。
 

@@ -1,23 +1,22 @@
 import path from "node:path";
 import { homedir } from "node:os";
 import {
+  brokerRoot,
   localBrokerPackageDirectory,
-  WindowsBrokerHost,
-} from "@astra-conductor/credentials/host/windows";
+  DesktopBrokerHost,
+} from "@astra-conductor/credentials/host/desktop";
 
-export * from "@astra-conductor/credentials/host/windows";
+export * from "@astra-conductor/credentials/host/desktop";
 
 export function createPolyQuotaBrokerHost(
   dataDirectory: string,
   env: NodeJS.ProcessEnv = process.env,
   releaseFetch?: typeof fetch,
   homeDirectory = homedir(),
-): WindowsBrokerHost {
-  const local = env.LOCALAPPDATA ?? path.join(homeDirectory, "AppData", "Local");
+): DesktopBrokerHost {
+  const root = brokerRoot(env, homeDirectory);
   const cacheDirectory = path.join(dataDirectory, "credential-sharing");
-  const home = path.join(local, "AstraCredentialBroker", "v1");
-  const packageDir = localBrokerPackageDirectory(
-    path.join(local, "AstraCredentialBroker"),
-  );
-  return new WindowsBrokerHost(home, packageDir, cacheDirectory, false, releaseFetch);
+  const home = path.join(root, "v1");
+  const packageDir = localBrokerPackageDirectory(root);
+  return new DesktopBrokerHost(home, packageDir, cacheDirectory, false, releaseFetch);
 }

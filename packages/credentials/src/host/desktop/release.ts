@@ -9,6 +9,8 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { archiveName, linux } from "../../platform.js";
+import { readLinuxArchive } from "./linux.js";
 import path from "node:path";
 import {
   BROKER_DISTRIBUTION,
@@ -26,7 +28,7 @@ import {
 const repository = BROKER_DISTRIBUTION.repository;
 const integrityError = "release-integrity-failed";
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
-const zipName = (version: string) => `astra-credential-broker-${version}-win-x64.zip`;
+
 const proofName = (version: string) => `v${version}.release-proof.json`;
 const assetUrl = (version: string, name: string) =>
   `https://github.com/${repository}/releases/download/v${encodeURIComponent(version)}/${encodeURIComponent(name)}`;
@@ -125,31 +127,36 @@ export async function extractRelease(
   const { unzipSync } = await import("fflate");
   const names = new Set<string>();
   let total = 0;
-  const files = unzipSync(bytes, {
-    filter(entry) {
-      const name = entry.name.toLowerCase();
-      total += entry.originalSize;
-      // The win-x64 distribution contains regular files directly at the root.
-      requireValue(
-        /^[a-z0-9_-][a-z0-9_.-]*$/.test(name) &&
-          !name.endsWith(".") &&
-          !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/.test(name) &&
-          !names.has(name) &&
-          names.size < 2000 &&
-          total <= 256 * 1024 * 1024,
-        "unsafe-component-path",
-      );
-      names.add(name);
-      return true;
-    },
-  });
+  const files = linux
+    ? readLinuxArchive(bytes)
+    : unzipSync(bytes, {
+        filter(entry) {
+          const name = entry.name.toLowerCase();
+          total += entry.originalSize;
+          // The win-x64 distribution contains regular files directly at the root.
+          requireValue(
+            /^[a-z0-9_-][a-z0-9_.-]*$/.test(name) &&
+              !name.endsWith(".") &&
+              !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/.test(name) &&
+              !names.has(name) &&
+              names.size < 2000 &&
+              total <= 256 * 1024 * 1024,
+            "unsafe-component-path",
+          );
+          names.add(name);
+          return true;
+        },
+      });
   const component = files["component.json"];
   requireValue(
     component && object(parseCompatibilityJson(component)).version === version,
     integrityError,
   );
   for (const [name, contents] of Object.entries(files))
-    await writeFile(path.join(directory, name), contents, { flag: "wx" });
+    await writeFile(path.join(directory, name), contents, {
+      flag: "wx",
+      mode: name === "brokerctl" ? 0o700 : 0o600,
+    });
   return createHash("sha256").update(component).digest("base64url");
 }
 
@@ -263,7 +270,7 @@ export class BrokerRelease {
       .filter(name => name.startsWith("v") && name.endsWith(".release-proof.json"))
       .map(name => name.slice(1, -".release-proof.json".length))
       .filter(validVersion)
-      .filter(version => names.includes(zipName(version)))
+      .filter(version => names.includes(archiveName(version)))
       .sort(newestFirst);
   }
 
@@ -340,8 +347,8 @@ export class BrokerRelease {
           compareComponentVersions(version, installedVersion) >= 0,
         "release-older-than-installed",
       );
-      const archive = path.join(this.parent, zipName(version));
-      await mkdir(this.parent, { recursive: true });
+      const archive = path.join(this.parent, archiveName(version));
+      await mkdir(this.parent, { recursive: true, mode: 0o700 });
       stage = await mkdtemp(path.join(this.parent, ".broker-release-"));
       const stat = await lstat(archive).catch((err: NodeJS.ErrnoException) => {
         if (err.code !== "ENOENT") throw err;
@@ -371,13 +378,13 @@ export class BrokerRelease {
           bytes.length === asset.size && sha256(bytes) === asset.sha256,
           integrityError,
         );
-        const temp = path.join(stage, "download.zip");
+        const temp = path.join(stage, "download.tmp");
         await writeFile(temp, bytes, { flag: "wx" });
         await rename(temp, archive);
       }
       this.progress = { downloadState: "verifying" };
       const directory = path.join(stage, "component");
-      await mkdir(directory);
+      await mkdir(directory, { mode: 0o700 });
       const manifestHash = await extractRelease(bytes, directory, version);
       if (allowDownload) {
         const temp = path.join(stage, "proof.json");

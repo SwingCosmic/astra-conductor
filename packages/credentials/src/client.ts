@@ -1,3 +1,4 @@
+import { linux, linuxSocket } from "./platform.js";
 import { createConnection, type Socket } from "node:net";
 import {
   createHmac,
@@ -132,12 +133,17 @@ export class BrokerClient {
     id(identity.vaultId);
     id(identity.clientId);
     id(identity.instanceId);
-    requireValue(/^S-1-\d+(?:-\d+)+$/.test(identity.ownerSid), "invalid-owner");
-    requireValue(process.platform === "win32", "platform-feature-unavailable");
+    if (!linux)
+      requireValue(/^S-1-\d+(?:-\d+)+$/.test(identity.ownerSid), "invalid-owner");
+    requireValue(linux || process.platform === "win32", "platform-feature-unavailable");
     const suffix = createHash("sha256")
       .update(`${identity.ownerSid}:${identity.vaultId}`)
       .digest("base64url");
-    const socket = createConnection(String.raw`\\.\pipe\astra-credentials-v1-${suffix}`);
+    const socket = createConnection(
+      linux
+        ? await linuxSocket(identity.ownerSid, suffix)
+        : String.raw`\\.\pipe\astra-credentials-v1-${suffix}`,
+    );
     const frames = new Frames(socket);
     let stage = "greeting";
     try {

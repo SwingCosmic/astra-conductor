@@ -6,8 +6,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const unpacked = path.join(root, "release", "win-unpacked");
-const executable = path.join(unpacked, "PolyQuota.exe");
+const unpacked = path.join(
+  root,
+  "release",
+  process.platform === "linux"
+    ? process.arch === "arm64"
+      ? "linux-arm64-unpacked"
+      : "linux-unpacked"
+    : "win-unpacked",
+);
+const executable = path.join(
+  unpacked,
+  process.platform === "linux" ? "polyquota" : "PolyQuota.exe",
+);
 const archive = path.join(unpacked, "resources", "app.asar");
 const require = createRequire(import.meta.url);
 const builderRequire = createRequire(require.resolve("electron-builder"));

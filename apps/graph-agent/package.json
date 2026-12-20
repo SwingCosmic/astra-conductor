@@ -2,6 +2,7 @@
   "name": "@astra-conductor/graph-agent",
   "version": "0.3.5",
   "private": true,
+  "homepage": "https://github.com/SwingCosmic/astra-conductor",
   "description": "GraphAgent Web and desktop application",
   "type": "module",
   "main": "dist/platform/electron/main.js",
@@ -19,7 +20,7 @@
     "dev": "pnpm build && node scripts/run.mjs",
     "start:web": "node dist/platform/node/main.js",
     "dev:web": "vite --config ui/vite.config.ts",
-    "package": "electron-builder --win nsis --x64 --config electron-builder.json",
+    "package": "electron-builder --publish never",
     "native:prepare": "node ./scripts/prepare-native.mjs",
     "prebuild": "pnpm run native:prepare",
     "test:distribution": "node scripts/run-distribution-smoke.mjs"

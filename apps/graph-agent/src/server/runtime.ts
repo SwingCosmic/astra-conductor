@@ -25,7 +25,7 @@ import {
   requireValue,
   type CredentialDescription,
 } from "@astra-conductor/credentials";
-import type { BrokerHost } from "@astra-conductor/credentials/host/windows";
+import type { BrokerHost } from "@astra-conductor/credentials/host/desktop";
 import type { AccountPreview } from "@astra-conductor/contract/common";
 
 export interface GraphRuntimeOptions {

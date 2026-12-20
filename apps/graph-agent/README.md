@@ -8,7 +8,7 @@ GraphAgent 同时提供 **Electron 桌面端**与**独立 Node/Web 服务**两�
 pnpm build                                        # 构建共享底座与产品
 pnpm --filter @astra-conductor/graph-agent dev    # 启动桌面开发环境
 pnpm --filter @astra-conductor/graph-agent start:web  # 启动正式独立 Web 服务（需先 build）
-pnpm --filter @astra-conductor/graph-agent package    # 生成 Windows x64 安装包（输出至 release/）
+pnpm --filter @astra-conductor/graph-agent package    # 生成 Windows x64 安装包或 Linux .deb 和 AppImage（输出至 release/）
 ```
 
 ## 运行模式与配置
@@ -25,7 +25,7 @@ pnpm --filter @astra-conductor/graph-agent package    # 生成 Windows x64 安�
 
 ## 凭据模式说明
 
-- **Electron 桌面端**：默认使用系统安全存储加密保存私有凭据，也支持在侧栏「凭据管理」中安装凭据服务组件、导入导出或切换至跨产品共享凭据库。详见 [Windows x64 桌面安装](../../README.md#windows-x64-桌面安装)。
+- **Electron 桌面端**：默认使用系统安全存储加密保存私有凭据，也支持在侧栏「凭据管理」中安装凭据服务组件、导入导出或切换至跨产品共享凭据库。详见 [Linux 桌面安装](../../README.md#linux-桌面安装)和 [Windows x64 桌面安装](../../README.md#windows-x64-桌面安装)。
 - **独立 Web 服务**：不创建私有凭据库，仅通过已授权的 Astra Credential Broker 访问凭据。首次从桌面端切换到 Web 时，如桌面端已完成共享接入，Web 会自动沿用该 Profile 的共享库与客户端身份；未接入或断连时页面正常启动，依赖凭据的操作保持受限提示。详见 [Web 共享目录记忆](../../docs/graph-agent/design/web-shared-vault.md)。
 
 ## 模型配置与预置包

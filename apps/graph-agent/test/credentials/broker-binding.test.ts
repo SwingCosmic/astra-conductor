@@ -1,3 +1,4 @@
+import { grantExtension } from "@astra-conductor/credentials/host/desktop";
 import {
   mkdir,
   mkdtemp,
@@ -148,8 +149,8 @@ describe("broker binding file", () => {
 describe("existing grant match", () => {
   it("resumes the committed desktop client and uses it to disambiguate the same vault", async () => {
     const { profile, vault } = await pair();
-    await grant(profile, "vault.current.dpapi");
-    await grant(profile, "vault.previous.dpapi");
+    await grant(profile, "vault.current" + grantExtension);
+    await grant(profile, "vault.previous" + grantExtension);
     const file = path.join(profile, "credential-sharing", "migration-state.json");
     const desktop = {
       formatVersion: 1,
@@ -207,18 +208,18 @@ describe("existing grant match", () => {
 
   it("uses the only matching grant and requires an id when several match", async () => {
     const { profile, vault } = await pair();
-    await grant(profile, "vault.not an id.dpapi");
-    await grant(profile, "other.graph-agent-demo.dpapi");
+    await grant(profile, "vault.not an id" + grantExtension);
+    await grant(profile, "other.graph-agent-demo" + grantExtension);
     await expect(resolveAdoptedBinding(profile, vault)).rejects.toMatchObject({
       code: "access-denied",
       message: "本 profile 没有该共享库的客户端授权",
     });
-    await grant(profile, "vault.graph-agent-demo.dpapi");
+    await grant(profile, "vault.graph-agent-demo" + grantExtension);
     await expect(resolveAdoptedBinding(profile, vault)).resolves.toEqual({
       vaultDirectory: await realpath(vault),
       clientId: "graph-agent-demo",
     });
-    await grant(profile, "vault.other-client.dpapi");
+    await grant(profile, "vault.other-client" + grantExtension);
     await expect(resolveAdoptedBinding(profile, vault)).rejects.toMatchObject({
       code: "validation",
       message: "有多个客户端授权，请指定客户端身份",

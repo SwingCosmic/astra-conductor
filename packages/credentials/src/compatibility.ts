@@ -1,3 +1,4 @@
+import { brokerRid } from "./platform.js";
 import { ApiDecimal, asApiDecimal } from "./api-level.js";
 import { requireValue } from "./format.js";
 
@@ -85,7 +86,8 @@ export function supportsRequiredApi(
 export function assertComponentCompatibility(manifest: Record<string, unknown>): void {
   requireValue(
     manifest.component === "astra-credential-broker" &&
-      manifest.rid === "win-x64" &&
+      brokerRid() !== undefined &&
+      manifest.rid === brokerRid() &&
       supportsRequiredApi(manifest.apiRevision) &&
       positiveInteger(manifest.protocolMin) &&
       positiveInteger(manifest.protocolMax) &&

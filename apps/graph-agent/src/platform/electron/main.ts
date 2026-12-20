@@ -91,12 +91,15 @@ else {
         "better-sqlite3",
         "better_sqlite3.node",
       );
+      const available = () =>
+        safeStorage.isEncryptionAvailable() &&
+        (process.platform !== "linux" ||
+          !["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend()));
       const requireCipher = () => {
-        if (!safeStorage.isEncryptionAvailable())
-          throw new AppError("secure-storage", "系统安全存储不可用");
+        if (!available()) throw new AppError("secure-storage", "系统安全存储不可用");
       };
       const cipher: CredentialCipherPort = {
-        isAvailable: async () => safeStorage.isEncryptionAvailable(),
+        isAvailable: async () => available(),
         encrypt: async plaintext => {
           requireCipher();
           return safeStorage.encryptString(plaintext);
@@ -227,7 +230,12 @@ else {
         minHeight: 600,
         show: false,
         title: "GraphAgent",
-        icon: path.join(root, "assets/icons/graphagent.ico"),
+        icon: path.join(
+          root,
+          process.platform === "linux"
+            ? "assets/icons/graphagent.png"
+            : "assets/icons/graphagent.ico",
+        ),
         backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e1e1e" : "#f3f3f3",
         autoHideMenuBar: true,
         webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },

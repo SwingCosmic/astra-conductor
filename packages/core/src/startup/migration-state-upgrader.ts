@@ -45,7 +45,7 @@ export function isLegacyRouteSettingKey(
 }
 
 export function writeFileAtomically(filename: string, content: string): void {
-  mkdirSync(path.dirname(filename), { recursive: true });
+  mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 });
   const staged = `${filename}.${randomUUID()}.tmp`;
   let fd: number | null = null;
   try {

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { zipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
-import { BrokerRelease, extractRelease } from "../../../src/host/windows/release.js";
+import { BrokerRelease, extractRelease } from "../../../src/host/desktop/release.js";
 
 const roots: string[] = [];
 async function workspace() {
@@ -62,7 +62,7 @@ it("denies unsupported hosts before accessing disk or network", async () => {
 
 it("verifies the public release against Sigstore and binds the signature to the tag and manifest", async () => {
   const { verifyReleaseMetadata } = await import(
-    "../../../src/host/windows/release-provenance.js"
+    "../../../src/host/desktop/release-provenance.js"
   );
   const fixture = JSON.parse(
     await readFile(
@@ -86,3 +86,11 @@ it("verifies the public release against Sigstore and binds the signature to the 
     verifyReleaseMetadata("0.3.1", Buffer.from(JSON.stringify(fixture.bundle)), manifest),
   ).rejects.toThrow("release-integrity-failed");
 });
+
+vi.mock("../../../src/platform.js", async importOriginal => ({
+  ...(await importOriginal<typeof import("../../../src/platform.js")>()),
+  linux: false,
+  brokerRid: () => "win-x64",
+  controllerName: "brokerctl.exe",
+  archiveName: (v: string) => "astra-credential-broker-" + v + "-win-x64.zip",
+}));

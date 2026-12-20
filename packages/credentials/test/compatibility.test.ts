@@ -1,3 +1,4 @@
+import { brokerRid } from "../src/platform.js";
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
@@ -18,7 +19,7 @@ import {
 
 const manifest = {
   component: "astra-credential-broker",
-  rid: "win-x64",
+  rid: brokerRid(),
   version: "0.2.0",
   apiRevision: 2,
   protocolMin: 1,

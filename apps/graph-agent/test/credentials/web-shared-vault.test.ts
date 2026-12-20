@@ -1,3 +1,4 @@
+import { grantExtension } from "@astra-conductor/credentials/host/desktop";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
@@ -322,8 +323,8 @@ describe("GraphAgent web shared vault", () => {
 
   it("adopts the only matching grant and retries with the saved binding", async () => {
     const { profile, vault } = await pair();
-    await grant(profile, "vault.not an id.dpapi");
-    await grant(profile, "vault.graph-agent-demo.dpapi");
+    await grant(profile, "vault.not an id" + grantExtension);
+    await grant(profile, "vault.graph-agent-demo" + grantExtension);
     const web = await fixture(profile);
     const adopted = await web.command("/api/v1/credential-sharing/adopt", {
       vaultDirectory: vault,
@@ -365,8 +366,8 @@ describe("GraphAgent web shared vault", () => {
       ok: false,
       error: { code: "access-denied", message: "本 profile 没有该共享库的客户端授权" },
     });
-    await grant(profile, "vault.one.dpapi");
-    await grant(profile, "vault.two.dpapi");
+    await grant(profile, "vault.one" + grantExtension);
+    await grant(profile, "vault.two" + grantExtension);
     const many = await web.command("/api/v1/credential-sharing/adopt", {
       vaultDirectory: vault,
     });

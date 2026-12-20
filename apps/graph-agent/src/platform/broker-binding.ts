@@ -1,3 +1,4 @@
+import { grantExtension } from "@astra-conductor/credentials/host/desktop";
 import { hasC0Control } from "@astra-conductor/contract/common";
 import { randomUUID } from "node:crypto";
 import {
@@ -187,7 +188,8 @@ export function resolveGrantClientId(
   preferredClientId?: string,
 ): string {
   const names = grantNames(profile);
-  const exact = (idValue: string) => names.includes(`${vaultId}.${idValue}.dpapi`);
+  const exact = (idValue: string) =>
+    names.includes(`${vaultId}.${idValue}${grantExtension}`);
   if (clientId) {
     if (!exact(clientId))
       throw new AppError("access-denied", "本 profile 没有该共享库的客户端授权");
@@ -195,8 +197,8 @@ export function resolveGrantClientId(
   }
   const prefix = `${vaultId}.`;
   const matches = names.flatMap(name => {
-    if (!name.startsWith(prefix) || !name.endsWith(".dpapi")) return [];
-    const middle = name.slice(prefix.length, -".dpapi".length);
+    if (!name.startsWith(prefix) || !name.endsWith(grantExtension)) return [];
+    const middle = name.slice(prefix.length, -grantExtension.length);
     return clientIdPattern.test(middle) ? [middle] : [];
   });
   if (matches.length === 0)
@@ -209,7 +211,7 @@ export function resolveGrantClientId(
   return matches[0]!;
 }
 
-/** Check the vault and the existing DPAPI grant. The caller writes the record only after this returns. */
+/** Check the vault and the existing protected grant. The caller writes the record only after this returns. */
 export async function resolveAdoptedBinding(
   profile: string,
   vaultDirectory: string,

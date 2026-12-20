@@ -269,7 +269,7 @@ function parseMigrationProfile(
 
 /** Both Electron hosts hold an exclusive profile lock for the entire service lifetime. */
 export function writeProfileFile(file: string, data: Uint8Array | string): void {
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temp = file + "." + randomUUID() + ".next";
   try {
     const fd = openSync(temp, "wx", 0o600);

@@ -134,6 +134,27 @@ flowchart LR
 
 ## 快速开始与安装
 
+### Linux 桌面安装
+
+在 glibc x64 或 arm64 桌面环境中按下方源码步骤安装依赖，使用本机架构的 Node.js。编译 SQLite 原生模块需要 Python 3、make 和 C++ 编译器。运行 `pnpm package:polyquota` 或 `pnpm package:graph-agent` 后，在对应应用的 `release/` 目录生成 .deb 和 AppImage。若桌面环境没有托盘，重新启动 PolyQuota 可唤回隐藏的窗口。
+
+在 Debian / Ubuntu 上调试时，可以只构建两个 .deb 包。在仓库根目录执行以下命令，按当前源码版本和系统架构安装。
+
+```bash
+pnpm package:deb
+arch=$(dpkg --print-architecture)
+pq=$(node -p "require('./apps/polyquota/package.json').version")
+ga=$(node -p "require('./apps/graph-agent/package.json').version")
+sudo apt install "./apps/polyquota/release/PolyQuota-$pq-$arch.deb" \
+  "./apps/graph-agent/release/GraphAgent-$ga-$arch.deb"
+```
+
+安装后可分别在终端运行 `polyquota --enable-logging` 和 `graph-agent --enable-logging`。调试前先退出已有实例，确保新进程使用本次启动参数。
+
+- 请使用普通用户登录图形桌面并解锁系统钥匙环。私有凭据需要 Electron 可用的系统加密后端。
+- 开启跨产品共享还需 D-Bus 会话、提供默认钥匙环的 Secret Service 和 `/usr/bin/secret-tool`（Debian / Ubuntu 可安装 `libsecret-tools`）。优先使用桌面会话提供的 `XDG_RUNTIME_DIR`，确保该目录归当前用户所有且权限为 `0700`。
+- 在「凭据管理」中安装 [Broker 0.3.2](https://github.com/SwingCosmic/astra-credential-broker/releases/tag/v0.3.2) 或兼容的 Linux 版本。两个客户端共用组件，分别授权。无需另装 .NET。详见 [Broker Linux 说明](https://github.com/SwingCosmic/astra-credential-broker/blob/v0.3.2/docs/linux.md)。
+
 ### Windows x64 桌面安装
 
 | 产品             | 打包命令                   | 默认安装包产物                                            |

@@ -20,6 +20,7 @@
     "dev:web:polyquota": "node scripts/dev-web.mjs web",
     "dev:ui:polyquota": "node scripts/dev-web.mjs demo",
     "package": "pnpm build && pnpm --filter @astra-conductor/polyquota package && pnpm --filter @astra-conductor/graph-agent package",
+    "package:deb": "pnpm build && pnpm --filter @astra-conductor/polyquota package --linux deb && pnpm --filter @astra-conductor/graph-agent package --linux deb",
     "package:polyquota": "pnpm build:core && pnpm --filter @astra-conductor/polyquota build && pnpm --filter @astra-conductor/polyquota package",
     "data:reset:polyquota": "pnpm --filter @astra-conductor/credentials build && pnpm --filter @astra-conductor/contract build && pnpm --filter @astra-conductor/core build && pnpm --filter @astra-conductor/polyquota build:main && pnpm --filter @astra-conductor/polyquota data:reset",
     "test:server:polyquota": "pnpm --filter @astra-conductor/credentials build && pnpm --filter @astra-conductor/contract build && pnpm --filter @astra-conductor/core build && pnpm --filter @astra-conductor/polyquota test:server",

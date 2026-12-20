@@ -9,7 +9,11 @@ export class ElectronSafeStorageCipher implements CredentialCipherPort {
   async isAvailable(): Promise<boolean> {
     if (!app.isReady()) return false;
     try {
-      return await safeStorage.isAsyncEncryptionAvailable();
+      return (
+        (await safeStorage.isAsyncEncryptionAvailable()) &&
+        (process.platform !== "linux" ||
+          !["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend()))
+      );
     } catch {
       return false;
     }
