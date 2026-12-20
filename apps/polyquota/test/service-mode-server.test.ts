@@ -76,6 +76,7 @@ describe("service mode backend", () => {
         "GET /api/v1/credential-sharing/status",
         "POST /api/v1/credential-sharing/export",
         "POST /api/v1/credential-sharing/select-directory",
+        "POST /api/v1/credential-sharing/open-directory",
         "POST /api/v1/credential-sharing/adopt",
         "POST /api/v1/credential-sharing/install",
         "POST /api/v1/credential-sharing/check-release",

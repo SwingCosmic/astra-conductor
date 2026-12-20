@@ -54,6 +54,7 @@ export interface CredentialHttpService {
   currentOperationId?(): string | null;
   getStatus(): Awaitable<unknown>;
   selectDirectory?(): Awaitable<unknown>;
+  openDirectory?(target: "local-package" | "installation"): Awaitable<unknown>;
   adoptVault?(vaultDirectory: string, clientId?: string): Awaitable<unknown>;
   checkRelease?(): Awaitable<unknown>;
   setReleaseAuth?(enabled: boolean, accountId: string | null): Awaitable<unknown>;
@@ -294,6 +295,12 @@ export function createCredentialRoutes(
           : service[method];
       return action ? action.call(service) : unavailable();
     });
+  route("POST", "/api/v1/credential-sharing/open-directory", async c => {
+    const request = await credentialCommand(c, ["target"]);
+    if (request.target !== "local-package" && request.target !== "installation")
+      invalid();
+    return service.openDirectory ? service.openDirectory(request.target) : unavailable();
+  });
   route("POST", "/api/v1/credential-sharing/adopt", async c => {
     const request = parseAdoptVaultRequest(
       await credentialCommand(c, ["vaultDirectory", "clientId"]),

@@ -1,7 +1,8 @@
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { supportsSubscriptionUsage } from "./providers/usage-eligibility.js";
 import { existsSync } from "node:fs";
-import { lstat, readFile, readdir, realpath, rm } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 import {
   BROKER_COMPATIBILITY,
@@ -22,6 +23,7 @@ import type { BrokerHost } from "@astra-conductor/credentials/host/windows";
 import type {
   BackendContext,
   CredentialAccountPreview,
+  CredentialDirectoryTarget,
   CredentialExportDelivery,
   CredentialImportPreview,
   CredentialManagementStatus,
@@ -92,7 +94,32 @@ export interface CredentialMigrationOptions {
     binding: MigrationBinding | null,
   ): StoragePort | void;
   directoryPicker: DirectoryPicker;
+  openDirectory?(directory: string): Promise<void>;
   changed?(): void;
+}
+
+function openLocalDirectory(directory: string): Promise<void> {
+  const resolved = path.resolve(directory);
+  const [command, args] =
+    process.platform === "win32"
+      ? ["explorer.exe", [resolved]]
+      : process.platform === "darwin"
+        ? ["open", [resolved]]
+        : ["xdg-open", [resolved]];
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: false,
+    });
+    child.once("error", error => {
+      reject(new AppError("storage", `无法打开目录：${error.message}`));
+    });
+    child.once("spawn", () => {
+      child.unref();
+      resolve();
+    });
+  });
 }
 const messages: Record<string, string> = {
   "release-rate-limited":
@@ -893,6 +920,15 @@ export class CredentialMigrationService {
           await readFile(staged),
         );
         await rm(staged, { force: true });
+      } else {
+        // Capture live broker revisions at import confirmation time instead of comparing
+        // enableShared() against the immutable export-time migration.json snapshot.
+        const liveDescriptions = await broker.listCredentials();
+        binding.sharedBaseline = Object.fromEntries(
+          liveDescriptions.map(d => [d.credentialId, d.revision]),
+        );
+        binding.recordCount = liveDescriptions.length;
+        binding.privateBaseline = privateBaseline(this.options.storage);
       }
       this.save({
         operation: undefined,
@@ -1410,6 +1446,24 @@ export class CredentialMigrationService {
   }
   selectDirectory() {
     return this.options.directoryPicker.selectDirectory(credentialDirectoryRequest);
+  }
+  async openDirectory(target: CredentialDirectoryTarget): Promise<void> {
+    const opener = this.options.openDirectory ?? openLocalDirectory;
+    if (target === "local-package") {
+      const dir = this.options.host.localPackageDirectory;
+      if (!dir) {
+        throw new AppError("not-found", "当前未配置离线安装包目录");
+      }
+      await mkdir(dir, { recursive: true });
+      await opener(dir);
+      return;
+    }
+    const installation = await this.options.host.inspect();
+    const dir = installation.installationDirectory;
+    if (!dir || !existsSync(dir)) {
+      throw new AppError("not-found", "当前尚未安装组件，没有可打开的安装目录");
+    }
+    await opener(dir);
   }
   setChangedHandler(handler: () => void) {
     this.options.changed = handler;

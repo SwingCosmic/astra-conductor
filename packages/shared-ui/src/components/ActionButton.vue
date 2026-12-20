@@ -5,7 +5,7 @@ import type { IconName } from "./icons";
 
 const props = withDefaults(
   defineProps<{
-    variant?: "primary" | "accent" | "outline" | "ghost" | "icon";
+    variant?: "primary" | "accent" | "outline" | "ghost" | "danger" | "icon";
     size?: "sm" | "md" | "lg";
     type?: "button" | "submit" | "reset";
     loading?: boolean;
@@ -35,6 +35,8 @@ const variantClass = computed(() => {
       return "accent-action";
     case "ghost":
       return "ghost-action";
+    case "danger":
+      return "danger-action";
     case "icon":
       return "icon-action-btn";
     default:

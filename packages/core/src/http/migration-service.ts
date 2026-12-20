@@ -21,6 +21,8 @@ export function migrationHttpService(
       }
     },
     selectDirectory: () => migration.selectDirectory(),
+    openDirectory: (target: "local-package" | "installation") =>
+      migration.openDirectory(target),
     checkRelease: () => migration.checkRelease(),
     setReleaseAuth: (enabled: boolean, accountId: string | null) =>
       migration.setReleaseAuth(enabled, accountId),

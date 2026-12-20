@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils";
-import { defineComponent } from "vue";
+import { defineComponent, nextTick } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import {
   ActionButton,
@@ -117,6 +117,46 @@ describe("shared UI icons and form controls", () => {
     await trigger.trigger("keydown", { key: "Escape" });
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false);
     wrapper.unmount();
+  });
+
+  it("flips RichSelect popover above the trigger when subtitle options would overflow the viewport bottom", async () => {
+    const originalHeight = window.innerHeight;
+    Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
+    const wrapper = mount(RichSelect, {
+      attachTo: document.body,
+      props: {
+        ariaLabel: "GitHub 授权账号",
+        modelValue: "a1",
+        options: [
+          { value: "a1", label: "bot", subtitle: "Ele***ot", tag: "设备码" },
+          { value: "a2", label: "我", subtitle: "me***@example.com", tag: "设备码" },
+        ],
+      },
+    });
+    const triggerEl = wrapper.get('[role="combobox"]').element as HTMLElement;
+    vi.spyOn(triggerEl, "getBoundingClientRect").mockReturnValue({
+      top: 470,
+      bottom: 504,
+      left: 500,
+      right: 760,
+      width: 260,
+      height: 34,
+      x: 500,
+      y: 470,
+      toJSON: () => ({}),
+    });
+
+    await wrapper.get('[role="combobox"]').trigger("click");
+    await nextTick();
+    const popover = wrapper.get(".rich-select-popover");
+    expect(popover.classes()).toContain("is-above");
+    expect(popover.attributes("style")).toContain("bottom: 134px");
+
+    wrapper.unmount();
+    Object.defineProperty(window, "innerHeight", {
+      value: originalHeight,
+      configurable: true,
+    });
   });
 
   it("works cleanly inside ConfigField without label re-opening and supports size='sm' + v-model", async () => {

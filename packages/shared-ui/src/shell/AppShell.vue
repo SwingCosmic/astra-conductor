@@ -15,6 +15,8 @@ export interface NavigationItem {
   id: string;
   label: string;
   icon?: IconName | (string & {});
+  badge?: "attention";
+  badgeTitle?: string;
 }
 const props = withDefaults(
   defineProps<{
@@ -80,7 +82,13 @@ onBeforeUnmount(() => {
           <span v-if="item.icon" class="nav-icon" aria-hidden="true">
             <AppIcon v-if="isIconName(item.icon)" :name="item.icon" :size="18" />
             <template v-else>{{ item.icon }}</template> </span
-          >{{ item.label }}
+          >{{ item.label
+          }}<span
+            v-if="item.badge === 'attention'"
+            class="nav-badge"
+            role="status"
+            :title="item.badgeTitle"
+            :aria-label="item.badgeTitle || '有待处理项'" />
         </button>
       </nav>
       <div class="sidebar-footer">
@@ -142,7 +150,6 @@ onBeforeUnmount(() => {
         color: var(--text-primary);
       }
 
-      span,
       .nav-icon {
         display: inline-flex;
         align-items: center;
@@ -155,14 +162,28 @@ onBeforeUnmount(() => {
         text-align: center;
       }
 
+      .nav-badge {
+        display: inline-block;
+        flex: 0 0 auto;
+        width: 7px;
+        height: 7px;
+        margin-left: auto;
+        border-radius: 50%;
+        background: var(--status-warning);
+        box-shadow: 0 0 0 2px var(--bg-sidebar);
+      }
+
       &.active {
         color: var(--brand-text);
         background: var(--brand-selected);
         font-weight: 600;
 
-        span,
         .nav-icon {
           color: var(--brand-accent);
+        }
+
+        .nav-badge {
+          box-shadow: 0 0 0 2px var(--brand-selected);
         }
       }
     }
@@ -255,9 +276,13 @@ onBeforeUnmount(() => {
         padding: 8px;
         font-size: 13px;
 
-        span {
+        .nav-icon {
           width: 16px;
           font-size: 15px;
+        }
+
+        .nav-badge {
+          margin-left: 2px;
         }
       }
     }

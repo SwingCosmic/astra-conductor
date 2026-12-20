@@ -328,11 +328,11 @@ async function start() {
     return result.value;
   }
   const captions = {
-    private: "初始 · 内置存储",
-    "export-ready": "导出完成，等待迁移",
-    "import-ready": "导入成功，等待迁移",
-    shared: "迁移完成 · 当前使用共享存储",
-    "private-ready": "内置写入成功，等待切换",
+    private: "本机内置存储",
+    "export-ready": "已导出，等待切换到共享存储",
+    "import-ready": "已导入，等待切换到共享存储",
+    shared: "当前使用共享存储",
+    "private-ready": "本地备份已校验，等待切换",
   };
   async function state(wanted) {
     await wait(wanted, () =>
@@ -431,7 +431,7 @@ async function start() {
         assert.equal(initial.localPackageState, "missing");
         if (arg === "available") {
           assert.equal(initial.installState, "not-installed");
-          await click("检查最新版本");
+          await click("检查更新");
           await wait("latest compatible release", () =>
             evaluate(() => document.body.textContent.includes("最新兼容版 v")),
           );
@@ -439,7 +439,7 @@ async function start() {
           assert.ok(checked.downloadVersion);
           assert.equal(checked.installState, "not-installed");
         }
-        await click(arg === "available" ? "下载并安装发行包" : "安装已缓存的发行包");
+        await click(arg === "available" ? "下载并安装" : "安装");
         await wait("release install", () =>
           evaluate(() => {
             const error = document.querySelector(
@@ -447,9 +447,9 @@ async function start() {
             );
             if (error) throw Error(error.textContent);
             return (
-              document.body.textContent.includes("凭据服务组件已安装") &&
+              document.body.textContent.includes("凭据共享服务组件已安装完成") &&
               [...document.querySelectorAll("button")].some(
-                b => !b.disabled && b.textContent.trim() === "安装已缓存的发行包",
+                b => !b.disabled && b.textContent.trim() === "安装",
               )
             );
           }),
@@ -473,81 +473,92 @@ async function start() {
       }
       case "export": {
         await click("导出凭据");
-        await fill("导出目录", chosen);
-        await click("确认导出");
-        await state("export-ready");
+        await fill("共享文件夹", chosen);
+        await click("开始导出 →", "重试导出 →");
         const key = await wait("migration key", () =>
           evaluate(() => document.querySelector("textarea[readonly]")?.value),
         );
         assert(key.startsWith("acm1_"));
-        await click("我已保存");
+        await click("我已安全保存，进入下一步 →");
         await wait("delivery acknowledged", () =>
           evaluate(() => !document.querySelector("textarea[readonly]")),
         );
+        await click("← 暂离返回概览");
+        await state("export-ready");
         return key;
       }
       case "import": {
         await click("导入凭据");
-        await fill("导入目录", chosen);
-        await fill("导入迁移密钥", arg);
-        await click("验证导入", "重试导入");
-        await click("确认导入");
+        await fill("共享文件夹", chosen);
+        await click("下一步：验证迁移密钥 →");
+        await fill("迁移密钥", arg);
+        await click("验证迁移密钥 →", "重试验证");
+        await click("确认导入并保存本机密钥 →");
+        await click("← 暂离返回概览");
         return state("import-ready");
       }
       case "bad-key": {
         await click("重新检查");
         const status = await api(credentials);
         if (status.keyCleanupPending || status.sessionCleanupPending) {
-          await click("重试清理");
+          await click("重试清理旧密钥");
           await wait("retired binding cleanup", async () => {
             const current = await api(credentials);
             return !current.keyCleanupPending && !current.sessionCleanupPending;
           });
         }
         await click("导入凭据");
-        await fill("导入目录", chosen);
-        await fill("导入迁移密钥", "acm1_" + Buffer.alloc(32, 3).toString("base64url"));
-        await click("验证导入");
+        await fill("共享文件夹", chosen);
+        await click("下一步：验证迁移密钥 →");
+        await fill("迁移密钥", "acm1_" + Buffer.alloc(32, 3).toString("base64url"));
+        await click("验证迁移密钥 →");
         await wait("retry form", () =>
           evaluate(() =>
             Array.from(document.querySelectorAll("button")).some(
-              b => b.textContent.trim() === "重试导入",
+              b => b.textContent.trim() === "重试验证",
             ),
           ),
         );
         assert.equal((await api(credentials)).migrationState, "private");
-        await click("取消");
+        await click("取消本次导入");
         return true;
       }
       case "shared": {
-        await click("迁移到共享存储", "使用共享当前值并迁移", "重试迁移");
+        await click("继续切换到共享存储", "继续导出向导 →", "继续导入向导 →");
+        await click("切换到共享存储", "使用共享库最新内容并切换", "重试切换");
         await wait("business activation", async () => {
           const ready = await evaluate(() =>
-            [...document.querySelectorAll("h2")].some(h =>
-              h.textContent.includes("迁移完成"),
+            [...document.querySelectorAll("h3")].some(h =>
+              h.textContent.includes("已成功切换到共享存储"),
             ),
           );
           if (ready) return true;
           await evaluate(() => {
             const b = [...document.querySelectorAll("button")].find(
-              b => !b.disabled && b.textContent.trim() === "使用共享当前值并迁移",
+              b => !b.disabled && b.textContent.trim() === "使用共享库最新内容并切换",
             );
             b?.click();
           });
           return false;
         });
+        await click("完成并返回概览");
         return state("shared");
       }
       case "prepare":
-        await click("准备返回内置存储", "更新内置快照", "重试准备");
+        await click("准备返回内置存储", "继续切回内置存储");
+        await evaluate(() => {
+          const cb = document.querySelector('input[data-action="confirm-return-risk"]');
+          if (cb && !cb.checked) cb.click();
+        });
+        await click("准备本地备份 →", "重新同步本地备份", "重试准备本地备份");
         await wait("prepare completion", async () => {
           const result = await evaluate(() => {
             const buttons = [...document.querySelectorAll("button")]
               .filter(b => !b.disabled)
               .map(b => b.textContent.trim());
-            return buttons.includes("重试准备")
+            return buttons.includes("重试准备本地备份")
               ? "failed"
-              : buttons.includes("切换到内置存储");
+              : buttons.includes("切换到本机内置存储");
           });
           if (result === "failed")
             throw Error(
@@ -555,9 +566,12 @@ async function start() {
             );
           return result;
         });
+        await click("← 暂离返回概览");
         return state("private-ready");
       case "private":
-        await click("切换到内置存储", "重试切换");
+        await click("继续切回内置存储", "继续切回内置 →");
+        await click("切换到本机内置存储", "重试切回内置存储");
+        await click("完成并返回概览");
         return state("private");
       case "list":
         return (await api(providers)).accounts.map(a => ({

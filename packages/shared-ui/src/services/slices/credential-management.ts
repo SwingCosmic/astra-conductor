@@ -54,6 +54,11 @@ export const withCredentialManagement = defineServiceSlice(
             credentialOperations.selectDirectory,
             this.credentialContext ?? { instanceId: "", contextId: "" },
           ),
+        openDirectory: target =>
+          this.transport.request(credentialOperations.openDirectory, {
+            ...(this.credentialContext ?? { instanceId: "", contextId: "" }),
+            target,
+          }),
         adoptVault: (vaultDirectory, clientId) =>
           this.credentialContext
             ? this.transport.request(credentialOperations.adoptVault, {

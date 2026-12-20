@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, ref } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
 import type { PublicAccount } from "@astra-conductor/contract/common";
 import {
   AppIcon,
@@ -7,9 +7,11 @@ import {
   CredentialsPage,
   ProvidersPage,
   StartupGate,
+  credentialServiceKey,
   hydrateTheme,
   resolveAccountDisplay,
   useStartupUpgradeService,
+  type NavigationItem,
 } from "@astra-conductor/shared-ui";
 import icon from "../../assets/icons/graphagent.svg";
 import { graphServiceKey } from "./services/graph-agent-service.js";
@@ -25,9 +27,44 @@ const active = ref("home"),
   focusAccount = ref<PublicAccount>();
 const version = String(import.meta.env.VITE_APP_VERSION);
 const graphService = inject(graphServiceKey);
+const credentialService = inject(credentialServiceKey, graphService?.credentials);
 const startupUpgrade = useStartupUpgradeService();
 const isDesktop =
   typeof window !== "undefined" && window.location.protocol === "graph-agent-app:";
+
+const credentialAttention = ref<{ requiresAttention: boolean; summary?: string }>({
+  requiresAttention: false,
+});
+let stopCredentialSub: (() => void) | undefined;
+let unmounted = false;
+
+async function syncCredentialAttention(): Promise<void> {
+  if (!credentialService) return;
+  try {
+    const result = await credentialService.getStatus();
+    if (unmounted || !result.ok) return;
+    const wizard = result.value.wizard;
+    credentialAttention.value = {
+      requiresAttention: Boolean(wizard?.requiresAttention),
+      summary: wizard?.summary?.replace(/回读校验|回读验签/g, "检查数据完整性"),
+    };
+  } catch {
+    /* Badge sync should never surface errors on unrelated views. */
+  }
+}
+
+onMounted(() => {
+  if (!credentialService) return;
+  stopCredentialSub = credentialService.subscribe(() => {
+    void syncCredentialAttention();
+  });
+  void syncCredentialAttention();
+});
+
+onBeforeUnmount(() => {
+  unmounted = true;
+  stopCredentialSub?.();
+});
 
 const prepareStartup =
   startupUpgrade && graphService
@@ -40,13 +77,23 @@ const prepareStartup =
       }
     : undefined;
 
-const navigation = [
+const navigation = computed<NavigationItem[]>(() => [
   { id: "home", label: "对话", icon: "chat" },
   { id: "models", label: "模型配置", icon: "models" },
   { id: "providers", label: "供应商", icon: "providers" },
-  { id: "credentials", label: "凭据管理", icon: "credentials" },
+  {
+    id: "credentials",
+    label: "凭据管理",
+    icon: "credentials",
+    ...(credentialAttention.value.requiresAttention
+      ? {
+          badge: "attention" as const,
+          badgeTitle: credentialAttention.value.summary ?? "有待继续的凭据设置",
+        }
+      : {}),
+  },
   { id: "settings", label: "设置", icon: "settings" },
-] as const;
+]);
 async function navigate(id: string, fromAccount?: PublicAccount) {
   if (id === active.value) return;
   if (active.value === "models" && editor.value && !(await editor.value.mayLeave()))
@@ -62,8 +109,8 @@ async function navigate(id: string, fromAccount?: PublicAccount) {
     :brand="{ name: 'GraphAgent', icon, product: 'graph-agent' }"
     :show-exit="isDesktop"
     :prepare="prepareStartup">
-    <template #recovery>
-      <CredentialsPage :show-back="false" />
+    <template #recovery="{ refresh }">
+      <CredentialsPage @recovered="refresh()" />
     </template>
     <AppShell
       :brand="{
@@ -109,7 +156,7 @@ async function navigate(id: string, fromAccount?: PublicAccount) {
             @click="navigate('models', a)">
             模型配置 <AppIcon name="arrow-right" :size="14" /></button></template
       ></ProvidersPage>
-      <CredentialsPage v-else-if="active === 'credentials'" :show-back="false" />
+      <CredentialsPage v-else-if="active === 'credentials'" />
       <SettingsPage v-else-if="active === 'settings'" />
       <ModelsPage
         v-else-if="active === 'models'"

@@ -156,7 +156,10 @@ export interface ICredentialSharingService {
   rejoinShared(migrationKey: string): Promise<ServiceResult<void>>;
 }
 
+export type CredentialDirectoryTarget = "local-package" | "installation";
+
 export interface ICredentialManagementService extends ICredentialSharingService {
+  openDirectory?(target: CredentialDirectoryTarget): Promise<ServiceResult<void>>;
   checkRelease(): Promise<ServiceResult<void>>;
   installRelease(cachedOnly?: boolean): Promise<ServiceResult<void>>;
   setReleaseAuth(

@@ -24,13 +24,13 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 const fictionalSecret = "FICTIONAL-ONLY-SECRET-123456";
-function record(): TransferSnapshot["records"][number] {
+function record(id = "account", revision = "1"): TransferSnapshot["records"][number] {
   const account = {
-    id: "account",
+    id,
     provider: "openai",
     offeringId: "codex",
     authMethod: "cli-import",
-    stableIdentity: "fictional",
+    stableIdentity: id === "account" ? "fictional" : `fictional-${id}`,
     displayName: "test",
     maskedIdentifier: "fic***",
     enabled: true,
@@ -41,8 +41,8 @@ function record(): TransferSnapshot["records"][number] {
   };
   return {
     description: {
-      credentialId: "account",
-      revision: "1",
+      credentialId: id,
+      revision,
       createdByClientId: "polyquota",
       lastUpdatedByClientId: "polyquota",
       contentType: "application/vnd.astraconductor.account-credential+json",
@@ -64,7 +64,7 @@ function record(): TransferSnapshot["records"][number] {
         credentials: {
           version: 1,
           dataVersion: 2,
-          accountId: "account",
+          accountId: id,
           provider: "openai",
           authMethod: "cli-import",
           expiresAt: null,
@@ -121,6 +121,7 @@ async function fixture() {
   };
   let installState: ComponentInstallation["installState"] = "installed";
   let owned = true;
+  let liveRecords = [record()];
   const host = {
     localPackageDirectory: root,
     inspect: vi.fn(async () => ({
@@ -135,7 +136,7 @@ async function fixture() {
     revokeGrant: vi.fn(async () => {}),
     connect: vi.fn(async () => ({
       close() {},
-      call: async (method: string) => {
+      call: async (method: string, params?: Record<string, unknown>) => {
         switch (method) {
           case "getSharingState":
             return {
@@ -148,9 +149,15 @@ async function fixture() {
           case "getSnapshotWatermark":
             return { vaultId: "vault", storageVersion: "version", watermark: "current" };
           case "listCredentials":
-            return { items: [record().description], nextCursor: null };
-          case "getCredential":
-            return record();
+            return { items: liveRecords.map(item => item.description), nextCursor: null };
+          case "getCredential": {
+            const id =
+              typeof params?.credentialId === "string" ? params.credentialId : "";
+            return (
+              liveRecords.find(item => item.description.credentialId === id) ??
+              liveRecords[0]!
+            );
+          }
           case "getEvents":
             return { items: [], nextCursor: "0" };
           default:
@@ -202,6 +209,9 @@ async function fixture() {
     switcher,
     setOwner: (value: boolean) => {
       owned = value;
+    },
+    setLiveRecords: (next: ReturnType<typeof record>[]) => {
+      liveRecords = next;
     },
     setInstallation: (value: ComponentInstallation["installState"]) => {
       installState = value;
@@ -350,5 +360,49 @@ describe("GraphAgent local migration binding", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  it("captures live broker revisions on confirmImport instead of flagging pre-import drift as post-import updates", async () => {
+    const f = await fixture();
+    const upgradedBeforeImport = record("account", "4");
+    const addedBeforeImport = record("api-key-account", "1");
+    // Live broker already diverged from the immutable export-time migration.json before import.
+    f.setLiveRecords([upgradedBeforeImport, addedBeforeImport]);
+
+    const service = f.make();
+    const preview = await service.verifyImport({
+      vaultDirectory: f.vault,
+      migrationKey: f.transfer.migrationKey,
+    });
+    await service.confirmImport(preview.previewId);
+
+    // No changes happened after confirmImport -> enableShared must not trigger migration-review-required.
+    await service.enableShared();
+    expect(await service.getStatus()).toMatchObject({
+      migrationState: "shared",
+      activeBackend: "shared",
+      migrationReview: null,
+    });
+    await service.stop();
+
+    // Conversely, if a record changes AFTER confirmImport, migration-review-required still fires for that account.
+    const f2 = await fixture();
+    f2.setLiveRecords([upgradedBeforeImport, addedBeforeImport]);
+    const service2 = f2.make();
+    const preview2 = await service2.verifyImport({
+      vaultDirectory: f2.vault,
+      migrationKey: f2.transfer.migrationKey,
+    });
+    await service2.confirmImport(preview2.previewId);
+    f2.setLiveRecords([upgradedBeforeImport, record("api-key-account", "2")]);
+    await expect(service2.enableShared()).rejects.toThrow("migration-review-required");
+    const review = (await service2.getStatus()).migrationReview;
+    expect(review?.accounts.map(a => a.id)).toEqual(["api-key-account"]);
+    await service2.enableShared(review!.id);
+    expect(await service2.getStatus()).toMatchObject({
+      migrationState: "shared",
+      activeBackend: "shared",
+      migrationReview: null,
+    });
+    await service2.stop();
   });
 });

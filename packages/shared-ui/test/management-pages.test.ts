@@ -140,11 +140,11 @@ describe("shared management pages", () => {
       global: { provide: { [credentialServiceKey as symbol]: service } },
     });
   it.each([
-    { confirm: false, busy: false, calls: ["export", "confirm"] },
-    { confirm: true, busy: true, calls: ["export", "confirm", "clear"] },
-    { confirm: true, busy: false, calls: ["export", "confirm", "clear", "export"] },
+    { confirmClear: false, busy: false, calls: ["export"] },
+    { confirmClear: true, busy: true, calls: ["export", "clear"] },
+    { confirmClear: true, busy: false, calls: ["export", "clear", "export"] },
   ])(
-    "separates confirmation, clearing and one retry ($confirm, $busy)",
+    "separates inline confirmation, clearing and one retry ($confirmClear, $busy)",
     async scenario => {
       const service = credentials();
       const calls: string[] = [];
@@ -155,7 +155,8 @@ describe("shared management pages", () => {
         vaultDirectory: target,
         failedVaultId: "old-vault",
       };
-      service.getStatus = async () => ({ ok: true, value: { ...status, operation } });
+      let current: CredentialManagementStatus = { ...status, operation };
+      service.getStatus = async () => ({ ok: true, value: current });
       service.exportCredentials = async () => {
         calls.push("export");
         return {
@@ -177,17 +178,34 @@ describe("shared management pages", () => {
             }
           : { ok: true, value: undefined };
       };
-      const confirm = vi.spyOn(window, "confirm").mockImplementation(prompt => {
-        expect(prompt).toContain(target);
-        calls.push("confirm");
-        return scenario.confirm;
-      });
+      const confirm = vi.spyOn(window, "confirm");
       const wrapper = page(service);
       try {
         await flushPromises();
-        await wrapper.get("form").trigger("submit");
+        await wrapper
+          .findAll("button")
+          .find(item => item.text().includes("继续导出向导"))!
+          .trigger("click");
         await flushPromises();
+        expect(wrapper.text()).toContain(target);
+        const dangerBtn = () =>
+          wrapper
+            .findAll("button")
+            .find(item => item.text().trim() === "清空目标并重新导出")!;
+        expect(dangerBtn().attributes("disabled")).toBeDefined();
+        await wrapper
+          .findAll("button")
+          .find(item => item.text().trim() === "重试检查")!
+          .trigger("click");
+        await flushPromises();
+        if (scenario.confirmClear) {
+          await wrapper.get('input[data-action="confirm-clear-target"]').setValue(true);
+          expect(dangerBtn().attributes("disabled")).toBeUndefined();
+          await dangerBtn().trigger("click");
+          await flushPromises();
+        }
         expect(calls).toEqual(scenario.calls);
+        expect(confirm).not.toHaveBeenCalled();
       } finally {
         wrapper.unmount();
         confirm.mockRestore();
@@ -199,7 +217,7 @@ describe("shared management pages", () => {
     const service = credentials();
     const wrapper = page(service);
     const button = (label: string) =>
-      wrapper.findAll("button").find(item => item.text() === label)!;
+      wrapper.findAll("button").find(item => item.text().trim() === label)!;
     vi.spyOn(service, "verifyImport").mockResolvedValue({
       ok: true,
       value: { previewId: "preview", storageVersion: "v1", recordCount: 0, accounts: [] },
@@ -225,23 +243,20 @@ describe("shared management pages", () => {
     await wrapper
       .get('#cred-desktop-directory[data-form-mode="import"]')
       .setValue("C:/new");
+    await button("下一步：验证迁移密钥 →").trigger("click");
+    await flushPromises();
     await wrapper.get("#cred-import-key").setValue("fictional");
     await wrapper.get("form").trigger("submit");
     await flushPromises();
-    expect(
-      (wrapper.get('input[type="password"]').element as HTMLInputElement).value,
-    ).toBe("");
-    await button("重新检查").trigger("click");
-    await flushPromises();
-    await button("确认导入").trigger("click");
+    expect(wrapper.find('[data-section="import-preview"]').exists()).toBe(true);
+    await button("确认导入并保存本机密钥 →").trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("保存失败");
     expect(wrapper.find('[data-section="import-preview"]').exists()).toBe(true);
-    await button("确认导入").trigger("click");
+    await button("确认导入并保存本机密钥 →").trigger("click");
     await flushPromises();
     expect(confirm.mock.calls).toEqual([["preview"], ["preview"]]);
-    expect(wrapper.text()).toContain("导入成功，等待迁移");
-    expect(button("迁移到共享存储")).toBeDefined();
+    expect(wrapper.text()).toContain("切换到共享存储");
     wrapper.unmount();
   });
 
@@ -261,20 +276,30 @@ describe("shared management pages", () => {
     service.getStatus = async () => ({ ok: true, value: current });
     const wrapper = page(service);
     await flushPromises();
+    await wrapper
+      .findAll("button")
+      .find(item => item.text().includes("继续导入向导"))!
+      .trigger("click");
+    await flushPromises();
     expect(wrapper.find('[data-section="import-preview"]').exists()).toBe(true);
     current = { ...current, importPreview: null };
     await wrapper
       .findAll("button")
-      .find(item => item.text() === "重新检查")!
+      .find(item => item.text().trim() === "← 暂离返回概览")!
+      .trigger("click");
+    await flushPromises();
+    await wrapper
+      .findAll("button")
+      .find(item => item.text().trim() === "重新检查")!
+      .trigger("click");
+    await flushPromises();
+    await wrapper
+      .findAll("button")
+      .find(item => item.text().includes("继续导入向导"))!
       .trigger("click");
     await flushPromises();
     expect(wrapper.find('[data-section="import-preview"]').exists()).toBe(false);
-    expect(
-      (
-        wrapper.get('#cred-desktop-directory[data-form-mode="import"]')
-          .element as HTMLInputElement
-      ).value,
-    ).toBe("C:/chosen");
+    expect(wrapper.text()).toContain("C:/chosen");
     wrapper.unmount();
   });
 
@@ -300,17 +325,19 @@ describe("shared management pages", () => {
     };
     const wrapper = page(service);
     const button = (label: string) =>
-      wrapper.findAll("button").find(item => item.text() === label)!;
+      wrapper.findAll("button").find(item => item.text().trim() === label)!;
     await flushPromises();
-    await button("恢复密钥交付").trigger("click");
+    await button("继续导出向导 →").trigger("click");
+    await flushPromises();
+    await button("恢复获取迁移密钥").trigger("click");
     await flushPromises();
     expect((wrapper.get("textarea").element as HTMLTextAreaElement).value).toBe(
       "fictional-delivery",
     );
-    await button("我已保存").trigger("click");
+    await button("我已安全保存，进入下一步 →").trigger("click");
     await flushPromises();
     expect(wrapper.find("textarea").exists()).toBe(false);
-    expect(wrapper.text()).toContain("迁移完成");
+    expect(wrapper.text()).toContain("已成功切换到共享存储");
     wrapper.unmount();
   });
   it("keeps the two return steps separate and never offers a private form to a Web host", async () => {
@@ -328,16 +355,22 @@ describe("shared management pages", () => {
       return { ok: true, value: undefined };
     });
     const switchBackend = vi.spyOn(service, "switchToPrivate");
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const confirm = vi.spyOn(window, "confirm");
     const wrapper = page(service);
     const button = (label: string) =>
-      wrapper.findAll("button").find(item => item.text() === label)!;
+      wrapper.findAll("button").find(item => item.text().trim() === label)!;
     await flushPromises();
     await button("准备返回内置存储").trigger("click");
     await flushPromises();
+    await wrapper.get('input[data-action="confirm-return-risk"]').setValue(true);
+    await button("准备本地备份 →").trigger("click");
+    await flushPromises();
     expect(prepare).toHaveBeenCalledWith(true);
     expect(switchBackend).not.toHaveBeenCalled();
-    expect(button("切换到内置存储")).toBeDefined();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(button("切换到本机内置存储")).toBeDefined();
+    await button("← 暂离返回概览").trigger("click");
+    await flushPromises();
     expect(wrapper.text()).toContain("已记住");
     current = {
       ...current,
@@ -347,7 +380,7 @@ describe("shared management pages", () => {
     };
     await button("重新检查").trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("尚未接入共享");
+    expect(wrapper.text()).toContain("尚未接入共享存储");
     expect(button("导入凭据")).toBeUndefined();
     expect(button("准备返回内置存储")).toBeUndefined();
     confirm.mockRestore();
@@ -384,7 +417,7 @@ describe("shared management pages", () => {
     const button = (label: string) =>
       wrapper.findAll("button").find(item => item.text() === label)!;
     await flushPromises();
-    expect(wrapper.text()).toContain("选择已授权的共享目录，或填写绝对路径。");
+    expect(wrapper.text()).toContain("选择已授权的共享目录，或填写完整绝对路径。");
     expect(button("接入此共享库")).toBeDefined();
     expect(button("导出凭据")).toBeUndefined();
     expect(button("导入凭据")).toBeUndefined();

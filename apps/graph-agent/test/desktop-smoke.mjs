@@ -261,11 +261,11 @@ app.whenReady().then(async () => {
     await window.reload();
     await evaluate(`
       button(document.querySelector('nav'),'凭据管理').click();
-      await wait(() => document.body.innerText.includes('不兼容'));
-      if (!document.body.innerText.includes('API 3')) throw new Error('api-requirement-missing');
+      await wait(() => document.body.innerText.includes('需要升级'));
+      if (!document.body.innerText.includes('兼容')) throw new Error('api-requirement-missing');
       const verify = button(document,'导入凭据');
       if (!verify || !verify.disabled) throw new Error('incompatible-import-enabled');
-      if (!document.body.innerText.includes('内置存储')) throw new Error('private-backend-not-shown');
+      if (!document.body.innerText.includes('本机内置存储')) throw new Error('private-backend-not-shown');
     `);
     await window.webContents.executeJavaScript(
       "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",

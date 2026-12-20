@@ -51,20 +51,87 @@ describe("credential sharing settings", () => {
       global: { provide: { [credentialServiceKey as symbol]: sharing } },
     });
     const button = (label: string) =>
-      wrapper.findAll("button").find(item => item.text() === label)!;
+      wrapper.findAll("button").find(item => item.text().trim() === label)!;
     await flushPromises();
-    expect(button("迁移到共享存储").attributes("disabled")).toBeDefined();
-    expect(button("安装兼容本地包").attributes("disabled")).toBeUndefined();
+    expect(button("继续切换到共享存储").attributes("disabled")).toBeDefined();
+    expect(button("安装").attributes("disabled")).toBeUndefined();
     Object.assign(status, {
       migrationState: "shared",
       selectedBackend: "shared",
       activeBackend: "unavailable",
+      snapshotAt: "2026-12-20T00:00:00.000Z",
     });
     await button("重新检查").trigger("click");
     await flushPromises();
-    expect(wrapper.text()).toContain("已选共享，当前不可用");
+    expect(wrapper.text()).toContain("已选共享存储 · 当前暂不可用");
     expect(button("准备返回内置存储").attributes("disabled")).toBeUndefined();
     wrapper.unmount();
+  });
+  it("shows the sidebar attention badge when credential wizard requires attention", async () => {
+    const service = new EmptyPolyQuotaService();
+    const sharing = {
+      ...service.credentials,
+      getStatus: async () => ({
+        ok: true as const,
+        value: {
+          available: true,
+          installState: "installed" as const,
+          installedVersion: "1.0.0",
+          requiredApiLevel: "3",
+          installationDirectory: null,
+          localPackageDirectory: "package",
+          downloadState: "not-configured" as const,
+          localPackageState: "ready" as const,
+          directorySelectionAvailable: false,
+          serviceState: "READY",
+          migrationState: "export-ready" as const,
+          vaultDirectory: "C:/vault",
+          storageVersion: "v1",
+          recordCount: 1,
+          frozen: false,
+          deliveryAcknowledged: false,
+          rememberedKey: true,
+          selectedBackend: "private" as const,
+          activeBackend: "private" as const,
+          snapshotAt: null,
+          keyCleanupPending: false,
+          sessionCleanupPending: false,
+          brokerOwnership: "broker",
+          lastError: null,
+          wizard: {
+            flow: "export" as const,
+            stepCode: "deliver-key" as const,
+            stepIndex: 3,
+            totalSteps: 4,
+            resumable: true,
+            requiresAttention: true,
+            canCancelOperation: false,
+            summary: "导出已完成，请保存并确认迁移密钥",
+          },
+        },
+      }),
+    };
+    const appWrapper = mount(App, {
+      global: {
+        provide: {
+          [polyQuotaServiceKey as symbol]: Object.assign(service, {
+            credentials: sharing,
+          }),
+          [providerServiceKey as symbol]: service.providers,
+          [credentialServiceKey as symbol]: sharing,
+        },
+      },
+    });
+    await flushPromises();
+    const credBtn = appWrapper
+      .findAll("nav button")
+      .find(btn => btn.text().trim() === "凭据管理");
+    expect(credBtn).toBeDefined();
+    expect(credBtn!.find(".nav-badge").exists()).toBe(true);
+    expect(credBtn!.find(".nav-badge").attributes("title")).toBe(
+      "导出已完成，请保存并确认迁移密钥",
+    );
+    appWrapper.unmount();
   });
   it("exposes credential management as a top-level navigation entry without duplicating it in settings", async () => {
     const service = new EmptyPolyQuotaService();

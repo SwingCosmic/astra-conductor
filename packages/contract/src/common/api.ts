@@ -16,6 +16,7 @@ import type {
 } from "./dto/connection.js";
 import type { CredentialRefreshOutcomeDto } from "./dto/operations.js";
 import type {
+  CredentialDirectoryTarget,
   CredentialExportDelivery,
   CredentialImportPreview,
   CredentialManagementStatus,
@@ -160,6 +161,10 @@ export const credentialOperations = {
     `${credentialPath}/select-directory`,
     { body, timeoutMs: 300_000 },
   ),
+  openDirectory: apiOperation<
+    CredentialCommandContext & { target: CredentialDirectoryTarget },
+    void
+  >("POST", `${credentialPath}/open-directory`, { body, voidResult: true }),
   adoptVault: apiOperation<
     CredentialCommandContext & { vaultDirectory: string; clientId?: string },
     void

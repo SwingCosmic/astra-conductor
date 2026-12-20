@@ -77,6 +77,16 @@
     color: var(--brand-text);
     background: var(--brand-selected);
   }
+
+  &.is-warning {
+    color: var(--status-warning-fg);
+    background: var(--status-warning-bg);
+  }
+
+  &.is-info {
+    color: var(--status-info-fg);
+    background: var(--status-info-bg);
+  }
 }
 
 .form-message {

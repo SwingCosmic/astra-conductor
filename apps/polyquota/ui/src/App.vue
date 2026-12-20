@@ -10,18 +10,32 @@ import {
   provideProviderService,
   provideCredentialService,
   useStartupUpgradeService,
+  type NavigationItem,
 } from "@astra-conductor/shared-ui";
 import polyquotaIcon from "./assets/icon/polyquota.svg";
 const appVersion = import.meta.env.VITE_APP_VERSION;
 type PageId = "usage" | "providers" | "credentials" | "settings";
-const navigation = [
+const credentialAttention = ref<{ requiresAttention: boolean; summary?: string }>({
+  requiresAttention: false,
+});
+const navigation = computed<NavigationItem[]>(() => [
   { id: "usage", label: "用量", icon: "usage" },
   { id: "providers", label: "供应商", icon: "providers" },
-  { id: "credentials", label: "凭据管理", icon: "credentials" },
+  {
+    id: "credentials",
+    label: "凭据管理",
+    icon: "credentials",
+    ...(credentialAttention.value.requiresAttention
+      ? {
+          badge: "attention" as const,
+          badgeTitle: credentialAttention.value.summary ?? "有待继续的凭据设置",
+        }
+      : {}),
+  },
   { id: "settings", label: "设置", icon: "settings" },
-];
+]);
 function navigate(id: string): void {
-  if (navigation.some(item => item.id === id)) page.value = id as PageId;
+  if (navigation.value.some(item => item.id === id)) page.value = id as PageId;
 }
 import type {
   IpcResult,
@@ -58,6 +72,7 @@ const isDesktop = ref(
       window.location.protocol === "polyquota-app:"),
 );
 let stopNotifications: (() => void) | undefined;
+let stopCredentialSub: (() => void) | undefined;
 let unsubscribe: (() => void) | null = null;
 let snapshotRequest: Promise<void> | null = null;
 let highestObservedRevision = 0;
@@ -231,12 +246,31 @@ function connect(): void {
 
 const prepareStartup = startupUpgrade ? () => initializeRuntime(true) : undefined;
 
+async function syncCredentialAttention(): Promise<void> {
+  try {
+    const result = await service.credentials.getStatus();
+    if (disposed || !result.ok) return;
+    const wizard = result.value.wizard;
+    credentialAttention.value = {
+      requiresAttention: Boolean(wizard?.requiresAttention),
+      summary: wizard?.summary?.replace(/回读校验|回读验签/g, "检查数据完整性"),
+    };
+  } catch {
+    /* Badge sync should never surface errors on unrelated views. */
+  }
+}
+
 onMounted(() => {
+  stopCredentialSub = service.credentials.subscribe(() => {
+    void syncCredentialAttention();
+  });
+  void syncCredentialAttention();
   if (!startupUpgrade) connect();
 });
 onBeforeUnmount(() => {
   disposed = true;
   unsubscribe?.();
+  stopCredentialSub?.();
   stopNotifications?.();
   if (messageTimer) clearTimeout(messageTimer);
 });
@@ -247,8 +281,8 @@ onBeforeUnmount(() => {
     :brand="{ name: 'PolyQuota', icon: polyquotaIcon, product: 'polyquota' }"
     :show-exit="isDesktop"
     :prepare="prepareStartup">
-    <template #recovery>
-      <CredentialsPage :show-back="false" />
+    <template #recovery="{ refresh }">
+      <CredentialsPage @recovered="refresh()" />
     </template>
     <AppShell
       :brand="{
@@ -291,7 +325,7 @@ onBeforeUnmount(() => {
         @redeem="useResetCredit"
         @toggle="toggle" />
       <ProvidersPage v-else-if="page === 'providers'" @connected="connected" />
-      <CredentialsPage v-else-if="page === 'credentials'" :show-back="false" />
+      <CredentialsPage v-else-if="page === 'credentials'" />
       <SettingsView
         v-else-if="snapshot"
         :settings="snapshot.settings"

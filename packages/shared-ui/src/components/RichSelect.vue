@@ -51,6 +51,7 @@ const emit = defineEmits<{
 
 const root = ref<HTMLElement>();
 const trigger = ref<HTMLButtonElement>();
+const popover = ref<HTMLElement>();
 const searchInput = ref<HTMLInputElement>();
 const open = ref(false);
 const openAbove = ref(false);
@@ -65,14 +66,21 @@ function updatePlacement() {
   const rect = trigger.value.getBoundingClientRect();
   const spaceBelow = window.innerHeight - rect.bottom;
   const spaceAbove = rect.top;
+  const hasSubtitle = filtered.value.some(item => Boolean(item.subtitle));
   const hasRichMeta =
     props.searchable ||
     props.options.some(item => Boolean(item.subtitle || item.tag || item.showMark));
+  const rowHeight = hasSubtitle ? 54 : 36;
   const estimatedHeight = Math.min(
-    280,
-    (props.searchable ? 46 : 0) + Math.max(1, filtered.value.length) * 34 + 12,
+    300,
+    (props.searchable ? 48 : 0) + Math.max(1, filtered.value.length) * rowHeight + 14,
   );
-  openAbove.value = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
+  const measuredHeight =
+    popover.value && popover.value.scrollHeight > 0
+      ? Math.min(300, popover.value.scrollHeight + 2)
+      : 0;
+  const neededHeight = measuredHeight > 0 ? measuredHeight : estimatedHeight;
+  openAbove.value = spaceBelow < neededHeight + 12 && spaceAbove > spaceBelow;
   if (rect.width === 0 && rect.height === 0) {
     popoverStyle.value = {};
     return;
@@ -83,14 +91,17 @@ function updatePlacement() {
     window.innerWidth - 16,
   );
   const left = Math.min(Math.max(8, rect.left), window.innerWidth - popoverWidth - 8);
-  const availableHeight = openAbove.value ? spaceAbove - 12 : spaceBelow - 12;
+  const availableHeight = Math.max(
+    48,
+    Math.floor((openAbove.value ? spaceAbove : spaceBelow) - 12),
+  );
   popoverStyle.value = {
     position: "fixed",
     left: `${left}px`,
     right: "auto",
     width: `${popoverWidth}px`,
     minWidth: "0",
-    maxHeight: `${Math.max(120, Math.min(300, availableHeight))}px`,
+    maxHeight: `${Math.min(300, availableHeight)}px`,
     ...(openAbove.value
       ? { top: "auto", bottom: `${window.innerHeight - rect.top + 4}px` }
       : { top: `${rect.bottom + 4}px`, bottom: "auto" }),
@@ -148,6 +159,15 @@ watch(open, async isOpen => {
 watch(query, () => {
   activeIndex.value = filtered.value.findIndex(item => !item.disabled);
 });
+
+watch(
+  () => filtered.value.length,
+  async () => {
+    if (!open.value) return;
+    await nextTick();
+    updatePlacement();
+  },
+);
 
 watch(
   () => props.disabled,
@@ -301,6 +321,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="open"
+      ref="popover"
       class="rich-select-popover"
       :class="{ 'is-above': openAbove }"
       :style="popoverStyle"

@@ -1,6 +1,7 @@
 .outline-action,
 .primary-action,
 .accent-action,
+.danger-action,
 .icon-button {
   display: inline-flex;
   align-items: center;
@@ -47,6 +48,22 @@
   &:hover:not(:disabled) {
     border-color: color-mix(in srgb, var(--brand-accent) 56%, transparent);
     background: var(--brand-selected);
+  }
+}
+
+.danger-action {
+  border-color: var(--status-danger);
+  background: var(--status-danger);
+  color: var(--text-on-brand);
+
+  &:hover:not(:disabled) {
+    border-color: var(--status-danger-emphasis);
+    background: var(--status-danger-emphasis);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 }
 

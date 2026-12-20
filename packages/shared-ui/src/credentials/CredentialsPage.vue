@@ -1,132 +1,198 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import type {
+  CredentialDirectoryTarget,
   CredentialImportPreview,
   CredentialManagementStatus,
   ServiceResult,
 } from "@astra-conductor/contract/common";
-import { authMethodLabel, resolveAccountDisplay } from "../presentation";
-import RichSelect, { type RichSelectOption } from "../components/RichSelect.vue";
+import ActionButton from "../components/ActionButton.vue";
+import FormDialog from "../components/FormDialog.vue";
 import { useCredentialService } from "../ports/services";
 import "../styles/patterns/settings-card.scss";
+import CredentialsOverview from "./CredentialsOverview.vue";
+import ExportWizardFlow from "./ExportWizardFlow.vue";
+import ImportWizardFlow from "./ImportWizardFlow.vue";
+import ReturnPrivateWizardFlow from "./ReturnPrivateWizardFlow.vue";
+import {
+  formatUserError,
+  resolveWizardProjection,
+  type ActiveWizardKind,
+  type CredentialScope,
+} from "./types";
 
-withDefaults(defineProps<{ showBack?: boolean }>(), { showBack: true });
+const emit = defineEmits<{ recovered: [] }>();
 const service = useCredentialService();
-const emit = defineEmits<{ close: [] }>();
+
 const status = ref<CredentialManagementStatus | null>(null);
-const form = ref<"export" | "import" | null>(null);
+const activeWizard = ref<ActiveWizardKind>(null);
+const wizardStep = ref(1);
 const directory = ref("");
 const clientId = ref("");
 const inputKey = ref("");
 const delivery = ref("");
 const preview = ref<CredentialImportPreview | null>(null);
-const busy = ref(false);
-const message = ref("");
-const failed = ref(false);
-const state = computed(() => status.value?.migrationState);
-const desktop = computed(() => state.value != null);
-const revalidating = ref(false);
-const lastFailure = ref("");
-const installed = computed(() => status.value?.installState === "installed");
-const ready = computed(
-  () => state.value === "export-ready" || state.value === "import-ready",
-);
-const activeLabel = computed(
-  () =>
-    ({ private: "内置存储", shared: "共享存储", unavailable: "暂不可用" })[
-      status.value?.activeBackend ?? "unavailable"
-    ],
-);
-const title = computed(() => {
-  switch (state.value) {
-    case "private":
-      return status.value?.keyCleanupPending
-        ? "当前使用内置 · 旧共享密钥待清理"
-        : "初始 · 内置存储";
-    case "export-ready":
-      return "导出完成，等待迁移";
-    case "import-ready":
-      return "导入成功，等待迁移";
-    case "shared":
-      return status.value?.activeBackend === "shared"
-        ? "迁移完成 · 当前使用共享存储"
-        : "迁移完成 · 已选共享，当前不可用";
-    case "private-ready":
-      return "内置写入成功，等待切换";
-    default:
-      return status.value?.activeBackend === "shared"
-        ? "共享凭据已连接"
-        : "尚未接入共享 · 凭据不可用";
-  }
+const exportConflictActive = ref(false);
+const leaveConfirmOpen = ref(false);
+
+const pendingScopes = reactive(new Set<CredentialScope>());
+const pendingActions = reactive<Record<CredentialScope, string | null>>({
+  refresh: null,
+  component: null,
+  "release-auth": null,
+  migration: null,
 });
-const packageLabels = {
-  missing: "未放置本地包",
-  ready: "本地包已就绪",
-  invalid: "本地包不完整或不兼容",
-  unknown: "尚未检查",
-};
-const installedLabels = {
-  "not-installed": "未安装",
-  installed: "已安装",
-  damaged: "安装损坏",
-  incompatible: "不兼容",
-  unknown: "无法确认",
-};
-const releaseReuse = ref(false);
-const releaseAccountId = ref("");
-const releaseAccounts = computed(() => status.value?.releaseAuth?.accounts ?? []);
-const releaseAccountOptions = computed<RichSelectOption[]>(() =>
-  releaseAccounts.value.map(account => {
-    const display = resolveAccountDisplay(account, false);
-    return {
-      value: account.id,
-      label: display.primary,
-      subtitle: display.secondary,
-      iconName: "user",
-      tag: account.authMethodLabel ?? authMethodLabel(account.authMethod),
-      tagTone: authMethodTone(account.authMethod),
-    };
-  }),
+
+const overviewMessage = ref("");
+const overviewFailed = ref(false);
+const componentMessage = ref("");
+const componentFailed = ref(false);
+const releaseAuthError = ref("");
+const wizardError = ref("");
+const wizardFailed = ref(false);
+const loadError = ref("");
+
+const desktop = computed(() => status.value?.migrationState != null);
+const wizard = computed(() =>
+  status.value ? resolveWizardProjection(status.value) : null,
 );
-function authMethodTone(method: string): RichSelectOption["tagTone"] {
-  switch (method) {
-    case "browser-oauth":
-      return "brand";
-    case "cli-import":
-      return "blue";
-    case "device-code":
-      return "amber";
-    case "api-key":
-      return "green";
-    default:
-      return "neutral";
-  }
-}
+const refreshBusy = computed(() => pendingScopes.has("refresh"));
+const componentBusy = computed(() => pendingScopes.has("component"));
+const releaseAuthBusy = computed(() => pendingScopes.has("release-auth"));
+const migrationBusy = computed(() => pendingScopes.has("migration"));
+
+const canCancelOperation = computed(() => {
+  if (!status.value || status.value.migrationState !== "private") return false;
+  if (wizard.value) return wizard.value.canCancelOperation;
+  return (
+    status.value.operation?.kind === "export" || status.value.operation?.kind === "import"
+  );
+});
+
 let disposed = false;
 let request = 0;
 let generation = 0;
 let unsubscribe: (() => void) | undefined;
-function enabled(name: string) {
-  const action = status.value?.capabilities?.[name];
-  return !action || action.state === "enabled";
-}
-function value<T>(result: ServiceResult<T>): T {
-  if (!result.ok) throw new Error(result.error.message);
+
+function unwrap<T>(result: ServiceResult<T>): T {
+  if (!result.ok) throw result.error;
   return result.value;
 }
-function clearDraft() {
-  revalidating.value = false;
-  form.value = null;
-  preview.value = null;
+
+function errorCodeOf(error: unknown): string {
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    typeof (error as { code?: unknown }).code === "string"
+  ) {
+    return (error as { code: string }).code;
+  }
+  return "";
+}
+
+function errorMessageOf(error: unknown, fallback = "操作未能完成，请重试。"): string {
+  if (error instanceof Error) return formatUserError(error.message) || fallback;
+  if (
+    error &&
+    typeof error === "object" &&
+    "message" in error &&
+    typeof (error as { message?: unknown }).message === "string"
+  ) {
+    return formatUserError((error as { message: string }).message) || fallback;
+  }
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    typeof (error as { code?: unknown }).code === "string"
+  ) {
+    return formatUserError((error as { code: string }).code) || fallback;
+  }
+  return fallback;
+}
+
+function clearSecrets(): void {
   inputKey.value = "";
+  delivery.value = "";
+}
+
+function clearDraft(): void {
+  clearSecrets();
+  preview.value = null;
   directory.value = "";
   clientId.value = "";
-  message.value = "";
-  failed.value = false;
+  exportConflictActive.value = false;
+  wizardError.value = "";
+  wizardFailed.value = false;
 }
-async function load() {
+
+function syncWizardStepFromStatus(next: CredentialManagementStatus): void {
+  const proj = resolveWizardProjection(next);
+  if (next.operation?.kind === "import" && next.importPreview !== undefined) {
+    preview.value = next.importPreview;
+  }
+  if (activeWizard.value === "export") {
+    if (next.migrationState === "private") {
+      if (next.operation?.kind === "export") {
+        if (next.operation.vaultDirectory)
+          directory.value = next.operation.vaultDirectory;
+        if (next.operation.failedVaultId || proj?.stepCode === "resolve-conflict") {
+          exportConflictActive.value = true;
+          wizardStep.value = 2;
+        }
+      }
+    } else if (next.migrationState === "export-ready") {
+      exportConflictActive.value = false;
+      wizardStep.value = next.deliveryAcknowledged ? 4 : 3;
+    } else if (next.migrationState === "shared") {
+      exportConflictActive.value = false;
+      wizardStep.value =
+        !next.deliveryAcknowledged &&
+        (delivery.value || next.capabilities?.recoverDelivery?.state === "enabled")
+          ? 3
+          : 4;
+    }
+  } else if (activeWizard.value === "import" || activeWizard.value === "revalidate") {
+    if (next.migrationState === "private") {
+      if (next.importPreview === null && wizardStep.value === 3) {
+        preview.value = null;
+        wizardStep.value = 2;
+      } else if (next.importPreview) {
+        preview.value = next.importPreview;
+        wizardStep.value = 3;
+      }
+    } else if (next.migrationState === "import-ready") {
+      preview.value = null;
+      if (!next.rememberedKey) {
+        activeWizard.value = "revalidate";
+        directory.value = next.vaultDirectory ?? directory.value;
+        wizardStep.value = 2;
+      } else {
+        activeWizard.value = "import";
+        wizardStep.value = 4;
+      }
+    } else if (next.migrationState === "shared") {
+      preview.value = null;
+      wizardStep.value = 4;
+    }
+  } else if (activeWizard.value === "return-private") {
+    if (next.migrationState === "private-ready") {
+      wizardStep.value = 3;
+    } else if (next.migrationState === "private") {
+      wizardStep.value = 3;
+    } else if (
+      next.migrationState === "shared" &&
+      next.operation?.kind === "prepare-private"
+    ) {
+      wizardStep.value = 2;
+    }
+  }
+}
+
+async function load(): Promise<void> {
   const n = ++request;
-  const next = value(await service.getStatus());
+  const next = unwrap(await service.getStatus());
   if (disposed || n !== request) return;
   const prior = status.value;
   if (
@@ -135,879 +201,696 @@ async function load() {
       (prior.vaultDirectory &&
         next.vaultDirectory &&
         prior.vaultDirectory !== next.vaultDirectory) ||
-      (prior.storageVersion && prior.storageVersion !== next.storageVersion))
+      (prior.storageVersion &&
+        next.storageVersion &&
+        prior.storageVersion !== next.storageVersion))
   ) {
     generation++;
     clearDraft();
-    delivery.value = "";
+    activeWizard.value = null;
   }
   status.value = next;
-  if (next.releaseAuth) {
-    releaseReuse.value = next.releaseAuth.enabled;
-    releaseAccountId.value =
-      next.releaseAuth.accountId &&
-      next.releaseAuth.accounts.some(
-        account => account.id === next.releaseAuth?.accountId,
-      )
-        ? next.releaseAuth.accountId
-        : (next.releaseAuth.accounts[0]?.id ?? "");
-  }
   if (
     next.deliveryAcknowledged ||
     (next.migrationState !== "export-ready" && next.migrationState !== "shared")
-  )
+  ) {
     delivery.value = "";
-  if (next.operation?.kind === "import") {
-    revalidating.value = next.migrationState !== "private";
-    if (next.importPreview !== undefined) preview.value = next.importPreview;
   }
-  if (next.migrationState !== "private" && !revalidating.value) {
-    form.value = null;
-    inputKey.value = "";
+  if (next.migrationState === null) {
+    activeWizard.value = null;
+    clearSecrets();
     preview.value = null;
-  } else if (next.operation?.kind === "export" || next.operation?.kind === "import") {
-    form.value = next.operation.kind;
-    if (next.operation.vaultDirectory) directory.value = next.operation.vaultDirectory;
+    return;
+  }
+  if (next.operation?.kind === "import" && next.importPreview !== undefined) {
+    preview.value = next.importPreview;
+  }
+  if (activeWizard.value) {
+    syncWizardStepFromStatus(next);
   }
 }
-async function run(operation?: () => Promise<void>, name = "") {
-  if (busy.value || disposed) return;
-  busy.value = true;
-  failed.value = false;
-  message.value = "";
+
+async function runScope(
+  scope: CredentialScope,
+  actionName: string,
+  operation: () => Promise<void>,
+  options?: { reloadAfter?: boolean; onError?: (error: unknown) => void },
+): Promise<void> {
+  if (pendingScopes.has(scope) || disposed) return;
+  pendingScopes.add(scope);
+  pendingActions[scope] = actionName;
   const current = generation;
   try {
-    await operation?.();
+    await operation();
   } catch (error) {
     if (!disposed && current === generation) {
-      failed.value = true;
-      lastFailure.value = name;
-      message.value = error instanceof Error ? error.message : "操作未完成";
+      if (options?.onError) {
+        options.onError(error);
+      } else if (scope === "component") {
+        componentFailed.value = true;
+        componentMessage.value = errorMessageOf(error);
+      } else if (scope === "release-auth") {
+        releaseAuthError.value = errorMessageOf(error, "保存 GitHub 账号设置失败。");
+      } else if (activeWizard.value) {
+        wizardFailed.value = true;
+        wizardError.value = errorMessageOf(error);
+      } else {
+        overviewFailed.value = true;
+        overviewMessage.value = errorMessageOf(error);
+      }
     }
   } finally {
-    try {
-      await load();
-    } catch (error) {
-      if (!disposed)
-        message.value ||= error instanceof Error ? error.message : "状态检查失败";
+    if (options?.reloadAfter !== false) {
+      try {
+        await load();
+      } catch (error) {
+        if (!disposed) {
+          const msg = errorMessageOf(error, "状态检查失败，请稍后重试。");
+          if (activeWizard.value) {
+            wizardError.value ||= msg;
+          } else {
+            overviewMessage.value ||= msg;
+          }
+        }
+      }
     }
-    if (!disposed) busy.value = false;
+    if (!disposed) {
+      pendingScopes.delete(scope);
+      pendingActions[scope] = null;
+    }
   }
 }
-function start(kind: "export" | "import") {
+
+function refreshStatus(): void {
+  overviewMessage.value = "";
+  overviewFailed.value = false;
+  void runScope(
+    "refresh",
+    "refresh",
+    async () => {
+      await load();
+      loadError.value = "";
+    },
+    {
+      reloadAfter: false,
+      onError: error => {
+        const msg = errorMessageOf(error, "状态检查失败，请稍后重试。");
+        if (!status.value) loadError.value = msg;
+        else {
+          overviewFailed.value = true;
+          overviewMessage.value = msg;
+        }
+      },
+    },
+  );
+}
+
+function enterExportWizard(): void {
+  const s = status.value;
+  if (!s) return;
   clearDraft();
-  form.value = kind;
-  directory.value = status.value?.operation?.vaultDirectory ?? "";
+  activeWizard.value = "export";
+  directory.value =
+    (s.operation?.kind === "export" ? s.operation.vaultDirectory : null) ??
+    (s.migrationState !== "private" ? s.vaultDirectory : null) ??
+    "";
+  if (s.migrationState === "private") {
+    if (s.operation?.kind === "export" && s.operation.failedVaultId) {
+      exportConflictActive.value = true;
+      wizardStep.value = 2;
+    } else if (
+      s.operation?.kind === "export" &&
+      s.operation.stepCode === "publish-verify"
+    ) {
+      wizardStep.value = 2;
+    } else {
+      wizardStep.value = 1;
+    }
+  } else if (s.migrationState === "export-ready") {
+    wizardStep.value = s.deliveryAcknowledged ? 4 : 3;
+  } else if (s.migrationState === "shared" && !s.deliveryAcknowledged) {
+    wizardStep.value = 3;
+  } else {
+    wizardStep.value = 4;
+  }
 }
-function adopt() {
-  const target = directory.value;
-  const identity = clientId.value.trim();
-  const current = generation;
-  void run(async () => {
-    value(await service.adoptVault(target, identity || undefined));
-    if (!disposed && current === generation) clientId.value = "";
-  });
+
+function enterImportWizard(revalidateMode = false): void {
+  const s = status.value;
+  if (!s) return;
+  clearDraft();
+  const isRevalidate =
+    revalidateMode || (s.migrationState !== "private" && !s.rememberedKey);
+  activeWizard.value = isRevalidate ? "revalidate" : "import";
+  directory.value =
+    (s.operation?.kind === "import" ? s.operation.vaultDirectory : null) ??
+    (isRevalidate ? s.vaultDirectory : null) ??
+    "";
+  if (isRevalidate) {
+    wizardStep.value = 2;
+  } else if (s.migrationState === "import-ready") {
+    wizardStep.value = s.rememberedKey ? 4 : 2;
+  } else if (s.operation?.kind === "import" && s.importPreview) {
+    preview.value = s.importPreview;
+    wizardStep.value = 3;
+  } else if (s.operation?.kind === "import" && s.operation.vaultDirectory) {
+    wizardStep.value = 2;
+  } else {
+    wizardStep.value = 1;
+  }
 }
-function selectDirectory() {
+
+function enterReturnPrivateWizard(): void {
+  const s = status.value;
+  if (!s) return;
+  clearDraft();
+  activeWizard.value = "return-private";
+  if (s.migrationState === "private-ready" || s.migrationState === "private") {
+    wizardStep.value = 3;
+  } else if (s.operation?.kind === "prepare-private") {
+    wizardStep.value = 2;
+  } else {
+    wizardStep.value = 1;
+  }
+}
+
+function resumeFromBanner(): void {
+  const w = wizard.value;
+  if (!w) return;
+  if (w.flow === "export") enterExportWizard();
+  else if (w.flow === "import") enterImportWizard(false);
+  else if (w.flow === "revalidate") enterImportWizard(true);
+  else if (w.flow === "return-private") enterReturnPrivateWizard();
+}
+
+function finishWizard(): void {
+  clearDraft();
+  activeWizard.value = null;
+  overviewMessage.value = "";
+  overviewFailed.value = false;
+}
+
+function requestLeaveWizard(): void {
+  if (delivery.value && !status.value?.deliveryAcknowledged) {
+    leaveConfirmOpen.value = true;
+    return;
+  }
+  finishWizard();
+}
+
+function confirmLeaveWizard(): void {
+  leaveConfirmOpen.value = false;
+  finishWizard();
+}
+
+function selectDirectory(): void {
   const current = generation;
-  void run(async () => {
-    const chosen = value(await service.selectDirectory());
+  wizardError.value = "";
+  wizardFailed.value = false;
+  overviewMessage.value = "";
+  overviewFailed.value = false;
+  void runScope("migration", "select-dir", async () => {
+    const chosen = unwrap(await service.selectDirectory());
     if (chosen && !disposed && current === generation) {
       directory.value = chosen;
       preview.value = null;
+      exportConflictActive.value = false;
     }
   });
 }
-function cancel() {
-  void run(async () => {
-    if (form.value === "import") value(await service.cancelPreview());
-    else if (status.value?.operation?.kind === "export")
-      value(await service.cancelExport());
-    clearDraft();
+
+function cancelOperation(): void {
+  wizardError.value = "";
+  wizardFailed.value = false;
+  void runScope("migration", "cancel", async () => {
+    if (activeWizard.value === "import" || status.value?.operation?.kind === "import") {
+      unwrap(await service.cancelPreview());
+    } else if (status.value?.operation?.kind === "export") {
+      unwrap(await service.cancelExport());
+    }
+    finishWizard();
   });
 }
-function publish(recover = false) {
+
+function publishExport(recover = false): void {
   const current = generation;
   const target = directory.value;
-  const instanceId = status.value?.instanceId;
-  const contextId = status.value?.contextId;
-  void run(async () => {
-    let response = recover
+  wizardError.value = "";
+  wizardFailed.value = false;
+  void runScope("migration", recover ? "recover" : "publish", async () => {
+    const response = recover
       ? await service.resumeExport()
       : await service.exportCredentials(target);
     if (!recover && !response.ok && response.error.code === "export-target-conflict") {
-      await load();
-      const op = status.value?.operation;
-      if (
-        !disposed &&
-        status.value?.instanceId === instanceId &&
-        status.value?.contextId === contextId &&
-        op?.kind === "export" &&
-        op.vaultDirectory &&
-        op.failedVaultId &&
-        // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
-        window.confirm(
-          `已有共享库无法继续导出。清空 ${op.vaultDirectory} 将删除库内的凭据和旧授权。是否清空并重新导出？`,
-        )
-      ) {
-        value(await service.clearExportTarget(op.id, op.failedVaultId));
-        response = await service.exportCredentials(op.vaultDirectory);
-      }
+      exportConflictActive.value = true;
+      wizardStep.value = 2;
+      wizardFailed.value = true;
+      wizardError.value = formatUserError("export-target-conflict");
+      return;
     }
-    const result = value(response);
+    const result = unwrap(response);
     await load();
     if (
       !disposed &&
       generation === current &&
       result &&
       !status.value?.deliveryAcknowledged &&
-      (state.value === "export-ready" || state.value === "shared") &&
+      (status.value?.migrationState === "export-ready" ||
+        status.value?.migrationState === "shared") &&
       status.value?.storageVersion === result.storageVersion
-    )
+    ) {
       delivery.value = result.migrationKey;
+      exportConflictActive.value = false;
+      wizardStep.value = 3;
+    }
   });
 }
-function verify() {
+
+function clearTargetAndRetryExport(): void {
+  const current = generation;
+  const op = status.value?.operation;
+  if (!op || op.kind !== "export" || !op.vaultDirectory || !op.failedVaultId) {
+    wizardFailed.value = true;
+    wizardError.value = "目标文件夹信息已变化，请重新检查后重试。";
+    return;
+  }
+  const opId = op.id;
+  const failedVaultId = op.failedVaultId;
+  const targetDir = op.vaultDirectory;
+  wizardError.value = "";
+  wizardFailed.value = false;
+  void runScope("migration", "clear-export", async () => {
+    unwrap(await service.clearExportTarget(opId, failedVaultId));
+    exportConflictActive.value = false;
+    const result = unwrap(await service.exportCredentials(targetDir));
+    await load();
+    if (
+      !disposed &&
+      generation === current &&
+      result &&
+      !status.value?.deliveryAcknowledged &&
+      (status.value?.migrationState === "export-ready" ||
+        status.value?.migrationState === "shared") &&
+      status.value?.storageVersion === result.storageVersion
+    ) {
+      delivery.value = result.migrationKey;
+      wizardStep.value = 3;
+    }
+  });
+}
+
+function changeDirectoryFromConflict(): void {
+  exportConflictActive.value = false;
+  void runScope("migration", "cancel", async () => {
+    if (status.value?.operation?.kind === "export") {
+      unwrap(await service.cancelExport());
+    }
+    directory.value = "";
+    wizardError.value = "";
+    wizardFailed.value = false;
+    wizardStep.value = 1;
+  });
+}
+
+function acknowledgeDelivery(): void {
+  wizardError.value = "";
+  wizardFailed.value = false;
+  void runScope("migration", "ack", async () => {
+    unwrap(await service.acknowledgeDelivery());
+    delivery.value = "";
+    wizardStep.value = 4;
+  });
+}
+
+function verifyImportKey(): void {
   const secret = inputKey.value;
   const target = directory.value;
   const current = generation;
   inputKey.value = "";
   preview.value = null;
-  void run(async () => {
-    const next = value(
+  wizardError.value = "";
+  wizardFailed.value = false;
+  void runScope("migration", "verify", async () => {
+    const next = unwrap(
       await service.verifyImport({ vaultDirectory: target, migrationKey: secret }),
     );
-    if (!disposed && current === generation && directory.value === target)
+    if (!disposed && current === generation && directory.value === target) {
       preview.value = next;
-  });
-}
-function confirmImport() {
-  const selected = preview.value;
-  if (!selected) return;
-  void run(async () => {
-    const result = await service.confirmImport(selected.previewId);
-    if (
-      !result.ok &&
-      ["preview-expired", "import-preview-expired"].includes(result.error.code)
-    )
-      preview.value = null;
-    value(result);
-    clearDraft();
-  });
-}
-function action(fn: () => Promise<ServiceResult<void>>, name = "") {
-  void run(async () => {
-    value(await fn());
-  }, name);
-}
-function preparePrivate() {
-  const localCopy =
-    status.value?.activeBackend === "unavailable" ? status.value.snapshotAt : null;
-  const source =
-    status.value?.activeBackend === "shared"
-      ? "当前获准的共享记录"
-      : "上次已验证的快照（" + (status.value?.snapshotAt ?? "暂无") + "）";
-  if (
-    // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
-    window.confirm(
-      "将从" +
-        source +
-        "写入本端内置库。切回后两份凭据各自刷新，轮换令牌可能需要重新授权。继续准备？",
-    )
-  )
-    action(
-      () =>
-        localCopy
-          ? service.returnToPrivate(true, localCopy)
-          : service.returnToPrivate(true),
-      "prepare",
-    );
-}
-function relocate() {
-  void run(async () => {
-    const selected = value(await service.selectDirectory());
-    if (selected) value(await service.relocate(selected));
-  });
-}
-function install() {
-  action(() => service.install());
-}
-const releaseLabels = {
-  available: "可下载",
-  cached: "已缓存",
-  downloading: "正在下载",
-  verifying: "正在校验发行包",
-  installing: "正在安装组件",
-  "not-configured": "当前宿主不可下载",
-};
-function installRelease(cachedOnly = false) {
-  void run(async () => {
-    let polling = false;
-    const timer = setInterval(async () => {
-      if (disposed || polling) return;
-      polling = true;
-      try {
-        await load();
-      } catch {
-        /* The install request reports the final result. */
-      } finally {
-        polling = false;
-      }
-    }, 1500);
-    try {
-      value(await service.installRelease(cachedOnly));
-      message.value = "凭据服务组件已安装";
-    } finally {
-      clearInterval(timer);
+      wizardStep.value = 3;
     }
   });
 }
-function saveReleaseAuth(enabled: boolean, accountId: string | null) {
-  void run(async () => {
-    value(await service.setReleaseAuth(enabled, accountId));
-  }, "release-auth");
+
+function confirmImport(): void {
+  const selected = preview.value;
+  if (!selected) return;
+  wizardError.value = "";
+  wizardFailed.value = false;
+  void runScope("migration", "confirm-import", async () => {
+    const result = await service.confirmImport(selected.previewId);
+    if (!result.ok) {
+      const code = errorCodeOf(result.error);
+      if (code === "preview-expired" || code === "import-preview-expired") {
+        preview.value = null;
+        wizardStep.value = 2;
+        wizardFailed.value = true;
+        wizardError.value = formatUserError(code);
+        return;
+      }
+      throw result.error;
+    }
+    preview.value = null;
+    inputKey.value = "";
+    wizardStep.value = 4;
+  });
 }
-function onReleaseReuseChange(event: Event) {
-  const enabled = (event.target as HTMLInputElement).checked;
-  releaseReuse.value = enabled;
-  if (enabled && !releaseAccountId.value) return;
-  saveReleaseAuth(enabled, releaseAccountId.value || null);
+
+function enableShared(confirmationId?: string): void {
+  wizardError.value = "";
+  wizardFailed.value = false;
+  void runScope("migration", "enable-shared", async () => {
+    unwrap(await service.enableShared(confirmationId));
+    emit("recovered");
+  });
 }
-function onReleaseAccountSelect(accountId: string) {
-  releaseAccountId.value = accountId;
-  saveReleaseAuth(releaseReuse.value, accountId || null);
+
+function preparePrivate(offlineSnapshotAt?: string): void {
+  wizardError.value = "";
+  wizardFailed.value = false;
+  wizardStep.value = 2;
+  void runScope("migration", "prepare", async () => {
+    unwrap(
+      offlineSnapshotAt
+        ? await service.returnToPrivate(true, offlineSnapshotAt)
+        : await service.returnToPrivate(true),
+    );
+    wizardStep.value = 3;
+  });
 }
-function uninstall() {
-  // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
-  if (window.confirm("卸载会暂停本机使用该组件的客户端。确认卸载？"))
-    action(() => service.uninstall());
+
+function switchToPrivate(): void {
+  wizardError.value = "";
+  wizardFailed.value = false;
+  void runScope("migration", "switch-private", async () => {
+    unwrap(await service.switchToPrivate());
+    wizardStep.value = 3;
+    emit("recovered");
+  });
 }
-function close() {
-  if (
-    delivery.value &&
-    // eslint-disable-next-line no-alert -- 保留同步确认，待迁移到应用内确认框。
-    !window.confirm("迁移密钥尚未确认保存。离开后可恢复交付，是否继续？")
-  )
-    return;
-  emit("close");
+
+function retryConnection(): void {
+  overviewMessage.value = "";
+  overviewFailed.value = false;
+  wizardError.value = "";
+  wizardFailed.value = false;
+  void runScope("migration", "retry", async () => {
+    unwrap(await service.retry());
+    emit("recovered");
+  });
 }
+
+function relocate(): void {
+  overviewMessage.value = "";
+  overviewFailed.value = false;
+  void runScope("migration", "relocate", async () => {
+    const selected = unwrap(await service.selectDirectory());
+    if (selected) unwrap(await service.relocate(selected));
+  });
+}
+
+function adoptWebVault(): void {
+  const target = directory.value;
+  const identity = clientId.value.trim();
+  const current = generation;
+  overviewMessage.value = "";
+  overviewFailed.value = false;
+  void runScope("migration", "adopt", async () => {
+    unwrap(await service.adoptVault(target, identity || undefined));
+    if (!disposed && current === generation) clientId.value = "";
+  });
+}
+
+function checkRelease(): void {
+  componentMessage.value = "";
+  componentFailed.value = false;
+  void runScope("component", "check-release", async () => {
+    unwrap(await service.checkRelease());
+  });
+}
+
+function installRelease(cachedOnly = false): void {
+  componentMessage.value = "";
+  componentFailed.value = false;
+  void runScope(
+    "component",
+    cachedOnly ? "install-cached" : "install-release",
+    async () => {
+      let polling = false;
+      const timer = setInterval(async () => {
+        if (disposed || polling) return;
+        polling = true;
+        try {
+          await load();
+        } catch {
+          /* Final result is reported by installRelease. */
+        } finally {
+          polling = false;
+        }
+      }, 1500);
+      try {
+        unwrap(await service.installRelease(cachedOnly));
+        componentMessage.value = "凭据共享服务组件已安装完成。";
+      } finally {
+        clearInterval(timer);
+      }
+    },
+  );
+}
+
+function installLocal(): void {
+  componentMessage.value = "";
+  componentFailed.value = false;
+  void runScope("component", "install-local", async () => {
+    unwrap(await service.install());
+    componentMessage.value = "离线安装包已安装完成。";
+  });
+}
+
+function uninstallComponent(): void {
+  componentMessage.value = "";
+  componentFailed.value = false;
+  void runScope("component", "uninstall", async () => {
+    unwrap(await service.uninstall());
+    componentMessage.value = "凭据共享服务组件已卸载。";
+  });
+}
+
+function openComponentDirectory(target: CredentialDirectoryTarget): void {
+  if (!service.openDirectory) return;
+  componentMessage.value = "";
+  componentFailed.value = false;
+  void service.openDirectory(target).then(
+    result => {
+      if (!disposed && !result.ok) {
+        componentFailed.value = true;
+        componentMessage.value = errorMessageOf(result.error, "无法打开目标文件夹。");
+      }
+    },
+    error => {
+      if (!disposed) {
+        componentFailed.value = true;
+        componentMessage.value = errorMessageOf(error, "无法打开目标文件夹。");
+      }
+    },
+  );
+}
+
+function saveReleaseAuth(enabled: boolean, accountId: string | null): void {
+  releaseAuthError.value = "";
+  void runScope("release-auth", "save", async () => {
+    unwrap(await service.setReleaseAuth(enabled, accountId));
+  });
+}
+
 onMounted(() => {
   unsubscribe = service.subscribe(() => {
-    if (!busy.value) void load().catch(() => undefined);
+    if (!pendingScopes.has("migration")) {
+      void load().catch(() => undefined);
+    }
   });
-  void run();
+  refreshStatus();
 });
+
 onUnmounted(() => {
   disposed = true;
   generation++;
   unsubscribe?.();
-  inputKey.value = "";
-  delivery.value = "";
+  clearSecrets();
   preview.value = null;
 });
 </script>
 
 <template>
-  <section class="content-page credential-storage-manager" aria-label="凭据存储管理">
-    <header class="content-header">
-      <h1>凭据存储管理</h1>
-      <div class="sharing-actions">
-        <button class="outline-action" :disabled="busy" @click="run()">重新检查</button>
-        <button v-if="showBack" class="outline-action" :disabled="busy" @click="close">
-          返回设置
-        </button>
+  <template v-if="status">
+    <ExportWizardFlow
+      v-if="activeWizard === 'export'"
+      :status="status"
+      :step="wizardStep"
+      :directory="directory"
+      :delivery="delivery"
+      :conflict-active="exportConflictActive"
+      :migration-busy="migrationBusy"
+      :migration-action="pendingActions.migration"
+      :error="wizardError"
+      :failed="wizardFailed"
+      :can-cancel="canCancelOperation"
+      @update:directory="directory = $event"
+      @update:step="wizardStep = $event"
+      @leave="requestLeaveWizard"
+      @cancel="cancelOperation"
+      @select-directory="selectDirectory"
+      @publish="publishExport"
+      @clear-and-retry="clearTargetAndRetryExport"
+      @change-directory-from-conflict="changeDirectoryFromConflict"
+      @acknowledge-delivery="acknowledgeDelivery"
+      @enable-shared="enableShared"
+      @done="finishWizard" />
+
+    <ImportWizardFlow
+      v-else-if="activeWizard === 'import' || activeWizard === 'revalidate'"
+      :status="status"
+      :step="wizardStep"
+      :revalidate="activeWizard === 'revalidate'"
+      :directory="directory"
+      :input-key="inputKey"
+      :preview="preview"
+      :migration-busy="migrationBusy"
+      :migration-action="pendingActions.migration"
+      :error="wizardError"
+      :failed="wizardFailed"
+      :can-cancel="canCancelOperation"
+      @update:directory="directory = $event"
+      @update:input-key="inputKey = $event"
+      @update:step="wizardStep = $event"
+      @leave="requestLeaveWizard"
+      @cancel="cancelOperation"
+      @select-directory="selectDirectory"
+      @verify="verifyImportKey"
+      @confirm-import="confirmImport"
+      @enable-shared="enableShared"
+      @done="finishWizard" />
+
+    <ReturnPrivateWizardFlow
+      v-else-if="activeWizard === 'return-private'"
+      :status="status"
+      :step="wizardStep"
+      :migration-busy="migrationBusy"
+      :migration-action="pendingActions.migration"
+      :error="wizardError"
+      :failed="wizardFailed"
+      @leave="requestLeaveWizard"
+      @prepare="preparePrivate"
+      @switch-to-private="switchToPrivate"
+      @retry-cleanup="retryConnection"
+      @done="finishWizard" />
+
+    <CredentialsOverview
+      v-else
+      :status="status"
+      :desktop="desktop"
+      :wizard="wizard"
+      :directory="directory"
+      :client-id="clientId"
+      :refresh-busy="refreshBusy"
+      :component-busy="componentBusy"
+      :component-action="pendingActions.component"
+      :release-auth-busy="releaseAuthBusy"
+      :release-auth-error="releaseAuthError"
+      :component-message="componentMessage"
+      :component-failed="componentFailed"
+      :migration-busy="migrationBusy"
+      :migration-action="pendingActions.migration"
+      :message="overviewMessage"
+      :failed="overviewFailed"
+      @update:directory="directory = $event"
+      @update:client-id="clientId = $event"
+      @refresh="refreshStatus"
+      @resume-wizard="resumeFromBanner"
+      @start-export="enterExportWizard"
+      @start-import="enterImportWizard(false)"
+      @start-return-private="enterReturnPrivateWizard"
+      @start-revalidate="enterImportWizard(true)"
+      @retry-connection="retryConnection"
+      @retry-cleanup="retryConnection"
+      @relocate="relocate"
+      @select-directory="selectDirectory"
+      @adopt-web="adoptWebVault"
+      @check-release="checkRelease"
+      @install-release="installRelease"
+      @install-local="installLocal"
+      @uninstall="uninstallComponent"
+      @open-directory="openComponentDirectory"
+      @set-release-auth="saveReleaseAuth" />
+
+    <FormDialog
+      v-if="leaveConfirmOpen"
+      title="暂离将隐藏迁移密钥"
+      @close="leaveConfirmOpen = false">
+      <div class="dialog-body">
+        <p class="dialog-text">
+          你尚未确认保存当前显示的迁移密钥。暂离后页面会先隐藏这段密钥，但导出结果不会丢失，稍后可在概览页继续恢复查看。
+        </p>
+        <div class="dialog-actions">
+          <ActionButton variant="outline" @click="leaveConfirmOpen = false">
+            留在当前步骤
+          </ActionButton>
+          <ActionButton variant="primary" @click="confirmLeaveWizard">
+            确认暂离
+          </ActionButton>
+        </div>
       </div>
+    </FormDialog>
+  </template>
+
+  <section v-else class="content-page credential-storage-manager" aria-label="凭据管理">
+    <header class="content-header">
+      <h1>凭据管理</h1>
+      <ActionButton
+        variant="outline"
+        icon="refresh"
+        :loading="refreshBusy"
+        loading-label="正在检查…"
+        @click="refreshStatus">
+        重新检查
+      </ActionButton>
     </header>
-    <template v-if="status">
-      <section class="settings-card" aria-label="本端迁移状态">
-        <h2>{{ title }}</h2>
-        <div class="setting-row">
-          <strong>实际凭据后端</strong><span>{{ activeLabel }}</span>
-        </div>
-        <div class="setting-row">
-          <strong>所选凭据存储</strong
-          ><span>{{
-            status.selectedBackend === "shared" ? "共享存储" : "内置存储"
-          }}</span>
-        </div>
-        <div v-if="status.vaultDirectory" class="setting-row">
-          <strong>共享目录</strong
-          ><code class="path-field" :title="status.vaultDirectory">{{
-            status.vaultDirectory
-          }}</code>
-        </div>
-        <div v-if="status.storageVersion" class="setting-row">
-          <strong>共享版本</strong
-          ><span>{{ status.storageVersion }} · {{ status.recordCount }} 条记录</span>
-        </div>
-        <div v-if="desktop" class="setting-row">
-          <strong>共享主密钥</strong
-          ><span>{{ status.rememberedKey ? "已记住" : "未记住" }}</span>
-        </div>
-        <div v-if="status.snapshotAt" class="setting-row">
-          <strong>已验证快照</strong><span>{{ status.snapshotAt }}</span>
-        </div>
-        <p v-if="status.sessionCleanupPending">旧会话待清理</p>
-        <form
-          v-if="status.migrationState === null && status.role === 'receiver'"
-          class="key-delivery"
-          @submit.prevent="adopt">
-          <h3>{{ status.vaultDirectory ? "更换共享目录" : "接入共享目录" }}</h3>
-          <p class="setting-hint">选择已授权的共享目录，或填写绝对路径。</p>
-          <div class="field-group">
-            <label for="cred-web-directory">共享目录</label>
-            <div class="input-with-action">
-              <input id="cred-web-directory" v-model.trim="directory" :disabled="busy" />
-              <button
-                v-if="status.directorySelectionAvailable"
-                type="button"
-                class="outline-action"
-                :disabled="busy"
-                @click="selectDirectory">
-                选择目录
-              </button>
-            </div>
-          </div>
-          <label
-            >客户端身份<input id="cred-web-client-id" v-model="clientId" :disabled="busy"
-          /></label>
-          <div class="sharing-actions">
-            <button class="primary-action" :disabled="busy || !directory">
-              {{ status.vaultDirectory ? "更换共享目录" : "接入此共享库" }}
-            </button>
-          </div>
-        </form>
-        <p v-if="status.operation?.step" role="status">{{ status.operation.step }}</p>
-        <div v-if="desktop && state === 'private' && !form" class="sharing-actions">
-          <button
-            class="primary-action"
-            :disabled="busy || !installed || !enabled('exportCredentials')"
-            @click="start('export')">
-            导出凭据
-          </button>
-          <button
-            class="outline-action"
-            :disabled="busy || !installed || !enabled('verifyImport')"
-            @click="start('import')">
-            导入凭据
-          </button>
-        </div>
-        <form
-          v-if="(state === 'private' || revalidating) && form"
-          class="key-delivery"
-          @submit.prevent="form === 'export' ? publish() : verify()">
-          <h3>{{ form === "export" ? "导出凭据" : "导入凭据" }}</h3>
-          <div class="field-group">
-            <label for="cred-desktop-directory">共享目录</label>
-            <div class="input-with-action">
-              <input
-                id="cred-desktop-directory"
-                v-model.trim="directory"
-                :data-form-mode="form"
-                :disabled="busy || !!status.operation?.vaultDirectory"
-                @input="preview = null" />
-              <button
-                v-if="status.directorySelectionAvailable"
-                type="button"
-                class="outline-action"
-                :disabled="busy || !!status.operation?.vaultDirectory"
-                @click="selectDirectory">
-                选择目录
-              </button>
-            </div>
-          </div>
-          <p v-if="form === 'export'" class="setting-hint">
-            导出的凭据与内置副本分别更新。两边刷新同一轮换令牌可能需要重新授权。
-          </p>
-          <label v-else
-            >迁移密钥<input
-              id="cred-import-key"
-              v-model="inputKey"
-              type="password"
-              autocomplete="off"
-              :disabled="busy"
-          /></label>
-          <div class="sharing-actions">
-            <button
-              class="primary-action"
-              :disabled="
-                busy || !installed || !directory || (form === 'import' && !inputKey)
-              ">
-              {{
-                form === "export"
-                  ? failed || status.operation
-                    ? "重试导出"
-                    : "确认导出"
-                  : failed
-                    ? "重试导入"
-                    : "验证导入"
-              }}
-            </button>
-            <button type="button" class="outline-action" :disabled="busy" @click="cancel">
-              取消
-            </button>
-          </div>
-        </form>
-        <section
-          v-if="preview"
-          class="key-delivery"
-          data-section="import-preview"
-          aria-label="导入预览">
-          <h3>导入预览</h3>
-          <p>{{ preview.storageVersion }} · {{ preview.recordCount }} 条记录</p>
-          <ul>
-            <li v-for="item in preview.accounts" :key="item.id">
-              {{ item.provider }} · {{ item.maskedIdentifier }}
-            </li>
-          </ul>
-          <template v-if="preview.conflicts?.length"
-            ><p>以下账号在本端有独立副本。确认后保留内置副本，迁移时使用共享当前值。</p>
-            <ul>
-              <li v-for="item in preview.conflicts" :key="item.id">
-                {{ item.maskedIdentifier }}
-              </li>
-            </ul></template
-          >
-          <button
-            class="primary-action"
-            :disabled="busy || !enabled('confirmImport')"
-            @click="confirmImport">
-            确认导入
-          </button>
-        </section>
-        <section
-          v-if="status.migrationReview && ready"
-          class="key-delivery"
-          aria-label="迁移变更">
-          <h3>核对迁移变更</h3>
-          <p>凭据已发生变化。迁移将使用共享库当前值，保留本端私有副本。</p>
-          <ul>
-            <li v-for="item in status.migrationReview.accounts" :key="item.id">
-              {{ item.provider }} · {{ item.maskedIdentifier }}
-            </li>
-          </ul>
-        </section>
-        <div class="sharing-actions">
-          <button
-            v-if="ready"
-            class="primary-action"
-            :disabled="busy || !installed || !enabled('enableShared')"
-            @click="
-              action(() => service.enableShared(status?.migrationReview?.id), 'migrate')
-            ">
-            {{
-              status.migrationReview
-                ? "使用共享当前值并迁移"
-                : status.operation?.kind === "enable-shared" ||
-                    (failed && lastFailure === "migrate")
-                  ? "重试迁移"
-                  : "迁移到共享存储"
-            }}
-          </button>
-          <button
-            v-if="desktop && (state === 'shared' || state === 'private-ready')"
-            class="outline-action"
-            :disabled="busy || !enabled('returnToPrivate')"
-            @click="preparePrivate">
-            {{
-              failed && lastFailure === "prepare"
-                ? "重试准备"
-                : state === "private-ready"
-                  ? "更新内置快照"
-                  : "准备返回内置存储"
-            }}
-          </button>
-          <button
-            v-if="state === 'private-ready'"
-            class="primary-action"
-            :disabled="busy"
-            @click="action(() => service.switchToPrivate(), 'switch')">
-            {{ failed && lastFailure === "switch" ? "重试切换" : "切换到内置存储" }}
-          </button>
-          <button
-            v-if="
-              status.activeBackend === 'unavailable' &&
-              status.selectedBackend === 'shared'
-            "
-            class="outline-action"
-            :disabled="busy || !enabled('retry')"
-            @click="action(() => service.retry())">
-            重试连接
-          </button>
-          <button
-            v-if="
-              desktop && state !== 'private' && !status.rememberedKey && !revalidating
-            "
-            class="outline-action"
-            :disabled="busy || !installed"
-            @click="
-              start('import');
-              revalidating = true;
-              directory = status.vaultDirectory ?? '';
-            ">
-            重新验证密钥
-          </button>
-          <button
-            v-if="status.keyCleanupPending || status.sessionCleanupPending"
-            class="outline-action"
-            :disabled="busy"
-            @click="action(() => service.retry())">
-            重试清理
-          </button>
-          <button
-            v-if="
-              desktop &&
-              status.vaultDirectory &&
-              state !== 'private' &&
-              status.directorySelectionAvailable
-            "
-            class="outline-action"
-            :disabled="busy"
-            @click="relocate">
-            变更共享目录
-          </button>
-        </div>
-        <section
-          v-if="
-            delivery ||
-            ((state === 'export-ready' || state === 'shared') &&
-              !status.deliveryAcknowledged &&
-              status.capabilities?.recoverDelivery?.state === 'enabled')
-          "
-          aria-label="迁移密钥交付"
-          class="key-delivery">
-          <h3>迁移密钥交付</h3>
-          <template v-if="delivery"
-            ><label>迁移密钥<textarea readonly :value="delivery" /></label>
-            <button
-              class="outline-action"
-              :disabled="busy"
-              @click="
-                action(async () => {
-                  const r = await service.acknowledgeDelivery();
-                  if (r.ok) delivery = '';
-                  return r;
-                })
-              ">
-              我已保存
-            </button></template
-          >
-          <button
-            v-else
-            class="outline-action"
-            :disabled="busy || !installed"
-            @click="publish(true)">
-            恢复密钥交付
-          </button>
-        </section>
-        <section v-if="status.accounts?.length">
-          <h3>共享库账号</h3>
-          <ul>
-            <li v-for="item in status.accounts" :key="item.id">
-              {{ item.provider }} · {{ item.maskedIdentifier }} · 修订 {{ item.revision }}
-            </li>
-          </ul>
-        </section>
-        <p v-if="busy || message || status.lastError" role="status">
-          {{ busy ? "正在处理…" : message || status.lastError }}
-        </p>
-      </section>
-      <section class="settings-card" aria-label="凭据服务组件">
-        <h2>凭据服务组件</h2>
-        <p
-          v-if="status.installState === 'incompatible'"
-          class="setting-hint"
-          role="status">
-          当前组件需要升级。请安装支持 API
-          {{ status.requiredApiLevel }}
-          及以上的兼容组件。
-        </p>
-        <div class="setting-row">
-          <span
-            ><strong>官方发行包</strong>
-            <small v-if="desktop"
-              >GitHub · Windows x64<span v-if="status.downloadVersion">
-                · 最新兼容版 v{{ status.downloadVersion }}</span
-              ><span v-if="status.cachedVersion">
-                · 已缓存 v{{ status.cachedVersion }}</span
-              ></small
-            ></span
-          >
-          <span role="status"
-            >{{ releaseLabels[status.downloadState]
-            }}<template v-if="status.downloadPercent !== undefined">
-              {{ status.downloadPercent }}%</template
-            ></span
-          >
-        </div>
-        <div class="setting-row">
-          <span
-            ><strong>本地安装包</strong
-            ><small>完整自包含包，包含 component.json</small></span
-          ><span>{{ packageLabels[status.localPackageState] }}</span>
-        </div>
-        <code class="path-field" :title="status.localPackageDirectory">{{
-          status.localPackageDirectory
-        }}</code>
-        <div class="setting-row">
-          <span
-            ><strong>组件安装</strong
-            ><small v-if="status.installedVersion"
-              >版本 {{ status.installedVersion }}</small
-            ></span
-          ><span>{{ installedLabels[status.installState] }}</span>
-        </div>
-        <p
-          v-if="status.installationDirectory"
-          class="path-field"
-          :title="status.installationDirectory">
-          {{ status.installationDirectory }}
-        </p>
-        <div class="setting-row">
-          <span
-            ><strong>API 能力</strong
-            ><small>当前组件 API {{ status.installedApiLevel ?? "未声明" }}</small></span
-          >
-          <span>所需 API {{ status.requiredApiLevel }}</span>
-        </div>
-        <div class="sharing-actions">
-          <template v-if="desktop && status.downloadState !== 'not-configured'">
-            <button
-              class="outline-action"
-              :disabled="busy"
-              @click="action(() => service.checkRelease())">
-              检查最新版本
-            </button>
-            <button class="outline-action" :disabled="busy" @click="installRelease()">
-              下载并安装发行包
-            </button>
-            <button
-              v-if="status.cachedVersion"
-              class="outline-action"
-              :disabled="busy"
-              @click="installRelease(true)">
-              安装已缓存的发行包
-            </button>
-          </template>
-          <button
-            class="outline-action"
-            :disabled="busy || !desktop || status.localPackageState !== 'ready'"
-            @click="install">
-            {{
-              status.installState === "installed"
-                ? "从本地包重新安装"
-                : status.installState === "incompatible"
-                  ? "安装兼容本地包"
-                  : "安装本地包"
-            }}
-          </button>
-          <button
-            v-if="status.installState === 'installed' && desktop"
-            class="outline-action"
-            :disabled="busy"
-            @click="uninstall">
-            卸载组件
-          </button>
-        </div>
-        <div
-          v-if="
-            desktop && status.downloadState !== 'not-configured' && status.releaseAuth
-          "
-          class="release-auth-row">
-          <label class="release-auth-toggle">
-            <input
-              type="checkbox"
-              data-action="release-auth-reuse"
-              :checked="releaseReuse"
-              :disabled="busy || !releaseAccounts.length"
-              @change="onReleaseReuseChange" />
-            <span>复用 GitHub 账号授权检查更新</span>
-          </label>
-          <RichSelect
-            class="release-auth-account"
-            aria-label="GitHub 授权账号"
-            :model-value="releaseAccountId"
-            :options="releaseAccountOptions"
-            :disabled="busy || !releaseAccounts.length"
-            placeholder="选择 GitHub 账号"
-            disabled-placeholder="暂无可用的 GitHub 账号"
-            empty-text="暂无可用的 GitHub 账号"
-            @select="onReleaseAccountSelect" />
-        </div>
-      </section>
-      <p class="setting-hint">服务运行状态 · {{ status.serviceState }}</p>
-    </template>
-    <p v-else role="status">{{ message || "正在读取凭据状态…" }}</p>
+    <p class="loading-state" role="status">
+      {{ loadError || "正在读取凭据存储状态…" }}
+    </p>
   </section>
 </template>
+
 <style scoped>
-.setting-hint {
+.loading-state {
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: 13px;
+}
+
+.dialog-body {
+  display: grid;
+  gap: 16px;
+}
+
+.dialog-text {
+  margin: 0;
+  font-size: 13px;
   line-height: 1.6;
-}
-.path-field {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  height: var(--control-h-md);
-  margin: 8px 0;
-  max-width: 100%;
-  padding: 0 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
   color: var(--text-secondary);
-  font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.setting-row > .path-field {
-  margin: 0;
-  max-width: 65%;
-}
-.input-with-action {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-}
-.input-with-action > input,
-.input-with-action > .path-field {
-  min-width: 0;
-  width: 100%;
-  height: var(--control-h-md);
-  border-radius: var(--radius-sm);
-}
-.input-with-action > button {
-  flex: 0 0 auto;
-  height: var(--control-h-md);
-  white-space: nowrap;
-}
-@media (max-width: 520px) {
-  .input-with-action {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .input-with-action > button {
-    justify-self: start;
-  }
-}
-.field-group {
-  display: grid;
-  gap: 5px;
-  margin-bottom: 10px;
-}
-.field-group > label,
-.key-delivery > label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-.sharing-directory {
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.sharing-directory input,
-.key-delivery input {
-  height: var(--control-h-md);
-  padding: 0 10px;
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 400;
-}
-.key-delivery textarea {
-  padding: 6px 10px;
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.5;
-}
-.sharing-directory input:disabled,
-.key-delivery input:disabled {
-  background: var(--surface-disabled);
-  color: var(--text-muted);
-}
-.key-delivery {
-  margin-top: 14px;
-  padding: 12px 14px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  display: grid;
-  gap: 8px;
-}
-.key-delivery h3 {
-  margin: 0;
-  font-size: 13.5px;
-}
-.sharing-actions {
+
+.dialog-actions {
   display: flex;
+  justify-content: flex-end;
   gap: 8px;
-  flex-wrap: wrap;
-  margin: 12px 0 4px;
-}
-.release-auth-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 8px 0 4px;
-}
-.release-auth-toggle {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--text-primary);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.release-auth-toggle:has(input:disabled) {
-  color: var(--text-muted);
-  cursor: not-allowed;
-}
-.release-auth-account {
-  flex: 0 1 320px;
-  min-width: 200px;
-  margin-left: auto;
-}
-@media (max-width: 520px) {
-  .release-auth-account {
-    flex-basis: 100%;
-    margin-left: 0;
-  }
-}
-.sharing-directory {
-  display: grid;
-  gap: 6px;
-  margin: 12px 0;
-}
-.sharing-directory input {
-  width: 100%;
-  box-sizing: border-box;
-}
-.key-delivery label {
-  display: grid;
-  gap: 5px;
-}
-.key-delivery input,
-.key-delivery textarea {
-  width: 100%;
-  box-sizing: border-box;
-  font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
-  resize: none;
-}
-h3 {
-  font-size: 13.5px;
-  margin-top: 18px;
 }
 </style>

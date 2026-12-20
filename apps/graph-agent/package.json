@@ -1,6 +1,6 @@
 {
   "name": "@astra-conductor/graph-agent",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "private": true,
   "description": "GraphAgent Web and desktop application",
   "type": "module",
