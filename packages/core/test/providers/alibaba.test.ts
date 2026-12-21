@@ -1,27 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   alibabaDescriptor,
-  alibabaRegionsConfig,
+  aliyunRegionsConfig,
   aliyunApiKeyModelPolicy,
   aliyunApiKeyRouteConfig,
   aliyunCodingPlanModelPolicy,
   aliyunCodingPlanRouteConfig,
   aliyunTokenPlanModelPolicy,
   aliyunTokenPlanRouteConfig,
-  buildAlibabaRouteConfig,
+  buildAliyunRouteConfig,
   compileModelRequestPlan,
-  createAlibabaModelPolicies,
+  createAliyunModelPolicies,
   decodeSharedCredential,
   discoverAccountCatalog,
   discoverRouteModels,
   encodeSharedCredential,
   findOffering,
   modelAuthorization,
-  parseAlibabaRegionsConfig,
+  parseAliyunRegionsConfig,
   createAlibabaProvider,
   ProviderRegistry,
   recordFormat,
-  resolveAlibabaRouteMatch,
+  resolveAliyunRouteMatch,
   resolveCatalogDiscoveryMode,
   resolveModelRoutes,
   subscriptionClaims,
@@ -37,7 +37,7 @@ import type { ModelRoute, OfferingRouteConfig } from "@astra-conductor/contract/
 import { protocolRegistry } from "../../src/protocols/registry.js";
 
 function cloneRegions(): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(alibabaRegionsConfig)) as Record<string, unknown>;
+  return JSON.parse(JSON.stringify(aliyunRegionsConfig)) as Record<string, unknown>;
 }
 
 function makeAccount(
@@ -82,7 +82,7 @@ function makeEnvelope(
 
 describe("Alibaba / Qwen regions.json validator and dynamic projection", () => {
   it("validates bundled regions.json and matches descriptor offeringIds", () => {
-    const offeringIds = Object.keys(alibabaRegionsConfig.offerings);
+    const offeringIds = Object.keys(aliyunRegionsConfig.offerings);
     expect(offeringIds).toEqual([
       "aliyun-api-key",
       "aliyun-token-plan",
@@ -92,13 +92,13 @@ describe("Alibaba / Qwen regions.json validator and dynamic projection", () => {
       expect(id.startsWith("aliyun-")).toBe(true);
       expect(findOffering(id)?.provider).toBe("alibaba");
     }
-    expect(alibabaRegionsConfig.offerings["aliyun-api-key"]?.defaultAddress).toBe(
+    expect(aliyunRegionsConfig.offerings["aliyun-api-key"]?.defaultAddress).toBe(
       "qianwen",
     );
-    expect(alibabaRegionsConfig.offerings["aliyun-token-plan"]?.defaultAddress).toBe(
+    expect(aliyunRegionsConfig.offerings["aliyun-token-plan"]?.defaultAddress).toBe(
       "qianwen",
     );
-    expect(alibabaRegionsConfig.offerings["aliyun-coding-plan"]?.defaultAddress).toBe(
+    expect(aliyunRegionsConfig.offerings["aliyun-coding-plan"]?.defaultAddress).toBe(
       "bailian",
     );
   });
@@ -110,34 +110,34 @@ describe("Alibaba / Qwen regions.json validator and dynamic projection", () => {
       "aliyun-api-key"
     ]!.routes;
     apiRoutes.push({ ...(apiRoutes[0] as Record<string, unknown>) });
-    expect(() => parseAlibabaRegionsConfig(dup)).toThrow(/duplicate/i);
+    expect(() => parseAliyunRegionsConfig(dup)).toThrow(/duplicate/i);
 
     // 2. Invalid default region
     const badDefault = cloneRegions();
     (badDefault.offerings as Record<string, { defaultRegion: string }>)[
       "aliyun-api-key"
     ]!.defaultRegion = "mars-1";
-    expect(() => parseAlibabaRegionsConfig(badDefault)).toThrow(/defaultRegion/);
+    expect(() => parseAliyunRegionsConfig(badDefault)).toThrow(/defaultRegion/);
 
     // 3. Unknown protocol
     const badProto = cloneRegions();
     (badProto.profiles as Record<string, { protocols: string[] }>).api!.protocols = [
       "unknown-proto",
     ];
-    expect(() => parseAlibabaRegionsConfig(badProto)).toThrow(/protocol/);
+    expect(() => parseAliyunRegionsConfig(badProto)).toThrow(/protocol/);
 
     // 4. Unknown discovery
     const badDiscovery = cloneRegions();
     (badDiscovery.profiles as Record<string, { discovery: string }>).api!.discovery =
       "magic";
-    expect(() => parseAlibabaRegionsConfig(badDiscovery)).toThrow(/discovery/);
+    expect(() => parseAliyunRegionsConfig(badDiscovery)).toThrow(/discovery/);
 
     // 5. Incompatible openai-models discovery without OpenAI protocol
     const incompat = cloneRegions();
     (incompat.profiles as Record<string, { protocols: string[] }>).api!.protocols = [
       "anthropic-messages",
     ];
-    expect(() => parseAlibabaRegionsConfig(incompat)).toThrow(/requires an OpenAI/);
+    expect(() => parseAliyunRegionsConfig(incompat)).toThrow(/requires an OpenAI/);
 
     // 6. Illegal hosts (non-official domain, scheme, port, path, placeholder)
     for (const illegalHost of [
@@ -152,7 +152,7 @@ describe("Alibaba / Qwen regions.json validator and dynamic projection", () => {
       (badHost.offerings as Record<string, { routes: Record<string, unknown>[] }>)[
         "aliyun-coding-plan"
       ]!.routes[0]!.defaultHost = illegalHost;
-      expect(() => parseAlibabaRegionsConfig(badHost), illegalHost).toThrow(/host/i);
+      expect(() => parseAliyunRegionsConfig(badHost), illegalHost).toThrow(/host/i);
     }
 
     // 7. Missing reference (profile)
@@ -160,7 +160,7 @@ describe("Alibaba / Qwen regions.json validator and dynamic projection", () => {
     (missingRef.offerings as Record<string, { routes: Record<string, unknown>[] }>)[
       "aliyun-coding-plan"
     ]!.routes[0]!.profile = "nonexistent";
-    expect(() => parseAlibabaRegionsConfig(missingRef)).toThrow(/unknown profile/);
+    expect(() => parseAliyunRegionsConfig(missingRef)).toThrow(/unknown profile/);
 
     // 8. Conflicting hint/disabled declarations for the same address in an offering
     const conflictHint = cloneRegions();
@@ -169,14 +169,12 @@ describe("Alibaba / Qwen regions.json validator and dynamic projection", () => {
     )["aliyun-api-key"]!.routes;
     const firstQianwen = routes.find(r => r.address === "qianwen")!;
     firstQianwen.hint = "仅此行声明冲突";
-    expect(() => parseAlibabaRegionsConfig(conflictHint)).toThrow(/conflicting/i);
+    expect(() => parseAliyunRegionsConfig(conflictHint)).toThrow(/conflicting/i);
 
     // 9. Disabled default region rejected
     const disabledDefault = cloneRegions();
     (disabledDefault.regions as Record<string, unknown>[])[0]!.disabled = true;
-    expect(() => parseAlibabaRegionsConfig(disabledDefault)).toThrow(
-      /cannot be disabled/,
-    );
+    expect(() => parseAliyunRegionsConfig(disabledDefault)).toThrow(/cannot be disabled/);
   });
 
   it("propagates dynamic JSON mutations (add region, disable Responses on one address, remove region, disable option) without changing production code", () => {
@@ -226,9 +224,9 @@ describe("Alibaba / Qwen regions.json validator and dynamic projection", () => {
       defaultHost: "ap-south-1.maas.qianwenaiapi.com",
     });
 
-    const parsed = parseAlibabaRegionsConfig(mutated);
-    const routeConfig = buildAlibabaRouteConfig(parsed, "aliyun-api-key", "editable");
-    const policies = createAlibabaModelPolicies(parsed);
+    const parsed = parseAliyunRegionsConfig(mutated);
+    const routeConfig = buildAliyunRouteConfig(parsed, "aliyun-api-key", "editable");
+    const policies = createAliyunModelPolicies(parsed);
 
     // New region projected with hint
     const mumbai = routeConfig.routePresets?.find(p => p.key === "qianwen:ap-south-1");
@@ -357,11 +355,11 @@ describe("Alibaba / Qwen regions.json validator and dynamic projection", () => {
 
 describe("Alibaba route matching, workspace hosts, and key rotation rules", () => {
   it("validates all 12 pay-as-you-go platform/region routes dynamically from regions.json", () => {
-    const offering = alibabaRegionsConfig.offerings["aliyun-api-key"]!;
+    const offering = aliyunRegionsConfig.offerings["aliyun-api-key"]!;
     expect(offering.routes).toHaveLength(12);
 
     for (const row of offering.routes) {
-      const profile = alibabaRegionsConfig.profiles[row.profile]!;
+      const profile = aliyunRegionsConfig.profiles[row.profile]!;
       const hostsToCheck: string[] = [];
       if (row.defaultHost) hostsToCheck.push(row.defaultHost);
       if (row.workspaceHostSuffix) hostsToCheck.push(`ws01.${row.workspaceHostSuffix}`);
@@ -372,8 +370,8 @@ describe("Alibaba route matching, workspace hosts, and key rotation rules", () =
           baseUrl: `https://${host}${protocol === "anthropic-messages" ? "/apps/anthropic/v1" : "/compatible-mode/v1"}`,
           protocolVersion: protocol === "anthropic-messages" ? "2023-06-01" : null,
         }));
-        const resolved = resolveAlibabaRouteMatch(
-          alibabaRegionsConfig,
+        const resolved = resolveAliyunRouteMatch(
+          aliyunRegionsConfig,
           "aliyun-api-key",
           routes,
         );
@@ -387,7 +385,7 @@ describe("Alibaba route matching, workspace hosts, and key rotation rules", () =
   it("rejects fake suffixes, mixed platforms/regions/workspaces, and pay-as-you-go switch without key rotation", () => {
     // Fake suffix for Frankfurt/Tokyo
     expect(() =>
-      resolveAlibabaRouteMatch(alibabaRegionsConfig, "aliyun-api-key", [
+      resolveAliyunRouteMatch(aliyunRegionsConfig, "aliyun-api-key", [
         {
           protocol: "openai-chat",
           baseUrl:
@@ -398,7 +396,7 @@ describe("Alibaba route matching, workspace hosts, and key rotation rules", () =
 
     // Multi-label workspace prefix rejected
     expect(() =>
-      resolveAlibabaRouteMatch(alibabaRegionsConfig, "aliyun-api-key", [
+      resolveAliyunRouteMatch(aliyunRegionsConfig, "aliyun-api-key", [
         {
           protocol: "openai-chat",
           baseUrl: "https://a.b.ap-northeast-1.maas.aliyuncs.com/compatible-mode/v1",
@@ -408,7 +406,7 @@ describe("Alibaba route matching, workspace hosts, and key rotation rules", () =
 
     // Cross-platform mixing across OpenAI and Anthropic rejected
     expect(() =>
-      resolveAlibabaRouteMatch(alibabaRegionsConfig, "aliyun-api-key", [
+      resolveAliyunRouteMatch(aliyunRegionsConfig, "aliyun-api-key", [
         {
           protocol: "openai-chat",
           baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",

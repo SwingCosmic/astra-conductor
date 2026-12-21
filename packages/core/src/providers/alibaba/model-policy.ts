@@ -12,27 +12,27 @@ import type {
   ProtocolRequestDraft,
 } from "../model-policy.js";
 import {
-  alibabaRegionsConfig,
-  buildAlibabaRouteConfig,
-  resolveAlibabaRouteMatch,
-  type AlibabaRegionsConfig,
+  aliyunRegionsConfig,
+  buildAliyunRouteConfig,
+  resolveAliyunRouteMatch,
+  type AliyunRegionsConfig,
 } from "./regions.js";
 import {
   ALIYUN_CODING_PLAN_MODELS,
   aliyunCodingPlanStaticModels,
-  lookupAlibabaOfficialModel,
-  lookupAlibabaStaticModelFacts,
+  lookupAliyunOfficialModel,
+  lookupAliyunStaticModelFacts,
 } from "./static-catalog.js";
 
 const CODING_PLAN_MODEL_IDS = new Set(ALIYUN_CODING_PLAN_MODELS.map(m => m.modelId));
 
-function enrichAlibabaCatalogCandidates(
+function enrichAliyunCatalogCandidates(
   candidates: DiscoveredModel[],
   scope: "route" | "family",
   protocol: EndpointProtocol,
 ): DiscoveredModel[] {
   const enriched = candidates.map(candidate => {
-    const official = lookupAlibabaOfficialModel(candidate.modelId);
+    const official = lookupAliyunOfficialModel(candidate.modelId);
     if (!official) return candidate;
     return {
       ...candidate,
@@ -76,7 +76,7 @@ function mergeKnownModelFacts(
   modelId: string,
   facts: Partial<ModelFacts>,
 ): Partial<ModelFacts> {
-  const known = lookupAlibabaStaticModelFacts(modelId);
+  const known = lookupAliyunStaticModelFacts(modelId);
   if (!known) return facts;
   return {
     ...known,
@@ -91,7 +91,7 @@ function mergeKnownModelFacts(
   };
 }
 
-function transformAlibabaAuthHeaders(
+function transformAliyunAuthHeaders(
   headers: Record<string, string>,
   {
     route,
@@ -119,7 +119,7 @@ function transformAlibabaAuthHeaders(
   };
 }
 
-function applyAlibabaThinkingPlan(
+function applyAliyunThinkingPlan(
   plan: RequestPlan,
   protocol: string,
   rawFacts: Partial<ModelFacts>,
@@ -230,7 +230,7 @@ function applyAlibabaThinkingPlan(
   };
 }
 
-function applyAlibabaThinkingDraft(
+function applyAliyunThinkingDraft(
   draft: ProtocolRequestDraft,
   protocol: string,
   plan: RequestPlan,
@@ -279,26 +279,22 @@ function applyAlibabaThinkingDraft(
   return { ...draft, body };
 }
 
-export function createAlibabaRouteConfigs(
-  config: AlibabaRegionsConfig = alibabaRegionsConfig,
+export function createAliyunRouteConfigs(
+  config: AliyunRegionsConfig = aliyunRegionsConfig,
 ): {
   readonly aliyunApiKeyRouteConfig: OfferingRouteConfig;
   readonly aliyunTokenPlanRouteConfig: OfferingRouteConfig;
   readonly aliyunCodingPlanRouteConfig: OfferingRouteConfig;
 } {
   return {
-    aliyunApiKeyRouteConfig: buildAlibabaRouteConfig(
-      config,
-      "aliyun-api-key",
-      "editable",
-    ),
-    aliyunTokenPlanRouteConfig: buildAlibabaRouteConfig(
+    aliyunApiKeyRouteConfig: buildAliyunRouteConfig(config, "aliyun-api-key", "editable"),
+    aliyunTokenPlanRouteConfig: buildAliyunRouteConfig(
       config,
       "aliyun-token-plan",
       "preset-only",
       { allowKeyReuseAcrossPresets: true },
     ),
-    aliyunCodingPlanRouteConfig: buildAlibabaRouteConfig(
+    aliyunCodingPlanRouteConfig: buildAliyunRouteConfig(
       config,
       "aliyun-coding-plan",
       "fixed",
@@ -310,16 +306,16 @@ export const {
   aliyunApiKeyRouteConfig,
   aliyunTokenPlanRouteConfig,
   aliyunCodingPlanRouteConfig,
-} = createAlibabaRouteConfigs(alibabaRegionsConfig);
+} = createAliyunRouteConfigs(aliyunRegionsConfig);
 
-export function createAlibabaModelPolicies(
-  config: AlibabaRegionsConfig = alibabaRegionsConfig,
+export function createAliyunModelPolicies(
+  config: AliyunRegionsConfig = aliyunRegionsConfig,
 ): {
   readonly aliyunApiKeyModelPolicy: ProviderOfferingModelPolicy;
   readonly aliyunTokenPlanModelPolicy: ProviderOfferingModelPolicy;
   readonly aliyunCodingPlanModelPolicy: ProviderOfferingModelPolicy;
 } {
-  const routeConfigs = createAlibabaRouteConfigs(config);
+  const routeConfigs = createAliyunRouteConfigs(config);
 
   const aliyunApiKeyModelPolicy: ProviderOfferingModelPolicy = {
     offeringId: "aliyun-api-key",
@@ -327,19 +323,14 @@ export function createAlibabaModelPolicies(
     discovery: { kind: "publisher", skipCatalogFamilies: ["anthropic"] },
 
     validateConnectionRoutes({ routes, previousRoutes, apiKeyChanged, mode }) {
-      const next = resolveAlibabaRouteMatch(config, "aliyun-api-key", routes);
+      const next = resolveAliyunRouteMatch(config, "aliyun-api-key", routes);
       if (mode === "edit" && previousRoutes?.length) {
         let prevHost: string | null = null;
         let prevPresetKey: string | null = null;
         try {
-          const prev = resolveAlibabaRouteMatch(
-            config,
-            "aliyun-api-key",
-            previousRoutes,
-            {
-              allowDisabled: true,
-            },
-          );
+          const prev = resolveAliyunRouteMatch(config, "aliyun-api-key", previousRoutes, {
+            allowDisabled: true,
+          });
           prevHost = prev.host;
           prevPresetKey = prev.presetKey;
         } catch {
@@ -359,11 +350,11 @@ export function createAlibabaModelPolicies(
     },
 
     validateActiveRoute(route) {
-      resolveAlibabaRouteMatch(config, "aliyun-api-key", [route]);
+      resolveAliyunRouteMatch(config, "aliyun-api-key", [route]);
     },
 
     transformCatalogCandidates(candidates, { scope, route }) {
-      return enrichAlibabaCatalogCandidates(candidates, scope, route.protocol);
+      return enrichAliyunCatalogCandidates(candidates, scope, route.protocol);
     },
 
     transformModelFacts(facts, { operation, modelId }) {
@@ -377,16 +368,16 @@ export function createAlibabaModelPolicies(
     },
 
     transformRequestPlan(plan, { protocol, route, facts }) {
-      resolveAlibabaRouteMatch(config, "aliyun-api-key", [route]);
-      return applyAlibabaThinkingPlan(plan, protocol, facts);
+      resolveAliyunRouteMatch(config, "aliyun-api-key", [route]);
+      return applyAliyunThinkingPlan(plan, protocol, facts);
     },
 
     transformProtocolRequest(draft, { protocol, plan, facts }) {
-      return applyAlibabaThinkingDraft(draft, protocol, plan, facts);
+      return applyAliyunThinkingDraft(draft, protocol, plan, facts);
     },
 
     transformAuthHeaders(headers, ctx) {
-      return transformAlibabaAuthHeaders(headers, ctx);
+      return transformAliyunAuthHeaders(headers, ctx);
     },
   };
 
@@ -396,21 +387,21 @@ export function createAlibabaModelPolicies(
     discovery: { kind: "publisher", skipCatalogFamilies: ["anthropic"] },
 
     validateConnectionRoutes({ routes }) {
-      const matched = resolveAlibabaRouteMatch(config, "aliyun-token-plan", routes);
+      const matched = resolveAliyunRouteMatch(config, "aliyun-token-plan", routes);
       if (matched.isWorkspaceHost) {
         throw new AppError("validation", "Token Plan 仅允许使用官方预设地址");
       }
     },
 
     validateActiveRoute(route) {
-      const matched = resolveAlibabaRouteMatch(config, "aliyun-token-plan", [route]);
+      const matched = resolveAliyunRouteMatch(config, "aliyun-token-plan", [route]);
       if (matched.isWorkspaceHost) {
         throw new AppError("validation", "Token Plan 仅允许使用官方预设地址");
       }
     },
 
     transformCatalogCandidates(candidates, { scope, route }) {
-      return enrichAlibabaCatalogCandidates(candidates, scope, route.protocol);
+      return enrichAliyunCatalogCandidates(candidates, scope, route.protocol);
     },
 
     transformModelFacts(facts, { operation, modelId }) {
@@ -424,19 +415,19 @@ export function createAlibabaModelPolicies(
     },
 
     transformRequestPlan(plan, { protocol, route, facts }) {
-      const matched = resolveAlibabaRouteMatch(config, "aliyun-token-plan", [route]);
+      const matched = resolveAliyunRouteMatch(config, "aliyun-token-plan", [route]);
       if (matched.isWorkspaceHost) {
         throw new AppError("validation", "Token Plan 仅允许使用官方预设地址");
       }
-      return applyAlibabaThinkingPlan(plan, protocol, facts);
+      return applyAliyunThinkingPlan(plan, protocol, facts);
     },
 
     transformProtocolRequest(draft, { protocol, plan, facts }) {
-      return applyAlibabaThinkingDraft(draft, protocol, plan, facts);
+      return applyAliyunThinkingDraft(draft, protocol, plan, facts);
     },
 
     transformAuthHeaders(headers, ctx) {
-      return transformAlibabaAuthHeaders(headers, ctx);
+      return transformAliyunAuthHeaders(headers, ctx);
     },
   };
 
@@ -464,7 +455,7 @@ export function createAlibabaModelPolicies(
           "百炼 Coding Plan 不支持 Responses 协议",
         );
       }
-      resolveAlibabaRouteMatch(config, "aliyun-coding-plan", [route]);
+      resolveAliyunRouteMatch(config, "aliyun-coding-plan", [route]);
     },
 
     transformModelFacts(facts, { operation, modelId }) {
@@ -501,22 +492,22 @@ export function createAlibabaModelPolicies(
           "百炼 Coding Plan 不支持 Responses 协议",
         );
       }
-      resolveAlibabaRouteMatch(config, "aliyun-coding-plan", [route]);
+      resolveAliyunRouteMatch(config, "aliyun-coding-plan", [route]);
       if (!CODING_PLAN_MODEL_IDS.has(plan.localModelId)) {
         throw new AppError(
           "validation",
           `型号 ${plan.localModelId} 不在百炼 Coding Plan 支持的模型清单内`,
         );
       }
-      return applyAlibabaThinkingPlan(plan, protocol, facts);
+      return applyAliyunThinkingPlan(plan, protocol, facts);
     },
 
     transformProtocolRequest(draft, { protocol, plan, facts }) {
-      return applyAlibabaThinkingDraft(draft, protocol, plan, facts);
+      return applyAliyunThinkingDraft(draft, protocol, plan, facts);
     },
 
     transformAuthHeaders(headers, ctx) {
-      return transformAlibabaAuthHeaders(headers, ctx);
+      return transformAliyunAuthHeaders(headers, ctx);
     },
   };
 
@@ -531,4 +522,4 @@ export const {
   aliyunApiKeyModelPolicy,
   aliyunTokenPlanModelPolicy,
   aliyunCodingPlanModelPolicy,
-} = createAlibabaModelPolicies(alibabaRegionsConfig);
+} = createAliyunModelPolicies(aliyunRegionsConfig);

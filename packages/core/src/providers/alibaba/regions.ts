@@ -7,23 +7,23 @@ import type {
   PresetProtocolRoute,
 } from "@astra-conductor/contract/common";
 import { AppError } from "../../errors.js";
-import rawAlibabaRegions from "./regions.json" with { type: "json" };
+import rawAliyunRegions from "./regions.json" with { type: "json" };
 
-export type AlibabaDiscoveryKind = "openai-models" | "static";
+export type AliyunDiscoveryKind = "openai-models" | "static";
 
-export interface AlibabaRegionEntry {
+export interface AliyunRegionEntry {
   readonly id: string;
   readonly label: string;
   readonly hint?: string;
   readonly disabled?: boolean;
 }
 
-export interface AlibabaProfileEntry {
+export interface AliyunProfileEntry {
   readonly protocols: readonly EndpointProtocol[];
-  readonly discovery: AlibabaDiscoveryKind;
+  readonly discovery: AliyunDiscoveryKind;
 }
 
-export interface AlibabaOfferingRouteEntry {
+export interface AliyunOfferingRouteEntry {
   readonly region: string;
   readonly address: string;
   readonly profile: string;
@@ -33,26 +33,26 @@ export interface AlibabaOfferingRouteEntry {
   readonly disabled?: boolean;
 }
 
-export interface AlibabaOfferingRegionsEntry {
+export interface AliyunOfferingRegionsEntry {
   readonly defaultRegion: string;
   readonly defaultAddress: string;
-  readonly routes: readonly AlibabaOfferingRouteEntry[];
+  readonly routes: readonly AliyunOfferingRouteEntry[];
 }
 
-export interface AlibabaRegionsConfig {
+export interface AliyunRegionsConfig {
   readonly schemaVersion: 1;
   readonly addresses: Readonly<Record<string, string>>;
-  readonly profiles: Readonly<Record<string, AlibabaProfileEntry>>;
-  readonly regions: readonly AlibabaRegionEntry[];
-  readonly offerings: Readonly<Record<string, AlibabaOfferingRegionsEntry>>;
+  readonly profiles: Readonly<Record<string, AliyunProfileEntry>>;
+  readonly regions: readonly AliyunRegionEntry[];
+  readonly offerings: Readonly<Record<string, AliyunOfferingRegionsEntry>>;
 }
 
-export interface AlibabaResolvedRoute {
+export interface AliyunResolvedRoute {
   readonly offeringId: string;
   readonly presetKey: string;
-  readonly route: AlibabaOfferingRouteEntry;
-  readonly region: AlibabaRegionEntry;
-  readonly profile: AlibabaProfileEntry;
+  readonly route: AliyunOfferingRouteEntry;
+  readonly region: AliyunRegionEntry;
+  readonly profile: AliyunProfileEntry;
   readonly host: string;
   readonly isWorkspaceHost: boolean;
 }
@@ -67,6 +67,11 @@ const SUPPORTED_PROTOCOLS: readonly EndpointProtocol[] = [
 ];
 const SUPPORTED_PROTOCOL_SET = new Set<EndpointProtocol>(SUPPORTED_PROTOCOLS);
 const OFFICIAL_DOMAIN_SUFFIXES = [".aliyuncs.com", ".qianwenaiapi.com"] as const;
+const INVALID_REGIONS_CONFIG_PREFIX = "Invalid Aliyun regions config";
+
+function invalidRegionsConfig(path: string, detail: string): Error {
+  return new Error(`${INVALID_REGIONS_CONFIG_PREFIX} at ${path}: ${detail}`);
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -74,9 +79,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 function assertNonEmptyString(value: unknown, path: string): string {
   if (typeof value !== "string" || !value.trim()) {
-    throw new Error(
-      `Invalid Alibaba regions config at ${path}: expected non-empty string`,
-    );
+    throw invalidRegionsConfig(path, "expected non-empty string");
   }
   return value.trim();
 }
@@ -89,7 +92,7 @@ function assertOptionalHint(value: unknown, path: string): string | undefined {
 function assertOptionalBoolean(value: unknown, path: string): boolean | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "boolean") {
-    throw new Error(`Invalid Alibaba regions config at ${path}: expected boolean`);
+    throw invalidRegionsConfig(path, "expected boolean");
   }
   return value;
 }
@@ -99,7 +102,7 @@ function assertOptionalBoolean(value: unknown, path: string): boolean | undefine
  * DNS labels only, no scheme/path/port/credentials/placeholders, and strictly
  * under official Alibaba / Qianwen domains.
  */
-export function isOfficialAlibabaHost(host: string): boolean {
+export function isOfficialAliyunHost(host: string): boolean {
   if (
     !host ||
     host.length > 253 ||
@@ -116,15 +119,13 @@ export function isOfficialAlibabaHost(host: string): boolean {
 }
 
 function assertOfficialHost(value: unknown, path: string): string {
-  if (typeof value !== "string" || !isOfficialAlibabaHost(value)) {
-    throw new Error(
-      `Invalid Alibaba regions config at ${path}: illegal or non-official host "${String(value)}"`,
-    );
+  if (typeof value !== "string" || !isOfficialAliyunHost(value)) {
+    throw invalidRegionsConfig(path, `illegal or non-official host "${String(value)}"`);
   }
   return value;
 }
 
-export function alibabaProtocolBasePath(
+export function aliyunProtocolBasePath(
   offeringId: string,
   protocol: EndpointProtocol,
 ): string {
@@ -133,11 +134,11 @@ export function alibabaProtocolBasePath(
   return "/compatible-mode/v1";
 }
 
-export function alibabaProtocolVersion(protocol: EndpointProtocol): string | null {
+export function aliyunProtocolVersion(protocol: EndpointProtocol): string | null {
   return protocol === "anthropic-messages" ? "2023-06-01" : null;
 }
 
-export function alibabaAddressIconKey(address: string): string {
+export function aliyunAddressIconKey(address: string): string {
   return address === "qianwen" ? "qwen" : "alibaba";
 }
 
@@ -146,76 +147,76 @@ export function alibabaAddressIconKey(address: string): string {
  * Reports exact field paths on schema, reference, host, default, capability, or
  * per-address declaration conflicts.
  */
-export function parseAlibabaRegionsConfig(raw: unknown): AlibabaRegionsConfig {
+export function parseAliyunRegionsConfig(raw: unknown): AliyunRegionsConfig {
   if (!isPlainRecord(raw)) {
-    throw new Error("Invalid Alibaba regions config at root: expected object");
+    throw invalidRegionsConfig("root", "expected object");
   }
   if (raw.schemaVersion !== 1) {
-    throw new Error(
-      `Invalid Alibaba regions config at schemaVersion: unsupported version "${String(raw.schemaVersion)}"`,
+    throw invalidRegionsConfig(
+      "schemaVersion",
+      `unsupported version "${String(raw.schemaVersion)}"`,
     );
   }
 
   // 1. addresses
   if (!isPlainRecord(raw.addresses)) {
-    throw new Error("Invalid Alibaba regions config at addresses: expected object");
+    throw invalidRegionsConfig("addresses", "expected object");
   }
   const addresses: Record<string, string> = {};
   const addressKeys = Object.keys(raw.addresses);
   if (!addressKeys.length) {
-    throw new Error("Invalid Alibaba regions config at addresses: must not be empty");
+    throw invalidRegionsConfig("addresses", "must not be empty");
   }
   for (const key of addressKeys) {
     if (!SLUG_PATTERN.test(key)) {
-      throw new Error(`Invalid Alibaba regions config at addresses.${key}: invalid key`);
+      throw invalidRegionsConfig(`addresses.${key}`, "invalid key");
     }
     addresses[key] = assertNonEmptyString(raw.addresses[key], `addresses.${key}`);
   }
 
   // 2. profiles
   if (!isPlainRecord(raw.profiles)) {
-    throw new Error("Invalid Alibaba regions config at profiles: expected object");
+    throw invalidRegionsConfig("profiles", "expected object");
   }
-  const profiles: Record<string, AlibabaProfileEntry> = {};
+  const profiles: Record<string, AliyunProfileEntry> = {};
   const profileKeys = Object.keys(raw.profiles);
   if (!profileKeys.length) {
-    throw new Error("Invalid Alibaba regions config at profiles: must not be empty");
+    throw invalidRegionsConfig("profiles", "must not be empty");
   }
   for (const key of profileKeys) {
     if (!SLUG_PATTERN.test(key)) {
-      throw new Error(`Invalid Alibaba regions config at profiles.${key}: invalid key`);
+      throw invalidRegionsConfig(`profiles.${key}`, "invalid key");
     }
     const entry = raw.profiles[key];
     if (!isPlainRecord(entry)) {
-      throw new Error(
-        `Invalid Alibaba regions config at profiles.${key}: expected object`,
-      );
+      throw invalidRegionsConfig(`profiles.${key}`, "expected object");
     }
     if (!Array.isArray(entry.protocols) || !entry.protocols.length) {
-      throw new Error(
-        `Invalid Alibaba regions config at profiles.${key}.protocols: expected non-empty array`,
-      );
+      throw invalidRegionsConfig(`profiles.${key}.protocols`, "expected non-empty array");
     }
     const seenProtocols = new Set<EndpointProtocol>();
     const protocols: EndpointProtocol[] = [];
     for (let i = 0; i < entry.protocols.length; i++) {
       const protocol = entry.protocols[i] as EndpointProtocol;
       if (!SUPPORTED_PROTOCOL_SET.has(protocol)) {
-        throw new Error(
-          `Invalid Alibaba regions config at profiles.${key}.protocols[${i}]: unknown or unsupported protocol "${String(protocol)}"`,
+        throw invalidRegionsConfig(
+          `profiles.${key}.protocols[${i}]`,
+          `unknown or unsupported protocol "${String(protocol)}"`,
         );
       }
       if (seenProtocols.has(protocol)) {
-        throw new Error(
-          `Invalid Alibaba regions config at profiles.${key}.protocols[${i}]: duplicate protocol "${protocol}"`,
+        throw invalidRegionsConfig(
+          `profiles.${key}.protocols[${i}]`,
+          `duplicate protocol "${protocol}"`,
         );
       }
       seenProtocols.add(protocol);
       protocols.push(protocol);
     }
     if (entry.discovery !== "openai-models" && entry.discovery !== "static") {
-      throw new Error(
-        `Invalid Alibaba regions config at profiles.${key}.discovery: unknown discovery "${String(entry.discovery)}"`,
+      throw invalidRegionsConfig(
+        `profiles.${key}.discovery`,
+        `unknown discovery "${String(entry.discovery)}"`,
       );
     }
     if (
@@ -223,8 +224,9 @@ export function parseAlibabaRegionsConfig(raw: unknown): AlibabaRegionsConfig {
       !protocols.includes("openai-chat") &&
       !protocols.includes("openai-responses")
     ) {
-      throw new Error(
-        `Invalid Alibaba regions config at profiles.${key}: discovery "openai-models" requires an OpenAI protocol`,
+      throw invalidRegionsConfig(
+        `profiles.${key}`,
+        `discovery "openai-models" requires an OpenAI protocol`,
       );
     }
     profiles[key] = { protocols, discovery: entry.discovery };
@@ -232,31 +234,27 @@ export function parseAlibabaRegionsConfig(raw: unknown): AlibabaRegionsConfig {
 
   // 3. regions
   if (!Array.isArray(raw.regions) || !raw.regions.length) {
-    throw new Error(
-      "Invalid Alibaba regions config at regions: expected non-empty array",
-    );
+    throw invalidRegionsConfig("regions", "expected non-empty array");
   }
-  const regionMap = new Map<string, AlibabaRegionEntry>();
-  const regions: AlibabaRegionEntry[] = [];
+  const regionMap = new Map<string, AliyunRegionEntry>();
+  const regions: AliyunRegionEntry[] = [];
   for (let i = 0; i < raw.regions.length; i++) {
     const item = raw.regions[i];
     const path = `regions[${i}]`;
     if (!isPlainRecord(item)) {
-      throw new Error(`Invalid Alibaba regions config at ${path}: expected object`);
+      throw invalidRegionsConfig(path, "expected object");
     }
     const id = assertNonEmptyString(item.id, `${path}.id`);
     if (!SLUG_PATTERN.test(id)) {
-      throw new Error(`Invalid Alibaba regions config at ${path}.id: invalid region id`);
+      throw invalidRegionsConfig(`${path}.id`, "invalid region id");
     }
     if (regionMap.has(id)) {
-      throw new Error(
-        `Invalid Alibaba regions config at ${path}.id: duplicate region "${id}"`,
-      );
+      throw invalidRegionsConfig(`${path}.id`, `duplicate region "${id}"`);
     }
     const label = assertNonEmptyString(item.label, `${path}.label`);
     const hint = assertOptionalHint(item.hint, `${path}.hint`);
     const disabled = assertOptionalBoolean(item.disabled, `${path}.disabled`);
-    const parsed: AlibabaRegionEntry = {
+    const parsed: AliyunRegionEntry = {
       id,
       label,
       ...(hint !== undefined ? { hint } : {}),
@@ -268,23 +266,21 @@ export function parseAlibabaRegionsConfig(raw: unknown): AlibabaRegionsConfig {
 
   // 4. offerings
   if (!isPlainRecord(raw.offerings)) {
-    throw new Error("Invalid Alibaba regions config at offerings: expected object");
+    throw invalidRegionsConfig("offerings", "expected object");
   }
   const offeringKeys = Object.keys(raw.offerings);
   if (!offeringKeys.length) {
-    throw new Error("Invalid Alibaba regions config at offerings: must not be empty");
+    throw invalidRegionsConfig("offerings", "must not be empty");
   }
-  const offerings: Record<string, AlibabaOfferingRegionsEntry> = {};
+  const offerings: Record<string, AliyunOfferingRegionsEntry> = {};
   for (const offeringId of offeringKeys) {
     const path = `offerings.${offeringId}`;
     if (!OFFERING_ID_PATTERN.test(offeringId)) {
-      throw new Error(
-        `Invalid Alibaba regions config at ${path}: offeringId must start with "aliyun-"`,
-      );
+      throw invalidRegionsConfig(path, `offeringId must start with "aliyun-"`);
     }
     const entry = raw.offerings[offeringId];
     if (!isPlainRecord(entry)) {
-      throw new Error(`Invalid Alibaba regions config at ${path}: expected object`);
+      throw invalidRegionsConfig(path, "expected object");
     }
     const defaultRegion = assertNonEmptyString(
       entry.defaultRegion,
@@ -295,19 +291,19 @@ export function parseAlibabaRegionsConfig(raw: unknown): AlibabaRegionsConfig {
       `${path}.defaultAddress`,
     );
     if (!regionMap.has(defaultRegion)) {
-      throw new Error(
-        `Invalid Alibaba regions config at ${path}.defaultRegion: unknown region "${defaultRegion}"`,
+      throw invalidRegionsConfig(
+        `${path}.defaultRegion`,
+        `unknown region "${defaultRegion}"`,
       );
     }
     if (!Object.hasOwn(addresses, defaultAddress)) {
-      throw new Error(
-        `Invalid Alibaba regions config at ${path}.defaultAddress: unknown address "${defaultAddress}"`,
+      throw invalidRegionsConfig(
+        `${path}.defaultAddress`,
+        `unknown address "${defaultAddress}"`,
       );
     }
     if (!Array.isArray(entry.routes) || !entry.routes.length) {
-      throw new Error(
-        `Invalid Alibaba regions config at ${path}.routes: expected non-empty array`,
-      );
+      throw invalidRegionsConfig(`${path}.routes`, "expected non-empty array");
     }
 
     const seenPairs = new Set<string>();
@@ -315,36 +311,31 @@ export function parseAlibabaRegionsConfig(raw: unknown): AlibabaRegionsConfig {
       string,
       { hint: string | undefined; disabled: boolean | undefined; firstIndex: number }
     >();
-    const routes: AlibabaOfferingRouteEntry[] = [];
+    const routes: AliyunOfferingRouteEntry[] = [];
 
     for (let i = 0; i < entry.routes.length; i++) {
       const row = entry.routes[i];
       const rowPath = `${path}.routes[${i}]`;
       if (!isPlainRecord(row)) {
-        throw new Error(`Invalid Alibaba regions config at ${rowPath}: expected object`);
+        throw invalidRegionsConfig(rowPath, "expected object");
       }
       const region = assertNonEmptyString(row.region, `${rowPath}.region`);
       const address = assertNonEmptyString(row.address, `${rowPath}.address`);
       const profile = assertNonEmptyString(row.profile, `${rowPath}.profile`);
       if (!regionMap.has(region)) {
-        throw new Error(
-          `Invalid Alibaba regions config at ${rowPath}.region: unknown region "${region}"`,
-        );
+        throw invalidRegionsConfig(`${rowPath}.region`, `unknown region "${region}"`);
       }
       if (!Object.hasOwn(addresses, address)) {
-        throw new Error(
-          `Invalid Alibaba regions config at ${rowPath}.address: unknown address "${address}"`,
-        );
+        throw invalidRegionsConfig(`${rowPath}.address`, `unknown address "${address}"`);
       }
       if (!Object.hasOwn(profiles, profile)) {
-        throw new Error(
-          `Invalid Alibaba regions config at ${rowPath}.profile: unknown profile "${profile}"`,
-        );
+        throw invalidRegionsConfig(`${rowPath}.profile`, `unknown profile "${profile}"`);
       }
       const pairKey = `${address}:${region}`;
       if (seenPairs.has(pairKey)) {
-        throw new Error(
-          `Invalid Alibaba regions config at ${rowPath}: duplicate (address, region) combination "${pairKey}"`,
+        throw invalidRegionsConfig(
+          rowPath,
+          `duplicate (address, region) combination "${pairKey}"`,
         );
       }
       seenPairs.add(pairKey);
@@ -358,8 +349,9 @@ export function parseAlibabaRegionsConfig(raw: unknown): AlibabaRegionsConfig {
           ? assertOfficialHost(row.workspaceHostSuffix, `${rowPath}.workspaceHostSuffix`)
           : undefined;
       if (!defaultHost && !workspaceHostSuffix) {
-        throw new Error(
-          `Invalid Alibaba regions config at ${rowPath}: must declare defaultHost or workspaceHostSuffix`,
+        throw invalidRegionsConfig(
+          rowPath,
+          "must declare defaultHost or workspaceHostSuffix",
         );
       }
 
@@ -370,8 +362,9 @@ export function parseAlibabaRegionsConfig(raw: unknown): AlibabaRegionsConfig {
       const prevDecl = addressDeclarations.get(address);
       if (prevDecl) {
         if (prevDecl.hint !== hint || prevDecl.disabled !== disabled) {
-          throw new Error(
-            `Invalid Alibaba regions config at ${rowPath}: conflicting hint/disabled declaration for address "${address}" (differs from routes[${prevDecl.firstIndex}])`,
+          throw invalidRegionsConfig(
+            rowPath,
+            `conflicting hint/disabled declaration for address "${address}" (differs from routes[${prevDecl.firstIndex}])`,
           );
         }
       } else {
@@ -393,18 +386,21 @@ export function parseAlibabaRegionsConfig(raw: unknown): AlibabaRegionsConfig {
       r => r.region === defaultRegion && r.address === defaultAddress,
     );
     if (!defaultRoute) {
-      throw new Error(
-        `Invalid Alibaba regions config at ${path}: default combination "${defaultAddress}:${defaultRegion}" is not in routes`,
+      throw invalidRegionsConfig(
+        path,
+        `default combination "${defaultAddress}:${defaultRegion}" is not in routes`,
       );
     }
     if (defaultRoute.disabled || regionMap.get(defaultRegion)?.disabled) {
-      throw new Error(
-        `Invalid Alibaba regions config at ${path}: default combination "${defaultAddress}:${defaultRegion}" cannot be disabled`,
+      throw invalidRegionsConfig(
+        path,
+        `default combination "${defaultAddress}:${defaultRegion}" cannot be disabled`,
       );
     }
     if (!defaultRoute.defaultHost) {
-      throw new Error(
-        `Invalid Alibaba regions config at ${path}: default combination "${defaultAddress}:${defaultRegion}" must declare defaultHost`,
+      throw invalidRegionsConfig(
+        path,
+        `default combination "${defaultAddress}:${defaultRegion}" must declare defaultHost`,
       );
     }
 
@@ -420,8 +416,8 @@ export function parseAlibabaRegionsConfig(raw: unknown): AlibabaRegionsConfig {
   };
 }
 
-export const alibabaRegionsConfig: AlibabaRegionsConfig =
-  parseAlibabaRegionsConfig(rawAlibabaRegions);
+export const aliyunRegionsConfig: AliyunRegionsConfig =
+  parseAliyunRegionsConfig(rawAliyunRegions);
 
 function buildPresetRoutes(
   offeringId: string,
@@ -429,8 +425,8 @@ function buildPresetRoutes(
   defaultHost?: string,
 ): PresetProtocolRoute[] {
   return protocols.map(protocol => {
-    const basePath = alibabaProtocolBasePath(offeringId, protocol);
-    const protocolVersion = alibabaProtocolVersion(protocol);
+    const basePath = aliyunProtocolBasePath(offeringId, protocol);
+    const protocolVersion = aliyunProtocolVersion(protocol);
     return {
       protocol,
       basePath,
@@ -446,8 +442,8 @@ function buildDefaultRoutes(
   host: string,
 ): DefaultProtocolRoute[] {
   return protocols.map(protocol => {
-    const basePath = alibabaProtocolBasePath(offeringId, protocol);
-    const protocolVersion = alibabaProtocolVersion(protocol);
+    const basePath = aliyunProtocolBasePath(offeringId, protocol);
+    const protocolVersion = aliyunProtocolVersion(protocol);
     return {
       protocol,
       baseUrl: `https://${host}${basePath}`,
@@ -456,15 +452,15 @@ function buildDefaultRoutes(
   });
 }
 
-export function buildAlibabaRouteConfig(
-  config: AlibabaRegionsConfig,
+export function buildAliyunRouteConfig(
+  config: AliyunRegionsConfig,
   offeringId: string,
   mode: OfferingRouteConfig["mode"],
   options?: { allowKeyReuseAcrossPresets?: boolean },
 ): OfferingRouteConfig {
   const offering = config.offerings[offeringId];
   if (!offering) {
-    throw new Error(`Unknown Alibaba offering in regions config: ${offeringId}`);
+    throw new Error(`Unknown Aliyun offering in regions config: ${offeringId}`);
   }
   const regionMap = new Map(
     config.regions.map((r, index) => [r.id, { region: r, index }]),
@@ -515,7 +511,7 @@ export function buildAlibabaRouteConfig(
       label: `${groupLabel} · ${region.label}`,
       group: route.address,
       groupLabel,
-      groupIconKey: alibabaAddressIconKey(route.address),
+      groupIconKey: aliyunAddressIconKey(route.address),
       ...(route.hint !== undefined ? { groupHint: route.hint } : {}),
       ...(route.disabled !== undefined ? { groupDisabled: route.disabled } : {}),
       region: route.region,
@@ -577,12 +573,12 @@ function parseRouteUrl(baseUrl: string): { host: string; pathname: string } {
  * Rejects cross-platform, cross-region, cross-workspace mixing, fake host suffixes,
  * unsupported protocols for that row's profile, and disabled routes/regions.
  */
-export function resolveAlibabaRouteMatch(
-  config: AlibabaRegionsConfig,
+export function resolveAliyunRouteMatch(
+  config: AliyunRegionsConfig,
   offeringId: string,
   routes: readonly ModelRouteInput[],
   options?: { allowDisabled?: boolean },
-): AlibabaResolvedRoute {
+): AliyunResolvedRoute {
   const offering = config.offerings[offeringId];
   if (!offering) {
     throw new AppError("validation", `未知的阿里云接入点：${offeringId}`);
@@ -594,7 +590,7 @@ export function resolveAlibabaRouteMatch(
   let sharedHost: string | null = null;
   for (const route of routes) {
     const { host, pathname } = parseRouteUrl(route.baseUrl);
-    const expectedPath = alibabaProtocolBasePath(offeringId, route.protocol);
+    const expectedPath = aliyunProtocolBasePath(offeringId, route.protocol);
     if (pathname !== expectedPath) {
       throw new AppError(
         "validation",
@@ -615,7 +611,7 @@ export function resolveAlibabaRouteMatch(
   const regionMap = new Map(config.regions.map(r => [r.id, r]));
 
   let matched: {
-    route: AlibabaOfferingRouteEntry;
+    route: AliyunOfferingRouteEntry;
     isWorkspaceHost: boolean;
   } | null = null;
 

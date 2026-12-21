@@ -8,19 +8,19 @@ import type {
 import type { DiscoveredModel } from "../model-policy.js";
 import rawTokenPlanModels from "./models.json" with { type: "json" };
 
-export type AlibabaTokenPlanEdition = "personal" | "team" | "all";
+export type AliyunTokenPlanEdition = "personal" | "team" | "all";
 
-export interface AlibabaStaticModelEntry {
+export interface AliyunStaticModelEntry {
   readonly modelId: string;
   readonly displayName: string;
   readonly checkedAt: string;
   readonly sourceUrl: string;
   readonly protocols: readonly EndpointProtocol[];
-  readonly edition?: AlibabaTokenPlanEdition;
+  readonly edition?: AliyunTokenPlanEdition;
   readonly facts: Partial<ModelFacts>;
 }
 
-interface RawAlibabaTokenPlanModel {
+interface RawAliyunTokenPlanModel {
   readonly modelId?: unknown;
   readonly name?: unknown;
   readonly capabilities?: unknown;
@@ -46,7 +46,7 @@ const TOKEN_PROTOCOLS: readonly EndpointProtocol[] = [
  * 百炼 Coding Plan（旧版）官方支持的 6 个模型。
  * 协议限定 Chat Completions 与 Anthropic Messages，不开放 Responses。
  */
-export const ALIYUN_CODING_PLAN_MODELS: readonly AlibabaStaticModelEntry[] = [
+export const ALIYUN_CODING_PLAN_MODELS: readonly AliyunStaticModelEntry[] = [
   {
     modelId: "qwen3.7-plus",
     displayName: "qwen3.7-plus",
@@ -300,7 +300,7 @@ function parseLocalizedModelName(rawName: unknown, fallback: string): string {
   }
 }
 
-function parseEdition(rawEditions: unknown): AlibabaTokenPlanEdition {
+function parseEdition(rawEditions: unknown): AliyunTokenPlanEdition {
   if (!Array.isArray(rawEditions)) return "all";
   const set = new Set(
     rawEditions.filter((item): item is string => typeof item === "string"),
@@ -314,7 +314,7 @@ function parseEdition(rawEditions: unknown): AlibabaTokenPlanEdition {
 
 function formatEditionDisplayName(
   baseName: string,
-  edition: AlibabaTokenPlanEdition,
+  edition: AliyunTokenPlanEdition,
 ): string {
   if (edition === "personal") return `${baseName}（仅个人版）`;
   if (edition === "team") return `${baseName}（仅团队版）`;
@@ -364,23 +364,23 @@ function deriveNonChatCapabilities(capabilities: readonly string[]): {
   return null;
 }
 
-export interface AlibabaOfficialModelMetadata {
+export interface AliyunOfficialModelMetadata {
   readonly modelId: string;
   readonly displayName: string;
-  readonly edition: AlibabaTokenPlanEdition;
+  readonly edition: AliyunTokenPlanEdition;
   readonly isChat: boolean;
   readonly facts: Partial<ModelFacts>;
 }
 
-export function parseAlibabaOfficialModels(
+export function parseAliyunOfficialModels(
   raw: unknown,
-): readonly AlibabaOfficialModelMetadata[] {
+): readonly AliyunOfficialModelMetadata[] {
   if (!Array.isArray(raw)) {
-    throw new Error("Alibaba models.json must be an array");
+    throw new Error("Aliyun models.json must be an array");
   }
-  const entries: AlibabaOfficialModelMetadata[] = [];
+  const entries: AliyunOfficialModelMetadata[] = [];
   const seen = new Set<string>();
-  for (const item of raw as readonly RawAlibabaTokenPlanModel[]) {
+  for (const item of raw as readonly RawAliyunTokenPlanModel[]) {
     if (!item || typeof item !== "object") continue;
     const modelId = typeof item.modelId === "string" ? item.modelId.trim() : "";
     if (!modelId || seen.has(modelId)) continue;
@@ -439,10 +439,10 @@ export function parseAlibabaOfficialModels(
   return entries;
 }
 
-export function parseAlibabaTokenPlanModels(
+export function parseAliyunTokenPlanModels(
   raw: unknown,
-): readonly AlibabaStaticModelEntry[] {
-  return parseAlibabaOfficialModels(raw)
+): readonly AliyunStaticModelEntry[] {
+  return parseAliyunOfficialModels(raw)
     .filter(entry => entry.isChat)
     .map(entry => ({
       modelId: entry.modelId,
@@ -455,16 +455,16 @@ export function parseAlibabaTokenPlanModels(
     }));
 }
 
-export const ALIYUN_OFFICIAL_MODELS: readonly AlibabaOfficialModelMetadata[] =
-  parseAlibabaOfficialModels(rawTokenPlanModels);
+export const ALIYUN_OFFICIAL_MODELS: readonly AliyunOfficialModelMetadata[] =
+  parseAliyunOfficialModels(rawTokenPlanModels);
 
-const OFFICIAL_MODEL_BY_ID = new Map<string, AlibabaOfficialModelMetadata>(
+const OFFICIAL_MODEL_BY_ID = new Map<string, AliyunOfficialModelMetadata>(
   ALIYUN_OFFICIAL_MODELS.map(m => [m.modelId, m] as const),
 );
 
-export function lookupAlibabaOfficialModel(
+export function lookupAliyunOfficialModel(
   modelId: string,
-): AlibabaOfficialModelMetadata | undefined {
+): AliyunOfficialModelMetadata | undefined {
   return OFFICIAL_MODEL_BY_ID.get(modelId);
 }
 
@@ -472,8 +472,8 @@ export function lookupAlibabaOfficialModel(
  * 百炼 / 千问 Token Plan 候选清单，直接由官网拉取的 models.json 解析生成。
  * 实际调用权限由服务端按 Key 识别套餐并校验。
  */
-export const ALIYUN_TOKEN_PLAN_MODELS: readonly AlibabaStaticModelEntry[] =
-  parseAlibabaTokenPlanModels(rawTokenPlanModels);
+export const ALIYUN_TOKEN_PLAN_MODELS: readonly AliyunStaticModelEntry[] =
+  parseAliyunTokenPlanModels(rawTokenPlanModels);
 
 function buildEndpointDeclarations(
   protocols: readonly EndpointProtocol[],
@@ -494,22 +494,20 @@ function buildEndpointDeclarations(
 }
 
 export function toDiscoveredStaticModels(
-  entries: readonly AlibabaStaticModelEntry[],
+  entries: readonly AliyunStaticModelEntry[],
 ): DiscoveredModel[] {
   const seen = new Set<string>();
   return entries.map(entry => {
     if (!entry.modelId.trim()) {
-      throw new Error("Alibaba static catalog contains empty modelId");
+      throw new Error("Aliyun static catalog contains empty modelId");
     }
     if (seen.has(entry.modelId)) {
       throw new Error(
-        `Alibaba static catalog contains duplicate modelId: ${entry.modelId}`,
+        `Aliyun static catalog contains duplicate modelId: ${entry.modelId}`,
       );
     }
     if (!entry.protocols.length) {
-      throw new Error(
-        `Alibaba static catalog model ${entry.modelId} has empty protocols`,
-      );
+      throw new Error(`Aliyun static catalog model ${entry.modelId} has empty protocols`);
     }
     seen.add(entry.modelId);
     return {
@@ -543,7 +541,7 @@ const ALL_STATIC_MODEL_FACTS = new Map<string, Partial<ModelFacts>>([
   ...ALIYUN_TOKEN_PLAN_MODELS.map(m => [m.modelId, m.facts] as const),
 ]);
 
-export function lookupAlibabaStaticModelFacts(
+export function lookupAliyunStaticModelFacts(
   modelId: string,
 ): Partial<ModelFacts> | undefined {
   return ALL_STATIC_MODEL_FACTS.get(modelId);
