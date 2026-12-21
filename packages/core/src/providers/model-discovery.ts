@@ -368,6 +368,7 @@ export function resolveCatalogDiscoveryMode(
 ): CatalogDiscoveryMode {
   const activePolicy = resolveDiscoveryPolicy(account, source, policy);
   const spec = activePolicy?.discovery;
+  if (spec?.kind === "static") return "static";
   if (spec?.kind === "manual-only") return "manual-only";
   if (spec?.kind === "relay")
     return spec.siteKeyCatalog ? "vendor-full" : "vendor-filtered";
@@ -452,10 +453,11 @@ export function resolveExpectedCatalogSources(
   routes: readonly ModelRouteSummary[],
   policy?: ProviderOfferingModelPolicy,
   registry = protocolRegistry,
-) {
+): ModelCatalogSourceKind[] {
   const active = resolveDiscoveryPolicy(account, undefined, policy);
   const spec = active?.discovery;
   const sources: ModelCatalogSourceKind[] = [];
+  if (spec?.kind === "static") return ["static"];
   if (spec?.kind === "manual-only" || active?.catalogMode === "none") return sources;
   if (spec?.publicCatalog)
     sources.push(registry.resolve("catalog", spec.publicCatalog).source);
@@ -566,6 +568,65 @@ export async function discoverAccountCatalog(
 ) {
   const active = resolveDiscoveryPolicy(account, source, policy);
   const spec = active?.discovery;
+  if (spec?.kind === "static") {
+    return await withCredential(async envelope => {
+      const full = resolveModelRoutes(account, envelope, source, active);
+      if (!full.length) {
+        throw new AppError("capability-unavailable", "该接入点未配置有效协议路由");
+      }
+      for (const route of full) {
+        active?.validateActiveRoute?.(route);
+      }
+      const staticModels = spec.staticModels;
+      if (!staticModels || !staticModels.length) {
+        throw new AppError("validation", "套餐静态模型清单缺失或为空");
+      }
+      const allowedProtocols = new Set(full.map(r => r.protocol));
+      const entries = staticModels
+        .filter(model => {
+          if (containsCredential(model, envelope.secrets)) return false;
+          if (!model.endpointDeclarations?.length) return true;
+          return model.endpointDeclarations.some(decl =>
+            decl.protocols.some(p => allowedProtocols.has(p)),
+          );
+        })
+        .map(model => ({
+          ...model,
+          source: "static" as const,
+          ...(model.endpointDeclarations?.length
+            ? {
+                endpointDeclarations: model.endpointDeclarations
+                  .map(decl => ({
+                    ...decl,
+                    protocols: decl.protocols.filter(p => allowedProtocols.has(p)),
+                  }))
+                  .filter(decl => decl.protocols.length > 0),
+              }
+            : {}),
+        }));
+      const bindingRevision =
+        [
+          ...new Set(
+            full.map(r => r.familyBindingRevision).filter((v): v is string => Boolean(v)),
+          ),
+        ]
+          .sort()
+          .join(":") || null;
+      return {
+        batches: [
+          {
+            source: "static" as const,
+            bindingRevision,
+            fetchedAt: new Date().toISOString(),
+            catalogRevision: crypto.randomUUID(),
+            incomplete: false,
+            entries,
+          },
+        ],
+        sourceErrors: {},
+      };
+    });
+  }
   const selected = catalogRoutesForRefresh(routes, active, target, readers.registry);
   if (!selected.size)
     throw new AppError("capability-unavailable", "该接入点未配置支持目录拉取的协议族");
@@ -684,6 +745,25 @@ export async function discoverRouteModels(
   registry: ProtocolRegistry = protocolRegistry,
 ): Promise<DiscoveredModel[]> {
   const activePolicy = resolveDiscoveryPolicy(account, source, policy);
+  activePolicy?.validateActiveRoute?.(route);
+  if (activePolicy?.discovery?.kind === "static") {
+    const staticModels = activePolicy.discovery.staticModels;
+    if (!staticModels || !staticModels.length) {
+      throw new AppError("validation", "套餐静态模型清单缺失或为空");
+    }
+    return staticModels
+      .filter(model => {
+        if (containsCredential(model, envelope.secrets)) return false;
+        if (!model.endpointDeclarations?.length) return true;
+        return model.endpointDeclarations.some(decl =>
+          decl.protocols.includes(route.protocol),
+        );
+      })
+      .map(model => ({
+        ...model,
+        source: "static" as const,
+      }));
+  }
   const descriptor = modelEndpointDescriptor(route.protocol);
   const family = descriptor.protocolFamily;
   const familyDescriptor = protocolFamilyDescriptors[family];

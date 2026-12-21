@@ -42,6 +42,13 @@ import {
 } from "./compatible-api-key/descriptor.js";
 import { openRouterDescriptor, openRouterModelPolicy } from "./openrouter/index.js";
 import { deepSeekDescriptor, deepSeekModelPolicy } from "./deepseek/index.js";
+import {
+  alibabaDescriptor,
+  aliyunApiKeyModelPolicy,
+  aliyunCodingPlanModelPolicy,
+  aliyunTokenPlanModelPolicy,
+  createAlibabaProvider,
+} from "./alibaba/index.js";
 import { genericModelPolicy } from "./custom-templates/generic.js";
 import { newApiModelPolicy } from "./new-api/model-policy.js";
 
@@ -115,6 +122,15 @@ const builtInProviderSpecs: readonly BuiltInProviderSpec[] = [
     modelPolicies: [deepSeekModelPolicy],
   },
   { descriptor: openRouterDescriptor, modelPolicies: [openRouterModelPolicy] },
+  {
+    descriptor: alibabaDescriptor,
+    modelPolicies: [
+      aliyunApiKeyModelPolicy,
+      aliyunTokenPlanModelPolicy,
+      aliyunCodingPlanModelPolicy,
+    ],
+    create: createAlibabaProvider,
+  },
 ];
 
 export const builtInProviderDescriptors: readonly ProviderDescriptor[] =

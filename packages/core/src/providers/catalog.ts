@@ -418,7 +418,8 @@ export function toPublicProviderDescriptor(
       const connectionKind =
         offering.connectionKind ??
         (offering.supportsSubscriptionUsage === false && offering.routeConfig
-          ? offering.routeConfig.mode === "editable"
+          ? offering.routeConfig.mode === "editable" ||
+            offering.routeConfig.mode === "preset-only"
             ? "editable-routes"
             : "fixed-routes"
           : undefined);

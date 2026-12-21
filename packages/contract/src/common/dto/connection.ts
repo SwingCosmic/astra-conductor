@@ -22,11 +22,46 @@ export interface DefaultProtocolRoute {
   readonly baseUrl: string;
   readonly protocolVersion?: string | null;
 }
+export interface PresetProtocolRoute {
+  readonly protocol: EndpointProtocol;
+  /** 协议根路径前缀（如 `/compatible-mode/v1`、`/apps/anthropic/v1`），与主机拼接得到 baseUrl。 */
+  readonly basePath: string;
+  /** 预设声明 defaultHost 时预先解析好的默认 baseUrl；仅有 workspaceHostSuffix 时可省略。 */
+  readonly baseUrl?: string;
+  readonly protocolVersion?: string | null;
+}
+export interface OfferingRoutePreset {
+  /** 唯一键，由服务地址分组与地域组合生成（如 `qianwen:cn-beijing`）。 */
+  readonly key: string;
+  readonly label: string;
+  /** 服务地址分组标识（如 `bailian`、`qianwen`）。 */
+  readonly group: string;
+  readonly groupLabel: string;
+  readonly groupIconKey?: string;
+  readonly groupHint?: string;
+  readonly groupDisabled?: boolean;
+  readonly region: string;
+  readonly regionLabel: string;
+  readonly regionHint?: string;
+  readonly regionDisabled?: boolean;
+  /** 默认主机（不含协议头、路径、端口与用户信息）；至少与 workspaceHostSuffix 提供其一。 */
+  readonly defaultHost?: string;
+  /** 业务空间专属主机后缀（如 `eu-central-1.maas.aliyuncs.com`），用户填写单标签前缀 `{WorkspaceId}.{suffix}`。 */
+  readonly workspaceHostSuffix?: string;
+  /** 选项级提示（如 Token Plan 千问地址的“该地址支持订阅查询”）。 */
+  readonly hint?: string;
+  /** 静态禁用（展示但不可选）。 */
+  readonly disabled?: boolean;
+  readonly routes: readonly PresetProtocolRoute[];
+}
 export interface OfferingRouteConfig {
-  readonly mode: "fixed" | "editable";
+  readonly mode: "fixed" | "editable" | "preset-only";
   readonly allowedProtocols: readonly EndpointProtocol[];
   readonly defaults: readonly DefaultProtocolRoute[];
   readonly groupByFamily?: boolean;
+  readonly routePresets?: readonly OfferingRoutePreset[];
+  /** 仅明确声明为 true 且后端确认同一接入点的两个受限预设间切换时允许保留已有 API Key。 */
+  readonly allowKeyReuseAcrossPresets?: boolean;
 }
 export interface ModelRouteInput {
   requestRule?: ModelRequestRule;

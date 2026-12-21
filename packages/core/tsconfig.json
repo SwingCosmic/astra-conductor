@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "paths": {
       "@omniroute/open-sse/*": ["./src/vendor/omniroute/open-sse/*"],
       "@omniroute/src/*": ["./src/vendor/omniroute/src/*"]

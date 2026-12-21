@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "addresses": {
+    "bailian": "阿里云百炼",
+    "qianwen": "千问AI平台"
+  },
+  "profiles": {
+    "api": {
+      "protocols": ["openai-chat", "openai-responses", "anthropic-messages"],
+      "discovery": "openai-models"
+    },
+    "token": {
+      "protocols": ["openai-chat", "openai-responses", "anthropic-messages"],
+      "discovery": "openai-models"
+    },
+    "coding": {
+      "protocols": ["openai-chat", "anthropic-messages"],
+      "discovery": "static"
+    }
+  },
+  "regions": [
+    {
+      "id": "cn-beijing",
+      "label": "华北 2（北京）"
+    },
+    {
+      "id": "ap-southeast-1",
+      "label": "新加坡"
+    },
+    {
+      "id": "us-east-1",
+      "label": "美国（弗吉尼亚）"
+    },
+    {
+      "id": "eu-central-1",
+      "label": "德国（法兰克福）"
+    },
+    {
+      "id": "cn-hongkong",
+      "label": "中国香港"
+    },
+    {
+      "id": "ap-northeast-1",
+      "label": "日本（东京）"
+    }
+  ],
+  "offerings": {
+    "aliyun-api-key": {
+      "defaultRegion": "cn-beijing",
+      "defaultAddress": "qianwen",
+      "routes": [
+        {
+          "region": "cn-beijing",
+          "address": "bailian",
+          "profile": "api",
+          "defaultHost": "dashscope.aliyuncs.com",
+          "workspaceHostSuffix": "cn-beijing.maas.aliyuncs.com"
+        },
+        {
+          "region": "cn-beijing",
+          "address": "qianwen",
+          "profile": "api",
+          "defaultHost": "cn-beijing.maas.qianwenaiapi.com"
+        },
+        {
+          "region": "ap-southeast-1",
+          "address": "bailian",
+          "profile": "api",
+          "defaultHost": "dashscope-intl.aliyuncs.com",
+          "workspaceHostSuffix": "ap-southeast-1.maas.aliyuncs.com"
+        },
+        {
+          "region": "ap-southeast-1",
+          "address": "qianwen",
+          "profile": "api",
+          "defaultHost": "ap-southeast-1.maas.qianwenaiapi.com"
+        },
+        {
+          "region": "us-east-1",
+          "address": "bailian",
+          "profile": "api",
+          "defaultHost": "dashscope-us.aliyuncs.com",
+          "workspaceHostSuffix": "us-east-1.maas.aliyuncs.com"
+        },
+        {
+          "region": "us-east-1",
+          "address": "qianwen",
+          "profile": "api",
+          "defaultHost": "us-east-1.maas.qianwenaiapi.com"
+        },
+        {
+          "region": "eu-central-1",
+          "address": "bailian",
+          "profile": "api",
+          "workspaceHostSuffix": "eu-central-1.maas.aliyuncs.com"
+        },
+        {
+          "region": "eu-central-1",
+          "address": "qianwen",
+          "profile": "api",
+          "defaultHost": "eu-central-1.maas.qianwenaiapi.com"
+        },
+        {
+          "region": "cn-hongkong",
+          "address": "bailian",
+          "profile": "api",
+          "defaultHost": "cn-hongkong.dashscope.aliyuncs.com",
+          "workspaceHostSuffix": "cn-hongkong.maas.aliyuncs.com"
+        },
+        {
+          "region": "cn-hongkong",
+          "address": "qianwen",
+          "profile": "api",
+          "defaultHost": "cn-hongkong.maas.qianwenaiapi.com"
+        },
+        {
+          "region": "ap-northeast-1",
+          "address": "bailian",
+          "profile": "api",
+          "workspaceHostSuffix": "ap-northeast-1.maas.aliyuncs.com"
+        },
+        {
+          "region": "ap-northeast-1",
+          "address": "qianwen",
+          "profile": "api",
+          "defaultHost": "ap-northeast-1.maas.qianwenaiapi.com"
+        }
+      ]
+    },
+    "aliyun-token-plan": {
+      "defaultRegion": "cn-beijing",
+      "defaultAddress": "qianwen",
+      "routes": [
+        {
+          "region": "cn-beijing",
+          "address": "bailian",
+          "profile": "token",
+          "defaultHost": "token-plan.cn-beijing.maas.aliyuncs.com"
+        },
+        {
+          "region": "cn-beijing",
+          "address": "qianwen",
+          "profile": "token",
+          "defaultHost": "token-plan.maas.qianwenaiapi.com",
+          "hint": "该地址支持订阅查询"
+        }
+      ]
+    },
+    "aliyun-coding-plan": {
+      "defaultRegion": "cn-beijing",
+      "defaultAddress": "bailian",
+      "routes": [
+        {
+          "region": "cn-beijing",
+          "address": "bailian",
+          "profile": "coding",
+          "defaultHost": "coding.dashscope.aliyuncs.com"
+        }
+      ]
+    }
+  }
+}

@@ -288,9 +288,14 @@ export function decodeSharedCredential(record: {
           description.metadata.provider === provider,
         "credential-ownership-mismatch",
       );
-      const material = object(payload.credential, ["apiKey", "bindingRevision"]);
+      const material = objectWithOptional(
+        payload.credential,
+        ["apiKey", "bindingRevision"],
+        ["offeringId"],
+      );
       const apiKey = boundedText(material.apiKey, 4096),
-        revision = id(material.bindingRevision);
+        revision = id(material.bindingRevision),
+        rawOfferingId = material.offeringId !== undefined ? id(material.offeringId) : "";
       requireValue(
         /^[!-~]+$/.test(apiKey) &&
           !accountIdentifier.includes(apiKey) &&
@@ -300,7 +305,8 @@ export function decodeSharedCredential(record: {
           ),
         "invalid-account-payload",
       );
-      // The shared key contains no local offering selection. Restore it only if unambiguous.
+      // Built-in multi-offering API key providers persist offeringId in credential;
+      // legacy records and custom providers omit it and fall back to unambiguous inference.
       const canonicalProvider =
         dataVersion < CURRENT_CREDENTIAL_DATA_VERSION
           ? canonicalizeProviderId(provider)
@@ -313,12 +319,23 @@ export function decodeSharedCredential(record: {
             offering.routeConfig &&
             offering.authMethods.some(({ method }) => method === "api-key"),
         );
+      const canonicalOfferingId =
+        rawOfferingId && dataVersion < CURRENT_CREDENTIAL_DATA_VERSION
+          ? canonicalizeOfferingId(rawOfferingId)
+          : rawOfferingId;
+      const offeringId =
+        canonicalOfferingId &&
+        offerings?.some(offering => offering.id === canonicalOfferingId)
+          ? canonicalOfferingId
+          : offerings?.length === 1
+            ? offerings[0].id
+            : "";
       const account: Account = applySharedDisplayName(
         {
           credentialProjection: "minimal",
           id: accountId,
           provider,
-          offeringId: offerings?.length === 1 ? offerings[0].id : "",
+          offeringId,
           authMethod: "api-key",
           stableIdentity: accountId,
           displayName: accountIdentifier,
@@ -818,6 +835,9 @@ export function encodeSharedCredential(
           credentials.credentialBindingRevision,
       "invalid-account-payload",
     );
+    const isBuiltInOffering =
+      !isCustomProviderId(account.provider) &&
+      findOffering(account.offeringId)?.provider === account.provider;
     const payload = Buffer.from(
       JSON.stringify({
         version: 3,
@@ -828,6 +848,7 @@ export function encodeSharedCredential(
         credential: {
           apiKey: credentials.secrets.apiKey,
           bindingRevision: credentials.credentialBindingRevision,
+          ...(isBuiltInOffering ? { offeringId: account.offeringId } : {}),
         },
       }),
       "utf8",

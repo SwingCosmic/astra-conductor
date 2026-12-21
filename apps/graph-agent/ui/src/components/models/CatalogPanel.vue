@@ -98,6 +98,9 @@ const sourcePillText = computed(() => {
   if (refreshBusy.value || props.accountCatalog.refreshing) return "刷新中…";
   if (failedSources.value.length > 0) return `部分失败 (${failedSources.value.length})`;
   if (props.accountCatalog.discoveryMode === "manual-only") return "手工模式";
+  if (props.accountCatalog.discoveryMode === "static") {
+    return readySources.value.length > 0 ? "内置清单已就绪" : "内置清单未加载";
+  }
   if (sources.value.length > 0 && readySources.value.length === sources.value.length) {
     return `${readySources.value.length}/${sources.value.length} 目录源`;
   }

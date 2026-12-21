@@ -44,6 +44,7 @@ describe("provider catalog", () => {
       "compatible-api-key",
       "deepseek",
       "openrouter",
+      "alibaba",
     ]);
     expect(getProviderDescriptor("zai").offerings.map(offering => offering.id)).toEqual([
       "bigmodel-coding-plan",
@@ -74,6 +75,31 @@ describe("provider catalog", () => {
     }
     expect(findOffering("kimi-api-key")?.offering.supportsSubscriptionUsage).toBe(false);
     expect(findOffering("kimi-api-key")?.offering.connectionKind).toBe("editable-routes");
+    expect(
+      getProviderDescriptor("alibaba").offerings.map(offering => offering.id),
+    ).toEqual(["aliyun-api-key", "aliyun-token-plan", "aliyun-coding-plan"]);
+    for (const offering of getProviderDescriptor("alibaba").offerings) {
+      expect(offering.id.startsWith("aliyun-")).toBe(true);
+      expect(offering.supportsSubscriptionUsage).toBe(false);
+      expect(offering.plans).toEqual([]);
+      expect(offering.authMethods).toEqual([
+        { method: "api-key", interaction: "secret-form" },
+      ]);
+    }
+    expect(findOffering("aliyun-api-key")?.offering.routeConfig?.mode).toBe("editable");
+    expect(
+      findOffering("aliyun-api-key")?.offering.routeConfig?.allowKeyReuseAcrossPresets,
+    ).toBeUndefined();
+    expect(findOffering("aliyun-token-plan")?.offering.routeConfig?.mode).toBe(
+      "preset-only",
+    );
+    expect(
+      findOffering("aliyun-token-plan")?.offering.routeConfig?.allowKeyReuseAcrossPresets,
+    ).toBe(true);
+    expect(findOffering("aliyun-coding-plan")?.offering.routeConfig?.mode).toBe("fixed");
+    expect(
+      findOffering("aliyun-coding-plan")?.offering.routeConfig?.allowedProtocols,
+    ).toEqual(["openai-chat", "anthropic-messages"]);
     expect(
       getProviderDescriptor("openai").offerings[0]!.authMethods.map(
         method => method.method,
@@ -136,9 +162,12 @@ describe("provider catalog", () => {
         "compatible-api-key",
         "deepseek",
         "openrouter",
+        "alibaba",
       ].includes(descriptor.provider);
       expect(descriptor.capabilities.includes("usage")).toBe(
-        !["deepseek", "compatible-api-key", "openrouter"].includes(descriptor.provider),
+        !["deepseek", "compatible-api-key", "openrouter", "alibaba"].includes(
+          descriptor.provider,
+        ),
       );
       expect(descriptor.capabilities.includes("model-catalog")).toBe(modelProvider);
       expect(descriptor.capabilities.includes("inference")).toBe(modelProvider);

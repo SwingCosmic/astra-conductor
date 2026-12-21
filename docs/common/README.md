@@ -9,6 +9,7 @@
 - [DeepSeek Harness 供应商架构探索报告](./exploration/deepseek-harness.md)
 - [Hermes Agent 供应商架构探索报告](./exploration/hermes-agent.md)
 - [dots 设备连接实测报告](./exploration/dots.md)
+- [阿里系平台接入探索报告：百炼、千问AI平台与 Qoder](./exploration/alibaba-qwen-platforms.md)
 - [OmniRoute 用量页面参考图](./exploration/omniroute.png)
 
 `references/` 下的仓库用于参考与受控提取，不成为产品运行依赖。
@@ -39,6 +40,7 @@
 
 - [供应商平台与双产品 UI 三阶段](./core/provider/ui-three-phase/design.md)（已交付）：[设计沉淀索引](./core/provider/ui-three-phase/design.md) · [实施方案](./core/provider/ui-three-phase/implementation-plan.md) · [阶段一交付结果](./core/provider/ui-three-phase/stage-one-implementation.md)
 - 2026-11 供应商请求策略拆分与命名重构（已归档） · [专项设计与出站契约](./core/provider/policy-refactor/design.md) · [实施方案](./core/provider/policy-refactor/implementation-plan.md)
+- [阿里云百炼与千问AI平台接入](./core/provider/alibaba-qwen/design.md)（待实施，第一批 API Key 推理 → 第二批订阅用量） · [实施方案](./core/provider/alibaba-qwen/implementation-plan.md)
 - [Kimi Code 与 Moonshot 开放平台接入](./core/provider/moonshot-kimi/design.md)：[绑定设计](./core/provider/moonshot-kimi/design.md) · [实施方案](./core/provider/moonshot-kimi/implementation-plan.md)
 - [模型类型前置与选项治理](./core/provider/model-type-governance/design.md)（进行中）：[类型与选项适用设计](./core/provider/model-type-governance/design.md) · [实施方案](./core/provider/model-type-governance/implementation-plan.md)
 - [模型目录适配：目录发现解耦、单份聚合目录、模型级统一配置与 OpenRouter 接入](./core/provider/model-catalog-adaptation/design.md)（已交付）：[目录与端点设计](./core/provider/model-catalog-adaptation/design.md) · [实施方案](./core/provider/model-catalog-adaptation/implementation-plan.md)

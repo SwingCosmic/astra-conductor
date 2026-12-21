@@ -36,6 +36,7 @@ import { isCustomProviderId } from "./providers/model-policy.js";
 import {
   accountRoutesSettingKey,
   bindModelRoutes,
+  defaultRoutesFromConfig,
   familyRevisionKey,
   resolveModelRoutes,
   routeRevisionKey,
@@ -444,7 +445,7 @@ export class CommonProviderApplicationService {
           throw new AppError("validation", "所选供应商接入点不存在");
         }
         const routeConfig = knownOffering?.offering.routeConfig;
-        if (routeConfig?.mode === "editable") {
+        if (routeConfig?.mode === "editable" || routeConfig?.mode === "preset-only") {
           for (const route of request.routes) {
             if (!routeConfig.allowedProtocols.includes(route.protocol)) {
               throw new AppError(
@@ -553,7 +554,8 @@ export class CommonProviderApplicationService {
     const policy = this.resolveAccountPolicy(account);
     const offeringEntry = this.options.registry.findOffering(account.offeringId);
     const routeConfig = policy?.routeConfig ?? offeringEntry?.offering.routeConfig;
-    const editableScoped = local && routeConfig?.mode === "editable";
+    const editableScoped =
+      local && (routeConfig?.mode === "editable" || routeConfig?.mode === "preset-only");
 
     if (local && !editableScoped && request.routes.length) {
       throw new AppError("validation", "账号不能覆盖供应商的目的地");
@@ -567,6 +569,26 @@ export class CommonProviderApplicationService {
           );
         }
       }
+      const priorRevisionForValidation = previous?.credentialBindingRevision;
+      const hadDefaultForValidation = Boolean(
+        priorRevisionForValidation &&
+          (priorRevisionForValidation.startsWith("default-") ||
+            priorRevisionForValidation.startsWith("official-")),
+      );
+      const effectivePreviousRoutes = previous
+        ? (this.routeSource.accountRoutes?.(account.id) ??
+          (hadDefaultForValidation
+            ? defaultRoutesFromConfig(routeConfig, account.offeringId, "default-v1")
+            : undefined))
+        : undefined;
+      policy?.validateConnectionRoutes?.({
+        routes: request.routes,
+        previousRoutes: effectivePreviousRoutes,
+        apiKeyChanged: Boolean(
+          previous && request.apiKey && request.apiKey !== previous.secrets.apiKey,
+        ),
+        mode: previous ? "edit" : "create",
+      });
     }
 
     const modelRoutes = local ? [] : bindModelRoutes(request.routes, apiKey, previous);

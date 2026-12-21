@@ -735,19 +735,34 @@ function openGroup(id: string) {
           <AppIcon name="user" :size="15" />
           <strong>{{ a.displayName }}</strong>
         </span>
-        <button
-          v-if="list.some(p => p.providerId === a.provider)"
-          class="outline-action"
-          @click="changeBinding(a)">
-          选择接入点
-        </button>
-        <button
-          v-else
-          class="outline-action"
-          :disabled="!snapshot?.connections.some(c => c.accountId === a.id)"
-          @click="configureProvider(a)">
-          配置此账号的供应商
-        </button>
+        <div class="account-actions">
+          <button
+            v-if="list.some(p => p.providerId === a.provider)"
+            class="outline-action"
+            @click="changeBinding(a)">
+            选择接入点
+          </button>
+          <button
+            v-else-if="!builtinProviderIds.has(a.provider)"
+            class="outline-action"
+            :disabled="!snapshot?.connections.some(c => c.accountId === a.id)"
+            @click="configureProvider(a)">
+            配置此账号的供应商
+          </button>
+          <ActionButton
+            v-if="accountAction(a, 'deleteAccount')?.state !== 'hidden'"
+            variant="icon"
+            icon="trash"
+            danger
+            aria-label="删除账号"
+            :title="accountActionReason(a, 'deleteAccount') ?? '删除账号'"
+            :loading="accountPending(a.id) === 'delete'"
+            :disabled="
+              isAccountBusy(a.id) ||
+              accountAction(a, 'deleteAccount')?.state !== 'enabled'
+            "
+            @click="deleteAccount(a)" />
+        </div>
       </div>
     </section>
 

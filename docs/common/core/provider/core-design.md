@@ -391,6 +391,8 @@ Codex 的用量查询与 `groups + extras` 归一化、订阅共享记录租约�
 
 ### 4.3 智谱 / Z.ai 绑定
 
+按[平台账号与地域规则](./design.md#平台账号与地域)，两个平台分别认证，不提供地域切换。
+
 `zai` 贡献包含两个接入点：`bigmodel-coding-plan`（国内 BigModel 端点）与 `zai-coding-plan`（国际 Z.ai 端点）。两者共享 ZCode 导入与 API Key 认证及同一套账号/用量实现（`GlmAdapter`），但上游接口地址不同——它们是两个接入点，不是同一接入的地区变体。端点选择是实现内部按 `offeringId` 的私有绑定，不以 `region` 字段出现在 descriptor、认证输入或账号元数据中；账号持久化 `offeringId` 后，`publicMetadata.region` / `presentationId` 与 UI 的 `accountPresentationId` 恢复逻辑一并删除（阶段 C 第 3、4 条，背景见 §2.2）。两个接入点分别绑定固定的 OpenAI Chat 与 Anthropic Messages 路由，按账号所属接入点解析地址。本供应商标识原为 `glm`，[供应商标识重构](../provider-identity/design.md#12-内置供应商重构对照表)后改为 `zai`，与模型预置的 `vendor` 一致。[路由解析](../../../../packages/core/src/providers/model-routes.ts) · [模型策略](../../../../packages/core/src/providers/zai/model-policy.ts)
 
 ### 4.4 GraphAgent 绑定
@@ -483,6 +485,8 @@ Kimi 贡献（2026-12-02 接入）归属 `providerId: "moonshot"`（供应商标
 
 ### 4.9 供应商与模板策略清单
 
+[百炼与千问绑定](./alibaba-qwen/design.md)第一批已交付，由 `alibaba` 提供三条策略。Core 读取 `regions.json` 解析地域、地址、协议与目录来源。按量与 Token Plan 可切换百炼、千问地址，Token Plan 个人版与团队版共用接入点，Coding Plan 固定百炼主机。第一批无订阅用量能力；第二批 Token Plan 经 Device Flow 开启订阅查询后列入用量表。
+
 内置供应商的策略文件位于 `packages/core/src/providers/<providerId>/`，目录名即规范 `providerId`（见[总体设计 §2](./design.md#内置供应商与接入点)）。
 
 | 供应商 (`providerId`) | 接入点 (`offeringId`) | 落点文件 | 使用的回调方法 | 职责说明 |
@@ -499,6 +503,7 @@ Kimi 贡献（2026-12-02 接入）归属 `providerId: "moonshot"`（供应商标
 | Moonshot (`moonshot`) | `kimi-code-cn` / `kimi-code-global` | [providers/moonshot/model-policy.ts](../../../../packages/core/src/providers/moonshot/model-policy.ts) | 无（仅 `offeringId` 的占位策略） | 订阅接入点本轮只提供账号与用量：没有路由，`resolveModelRoutes` 返回空，不参与目录与推理 |
 | Moonshot (`moonshot`) | `kimi-api-key` | [providers/moonshot/model-policy.ts](../../../../packages/core/src/providers/moonshot/model-policy.ts) | `routeConfig`（editable：Chat / Responses / Messages）、`transformModelFacts`、`transformChatAvailability`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders` | Moonshot 开放平台可编辑按族路由；K3 系列思考始终开启（拒绝关闭与非 `low / high / max` 强度）、完整推理输出；服务端固定采样参数（编译请求丢弃温度与 top P 并告警，原生代理请求体由 `forbiddenFields` 拒绝，Chat 另禁 `thinking`）；Messages 端点改用 Bearer 鉴权 |
 | OpenRouter (`openrouter`) | `openrouter-api-key` | [providers/openrouter/index.ts](../../../../packages/core/src/providers/openrouter/index.ts) | `routeConfig`、`discovery`、`requiresEndpointDeclaration` | 固定 Chat 与 Responses，以站点 Key 目录过滤公共目录，要求端点声明 |
+| 阿里云 / 千问 (`alibaba`) | `aliyun-api-key` / `aliyun-token-plan` / `aliyun-coding-plan` | [providers/alibaba/model-policy.ts](../../../../packages/core/src/providers/alibaba/model-policy.ts) | `routeConfig`（按量 `editable` + 预设、Token Plan `preset-only` + `allowKeyReuseAcrossPresets`、Coding Plan `fixed`）、`discovery`（按量 `publisher` 跳过 Anthropic、套餐 `static`）、`validateConnectionRoutes`、`validateActiveRoute`、`transformModelFacts`、`transformChatAvailability`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders` | 统一由 `regions.json` 驱动地域、主机与协议校验；Messages 改用 Bearer 鉴权；Coding Plan 拦截 Responses 与清单外模型；区分 `native-state` / `effort` 思考参数并限制 `auto` 型号的 `thinking_budget` 与 `tool_choice` |
 
 下表两类不绑定内置供应商：自定义模板按业务库保存的 `templateKind` 解析，历史兼容模板沿用通用策略。
 
@@ -655,7 +660,7 @@ type ModelCapabilityRequirement =
 
 ### 模型配置改版的数据契约
 
-第一步从当前模型级事实升级到按操作、按绑定解析的结构。实现顺序、OpenAI 双接入点验证和计费交接条件见[供应商数据实施方案](./ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案)。下表说明各层保存什么，以及服务如何对齐同一条数据。
+第一步从当前模型级事实升级到按操作、按绑定解析的结构。实现顺序、OpenAI 双接入点验证和计费交接条件见[供应商数据实施方案](./ui-three-phase/implementation-plan.md)（阶段 2B）。下表说明各层保存什么，以及服务如何对齐同一条数据。
 
 | 对象 | 持久化与校验 |
 | --- | --- |

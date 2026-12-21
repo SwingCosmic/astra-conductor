@@ -1,0 +1,265 @@
+[
+  {
+    "badgeDescription": "每晚 22:00 - 次日 08:00 期间调用模型，Credits 消耗低至 4 折。",
+    "capabilities": ["Reasoning", "TG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "auto",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"Auto\",\"zh-CN\":\"Auto\"}",
+    "badgeLabel": "限时夜间4折",
+    "isNew": true
+  },
+  {
+    "capabilities": ["TG", "Reasoning", "VU"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "qwen4-max",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"Qwen4-Max\",\"zh-CN\":\"Qwen4-Max\"}",
+    "description": "{\"en-US\":\"Qwen4-Max is the next-generation flagship multimodal model in the Qwen family, combining text generation, image and video understanding, and deep reasoning. It is designed for coding, office productivity, frontend design, and complex agentic tasks. With support for web search, tool calling, and structured outputs, along with compatibility with the OpenAI and Anthropic APIs, it enables developers to build intelligent applications capable of multimodal understanding and task execution.\",\"zh-CN\":\"Qwen4-Max 是通义千问新一代旗舰多模态模型，融合文本生成、图片与视频理解及深度思考能力，适用于编程开发、办公、前端设计与复杂智能体任务。模型支持联网搜索、工具调用和结构化输出，兼容 OpenAI 与 Anthropic API，帮助开发者构建具备多模态理解与任务执行能力的智能应用\"}",
+    "isNew": true
+  },
+  {
+    "badgeDescription": "每晚 22:00 - 次日 08:00 期间调用模型，Credits 消耗低至 4 折。",
+    "capabilities": ["Reasoning", "VU", "TG"],
+    "editions": ["PERSONAL"],
+    "modelId": "qwen3.8-max",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"Qwen3.8-Max\",\"zh-CN\":\"Qwen3.8-Max\"}",
+    "description": "{\"en-US\":\"The Qwen3.8 native vision-language Max series model is Qwen's most capable flagship model to date, featuring 2.4 trillion parameters with a Mixture-of-Experts architecture. It delivers outstanding performance comparable to the current state-of-the-art models, with significant improvements over the 3.7 series.\",\"zh-CN\":\"Qwen3.8原生视觉语言系列Max模型，是通义千问迄今能力最强的旗舰模型，拥有2.4万亿参数，采用MoE架构，展现出与当前顶尖前沿模型相媲美的卓越性能，模型效果相较3.7系列显著提升。\"}",
+    "badgeLabel": "限时夜间4折",
+    "isNew": true
+  },
+  {
+    "badgeDescription": "每晚 22:00 - 次日 08:00 期间调用模型，Credits 消耗低至 4 折。",
+    "capabilities": ["TG", "VU", "Reasoning"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "qwen3.8-flash",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"Qwen3.8-Flash\",\"zh-CN\":\"Qwen3.8-Flash\"}",
+    "description": "{\"en-US\":\"Qwen3.8-Flash is the latest multimodal model from the Qwen family, combining powerful reasoning and generation with remarkable speed. It natively supports a million-token context window, allowing it to process lengthy documents, entire codebases, and complex conversations in a single pass. It shines in coding assistance, agentic workflows, and visual understanding — whether it's fixing code autonomously, operating desktop applications, or analyzing charts and long videos. Fully compatible with both OpenAI and Anthropic API protocols, it integrates seamlessly with popular developer tools like Claude Code and Codex, making it easy to build high-concurrency applications and intelligent workflows. With strong performance and highly competitive inference costs, Qwen3.8-Flash is an ideal choice for developers and businesses seeking the best of both worlds in AI applications.\",\"zh-CN\":\"Qwen3.8-Flash 是通义千问最新推出的多模态大模型，兼具强大的理解与生成能力和出色的响应速度。模型原生支持百万级上下文窗口，能够一次性处理超长文档、代码仓库和复杂对话。在编程辅助、智能体协作、图文理解等场景中表现尤为出色——无论是自动修复代码、操作桌面应用，还是分析图表与长视频，都能给出准确、高质量的结果。同时兼容 OpenAI 与 Anthropic 主流接口协议，可无缝接入 Claude Code、Codex 等开发者工具，轻松构建高并发应用与智能工作流。凭借优异的性能与极具竞争力的推理成本，Qwen3.8-Flash 是开发者和企业在 AI 应用中兼顾效果与效率的理想选择。\"}",
+    "badgeLabel": "限时夜间4折"
+  },
+  {
+    "capabilities": ["Reasoning", "TG", "VU"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "qwen3.7-plus",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"Qwen3.7-Plus\",\"zh-CN\":\"Qwen3.7-Plus\"}",
+    "description": "{\"en-US\":\"Among the Qwen3.7 series, the cost-effective Plus model builds on its robust text capabilities while delivering a comprehensive upgrade to its vision‑language abilities, all while preserving its full‑stack agent‑level intelligence for coding, tool use, and productivity workflows. Its key distinguishing feature is multi‑modal interactive hybrid agent capabilities, enabling it to perceive real‑world scenes, read screens and interact with GUIs, generate code based on visual references, and perform end‑to‑end navigation within mobile apps.\",\"zh-CN\":\"Qwen3.7系列中高性价比Plus模型，在强大文本能力的基础上全面升级了视觉-语言能力，同时保持了在编码、工具使用和生产力工作流方面的完整智能体能力。其核心特色为多模态交互混合智能体能力，能够感知真实世界场景、读取屏幕并操作 GUI、基于视觉参考生成代码、端到端导航移动应用。\"}"
+  },
+  {
+    "capabilities": ["Reasoning", "TG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "qwen3.7-max",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"Qwen3.7-Max\",\"zh-CN\":\"Qwen3.7-Max\"}",
+    "description": "{\"en-US\":\"The Max model, the largest and most capable in the Qwen3.7 series, currently offers a pure‑text‑only interface for public experimentation. Qwen3.7 is a next‑generation flagship model designed for the agent‑centric era, with its core strengths lying in the breadth and depth of its agent‑level capabilities: it excels at programming, office and productivity tasks, and long‑term autonomous execution.\",\"zh-CN\":\"Qwen3.7系列中规模最大、综合能力最强的Max模型，当前开放纯文本模型能力供体验。Qwen3.7是面向智能体时代的新一代旗舰模型，核心优势在于智能体能力的广度与深度：在编程、办公与生产力、长周期自主执行方面均能出色胜任各项任务。\"}"
+  },
+  {
+    "capabilities": ["Reasoning", "VU", "TG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "qwen3.6-flash",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"Qwen3.6-Flash\",\"zh-CN\":\"Qwen3.6-Flash\"}",
+    "description": "{\"en-US\":\"The Qwen3.6 native vision-language Flash model series delivers a significant performance boost over the 3.5-Flash version. This model particularly excels in agentic coding capabilities, substantially outperforming its predecessor on multiple code-agent benchmarks, as well as in mathematical and code reasoning. In terms of vision, it features markedly improved spatial intelligence, with especially notable enhancements in object localization and object detection.\",\"zh-CN\":\"Qwen3.6原生视觉语言系列Flash模型，模型效果相较3.5-Flash显著提升。本模型重点提升agentic coding能力（在多项代码智能体基准上大幅超越前代）、数学推理和代码推理能力；视觉方面在空间智能能力上显著增强，物体定位与目标检测提升尤为突出。\"}"
+  },
+  {
+    "capabilities": ["ASR"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "qwen-audio-3.0-asr-flash",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"Qwen-Audio-3.0-ASR-Flash\",\"zh-CN\":\"Qwen-Audio-3.0-ASR-Flash\"}",
+    "description": "{\"en-US\":\"The Bailing ASR version, updated in June 2026, fully supports the seven major dialect systems of traditional Chinese (Mandarin/Wu/Xiang/Gan/Hakka/Min/Yue) and is compatible with over 20 regional Mandarin accents. It features specific optimizations for the rhythm, meter, and literary expression characteristics of classical Chinese poetry, improving the accuracy of poetry recognition and making it suitable for cultural heritage, educational explanations, and audiobooks. Improved punctuation prediction and text normalization capabilities make the output text more consistent with written expression habits; numbers, dates, and amounts are automatically converted to standard formats, enhancing readability and professionalism. The language support has been expanded to include English, Japanese, Korean, Vietnamese, Thai, Indonesian, Malay, Filipino, Hindi, Arabic, French, German, Spanish, Portuguese, Russian, Italian, Dutch, Swedish, Danish, Finnish, Norwegian, Greek, Polish, Czech, Hungarian, Romanian, Bulgarian, Croatian, and Slovak, totaling 30 languages. It supports contextualization capabilities and can transcribe audio up to 5 minutes in length.\",\"zh-CN\":\"百聆2026年6月更新的大模型ASR版本，全面支持汉语传统七大方言体系（官话/吴/湘/赣/客/闽/粤），并适配 20+ 地区口音官话。针对中文古诗词的韵律、节奏与文言表达特点进行专项优化，提升对古诗词内容的识别准确率，适用于文化传承、教育讲解、有声读物等场景。优化标点预测与文本归一化能力，使输出文本更符合书面表达习惯，数字、日期、金额等信息自动转换为标准格式，增强内容的可读性与专业性。同时语种扩展至英语、日语、韩语、越南语、泰语、印尼语、马来语、菲律宾语、印地语、阿拉伯语、法语、德语、西班牙语、葡萄牙语、俄语、意大利语、荷兰语、瑞典语、丹麦语、芬兰语、挪威语、希腊语、波兰语、捷克语、匈牙利语、罗马尼亚、保加利亚语、克罗地亚语、斯洛伐克语等，共计30个语种。支持context上下文能力，可转写5分钟以内的音频。\"}"
+  },
+  {
+    "capabilities": ["Realtime-Chatting"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "qwen-audio-3.0-realtime-plus",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"Qwen-Audio-3.0-Realtime-Plus\",\"zh-CN\":\"千问实时语音大模型 （标准版）\"}",
+    "description": "{\"en-US\":\"Qwen-Audio-3.0-Realtime-Plus is a next-generation, real-time, full-duplex speech foundation model that has topped global authoritative benchmarks, ranking first overall in the \\\"Speech-to-Speech\\\" category on Artificial Analysis—a leading independent evaluation platform. This end-to-end model balances high-level intelligence with the natural pacing of full-duplex conversation, ensuring seamless, fluid real-time interaction without compromising speech reasoning capabilities. Through engineering optimizations such as parallel inference and omnidirectional streaming, it minimizes end-to-end response latency, delivering a conversational experience that is both fast and intelligent. The Plus Edition places greater emphasis on high-quality, in-depth interaction.\",\"zh-CN\":\"千问实时语音大模型  是一款登顶全球权威评测的下一代实时双工语音大模型，它在全球权威第三方评测平台 Artificial Analysis Speech-to-Speech子项中取得综合排名第一。千问实时语音大模型 兼顾了模型智商与双工对话节奏,在保持流畅、自然的实时交互体验的同时,语音推理能力不打折扣;并通过并行推理和全向流式等工程优化,将端到端响应时延控制在低水平,实现\\\"又快又聪明\\\"的对话体验。标准版更注重高质量的回复结果。\"}"
+  },
+  {
+    "capabilities": ["TTS"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "qwen-audio-3.0-tts-plus",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"qwen-audio-3.0-tts-plus\",\"zh-CN\":\"qwen-audio-3.0-tts-plus\"}",
+    "description": "{\"en-US\":\"qwen-audio-3.0-tts-plusis a high-performance speech synthesis model from Tongyi Labs, designed for high-quality speech generation scenarios. Compared with the previous version, it supports more low-resource languages and Chinese dialects, significantly improves dialect authenticity, and enhances free-style instruction following and fine-grained tag control for more accurate control over emotion, tone, character, speaking rate, volume, and synthesis style. It is also more robust under noisy and reverberant acoustic conditions, with further improvements in audio quality, clarity, resolution, and overall expressiveness. The Plus version focuses more on synthesis quality and detailed expressiveness, making it suitable for professional scenarios with higher requirements for audio quality, naturalness, and expressiveness, such as content creation, audiobooks, film and video dubbing, brand voice design, and premium speech services.\",\"zh-CN\":\"qwen-audio-3.0-tts-plus是面向高质量语音生成场景打造的高性能语音合成大模型。相比前一版本，模型支持更多小语种和中文方言，显著提升方言发音的正宗程度，并增强了 free-style 指令遵循能力和细粒度标签控制能力，可更准确地控制情绪、语气、角色、语速、音量和合成风格。同时，模型在噪声、混响等复杂声学条件下具备更强鲁棒性，进一步提升了音质、清晰度、分辨率和整体表现力。Plus 版本更强调合成效果和细节表现，适用于有更高音质、自然度和表现力要求的专业场景，如内容创作、有声书、影视配音、品牌声音设计和高品质语音服务。\"}"
+  },
+  {
+    "capabilities": ["IG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "qwen-image-3.0-pro",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"Qwen-Image-3.0-Pro\",\"zh-CN\":\"Qwen-Image-3.0-Pro\"}",
+    "description": "{\"en-US\":\"Rich content: Supports input of up to 4.5k tokens and dense information layout with images-within-images, enabling complex layouts like newspapers, storyboards, menus, and exam papers to be generated in a single pass.\\n\\nAuthentic detail: Supports precise rendering of text as small as 10px, and vividly reproduces fine details such as micro-expressions, pores, and individual strands of hair—approaching the quality of real photography.\\n\\nDeep knowledge: Supports native rendering of 12 languages and 20+ fonts, realistic simulation of mainstream interfaces such as web pages, games, and live streams, fully incorporating external knowledge.\\n\\nQwen-Image-3.0-Pro isn't just pursuing \\\"good looks\\\"—it's pursuing \\\"usefulness\\\", making image generation a truly deployable productivity tool.\",\"zh-CN\":\"内容丰实：支持最大 4.5k token 输入，支持图中图密集信息排版，让报纸、分镜、菜单、试卷等复杂版面一次生成。\\n细节真实：支持 10px 小字精准渲染，微表情、毛孔、发丝等细节生动还原，逼近真实摄影的质感。\\n知识厚实：支持 12 国语言、20+ 字体原生渲染，主流网页、游戏、直播等界面仿真，外部知识全纳入。\\nQwen-Image-3.0-Pro 不只是在追求\\\"好看\\\"，更在追求**“好用”**——让图像生成真正成为可落地的生产力工具。\"}"
+  },
+  {
+    "badgeDescription": "工作日 9:00–12:00、14:00–18:00 为高峰时段。其余时段及周末、节假日全天为空闲时段，调用 Credits 消耗低至 5 折",
+    "capabilities": ["TG", "Reasoning", "VU"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "deepseek-v4.1-flash-1214",
+    "provider": "deepseek",
+    "name": "{\"en-US\":\"DeepSeek-V4.1-Flash-1214\",\"zh-CN\":\"DeepSeek-V4.1-Flash-1214\"}",
+    "description": "{\"en-US\":\"DeepSeek-V4.1-Flash-1214 is the latest iteration of the V4.1-Flash series, with significant enhancements to agent capabilities for complex, long-horizon tasks. Compared with its predecessor, it leverages parallel tool calling to substantially reduce wait times and shorten end-to-end task completion time while maintaining a comparable overall output length. Its enhanced Computer Use capabilities enable autonomous, multistep computer operations within agent frameworks. The model also demonstrates improved capabilities in building complete projects from scratch, 3D modeling, and reconstructing dynamic scenes from video. It supports native multimodal visual understanding, a 1M-token context window, and a maximum output length of 384K tokens.\",\"zh-CN\":\"DeepSeek-V4.1-Flash-1214 是 V4.1-Flash 系列的最新迭代版本，重点增强了智能体执行长程复杂任务的能力。相比上一版本，在总输出长度相近的情况下，通过并行工具调用显著减少等待时间，缩短端到端任务耗时。模型的自动电脑操作（Computer Use）能力进一步提升，借助智能体框架可自主完成多步电脑操作，同时增强了从零构建完整项目、3D 建模及视频动态场景重建等能力。支持原生多模态视觉理解、1M 上下文与 384K 最大输出。\"}",
+    "badgeLabel": "空闲时段 5 折",
+    "isNew": true
+  },
+  {
+    "badgeDescription": "工作日 9:00–12:00、14:00–18:00 为高峰时段。其余时段及周末、节假日全天为空闲时段，调用 Credits 消耗低至 5 折",
+    "capabilities": ["TG", "Reasoning", "VU"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "deepseek-v4.1-flash-1017",
+    "provider": "deepseek",
+    "name": "{\"en-US\":\"DeepSeek-V4.1-Flash-1017\",\"zh-CN\":\"DeepSeek-V4.1-Flash-1017\"}",
+    "description": "{\"en-US\":\"DeepSeek-V4.1-Flash-1017 is the latest iteration of V4.1-Flash, trained with self-feedback-based reinforcement learning to deliver substantial gains over its predecessor across benchmarks such as Terminal-Bench 4.0, DeepSWE v1.1, and ProgramBench, while shortening task runtime and output length to reach a new performance–cost Pareto optimum across multiple harnesses. Its ability to build complete projects from scratch is further strengthened, enabling \\\"wish-based\\\" programming tasks such as game development and 3D modeling, while retaining the same 552B-parameter MoE, native multimodal visual understanding, 1M-token context window, and 384K-token maximum output.\",\"zh-CN\":\"DeepSeek-V4.1-Flash-1017 是 V4.1-Flash 的最新迭代版本，通过基于自反馈的强化学习（RL）训练，在 Terminal-Bench 4.0、DeepSWE v1.1、ProgramBench 等多项基准上较上版显著提升，同时缩短任务运行时间与输出长度，在多个 Harness 下达到新的性能–费用帕累托最优。模型从零构建完整项目的能力进一步增强，可支持游戏开发、3D 建模等“许愿式”编程任务，延续上一版的 552B 总参数 MoE、原生多模态视觉理解、1M 上下文与 384K 最大输出。\"}",
+    "badgeLabel": "空闲时段 5 折",
+    "isNew": true
+  },
+  {
+    "badgeDescription": "工作日 9:00–12:00、14:00–18:00 为高峰时段。其余时段及周末、节假日全天为空闲时段，调用 Credits 消耗低至 5 折",
+    "capabilities": ["TG", "Reasoning", "VU"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "deepseek-v4.1-flash",
+    "provider": "deepseek",
+    "name": "{\"en-US\":\"DeepSeek-V4.1-Flash\",\"zh-CN\":\"DeepSeek-V4.1-Flash\"}",
+    "description": "{\"en-US\":\"DeepSeek-V4.1-Flash is the lightweight flagship of DeepSeek's new architecture family, packing 552B total MoE parameters to deliver flagship-surpassing intelligence across key benchmarks, including out-performing DeepSeek-V4-Pro. It adopts a Causal Encoder-Decoder asymmetric design with 8B active parameters for input and 16B for output, and offers native multimodal visual understanding. KV Cache usage is cut to one-quarter of the previous generation's HBM and one-eighth of its SSD storage, dramatically lowering costs for long-context and agentic workloads. With a 1M-token context window and up to 384K-token maximum output, it balances high throughput, low latency, and exceptional cost efficiency.\",\"zh-CN\":\"DeepSeek-V4.1-Flash 是 DeepSeek 全新架构系列中的轻量旗舰模型，以 552B 总参数 MoE 实现越级智能，在多项基准上超越包括 DeepSeek-V4-Pro 在内的主流旗舰模型。采用 Causal Encoder-Decoder 非对称架构，输入激活仅 8B、输出激活 16B，并具备原生多模态视觉理解能力。KV Cache 压缩至上一代 HBM 的 1/4、SSD 的 1/8，显著降低长上下文与 Agent 任务成本。支持 1M 上下文与 384K 最大输出，兼顾高吞吐、低延迟与极致性价比。\"}",
+    "badgeLabel": "空闲时段 5 折",
+    "isNew": false
+  },
+  {
+    "badgeDescription": "工作日 9:00–12:00、14:00–18:00 为高峰时段。其余时段及周末、节假日全天为空闲时段，调用 Credits 消耗低至 5 折",
+    "capabilities": ["TG", "Reasoning"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "deepseek-v4-pro-0813",
+    "provider": "deepseek",
+    "name": "{\"en-US\":\"DeepSeek-V4-Pro-0813\",\"zh-CN\":\"DeepSeek-V4-Pro-0813\"}",
+    "description": "{\"en-US\":\"A flagship Mixture-of-Experts (MoE) large language model with 1.6 trillion total parameters and 49 billion activated parameters. It natively supports context windows of up to 1 million tokens. Trained on extensive high-quality data, the model delivers strong performance in mathematical and logical reasoning, complex reasoning, professional code generation, and in-depth long-document analysis, and is suitable for demanding scenarios such as advanced scientific research, complex enterprise workflows, and sophisticated agentic applications.\",\"zh-CN\":\"旗舰级 MoE 大模型，总参1.6T、激活 49B，原生支持百万级超长上下文。依托海量高质量训练数据，具备顶尖数学逻辑、复杂推理、专业代码与长文本深度解析能力，适配高阶科研、复杂办公、深度智能代理等高难度场景。\"}",
+    "badgeLabel": "空闲时段 5 折",
+    "isNew": false
+  },
+  {
+    "badgeDescription": "工作日 9:00–12:00、14:00–18:00 为高峰时段。其余时段及周末、节假日全天为空闲时段，调用 Credits 消耗低至 5 折",
+    "capabilities": ["Reasoning", "TG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "deepseek-v4-pro",
+    "provider": "deepseek",
+    "name": "{\"en-US\":\"DeepSeek-V4-Pro\",\"zh-CN\":\"DeepSeek-V4-Pro\"}",
+    "description": "{\"en-US\":\"A flagship MoE large model with 1.6 trillion parameters and 49 billion activated parameters, natively supporting context lengths of up to one million tokens. Trained on a vast corpus of high-quality data, it excels in advanced mathematical reasoning, complex logical inference, specialized coding, and deep analysis of long-form text, making it well-suited for demanding applications such as cutting-edge research, sophisticated office workflows, and advanced AI agents.\",\"zh-CN\":\"旗舰级 MoE 大模型，总参1.6T、激活 49B，原生支持百万级超长上下文。依托海量高质量训练数据，具备顶尖数学逻辑、复杂推理、专业代码与长文本深度解析能力，适配高阶科研、复杂办公、深度智能代理等高难度场景。\"}",
+    "badgeLabel": "空闲时段 5 折",
+    "isNew": false
+  },
+  {
+    "badgeDescription": "工作日 9:00–12:00、14:00–18:00 为高峰时段。其余时段及周末、节假日全天为空闲时段，调用 Credits 消耗低至 5 折",
+    "capabilities": ["Reasoning", "TG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "deepseek-v4-flash-0731",
+    "provider": "deepseek",
+    "name": "{\"en-US\":\"DeepSeek-V4-Flash-0731\",\"zh-CN\":\"DeepSeek-V4-Flash-0731\"}",
+    "description": "{\"en-US\":\"A highly efficient, lightweight MoE model with 284 billion parameters in total and 13 billion activated parameters, natively supporting context windows of up to one million tokens. It offers fast inference speed, low latency, and cost-effective invocation, delivering well-balanced overall performance. Designed for high-concurrency, lightweight workloads, it is ideally suited for common, essential use cases such as everyday dialogue, content creation, basic RAG applications, and batch text processing.\",\"zh-CN\":\"高效轻量化MoE模型，总参284B，激活13B，原生支持百万超长上下文能力。推理速度快、延迟低、调用成本低廉，综合能力均衡，主打高并发、轻量化任务，适合日常对话、内容创作、基础 RAG、批量文案处理等普惠刚需场景。\"}",
+    "badgeLabel": "空闲时段 5 折",
+    "isNew": false
+  },
+  {
+    "capabilities": ["VG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "happywan",
+    "provider": "happywan",
+    "name": "{\"en-US\":\"HappyWan\",\"zh-CN\":\"HappyWan\"}",
+    "description": "{\"en-US\":\"HappyWan is a next-generation, all-in-one video generation model supporting up to 70 multimodal reference inputs and the world’s first single-pass 45-second video generation. It enables precise editing of specific time segments and visual content, delivering lifelike, finely detailed visuals across diverse styles. With support for dozens of languages and dialects, HappyWan empowers video creators worldwide.\",\"zh-CN\":\"HappyWan 是新一代 all-in-one 视频生成模型，支持最多70个输入的全模态参考，全球首次实现45秒视频一次性直出，支持时段与画面级精准编辑。画质真实细腻、风格多元，覆盖全球数十种语言和方言，服务全球视频创作。\"}",
+    "isNew": true
+  },
+  {
+    "capabilities": ["IG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "wan2.7-image",
+    "provider": "wan",
+    "name": "{\"en-US\":\"Wan2.7-Image\",\"zh-CN\":\"万相2.7-图像生成与编辑\"}",
+    "description": "{\"en-US\":\"Wan2.7 – image generation and editing，supports text to image, text/image to sequential images, image editing, multi-image reference generation, and interactive editing. Delivers enhanced performance in text rendering, subject consistency, and complex instruction following.\",\"zh-CN\":\"万相2.7-图像生成与编辑，支持文生图、文生组图、图生组图、图像编辑、多图参考生成、交互式编辑，在文字渲染、主体一致性、复杂指令遵循上都有更强表现\"}"
+  },
+  {
+    "capabilities": ["IG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "wan2.7-image-pro",
+    "provider": "wan",
+    "name": "{\"en-US\":\"Wan2.7-Image-Pro\",\"zh-CN\":\"万相2.7-图像生成与编辑-Pro\"}",
+    "description": "{\"en-US\":\"Wan2.7–image-pro，supports text to image, text/image to sequential images, image editing, multi-image reference generation, and interactive editing. Delivers enhanced performance in text rendering, subject consistency, and complex instruction following.\",\"zh-CN\":\"万相2.7-图像生成与编辑旗舰版模型，支持文生图、文生组图、图生组图、图像编辑、多图参考生成、交互式编辑，在文字渲染、主体一致性、复杂指令遵循上都有更强表现。\"}"
+  },
+  {
+    "capabilities": ["VG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "wan3.0-video",
+    "provider": "wan",
+    "name": "{\"en-US\":\"Wan3.0-Video\",\"zh-CN\":\"万相3.0-视频生成\"}",
+    "description": "{\"en-US\":\"Wan3.0-Video is an all-in-one video generation model unified support for multiple creative capabilities, including reference, editing, replication, and driving. It generates videos up to 30 seconds with omni-modal reference, and can parse files, web pages and complex images. With production-grade character consistency and lifelike visuals and sound, it delivers an immersive audiovisual experience.\",\"zh-CN\":\"万相3.0是 all-in-one 视频生成模型，统一支持参考、编辑、复刻、驱动等多种创作功能，四模态全能参考，最长支持30秒视频生成，可解析文件、网页及复杂图片。生产级角色一致性保持，音画真实，带来身临其境的视听冲击力。\"}",
+    "isNew": true
+  },
+  {
+    "capabilities": ["TG", "Reasoning", "VU"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "glm-5.4",
+    "provider": "zhipu-ai",
+    "name": "{\"en-US\":\"GLM-5.4\",\"zh-CN\":\"GLM-5.4\"}",
+    "description": "{\"en-US\":\"GLM-5.4 is Z.ai's new flagship large language model, and the first built on the Loop Transformer architecture, achieving 2–3T-parameter-level intelligence with approximately 750B parameters. Vision capability returns to the flagship mainline: it accepts text and image inputs while outputting text, ushering in the era of \\\"Generalized Coding\\\" that extends programming to video production, game development, and 3D modeling. With a 1M-token context window and 128K-token maximum output, GLM-5.4 excels at long-horizon, complex tasks.\",\"zh-CN\":\"GLM-5.4 是智谱新一代旗舰大语言模型，首次采用 Loop Transformer 循环计算架构，以约 750B 参数实现 2–3T 级智能水平。主线补齐视觉理解，支持文本、图像输入，文本输出，开启“泛 Coding”时代，编程能力延伸至视频制作、游戏开发与 3D 建模等场景。支持 1M 上下文与 128K 输出，胜任长程复杂任务。\"}",
+    "isNew": true
+  },
+  {
+    "capabilities": ["TG", "Reasoning"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "glm-5.3",
+    "provider": "zhipu-ai",
+    "name": "{\"en-US\":\"GLM-5.3\",\"zh-CN\":\"GLM-5.3\"}",
+    "description": "{\"en-US\":\"GLM-5.3 is Z.ai's latest flagship large language model, delivering state-of-the-art coding and agentic performance among open-source models, with a 50% improvement over its predecessor on Z.ai Code Bench and end-to-end delivery of production-grade results. It demonstrates emergent cybersecurity capability, achieving the best result to date on the CyberGym vulnerability discovery benchmark. With a 1M-token context window, 128K-token maximum output, and three reasoning effort levels, GLM-5.3 excels at long-horizon, complex tasks.\",\"zh-CN\":\"GLM-5.3 是智谱最新旗舰大语言模型，编程与智能体能力全面进阶，达开源模型 SOTA 水平，内部编程基准较上代提升 50%，可端到端交付生产级成果。涌现网络安全能力，漏洞发现基准 CyberGym 创当前最佳。支持 1M 上下文、128K 输出与三档深度思考，胜任长程复杂任务。\"}"
+  },
+  {
+    "capabilities": ["TG", "Reasoning"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "glm-5.2",
+    "provider": "zhipu-ai",
+    "name": "{\"en-US\":\"GLM-5.2\",\"zh-CN\":\"GLM-5.2\"}",
+    "description": "{\"en-US\":\"GLM-5.2 is the latest flagship model from Zhipu AI, designed for long-horizon tasks with support for an ultra-long 1M context window. It features powerful logical reasoning, long-text comprehension, and code generation capabilities, balancing performance with inference efficiency. It excels across multi-task benchmarks and is well-suited for intelligent interaction, enterprise applications, and development assistance scenarios.\",\"zh-CN\":\"GLM-5.2是智谱AI推出的面向长程任务（Long Horizon Task）设计的最新旗舰模型，支持1M超长上下文。拥有强大逻辑推理、长文本理解与代码生成能力、兼顾性能与推理效率；在多任务基准中表现优异，适用于智能交互、企业应用、开发辅助等场景。\"}"
+  },
+  {
+    "capabilities": ["TG", "Reasoning", "VU"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "qwen4-35b-a3b",
+    "provider": "qwen",
+    "name": "{\"en-US\":\"Qwen4-35B-A3B\",\"zh-CN\":\"Qwen4-35B-A3B\"}",
+    "description": "{\"en-US\":\"Qwen4-35B-A3B is the open-source version from the latest flagship series of the Qwen (Tongyi Qianwen) family, released in December 2026. It utilizes a sparse Mixture-of-Experts (MoE) architecture with a total of 35 billion parameters—of which approximately 3 billion are activated per step—and supports a context window of 1 million tokens.\",\"zh-CN\":\"Qwen4-35B-A3B 是通义千问最新旗舰系列的开源版本，2026 年 12 月发布。采用稀疏 MoE 架构，总参数 350 亿，每步激活约 30亿，支持 100 万 Token 上下文。\"}",
+    "isNew": true
+  },
+  {
+    "capabilities": ["TG", "VU"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "decision-model",
+    "provider": "qwen-domain-model",
+    "name": "{\"en-US\":\"Decision Model\",\"zh-CN\":\"决策模型\"}",
+    "description": "{\"en-US\":\"A structured decision model for high-frequency business decisions. It performs classification, yes-or-no decisions, and scoring in parallel based on text, images, or business context, returning probability distributions and confidence scores. It is suitable for scenarios such as ticket routing, content moderation, agent routing, and result validation.\",\"zh-CN\":\"面向高频业务判断的结构化决策模型，可根据文本、图片或业务状态并行完成分类、是非判断与评分，并返回概率分布和置信度，适用于工单分流、内容审核、智能体路由与结果校验等场景。\"}",
+    "isNew": true
+  },
+  {
+    "capabilities": ["VG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "happyhorse-1.1-r2v",
+    "provider": "happyhorse",
+    "name": "{\"en-US\":\"HappyHorse-1.1-R2V\",\"zh-CN\":\"HappyHorse-1.1-R2V\"}",
+    "description": "{\"en-US\":\"HappyHorse-1.1-R2V supports Reference-to-Video generation with significantly improved stability in subject, scene style, and visual consistency. With support for up to 9 reference images, it can more accurately understand and preserve creative intent, delivering stronger controllability and expressiveness across characters, scenes, styles, and cinematic motion.\",\"zh-CN\":\"HappyHorse-1.1-R2V 支持参考生视频，进一步提升主体、场景风格与画面一致性的稳定保持。模型最多支持9张参考图片输入，能够更精准理解并延续创作意图，在人物、场景、风格和镜头表现上带来更强的可控性与表现力。\"}"
+  },
+  {
+    "capabilities": ["VG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "happyhorse-1.1-t2v",
+    "provider": "happyhorse",
+    "name": "{\"en-US\":\"HappyHorse-1.1-T2V\",\"zh-CN\":\"HappyHorse-1.1-T2V\"}",
+    "description": "{\"en-US\":\"HappyHorse-1.1-T2V supports Text-to-Video generation with improved semantic understanding, cinematic shot control, and dynamic motion rendering. It more accurately captures creative intent, producing high-quality videos with smoother motion, richer details, stronger visual consistency, and more natural character actions, scene atmosphere, and physical dynamics.\",\"zh-CN\":\"HappyHorse-1.1-T2V 支持文生视频，进一步提升文本语义理解、镜头调度与动态生成表现。模型能够更精准地还原创作意图，在人物动作、场景氛围、视觉美感和物理运动上生成更流畅自然、细节丰富且一致性更高的高质量视频。\"}"
+  },
+  {
+    "capabilities": ["VG"],
+    "editions": ["PERSONAL", "TEAM"],
+    "modelId": "happyhorse-1.1-i2v",
+    "provider": "happyhorse",
+    "name": "{\"en-US\":\"HappyHorse-1.1-I2V\",\"zh-CN\":\"HappyHorse-1.1-I2V\"}",
+    "description": "{\"en-US\":\"HappyHorse-1.1-I2V supports Image-to-Video generation with improved visual quality, dynamic performance, and cross-clip consistency. It more accurately understands the input image and preserves creative intent, delivering significant improvements in skin texture realism, character ID consistency across clips, motion smoothness, text rendering stability, and audio-visual synchronization, producing high-quality videos with greater realism, richer details, and stronger overall consistency.\",\"zh-CN\":\"HappyHorse-1.1-I2V支持图生视频，进一步提升画面质感、动态表现与跨片段一致性。模型能够更精准地理解输入图像并延续创作意图，在人物皮肤质感、ID跨片段保持、动作流畅度、文字渲染稳定性以及音画同步上带来显著改善，输出更真实自然、细节丰富且一致性更高的高质量视频。\"}"
+  }
+]

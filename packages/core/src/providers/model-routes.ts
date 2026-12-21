@@ -127,15 +127,18 @@ export function familyRoutes(
       : undefined;
     const familyCatalog =
       !consistent ||
-      !protocolFamilyDescriptors[protocolFamily].catalogPath ||
-      policy?.discovery?.skipCatalogFamilies?.includes(protocolFamily) ||
       route.familyPolicy?.catalog === "none" ||
       policy?.discovery?.kind === "manual-only" ||
       policy?.catalogMode === "none"
         ? "none"
-        : policy?.catalogMode === "vendor"
+        : policy?.discovery?.kind === "static"
           ? "vendor"
-          : "native";
+          : !protocolFamilyDescriptors[protocolFamily].catalogPath ||
+              policy?.discovery?.skipCatalogFamilies?.includes(protocolFamily)
+            ? "none"
+            : policy?.catalogMode === "vendor"
+              ? "vendor"
+              : "native";
     return { ...route, protocolFamily, familyBindingRevision, familyCatalog };
   });
 }

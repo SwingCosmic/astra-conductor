@@ -536,20 +536,23 @@ export type CatalogDiscoveryMode =
   | "vendor-full"
   | "vendor-filtered"
   | "protocol-native"
+  | "static"
   | "manual-only";
 
-/** 目录数据来源：协议族目录、站点公共目录或站点 Key 目录。 */
+/** 目录数据来源：协议族目录、站点公共目录、站点 Key 目录或随包静态清单。 */
 export type ModelCatalogSourceKind =
   | ProtocolFamily
   | "site-catalog"
   | "openrouter-catalog"
-  | "openrouter-key";
+  | "openrouter-key"
+  | "static";
 
 export const modelCatalogSources = [
   ...protocolFamilies,
   "site-catalog",
   "openrouter-catalog",
   "openrouter-key",
+  "static",
 ] as const;
 
 /** 上游响应是否返回端点声明；未返回时全部模型记为「未返回端点声明」。 */

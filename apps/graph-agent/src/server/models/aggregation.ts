@@ -32,6 +32,7 @@ import { resolveCatalogModelType } from "./type-evidence.js";
 import { priceKey } from "./resolution.js";
 
 const priority: Partial<Record<ModelCatalogSourceKind, number>> = {
+  static: 0,
   gemini: 1,
   anthropic: 2,
   openai: 3,
@@ -334,7 +335,7 @@ export function mergeAccountCatalog(
   const models: StoredCatalogModel[] = [];
   for (const [modelId, obs] of obsByModel) {
     const hasMember = Object.keys(obs).some(
-      k => registry.catalogMetadata(k)?.authoritativeMembership,
+      k => k === "static" || registry.catalogMetadata(k)?.authoritativeMembership,
     );
     if (!hasMember) continue;
     models.push(compileStoredModel(modelId, obs, extrasByModel.get(modelId)));
@@ -356,10 +357,25 @@ export function filterCatalogByActiveBindings(
   const validSources: Partial<Record<ModelCatalogSourceKind, StoredCatalogSource>> = {};
   const droppedSources = new Set<ModelCatalogSourceKind>();
 
+  const staticBindingRevision = [...new Set(activeFamilyBindings.values())]
+    .sort()
+    .join(":");
+
   for (const [src, info] of Object.entries(catalog.sources) as [
     ModelCatalogSourceKind,
     StoredCatalogSource,
   ][]) {
+    if (src === "static") {
+      if (
+        !staticBindingRevision ||
+        (info.bindingRevision && info.bindingRevision !== staticBindingRevision)
+      ) {
+        droppedSources.add(src);
+      } else {
+        validSources[src] = info;
+      }
+      continue;
+    }
     const meta = registry.catalogMetadata(src);
     if (meta?.scope === "provider-site") {
       if (
@@ -382,7 +398,7 @@ export function filterCatalogByActiveBindings(
   // Legacy public-only snapshots predate account-level permission checks.
   if (
     !Object.keys(validSources).some(
-      src => registry.catalogMetadata(src)?.authoritativeMembership,
+      src => src === "static" || registry.catalogMetadata(src)?.authoritativeMembership,
     )
   )
     return undefined;
@@ -390,7 +406,7 @@ export function filterCatalogByActiveBindings(
     !droppedSources.size &&
     catalog.models.every(model =>
       Object.keys(model.observedBy).some(
-        k => registry.catalogMetadata(k)?.authoritativeMembership,
+        k => k === "static" || registry.catalogMetadata(k)?.authoritativeMembership,
       ),
     )
   )
@@ -405,7 +421,7 @@ export function filterCatalogByActiveBindings(
       if (validSources[src]) keptObs[src] = obs;
     }
     const hasMember = Object.keys(keptObs).some(
-      k => registry.catalogMetadata(k)?.authoritativeMembership,
+      k => k === "static" || registry.catalogMetadata(k)?.authoritativeMembership,
     );
     if (!hasMember) continue;
     models.push(compileStoredModel(model.modelId, keptObs, model.sourceExtras));

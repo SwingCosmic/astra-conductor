@@ -14,6 +14,7 @@ import {
   type ModelPrice,
   type ModelRequestRule,
   type ModelRoute,
+  type ModelRouteInput,
   type OfferingRouteConfig,
   type ProviderOperation,
   type RateCard,
@@ -232,10 +233,19 @@ export interface UsageTransformContext {
 }
 
 export interface CatalogDiscoverySpec {
-  readonly kind: "publisher" | "relay" | "manual-only";
+  readonly kind: "publisher" | "relay" | "static" | "manual-only";
   readonly publicCatalog?: CatalogProtocolId;
   readonly siteKeyCatalog?: CatalogProtocolId;
   readonly skipCatalogFamilies?: readonly ProtocolFamily[];
+  /** Static bundled candidate models when kind === "static". */
+  readonly staticModels?: readonly DiscoveredModel[];
+}
+
+export interface ConnectionRoutesValidationContext {
+  readonly routes: readonly ModelRouteInput[];
+  readonly previousRoutes?: readonly ModelRoute[];
+  readonly apiKeyChanged: boolean;
+  readonly mode: "create" | "edit";
 }
 
 /**
@@ -282,6 +292,11 @@ export interface ProviderOfferingModelPolicy {
 
   /** 5. Response usage enrichment */
   transformUsage?: PolicyTransform<ModelChatUsage, UsageTransformContext>;
+
+  /** 6. Optional connection route validation (presets, region/host consistency, key rotation). */
+  validateConnectionRoutes?: (context: ConnectionRoutesValidationContext) => void;
+  /** Optional active-route capability guard before discovery, plan compile, or outbound execution. */
+  validateActiveRoute?: (route: ModelRoute) => void;
 }
 
 export const PROVIDER_CONTRIBUTION_EXTRAS = Symbol("ProviderContributionExtras");
@@ -294,7 +309,11 @@ export function validateOfferingRouteConfig(
   offeringId: string,
   routeConfig: OfferingRouteConfig,
 ): void {
-  if (routeConfig.mode !== "fixed" && routeConfig.mode !== "editable") {
+  if (
+    routeConfig.mode !== "fixed" &&
+    routeConfig.mode !== "editable" &&
+    routeConfig.mode !== "preset-only"
+  ) {
     throw new Error(`Offering ${offeringId} declares invalid routeConfig mode`);
   }
   if (!routeConfig.allowedProtocols.length) {
@@ -338,6 +357,109 @@ export function validateOfferingRouteConfig(
         : {}),
     })),
   );
+
+  if (routeConfig.allowKeyReuseAcrossPresets && routeConfig.mode !== "preset-only") {
+    throw new Error(
+      `Offering ${offeringId} may only declare allowKeyReuseAcrossPresets on preset-only mode`,
+    );
+  }
+
+  if (routeConfig.mode === "preset-only" && !routeConfig.routePresets?.length) {
+    throw new Error(
+      `Offering ${offeringId} declares preset-only mode without routePresets`,
+    );
+  }
+
+  if (routeConfig.routePresets !== undefined) {
+    const seenPresetKeys = new Set<string>();
+    const bareHostPattern =
+      /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+    for (const preset of routeConfig.routePresets) {
+      if (!preset.key.trim()) {
+        throw new Error(`Offering ${offeringId} declares routePreset with empty key`);
+      }
+      if (seenPresetKeys.has(preset.key)) {
+        throw new Error(
+          `Offering ${offeringId} declares duplicate routePreset key: ${preset.key}`,
+        );
+      }
+      seenPresetKeys.add(preset.key);
+      if (
+        !preset.label.trim() ||
+        !preset.group.trim() ||
+        !preset.groupLabel.trim() ||
+        !preset.region.trim() ||
+        !preset.regionLabel.trim()
+      ) {
+        throw new Error(
+          `Offering ${offeringId} routePreset ${preset.key} has empty label, group, or region`,
+        );
+      }
+      if (!preset.defaultHost && !preset.workspaceHostSuffix) {
+        throw new Error(
+          `Offering ${offeringId} routePreset ${preset.key} must declare defaultHost or workspaceHostSuffix`,
+        );
+      }
+      if (preset.defaultHost && !bareHostPattern.test(preset.defaultHost.toLowerCase())) {
+        throw new Error(
+          `Offering ${offeringId} routePreset ${preset.key} has invalid defaultHost: ${preset.defaultHost}`,
+        );
+      }
+      if (
+        preset.workspaceHostSuffix &&
+        !bareHostPattern.test(preset.workspaceHostSuffix.toLowerCase())
+      ) {
+        throw new Error(
+          `Offering ${offeringId} routePreset ${preset.key} has invalid workspaceHostSuffix: ${preset.workspaceHostSuffix}`,
+        );
+      }
+      if (routeConfig.mode === "preset-only" && !preset.defaultHost) {
+        throw new Error(
+          `Offering ${offeringId} preset-only routePreset ${preset.key} must declare defaultHost`,
+        );
+      }
+      if (!preset.routes.length) {
+        throw new Error(
+          `Offering ${offeringId} routePreset ${preset.key} declares empty routes`,
+        );
+      }
+      const seenPresetProtocols = new Set<EndpointProtocol>();
+      const syntheticHost =
+        preset.defaultHost ?? `workspace.${preset.workspaceHostSuffix}`;
+      const familyCheckRoutes: ModelRouteInput[] = [];
+      for (const route of preset.routes) {
+        if (!allowed.has(route.protocol)) {
+          throw new Error(
+            `Offering ${offeringId} routePreset ${preset.key} protocol ${route.protocol} is not in allowedProtocols`,
+          );
+        }
+        if (seenPresetProtocols.has(route.protocol)) {
+          throw new Error(
+            `Offering ${offeringId} routePreset ${preset.key} declares duplicate protocol: ${route.protocol}`,
+          );
+        }
+        seenPresetProtocols.add(route.protocol);
+        if (!route.basePath.startsWith("/")) {
+          throw new Error(
+            `Offering ${offeringId} routePreset ${preset.key} protocol ${route.protocol} has invalid basePath: ${route.basePath}`,
+          );
+        }
+        const resolvedUrl = route.baseUrl ?? `https://${syntheticHost}${route.basePath}`;
+        parseHttpBaseUrl(
+          resolvedUrl,
+          `routeConfig.routePresets.${preset.key}.${route.protocol}.baseUrl`,
+        );
+        familyCheckRoutes.push({
+          protocol: route.protocol,
+          baseUrl: resolvedUrl,
+          ...(route.protocolVersion !== undefined
+            ? { protocolVersion: route.protocolVersion }
+            : {}),
+        });
+      }
+      assertFamilyRoots(familyCheckRoutes);
+    }
+  }
 }
 
 /** Step 1: Build base RequestPlan and apply thinking gate. */
