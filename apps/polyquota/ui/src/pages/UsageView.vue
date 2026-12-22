@@ -66,7 +66,7 @@ const sortOptions: RichSelectOption[] = [
 ];
 
 const providerOptions = computed(() =>
-  providerFilterOptions(props.accounts, props.providers),
+  providerFilterOptions(props.accounts, props.providers, filter.value.status),
 );
 const selectedOfferings = computed(() => activeOfferings(filter.value, props.accounts));
 const providerTags = computed<TagOption[]>(() => [
@@ -83,7 +83,11 @@ const visible = computed(() =>
 const filtered = computed(() => isFilterActive(filter.value, props.accounts));
 
 function setStatus(status: string): void {
-  filter.value = { ...filter.value, status: status as UsageStatusFilter };
+  const nextFilter = { ...filter.value, status: status as UsageStatusFilter };
+  filter.value = {
+    ...nextFilter,
+    offerings: activeOfferings(nextFilter, props.accounts),
+  };
 }
 
 function setSort(sort: string): void {
@@ -174,6 +178,7 @@ function clearFilters(): void {
           </div>
         </div>
         <TagToggleGroup
+          v-if="providerOptions.length"
           class="usage-provider-filter"
           :values="providerTagValues"
           :options="providerTags"

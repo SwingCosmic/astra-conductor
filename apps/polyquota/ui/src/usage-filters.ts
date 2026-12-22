@@ -24,7 +24,16 @@ export const ALERT_THRESHOLD = 20;
 export const ATTENTION_THRESHOLD = 50;
 
 export function defaultUsageFilter(): UsageFilterState {
-  return { status: "all", offerings: [], sort: "default" };
+  return { status: "enabled", offerings: [], sort: "default" };
+}
+
+export function accountsByStatus(
+  accounts: readonly PublicAccount[],
+  status: UsageStatusFilter,
+): PublicAccount[] {
+  if (status === "all") return [...accounts];
+  const expected = status === "enabled";
+  return accounts.filter(account => account.enabled === expected);
 }
 
 export function statusCounts(accounts: readonly PublicAccount[]) {
@@ -32,13 +41,14 @@ export function statusCounts(accounts: readonly PublicAccount[]) {
   return { all: accounts.length, enabled, disabled: accounts.length - enabled };
 }
 
-/** 按 offering 聚合已接入的供应商，顺序跟随账号首次出现的顺序。 */
+/** 按 offering 聚合当前启用状态范围内的供应商，顺序跟随账号首次出现的顺序。 */
 export function providerFilterOptions(
   accounts: readonly PublicAccount[],
   providers?: readonly PublicProviderDescriptor[],
+  status: UsageStatusFilter = "all",
 ): ProviderFilterOption[] {
   const options = new Map<string, ProviderFilterOption>();
-  for (const account of accounts) {
+  for (const account of accountsByStatus(accounts, status)) {
     const existing = options.get(account.offeringId);
     if (existing) {
       existing.count += 1;
@@ -55,12 +65,14 @@ export function providerFilterOptions(
   return [...options.values()];
 }
 
-/** 丢弃已不存在的供应商选择（账号被删除后不应留下无法取消的隐形条件）。 */
+/** 丢弃当前启用状态范围内不存在的供应商选择，避免残留无法取消的隐形条件。 */
 export function activeOfferings(
   filter: UsageFilterState,
   accounts: readonly PublicAccount[],
 ): string[] {
-  const known = new Set(accounts.map(account => account.offeringId));
+  const known = new Set(
+    accountsByStatus(accounts, filter.status).map(account => account.offeringId),
+  );
   return filter.offerings.filter(offering => known.has(offering));
 }
 
@@ -81,12 +93,12 @@ export function visibleAccounts(
   filter: UsageFilterState,
   providers?: readonly PublicProviderDescriptor[],
 ): PublicAccount[] {
+  const statusScoped = accountsByStatus(accounts, filter.status);
   const offerings = new Set(activeOfferings(filter, accounts));
-  const list = accounts.filter(
-    account =>
-      (filter.status === "all" || account.enabled === (filter.status === "enabled")) &&
-      (offerings.size === 0 || offerings.has(account.offeringId)),
-  );
+  const list =
+    offerings.size === 0
+      ? statusScoped
+      : statusScoped.filter(account => offerings.has(account.offeringId));
   if (filter.sort === "remaining") {
     // 停用账号的读数不再更新，排在启用账号之后；无读数的排在各自分段末尾。
     return list.sort(

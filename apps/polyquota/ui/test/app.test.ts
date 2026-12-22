@@ -1349,7 +1349,7 @@ describe("desktop account UI", () => {
         .findAll(".quota-card")
         .map(card => `${card.get("h2").text()}|${card.get(".switch-label").text()}`);
 
-    it("summarizes accounts and filters by enabled state", async () => {
+    it("summarizes accounts and defaults to enabled filter", async () => {
       const wrapper = mountView();
       const labels = wrapper.findAll(".usage-stat dt").map(item => item.text());
       const stats = wrapper.findAll(".usage-stat dd").map(item => item.text());
@@ -1362,27 +1362,39 @@ describe("desktop account UI", () => {
         "已启用 3",
         "已停用 1",
       ]);
+      // 启动时默认选中“已启用”，只展示启用账号。
+      expect(segments[1]!.attributes("aria-checked")).toBe("true");
+      expect(cardIds(wrapper)).toEqual([
+        "OpenAI Codex|已启用",
+        "Grok Build|已启用",
+        "Antigravity|已启用",
+      ]);
+      expect(wrapper.get(".usage-result-count").text()).toContain("显示 3 / 4 个账号");
 
       await segments[2]!.trigger("click");
       expect(cardIds(wrapper)).toEqual(["OpenAI Codex|已停用"]);
       expect(wrapper.get(".usage-result-count").text()).toContain("显示 1 / 4 个账号");
 
-      await segments[1]!.trigger("click");
-      expect(wrapper.findAll(".quota-card")).toHaveLength(3);
+      await segments[0]!.trigger("click");
+      expect(wrapper.findAll(".quota-card")).toHaveLength(4);
+      expect(wrapper.find(".usage-result-count").exists()).toBe(false);
     });
 
-    it("filters by connected provider tags and clears back to all", async () => {
+    it("scopes provider tags and counts to the active enabled-status filter", async () => {
       const wrapper = mountView();
+      const segments = () => wrapper.findAll(".usage-status-filter [role='radio']");
       const chips = () => wrapper.findAll(".usage-provider-filter button");
-      // 只列出已接入的供应商（按 offering 聚合并计数），首项为“全部供应商”。
+
+      // 默认“已启用”状态下，供应商标签与计数仅统计已启用账号（OpenAI Codex 为 1 而非 2）。
       expect(chips().map(chip => chip.text())).toEqual([
         "全部供应商",
-        "OpenAI Codex2",
+        "OpenAI Codex1",
         "Grok Build1",
         "Antigravity1",
       ]);
       expect(chips()[0]!.attributes("aria-pressed")).toBe("true");
 
+      // 选中 Grok Build + Antigravity 后，卡片数与标签计数一致。
       await chips()[2]!.trigger("click");
       expect(cardIds(wrapper)).toEqual(["Grok Build|已启用"]);
       await chips()[3]!.trigger("click");
@@ -1392,12 +1404,47 @@ describe("desktop account UI", () => {
       ]);
       expect(chips()[0]!.attributes("aria-pressed")).toBe("false");
 
-      // 组合条件无结果时给出空态与清除入口。
+      // 切换到“已停用”后，供应商标签同步收敛为停用账号所属供应商，并丢弃不在当前状态内的旧选择。
+      await segments()[2]!.trigger("click");
+      expect(chips().map(chip => chip.text())).toEqual(["全部供应商", "OpenAI Codex1"]);
+      expect(chips()[0]!.attributes("aria-pressed")).toBe("true");
+      expect(cardIds(wrapper)).toEqual(["OpenAI Codex|已停用"]);
+
+      // 若已选供应商在目标状态下仍有账号，切换状态后保留该选择并更新计数。
+      await chips()[1]!.trigger("click");
+      expect(chips()[1]!.attributes("aria-pressed")).toBe("true");
+      await segments()[0]!.trigger("click");
+      expect(chips().map(chip => chip.text())).toEqual([
+        "全部供应商",
+        "OpenAI Codex2",
+        "Grok Build1",
+        "Antigravity1",
+      ]);
+      expect(chips()[1]!.attributes("aria-pressed")).toBe("true");
+      expect(cardIds(wrapper)).toEqual(["OpenAI Codex|已启用", "OpenAI Codex|已停用"]);
+
+      // 清除筛选后回到“全部”与“全部供应商”。
+      await wrapper.get(".usage-result-count button").trigger("click");
+      expect(wrapper.findAll(".quota-card")).toHaveLength(4);
+      expect(wrapper.find(".usage-result-count").exists()).toBe(false);
+    });
+
+    it("shows empty state and hides provider tags when no accounts match status", async () => {
+      const enabledOnly = accounts.filter(item => item.enabled);
+      const wrapper = mount(UsageView, {
+        props: {
+          accounts: enabledOnly,
+          usage,
+          busy: false,
+          providers: providerCatalogFixture,
+        },
+      });
       await wrapper.findAll(".usage-status-filter [role='radio']")[2]!.trigger("click");
+      expect(wrapper.find(".usage-provider-filter").exists()).toBe(false);
       expect(wrapper.find(".quota-grid").exists()).toBe(false);
       expect(wrapper.get(".usage-filter-empty").text()).toContain("没有符合条件的账号");
       await wrapper.get(".usage-filter-empty button").trigger("click");
-      expect(wrapper.findAll(".quota-card")).toHaveLength(4);
+      expect(wrapper.findAll(".quota-card")).toHaveLength(3);
       expect(wrapper.find(".usage-result-count").exists()).toBe(false);
     });
 
@@ -1447,6 +1494,7 @@ describe("desktop account UI", () => {
     };
     const sorted = visibleAccounts(accounts, usage, {
       ...defaultUsageFilter(),
+      status: "all",
       sort: "remaining",
     });
     expect(sorted.map(item => item.id)).toEqual(["d", "e", "a", "c", "b", "f"]);
