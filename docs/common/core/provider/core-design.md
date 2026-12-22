@@ -7,7 +7,7 @@
 | 代码落点 | 当前实现与后续边界 |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `providers/types.ts`、`catalog.ts`、`registry.ts` | 校验账号、用量 facet 及接入点模型策略；接入点可显式声明订阅用量资格，账号的协议与地址由路由解析器确定。 |
-| `providers/<providerId>/descriptor.ts`、`bundle.ts`、`contributions.ts` | 登记各内置供应商与十五个接入点，源码目录与 `providerId` 一一对应。固定路由和账号自定义路由均按可执行能力装配。 |
+| `providers/<providerId>/descriptor.ts`、`bundle.ts`、`contributions.ts` | 登记各内置供应商与接入点，源码目录与 `providerId` 一一对应。固定路由和账号自定义路由均按可执行能力装配。 |
 | `providers/identity-migration.ts`、`startup/` | 规范供应商标识、业务库整库版本与凭据数据级版本、启动门控、备份回滚及 broker 不可写时的拒绝升级（第 12 节）。 |
 | `credential-service.ts`、`credential-vault.ts`、`shared-credential-service.ts` | 在同一个活动凭据后端提供新连接记录的读取与编辑，保留已有 adapter 使用的 `load/saveAccount/refresh`。私有密文和共享 payload 的格式分派收在这里                                                                                 |
 | `services/contracts.ts`、`ports.ts` | 复用 HTTP 与存储端口。GraphAgent 模型服务使用活动业务存储保存账号目录、字段覆盖和测试选择。[模型服务](../../../../apps/graph-agent/src/server/models/service.ts) |
@@ -70,7 +70,7 @@ interface ProviderPlanDescriptor {
 }
 ```
 
-上表为目标形状。当前目录为[总体设计 §2](./design.md#内置供应商与接入点)所列的十家内置供应商；能力按实际实现声明，协议路由在 `providers/model-routes.ts` 中解析。`plans` 已随账号持久化 `offeringId` 迁至接入点级（`zai` 两个接入点各持一份相同目录，允许独立演进），offering 不再有 `region` 字段。`providers/catalog.ts` 聚合为唯一目录端点并构造期校验：provider id 格式（slug）与重复、offering 归属与 id 格式、offering 内认证方式 id 格式与重复、供应商与接入点的 iconKey 及 sourcePathHint 合法性、capability 取值、接入点内 plan 的 id/multiplier/match 合法性（2026-10 结构侧批次：供应商/认证方式集合改为从注册 descriptors 收集导出，"未知 provider"检查转为结构性校验）。快照经 `PublicProviderDescriptor` 透出 provider/displayName/iconKey、offerings 全部展示字段（含 iconKey 与 sourcePathHint）与各接入点的 plans（仅 id/displayName——match 键是 core 内部数据层标识，不过 IPC，套餐展示标签由主进程解析固化进 `PublicUsage.planLabel` 下发）；倍率与 `source` 属于运行期评分事实，不进公开目录。
+上表为目标形状。当前目录为[总体设计 §2](./design.md#内置供应商与接入点)所列的十二家内置供应商；能力按实际实现声明，协议路由在 `providers/model-routes.ts` 中解析。`plans` 已随账号持久化 `offeringId` 迁至接入点级（`zai` 两个接入点各持一份相同目录，允许独立演进），offering 不再有 `region` 字段。`providers/catalog.ts` 聚合为唯一目录端点并构造期校验：provider id 格式（slug）与重复、offering 归属与 id 格式、offering 内认证方式 id 格式与重复、供应商与接入点的 iconKey 及 sourcePathHint 合法性、capability 取值、接入点内 plan 的 id/multiplier/match 合法性（2026-10 结构侧批次：供应商/认证方式集合改为从注册 descriptors 收集导出，"未知 provider"检查转为结构性校验）。快照经 `PublicProviderDescriptor` 透出 provider/displayName/iconKey、offerings 全部展示字段（含 iconKey 与 sourcePathHint）与各接入点的 plans（仅 id/displayName——match 键是 core 内部数据层标识，不过 IPC，套餐展示标签由主进程解析固化进 `PublicUsage.planLabel` 下发）；倍率与 `source` 属于运行期评分事实，不进公开目录。
 
 `displayName` 与 `description` 是 core 持有的标准表述（语言中立或与产品 UI 语言一致，一份即可）；UI 按 `iconKey` 映射图标资产，不保存名称副本，不得改变能力或可执行状态，也不得再保存一份供应商事实副本（本地化现阶段不做，归属边界见 §2.5）。
 
@@ -126,7 +126,7 @@ type AuthFlowStart =
       interaction: "browser-callback" | "device-code";
       finish(): Promise<Account>;
       cancel(): void;
-      // 仅 device-code 携带：
+      // 仅 device-code 携带；验证链接自带授权信息时没有用户码（如千问 Token Plan 订阅）：
       userCode?: string;
       verificationUri?: string;
     };
@@ -361,7 +361,7 @@ const refreshCoordinator = new RefreshCoordinator(storage, credentialService, pr
 
 同一个 `providerRegistry` 同时交给认证、刷新、模型目录、推理准备、公共快照和诊断服务。不得为每个子系统重新构造供应商表。
 
-当前落地形态：十家内置供应商的适配器、provisioner、认证流、用量协议与模型策略全部位于 core `providers/<providerId>/`，目录名等于 `providerId`。各供应商的组合细节收在 `providers/<providerId>/bundle.ts` 组合工厂并由 `createProviderContributions(services)` 聚合；产品服务端组合根只创建宿主端口（http/browser/callbackServer/storage/vault）并构造唯一 `ProviderRegistry`，无任何按供应商命名的构造与映射。多接入点供应商在目录内拆分：`openai/` 承载 Codex 订阅与 OpenAI API，`google/` 承载 Antigravity 与 Gemini API，`moonshot/` 承载 Kimi Code 两个订阅接入点与 Kimi API，`zai/` 承载 BigModel 与 Z.ai。`RefreshCoordinator` 与 `AuthCoordinator` 均从注册表取得对应 facet，重复 provider 或 facet 与能力声明不符在注册表构造期即失败。
+当前落地形态：十二家内置供应商的适配器、provisioner、认证流、用量协议与模型策略全部位于 core `providers/<providerId>/`，目录名等于 `providerId`。各供应商的组合细节收在 `providers/<providerId>/bundle.ts` 组合工厂并由 `createProviderContributions(services)` 聚合；产品服务端组合根只创建宿主端口（http/browser/callbackServer/storage/vault）并构造唯一 `ProviderRegistry`，无任何按供应商命名的构造与映射。多接入点供应商在目录内拆分：`openai/` 承载 Codex 订阅与 OpenAI API，`google/` 承载 Antigravity 与 Gemini API，`moonshot/` 承载 Kimi Code 两个订阅接入点与 Kimi API，`zai/` 承载 BigModel 与 Z.ai，`alibaba/` 承载三个 Key 连接接入点与 Token Plan 订阅接入点。`RefreshCoordinator` 与 `AuthCoordinator` 均从注册表取得对应 facet，重复 provider 或 facet 与能力声明不符在注册表构造期即失败。
 
 | 目录 | 接入点与实现文件 |
 | --- | --- |
@@ -375,6 +375,8 @@ const refreshCoordinator = new RefreshCoordinator(storage, credentialService, pr
 | `providers/github/` | `github-copilot`（`CopilotAdapter`、认证流） |
 | `providers/opencode/` | `opencode-go`（`OpencodeGoAdapter`、认证流） |
 | `providers/compatible-api-key/` | 历史兼容模板，仅 descriptor 与通用策略 |
+| `providers/openrouter/` | `openrouter-api-key`（`index.ts` 同时持有 descriptor 与 `openRouterModelPolicy`，没有适配器） |
+| `providers/alibaba/` | `aliyun-api-key`、`aliyun-token-plan`、`aliyun-coding-plan`（仅模型策略，地域与主机由 `regions.json` 驱动）与 `aliyun-token-plan-subscription`（`AliyunTokenPlanAdapter`、认证流、`qianwen-device-flow.ts`、`qianwen-management-api.ts`、`token-plan-status.ts`） |
 
 [贡献清单](../../../../packages/core/src/providers/contributions.ts) · [注册表](../../../../packages/core/src/providers/registry.ts)
 
@@ -477,15 +479,15 @@ Kimi 贡献（2026-12-02 接入）归属 `providerId: "moonshot"`（供应商标
 合并时按 `offeringId` 收口了原先按 `providerId` 索引的内部耦合，新增订阅接入点时沿用同样的约束：
 
 1. **能力与注册不变量**：`googleDescriptor` 声明账号、用量、模型目录与推理。`AuthCoordinator` 的构造对账跳过声明了 `connectionKind` 的 `gemini-api-key`，只核对 `antigravity` 的浏览器 OAuth。`google` 为 `antigravity` 注册只含 `offeringId` 的占位策略 `antigravityModelPolicy`，满足注册表“声明模型能力的供应商须覆盖每个接入点”的校验；`gemini-api-key` 声明 `supportsSubscriptionUsage: false`，自动排除出 PolyQuota 订阅监控。
-2. **凭据刷新提前量按 `offeringId` 索引**（[credential-reuse-policy.ts](../../../../packages/core/src/providers/credential-reuse-policy.ts)）：策略表以 `offeringId` 为键并显式指定传给 vendored `getRefreshLeadMs` 的上游键名（`antigravity`、`codex`、`claude-code` → `claude`、`grok-build`、`kimi-code-cn` / `kimi-code-global` → `kimi-coding`），供应商标识调整不影响刷新窗口。
-3. **共享凭据订阅声明按 `offeringId` 索引**（[shared-credential-service.ts](../../../../packages/core/src/shared-credential-service.ts)）：`subscriptionClaims` 以 `offeringId` 为键，同一供应商下不同接入点的字段白名单互相隔离。
+2. **凭据刷新提前量按 `offeringId` 索引**（[credential-reuse-policy.ts](../../../../packages/core/src/providers/credential-reuse-policy.ts)）：策略表以 `offeringId` 为键并显式指定传给 vendored `getRefreshLeadMs` 的上游键名（`antigravity`、`codex`、`claude-code` → `claude`、`grok-build`、`kimi-code-cn` / `kimi-code-global` → `kimi-coding`），供应商标识调整不影响刷新窗口。没有刷新协议的账号不提供 `refreshCredentials`，也不进策略表：`aliyun-token-plan-subscription` 的千问管理令牌没有刷新令牌，到期后重新授权（[百炼与千问设计第 6 节](./alibaba-qwen/design.md#61-通道与登录)）。
+3. **共享凭据订阅声明按 `offeringId` 索引**（[shared-credential-service.ts](../../../../packages/core/src/shared-credential-service.ts)）：`subscriptionClaims` 以 `offeringId` 为键，同一供应商下不同接入点的字段白名单互相隔离。`alibaba` 的三个 Key 连接接入点不声明条目（沿用默认空列表），订阅接入点 `aliyun-token-plan-subscription` 声明 `clientIdentity` 与 `deviceId`。
 4. **模型策略**：`geminiModelPolicy` 提供可编辑的按族路由，并为聊天型号补默认 `reasoningOutputMode`；Gemini 族目录按 `supportedGenerationMethods` 推导型号的操作（[目录发现](#模型目录与发现模式)）。
 
 [Google 组合工厂](../../../../packages/core/src/providers/google/bundle.ts) · [Google 声明](../../../../packages/core/src/providers/google/descriptor.ts) · [Google 模型策略](../../../../packages/core/src/providers/google/model-policy.ts)
 
 ### 4.9 供应商与模板策略清单
 
-[百炼与千问绑定](./alibaba-qwen/design.md)第一批已交付，由 `alibaba` 提供三条策略。Core 读取 `regions.json` 解析地域、地址、协议与目录来源。按量与 Token Plan 可切换百炼、千问地址，Token Plan 个人版与团队版共用接入点，Coding Plan 固定百炼主机。第一批无订阅用量能力；第二批 Token Plan 经 Device Flow 开启订阅查询后列入用量表。
+[百炼与千问绑定](./alibaba-qwen/design.md)第一批已交付：`alibaba` 的三个 Key 连接接入点各有一条策略，Core 读取 `regions.json` 解析地域、地址、协议与目录来源。按量与 Token Plan 可切换百炼、千问地址，Token Plan 个人版与团队版共用连接，Coding Plan 固定百炼主机；三者都不提供订阅用量。第二批为订阅接入点 `aliyun-token-plan-subscription` 增加一条占位策略（个人版已交付，团队版待实施）：它只有 Device Flow 登录与订阅用量，没有路由；订阅查询、快照映射与验证范围见[专项设计第 6 节](./alibaba-qwen/design.md#6-订阅信息查询第二批)。
 
 内置供应商的策略文件位于 `packages/core/src/providers/<providerId>/`，目录名即规范 `providerId`（见[总体设计 §2](./design.md#内置供应商与接入点)）。
 
@@ -504,6 +506,7 @@ Kimi 贡献（2026-12-02 接入）归属 `providerId: "moonshot"`（供应商标
 | Moonshot (`moonshot`) | `kimi-api-key` | [providers/moonshot/model-policy.ts](../../../../packages/core/src/providers/moonshot/model-policy.ts) | `routeConfig`（editable：Chat / Responses / Messages）、`transformModelFacts`、`transformChatAvailability`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders` | Moonshot 开放平台可编辑按族路由；K3 系列思考始终开启（拒绝关闭与非 `low / high / max` 强度）、完整推理输出；服务端固定采样参数（编译请求丢弃温度与 top P 并告警，原生代理请求体由 `forbiddenFields` 拒绝，Chat 另禁 `thinking`）；Messages 端点改用 Bearer 鉴权 |
 | OpenRouter (`openrouter`) | `openrouter-api-key` | [providers/openrouter/index.ts](../../../../packages/core/src/providers/openrouter/index.ts) | `routeConfig`、`discovery`、`requiresEndpointDeclaration` | 固定 Chat 与 Responses，以站点 Key 目录过滤公共目录，要求端点声明 |
 | 阿里云 / 千问 (`alibaba`) | `aliyun-api-key` / `aliyun-token-plan` / `aliyun-coding-plan` | [providers/alibaba/model-policy.ts](../../../../packages/core/src/providers/alibaba/model-policy.ts) | `routeConfig`（按量 `editable` + 预设、Token Plan `preset-only` + `allowKeyReuseAcrossPresets`、Coding Plan `fixed`）、`discovery`（按量 `publisher` 跳过 Anthropic、套餐 `static`）、`validateConnectionRoutes`、`validateActiveRoute`、`transformModelFacts`、`transformChatAvailability`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders` | 统一由 `regions.json` 驱动地域、主机与协议校验；Messages 改用 Bearer 鉴权；Coding Plan 拦截 Responses 与清单外模型；区分 `native-state` / `effort` 思考参数并限制 `auto` 型号的 `thinking_budget` 与 `tool_choice` |
+| 阿里云 / 千问 (`alibaba`) | `aliyun-token-plan-subscription` | [providers/alibaba/model-policy.ts](../../../../packages/core/src/providers/alibaba/model-policy.ts) | 无（仅 `offeringId` 的占位策略） | 订阅接入点只提供账号与订阅用量：没有路由，`resolveModelRoutes` 返回空，不参与目录与推理；个人版档位目录（Lite / Essential / Standard / Pro）挂在接入点上，供用量快照解析 `planKey` / `planLabel` |
 
 下表两类不绑定内置供应商：自定义模板按业务库保存的 `templateKind` 解析，历史兼容模板沿用通用策略。
 
@@ -593,12 +596,13 @@ GraphAgent 业务库使用产品 SQLite 短事务承载账号、供应商与模�
 
 ### 模型目录与发现模式
 
-模型目录发现与推理协议族解耦。`openai`、`anthropic`、`gemini` 三个协议族恰好拥有原生模型列表接口；其他协议族（如 `grok-video`、`cohere`、`jev`）无原生列表接口；部分供应商拥有独立于推理协议的平台目录接口。Core 通过四种显式发现模式调度拉取：
+模型目录发现与推理协议族解耦。`openai`、`anthropic`、`gemini` 三个协议族恰好拥有原生模型列表接口；其他协议族（如 `grok-video`、`cohere`、`jev`）无原生列表接口；部分供应商拥有独立于推理协议的平台目录接口。Core 通过以下发现模式调度目录读取。
 
 | 发现模式 (`CatalogDiscoveryMode`) | 拉取行为 | 适用对象 |
 | --- | --- | --- |
 | `vendor-full` | 按站点 Key 目录确定成员，公共目录提供元数据 | OpenRouter（[站点级目录](./protocol-design.md#5-目录协议与错误格式)） |
-| `vendor-filtered` | 调用各已配置协议族的 Key 列表接口确定当前 Key 可见范围，并以平台完整目录 `/api/pricing` 补齐能力、端点声明与分组报价 | New API 中转站模板 |
+| `vendor-filtered` | 协议族的 Key 列表决定模型范围，匿名站点目录补充同 ID 的模型信息 | New API 中转站模板、[千问 Token Plan](./alibaba-qwen/design.md#51-token-plan-站点目录与-key-范围) |
+| `static` | 读取随包清单并按协议过滤 | 百炼 Coding Plan |
 | `protocol-native` | 按已配置且具备列表能力的协议族并发拉取原生目录 | 内置供应商与通用兼容接口 |
 | `manual-only` | 不发远端列表请求，仅通过手工登记维护模型 | 仅配置无目录能力协议族的连接 |
 

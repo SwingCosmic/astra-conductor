@@ -29,12 +29,16 @@ import {
   validateNativeBody,
   validateOfferingRouteConfig,
   CatalogReaderPool,
+  CoreServices,
+  CredentialVault,
+  MemoryStorage,
   type Account,
   type CredentialEnvelope,
   type HttpPort,
 } from "../../src/internal.js";
 import type { ModelRoute, OfferingRouteConfig } from "@astra-conductor/contract/common";
 import { protocolRegistry } from "../../src/protocols/registry.js";
+import { httpServices } from "../service-helpers.js";
 
 function cloneRegions(): Record<string, unknown> {
   return JSON.parse(JSON.stringify(aliyunRegionsConfig)) as Record<string, unknown>;
@@ -78,6 +82,24 @@ function makeEnvelope(
     secrets: { apiKey },
     credentialBindingRevision: "default-rev-1",
   };
+}
+
+function qianwenPage(list: unknown[], pageNo = 1, total = list.length) {
+  return Response.json({
+    code: "200",
+    successResponse: true,
+    data: {
+      success: true,
+      DataV2: {
+        ret: ["SUCCESS::"],
+        data: {
+          code: "200",
+          success: true,
+          data: { list, pageNo, pageSize: 100, total },
+        },
+      },
+    },
+  });
 }
 
 describe("Alibaba / Qwen regions.json validator and dynamic projection", () => {
@@ -221,6 +243,7 @@ describe("Alibaba / Qwen regions.json validator and dynamic projection", () => {
       region: "ap-south-1",
       address: "qianwen",
       profile: "api",
+      hint: qianwenBeijing.hint,
       defaultHost: "ap-south-1.maas.qianwenaiapi.com",
     });
 
@@ -298,18 +321,23 @@ describe("Alibaba / Qwen regions.json validator and dynamic projection", () => {
     ).not.toThrow();
   });
 
-  it("projects public catalog without user workspace hosts and includes Token Plan hint", () => {
+  it("projects the region hint only for Qianwen pay-as-you-go addresses", () => {
     const pub = toPublicProviderDescriptor(alibabaDescriptor);
     const serialized = JSON.stringify(pub);
     expect(serialized).not.toContain("ws-");
     const tokenOffering = pub.offerings.find(o => o.id === "aliyun-token-plan");
     expect(tokenOffering?.routeConfig?.mode).toBe("preset-only");
     expect(tokenOffering?.routeConfig?.allowKeyReuseAcrossPresets).toBe(true);
-    const qianwenPreset = tokenOffering?.routeConfig?.routePresets?.find(
-      p => p.group === "qianwen",
-    );
-    expect(qianwenPreset?.hint).toBe("该地址支持订阅查询");
-    expect(qianwenPreset?.groupHint).toBe("该地址支持订阅查询");
+    for (const offering of pub.offerings) {
+      for (const preset of offering.routeConfig?.routePresets ?? []) {
+        const hint =
+          offering.id === "aliyun-api-key" && preset.group === "qianwen"
+            ? "可用的地域更广"
+            : undefined;
+        expect(preset.hint).toBe(hint);
+        expect(preset.groupHint).toBe(hint);
+      }
+    }
   });
 
   it("validates OfferingRouteConfig preset-only and allowKeyReuseAcrossPresets constraints", () => {
@@ -753,12 +781,153 @@ describe("Alibaba auth headers, protocol matrix, thinking params, and catalog di
     ).toThrow(/tool_choice/);
   });
 
-  it("uses OpenAI /models enriched with models.json for Token Plan, static catalog offline for Coding Plan, and OpenAI /models for pay-as-you-go", async () => {
+  it("shares anonymous pages across keys without sharing membership, even on stale fallback", async () => {
+    const readers = new CatalogReaderPool();
+    const site = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(qianwenPage([{ modelId: "personal", capabilities: ["TG"] }]))
+      .mockResolvedValueOnce(qianwenPage([{ modelId: "team", capabilities: ["IG"] }]))
+      .mockResolvedValueOnce(qianwenPage([{ modelId: "wrong-incomplete" }]))
+      .mockResolvedValue(new Response(null, { status: 503 }));
+    const http: HttpPort = {
+      async fetch(url, init) {
+        if (new URL(String(url)).hostname === "cs-data.qianwenai.com")
+          return site(url, init);
+        const key = new Headers(init?.headers).get("authorization");
+        if (key === "Bearer rejected-secret") return new Response(null, { status: 401 });
+        return Response.json({
+          data: [{ id: key === "Bearer first-secret" ? "personal" : "team" }],
+        });
+      },
+    };
+    const refresh = (key: string, pool = readers) => {
+      const owner = makeAccount("aliyun-token-plan", "account-" + key);
+      const envelope = makeEnvelope(owner, key);
+      const routes = resolveModelRoutes(
+        owner,
+        envelope,
+        undefined,
+        aliyunTokenPlanModelPolicy,
+      );
+      return discoverAccountCatalog(
+        http,
+        owner,
+        routes,
+        aliyunTokenPlanModelPolicy,
+        pool,
+        fn => fn(envelope),
+      );
+    };
+    const [first, second] = await Promise.all([
+      refresh("first-secret"),
+      refresh("second-secret"),
+    ]);
+    expect(site).toHaveBeenCalledTimes(2);
+    expect(first.batches[1]?.catalogRevision).toBe(second.batches[1]?.catalogRevision);
+    expect(first.batches.map(b => b.entries.map(e => e.modelId))).toEqual([
+      ["personal"],
+      ["personal"],
+    ]);
+    expect(second.batches.map(b => b.entries.map(e => e.modelId))).toEqual([
+      ["team"],
+      ["team"],
+    ]);
+    expect(second.batches[1]?.entries[0]?.displayName).toBe("team（仅团队版）");
+
+    const stale = await refresh("first-secret");
+    expect(stale.batches[1]).toMatchObject({
+      incomplete: true,
+      catalogRevision: first.batches[1]?.catalogRevision,
+      entries: [{ modelId: "personal" }],
+    });
+    const noCache = await refresh("second-secret", new CatalogReaderPool());
+    expect(noCache.batches).toMatchObject([
+      {
+        source: "openai",
+        incomplete: true,
+        entries: [{ modelId: "team", metadataUnavailable: true }],
+      },
+    ]);
+    const rejected = await refresh("rejected-secret");
+    expect(rejected.batches).toEqual([]);
+    expect(rejected.sourceErrors).toMatchObject({ openai: { code: "authentication" } });
+    expect(site).toHaveBeenCalledTimes(5);
+  });
+
+  it("loads all pages of both editions, rejects duplicate IDs within one edition and preserves complete data", async () => {
+    const reader = new CatalogReaderPool().get("qianwen-token-plan");
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({ modelId: "model-" + i }));
+    const fetch = vi
+      .fn<HttpPort["fetch"]>()
+      .mockResolvedValueOnce(qianwenPage(firstPage, 1, 101))
+      .mockResolvedValueOnce(qianwenPage([{ modelId: "last" }], 2, 101))
+      .mockResolvedValueOnce(qianwenPage([{ modelId: "last" }]))
+      .mockResolvedValueOnce(
+        qianwenPage([{ modelId: "duplicate" }, { modelId: "duplicate" }]),
+      )
+      .mockResolvedValueOnce(qianwenPage(firstPage, 1, 101))
+      .mockResolvedValueOnce(qianwenPage([{ modelId: "changed" }], 2, 102));
+    const result = await reader.read({ fetch }, null);
+    expect(result.models).toHaveLength(101);
+    expect(result.models.at(-1)).toMatchObject({ modelId: "last", edition: "BOTH" });
+    expect(
+      fetch.mock.calls.map(
+        ([, init]) =>
+          JSON.parse(new URLSearchParams(String(init?.body)).get("params")!).Data.input,
+      ),
+    ).toEqual([
+      { edition: "PERSONAL", pageNo: 1, pageSize: 100 },
+      { edition: "PERSONAL", pageNo: 2, pageSize: 100 },
+      { edition: "TEAM", pageNo: 1, pageSize: 100 },
+    ]);
+    await expect(
+      reader.read({ fetch }, null, undefined, { allowStale: false }),
+    ).rejects.toMatchObject({ code: "upstream" });
+    await expect(
+      reader.read({ fetch }, null, undefined, { allowStale: true }),
+    ).resolves.toMatchObject({ stale: true, revision: result.revision });
+  });
+
+  it("filters non-chat site models when discovering a single chat route", async () => {
+    const owner = makeAccount("aliyun-token-plan");
+    const envelope = makeEnvelope(owner);
+    const route = resolveModelRoutes(
+      owner,
+      envelope,
+      undefined,
+      aliyunTokenPlanModelPolicy,
+    ).find(r => r.protocol === "openai-chat")!;
+    const fetch = vi
+      .fn<HttpPort["fetch"]>()
+      .mockResolvedValueOnce(
+        Response.json({ data: [{ id: "chat" }, { id: "image" }, { id: "unlisted" }] }),
+      )
+      .mockResolvedValueOnce(
+        qianwenPage([
+          { modelId: "chat", capabilities: ["TG"] },
+          { modelId: "image", capabilities: ["IG"] },
+        ]),
+      )
+      .mockResolvedValueOnce(qianwenPage([{ modelId: "other", capabilities: ["TG"] }]));
+    const entries = await discoverRouteModels(
+      { fetch },
+      owner,
+      envelope,
+      route,
+      undefined,
+      undefined,
+      "route",
+      aliyunTokenPlanModelPolicy,
+    );
+    expect(entries.map(m => m.modelId)).toEqual(["chat", "unlisted"]);
+  });
+
+  it("filters the anonymous Token Plan catalog by Key and keeps Coding Plan and pay-as-you-go independent", async () => {
     const fetchSpy = vi.fn<HttpPort["fetch"]>();
     const http: HttpPort = { fetch: fetchSpy };
     const readers = new CatalogReaderPool();
 
-    // Token Plan: uses OpenAI /models (skips Anthropic 404) and enriches with models.json facts
+    // The OpenAI family supplies membership, the anonymous site supplies model facts.
     const tokenAccount = makeAccount("aliyun-token-plan");
     const tokenEnvelope = makeEnvelope(tokenAccount);
     const tokenRoutes = resolveModelRoutes(
@@ -782,7 +951,7 @@ describe("Alibaba auth headers, protocol matrix, thinking params, and catalog di
         undefined,
         aliyunTokenPlanModelPolicy,
       ),
-    ).toBe("protocol-native");
+    ).toBe("vendor-filtered");
 
     fetchSpy.mockResolvedValueOnce(
       new Response(
@@ -798,6 +967,22 @@ describe("Alibaba auth headers, protocol matrix, thinking params, and catalog di
         { status: 200, headers: { "content-type": "application/json" } },
       ),
     );
+    const common = {
+      modelId: "qwen4-max",
+      name: JSON.stringify({ "zh-CN": "千问旗舰" }),
+      capabilities: ["TG", "Reasoning"],
+    };
+    fetchSpy
+      .mockResolvedValueOnce(
+        qianwenPage([
+          common,
+          { modelId: "qwen3.8-max", capabilities: ["TG"] },
+          { modelId: "wan2.7-image", capabilities: ["IG"] },
+        ]),
+      )
+      .mockResolvedValueOnce(
+        qianwenPage([common, { modelId: "site-only", capabilities: ["TG"] }]),
+      );
     const tokenResult = await discoverAccountCatalog(
       http,
       tokenAccount,
@@ -814,10 +999,51 @@ describe("Alibaba auth headers, protocol matrix, thinking params, and catalog di
       readers,
       fn => fn(tokenEnvelope),
     );
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(tokenResult.batches).toHaveLength(1);
-    expect(tokenResult.batches[0]?.source).toBe("openai");
-    const entries = tokenResult.batches[0]!.entries;
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    const [[keyUrl, keyInit], ...siteCalls] = fetchSpy.mock.calls as [
+      Parameters<typeof fetch>,
+      ...Parameters<typeof fetch>[],
+    ];
+    expect(String(keyUrl)).toBe(
+      "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/models",
+    );
+    expect(new Headers(keyInit?.headers).get("authorization")).toBe(
+      "Bearer " + tokenEnvelope.secrets.apiKey,
+    );
+    for (const [index, [url, init]] of siteCalls.entries()) {
+      expect(new URL(String(url)).origin).toBe("https://cs-data.qianwenai.com");
+      expect(new URL(String(url)).searchParams.get("api")).toBe(
+        "zeldaHttp.dashscopeModel./zelda/api/v1/modelCenter/listTokenPlanModels",
+      );
+      expect(init).toMatchObject({
+        method: "POST",
+        credentials: "omit",
+        redirect: "error",
+      });
+      expect(new Headers(init?.headers).has("authorization")).toBe(false);
+      expect(JSON.stringify([url, init])).not.toContain(tokenEnvelope.secrets.apiKey);
+      const form = new URLSearchParams(String(init?.body));
+      expect(JSON.parse(form.get("params")!)).toMatchObject({
+        Data: {
+          input: {
+            edition: index === 0 ? "PERSONAL" : "TEAM",
+            pageNo: 1,
+            pageSize: 100,
+          },
+        },
+      });
+    }
+    expect(tokenResult.batches.map(b => b.source)).toEqual(["openai", "qianwen-catalog"]);
+    expect(tokenResult.batches[0]!.entries.map(m => m.modelId)).toContain(
+      "qwen-future-preview",
+    );
+    const entries = tokenResult.batches[1]!.entries;
+    expect(entries.map(m => m.modelId)).toEqual([
+      "qwen4-max",
+      "qwen3.8-max",
+      "wan2.7-image",
+    ]);
+    expect(entries[0]?.displayName).toBe("千问旗舰");
     expect(entries.find(m => m.modelId === "qwen4-max")?.facts.reasoningMode).toBe(
       "effort",
     );
@@ -827,8 +1053,7 @@ describe("Alibaba auth headers, protocol matrix, thinking params, and catalog di
     expect(entries.find(m => m.modelId === "wan2.7-image")?.facts.operations).toEqual([
       "image-generation",
     ]);
-    // Unlisted new models from /models are preserved
-    expect(entries.some(m => m.modelId === "qwen-future-preview")).toBe(true);
+    expect(JSON.stringify(tokenResult)).not.toContain("site-only");
     fetchSpy.mockClear();
 
     // Coding Plan static catalog: 6 models, no openai-responses, zero HTTP calls
@@ -900,17 +1125,37 @@ describe("Alibaba auth headers, protocol matrix, thinking params, and catalog di
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps subscriptionClaims default empty for Alibaba API Key offerings and registers cleanly", () => {
+  it("keeps subscriptionClaims empty for the Key connection offerings and registers the subscription offering", () => {
     expect(subscriptionClaims["aliyun-api-key"]).toBeUndefined();
     expect(subscriptionClaims["aliyun-token-plan"]).toBeUndefined();
     expect(subscriptionClaims["aliyun-coding-plan"]).toBeUndefined();
 
-    const registry = new ProviderRegistry([createAlibabaProvider()]);
+    const storage = new MemoryStorage();
+    const vault = new CredentialVault(storage, {
+      isAvailable: async () => true,
+      encrypt: async plaintext => Buffer.from(plaintext),
+      decrypt: async bytes => ({
+        plaintext: Buffer.from(bytes).toString(),
+        shouldReEncrypt: false,
+      }),
+    });
+    const registry = new ProviderRegistry([
+      createAlibabaProvider(
+        httpServices(async () => new Response())
+          .value(CoreServices.storage, storage)
+          .value(CoreServices.vault, vault),
+      ),
+    ]);
     expect(registry.getDescriptor("alibaba")?.offerings.map(o => o.id)).toEqual([
       "aliyun-api-key",
       "aliyun-token-plan",
       "aliyun-coding-plan",
+      "aliyun-token-plan-subscription",
     ]);
+    // 订阅接入点是唯一能发起认证的接入点；管理令牌没有刷新协议，账号能力不提供刷新。
+    expect(registry.getAccount("alibaba")?.supportedMethods).toEqual(["device-code"]);
+    expect(registry.getAccount("alibaba")?.refreshCredentials).toBeUndefined();
+    expect(registry.getUsage("alibaba")?.providerId).toBe("alibaba");
   });
 
   it("round-trips offeringId in localKeyContentType shared credentials for multi-offering Alibaba accounts", () => {

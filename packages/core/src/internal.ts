@@ -21,6 +21,11 @@ export * from "./providers/opencode/adapter.js";
 export * from "./providers/opencode/auth-flow.js";
 export * from "./providers/moonshot/adapter.js";
 export * from "./providers/moonshot/auth-flow.js";
+export * from "./providers/alibaba/adapter.js";
+export * from "./providers/alibaba/auth-flow.js";
+export * from "./providers/alibaba/qianwen-device-flow.js";
+export * from "./providers/alibaba/qianwen-management-api.js";
+export * from "./providers/alibaba/token-plan-status.js";
 export * from "./providers/index.js";
 export * from "./providers/model-routes.js";
 export {
@@ -35,6 +40,7 @@ export {
   type CompileModelRequestPlanInput,
 } from "./providers/model-request-rule.js";
 export * from "./providers/model-discovery.js";
+export { qianwenCatalog } from "./protocols/qianwen/catalog.js";
 export { openAiCatalog } from "./protocols/openai/catalog.js";
 export { anthropicCatalog } from "./protocols/anthropic/catalog.js";
 export { geminiCatalog } from "./protocols/gemini/catalog.js";

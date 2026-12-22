@@ -160,7 +160,7 @@ function makeReader<TRow, TData>(
     const boundSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
     const revision = crypto.randomUUID(),
       observedAt = new Date().toISOString();
-    const seenIds = new Set<string>(),
+    const seenIds = new Map<string, number>(),
       cursors = new Set<string>();
     const models: TRow[] = [];
     let cursor: string | null = null;
@@ -171,8 +171,13 @@ function makeReader<TRow, TData>(
       try {
         boundSignal.throwIfAborted();
         response = await http.fetch(url.href, {
-          method: "GET",
-          headers: { accept: "application/json", ...headers },
+          method: home.form ? "POST" : "GET",
+          ...(home.form && { body: home.form.toString() }),
+          headers: {
+            accept: "application/json",
+            ...(home.form && { "content-type": "application/x-www-form-urlencoded" }),
+            ...headers,
+          },
           credentials: "omit",
           redirect: "error",
           signal: boundSignal,
@@ -199,7 +204,7 @@ function makeReader<TRow, TData>(
       if (boundSignal.aborted) {
         throw new AppError("network", `读取目录已中止（${protocol.protocol}）`, true);
       }
-      const page = protocol.parsePage(raw);
+      const page = protocol.parsePage(raw, cursor);
       if (!page.entries || models.length + page.entries.length > 10000) {
         return invalidCatalog();
       }
@@ -214,8 +219,13 @@ function makeReader<TRow, TData>(
         const parsed = protocol.parseModel(entry, readContext);
         const id = rowModelId(parsed);
         if (id !== undefined) {
-          if (seenIds.has(id)) return invalidCatalog();
-          seenIds.add(id);
+          const index = seenIds.get(id);
+          if (index !== undefined) {
+            if (!protocol.mergeDuplicate) return invalidCatalog();
+            models[index] = protocol.mergeDuplicate(models[index]!, parsed);
+            continue;
+          }
+          seenIds.set(id, models.length);
         }
         models.push(parsed);
       }
@@ -492,6 +502,22 @@ function publicBatch(
   };
 }
 
+async function readSiteMetadata(
+  http: HttpPort,
+  pub: CatalogProtocol,
+  reader: CatalogReader<unknown, unknown>,
+  root: string | undefined,
+  ids: ReadonlySet<string>,
+  envelope: CredentialEnvelope,
+  signal?: AbortSignal,
+) {
+  const metadata = await reader
+    .read(http, pub.root ?? root ?? null, signal, { allowStale: true })
+    .catch(() => undefined);
+  signal?.throwIfAborted();
+  return metadata && publicBatch(pub, metadata, ids, envelope);
+}
+
 async function siteBatches(
   http: HttpPort,
   account: Account,
@@ -704,24 +730,22 @@ export async function discoverAccountCatalog(
         !spec?.siteKeyCatalog &&
         !active?.transformCatalogCandidates
       ) {
-        const metadata = await publicReader
-          .read(
-            http,
-            pub.root ??
-              source?.newApiSite?.(account.provider, account.offeringId) ??
-              null,
-            signal,
-            { allowStale: true },
-          )
-          .catch(() => undefined);
-        signal?.throwIfAborted();
         const ids = new Set(batches.flatMap(b => b.entries.map(e => e.modelId)));
-        if (!metadata || metadata.stale)
+        const metadata = await readSiteMetadata(
+          http,
+          pub,
+          publicReader,
+          source?.newApiSite?.(account.provider, account.offeringId),
+          ids,
+          envelope,
+          signal,
+        );
+        if (!metadata || metadata.incomplete)
           for (const batch of batches) {
             batch.incomplete = true;
             for (const model of batch.entries) model.metadataUnavailable = true;
           }
-        if (metadata) batches.push(publicBatch(pub, metadata, ids, envelope));
+        if (metadata) batches.push(metadata);
       }
       return { batches, sourceErrors };
     });
@@ -914,8 +938,38 @@ export async function discoverRouteModels(
           [activePolicy.transformCatalogCandidates],
         );
       }
+      // Account refresh merges site observations as an independent batch. A direct
+      // route read needs the same operation facts before it can filter by endpoint.
       if (scope === "family") return initialCandidates;
-      return projectDiscoveredModels(initialCandidates, route.protocol);
+      const publicId = activePolicy?.discovery?.publicCatalog;
+      if (!publicId) return projectDiscoveredModels(initialCandidates, route.protocol);
+      const pub = registry.resolve("catalog", publicId);
+      const reader =
+        siteReader ?? (readers ?? new CatalogReaderPool(registry)).get(publicId);
+      const metadata = await readSiteMetadata(
+        http,
+        pub,
+        reader,
+        siteBaseUrl,
+        new Set(models.keys()),
+        envelope,
+        boundSignal,
+      );
+      const rows = new Map(metadata?.entries.map(row => [row.modelId, row]));
+      return projectDiscoveredModels(
+        initialCandidates.map(candidate => {
+          const row = rows.get(candidate.modelId);
+          return {
+            ...candidate,
+            ...(row && {
+              displayName: row.displayName,
+              facts: { ...candidate.facts, ...row.facts },
+            }),
+            metadataUnavailable: !metadata || !!metadata.incomplete,
+          };
+        }),
+        route.protocol,
+      );
     }
 
     const nextCursor = parsedPage.cursor;

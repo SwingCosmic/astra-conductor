@@ -391,8 +391,9 @@ describe("Batch B offering-indexed policies and google merge invariants", () => 
       ),
     ).toBe(true);
 
-    // All 10 subscription offerings have explicit claim whitelists.
+    // All 11 subscription offerings have explicit claim whitelists.
     expect(Object.keys(subscriptionClaims).sort()).toEqual([
+      "aliyun-token-plan-subscription",
       "antigravity",
       "bigmodel-coding-plan",
       "claude-code",

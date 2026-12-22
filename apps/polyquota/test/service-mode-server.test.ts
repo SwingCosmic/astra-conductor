@@ -269,7 +269,9 @@ describe("service mode backend", () => {
     const initial = await fetch(`${instance.url}/v1/polyquota/snapshot`).then(
       response => response.json() as Promise<{ ok: true; value: PolyQuotaSnapshot }>,
     );
-    expect(initial.value.providers).toHaveLength(8);
+    expect(initial.value.providers).toHaveLength(9);
+    const alibaba = initial.value.providers.find(p => p.provider === "alibaba");
+    expect(alibaba?.offerings.map(o => o.id)).toEqual(["aliyun-token-plan-subscription"]);
     expect(initial.value.providers.map(p => p.provider)).not.toContain("deepseek");
     expect(initial.value.providers.map(p => p.provider)).not.toContain(
       "compatible-api-key",

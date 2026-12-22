@@ -20,6 +20,7 @@ import { openAiFamily } from "./openai/family.js";
 import { openAiResponses } from "./openai/responses.js";
 import { openRouterKeyCatalog } from "./openrouter/key-catalog.js";
 import { openRouterCatalog } from "./openrouter/catalog.js";
+import { qianwenCatalog } from "./qianwen/catalog.js";
 import type {
   CatalogProtocol,
   CatalogProtocolId,
@@ -355,5 +356,6 @@ export const protocolRegistry: ProtocolRegistry = createProtocolRegistry(
     newApiCatalog,
     openRouterCatalog,
     openRouterKeyCatalog,
+    qianwenCatalog,
   ],
 );

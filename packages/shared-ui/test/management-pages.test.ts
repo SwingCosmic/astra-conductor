@@ -659,6 +659,74 @@ describe("shared management pages", () => {
     wrapper.unmount();
   });
 
+  it("shows a link-only device flow without an empty code box", async () => {
+    const service = providers();
+    const start = vi.spyOn(service, "startAuth").mockImplementation(async () => ({
+      ok: true,
+      value: {
+        status: "pending" as const,
+        sessionId: "session-1",
+        interaction: "device-code" as const,
+        verificationUri: "https://www.qianwenai.com/cli/device?code=QW-1234",
+      },
+    }));
+    const dialog = () =>
+      mount(AuthDialog, {
+        props: {
+          provider: {
+            id: "aliyun-token-plan-subscription",
+            provider: "alibaba",
+            name: "百炼 / 千问 Token Plan 订阅",
+            mark: "Q",
+            description: "",
+            authMethods: [
+              { id: "device-code", label: "设备码", interaction: "device-code" },
+            ],
+          },
+        },
+        global: {
+          provide: {
+            [providerServiceKey as symbol]: service,
+            [providerUiOptionsKey as symbol]: { sessionPrefix: "polyquota" },
+          },
+        },
+      });
+    // 千问 Device Flow 的验证链接自带授权信息：没有用户码时不渲染空的验证码框。
+    const linkOnly = dialog();
+    await linkOnly.get("footer .primary-action").trigger("click");
+    await flushPromises();
+    expect(start).toHaveBeenLastCalledWith(
+      { offeringId: "aliyun-token-plan-subscription", method: "device-code" },
+      undefined,
+    );
+    expect(linkOnly.find(".device-code").exists()).toBe(false);
+    expect(linkOnly.get("a.verification-uri").attributes("href")).toBe(
+      "https://www.qianwenai.com/cli/device?code=QW-1234",
+    );
+    expect(sessionStorage.getItem("polyquota.auth.aliyun-token-plan-subscription")).toBe(
+      "session-1",
+    );
+    linkOnly.unmount();
+
+    // 需要手工输入用户码的流程照常显示验证码框。
+    sessionStorage.clear();
+    start.mockImplementation(async () => ({
+      ok: true,
+      value: {
+        status: "pending" as const,
+        sessionId: "session-2",
+        interaction: "device-code" as const,
+        userCode: "WDJB-MJHT",
+        verificationUri: "https://provider.test",
+      },
+    }));
+    const coded = dialog();
+    await coded.get("footer .primary-action").trigger("click");
+    await flushPromises();
+    expect(coded.get(".device-code").text()).toBe("WDJB-MJHT");
+    coded.unmount();
+  });
+
   it("projects declared auth options from the catalog without interpreting them", () => {
     const rows = catalogPresentations([
       {

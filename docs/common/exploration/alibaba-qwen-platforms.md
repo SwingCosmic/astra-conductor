@@ -3,9 +3,9 @@
 | 项目     | 内容                                                                                                                                                                                                                   |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 状态     | 探索结论，作为供应商接入设计与实施方案的输入                                                                                                                                                                           |
-| 更新日期 | 2026-12-21                                                                                                                                                                                                             |
+| 更新日期 | 2026-12-22（第二批通道核对与评估追记，见第 5.4、5.5 节）                                                                                                                                                             |
 | 研究范围 | 阿里云百炼 API Key（国内 / 国际）、百炼 Coding Plan 个人版、百炼 Token Plan 团队版、千问AI平台 API Key 与 Token Plan 个人版 / 团队版的用量通道，以及 Qoder 订阅额度的来源                                                   |
-| 证据基线 | 官方文档（2026-12-21 抓取）；`modelstudioai/cli` @ `13a3d852eb8eb90ab1549eda4f146ec627e6a877`；`@qianwenai/qianwen-cli@1.15.0` npm 包；`QwenLM/qwen-code` @ `6e6705d477f7`；`references/omniroute` @ `3ee283bb944d`；`references/zcode` @ `29628c9acdb8` 与本机 ZCode 运行时 v4.2.1 |
+| 证据基线 | 官方文档（2026-12-21 抓取，定价 2026-12-22 复核）；`modelstudioai/cli` @ `13a3d852eb8eb90ab1549eda4f146ec627e6a877`；`@qianwenai/qianwen-cli@1.15.0` npm 包（`qianwen-cli-1.15.0.tgz`，sha256 `9f153e29779f4fff3084a06ee9b2c5962f0c59b3c064a88ca420664f8acde7ec`，仅对 `dist/bin/qianwen.js` 做文本取证，未执行）；`QwenLM/qwen-code` @ `6e6705d477f7`；`references/omniroute` @ `3ee283bb944d`；`references/zcode` @ `29628c9acdb8` 与本机 ZCode 运行时 v4.2.1 |
 | 排除范围 | DashScope 原生 API、图像 / 视频 / 语音等非聊天协议、QwenCloud 国际站与 Qwen 账号（`chat.qwen.ai`）订阅的完整接入、Qoder 推理接入                                                                     |
 | 实测情况 | 初次调研依据文档与源码。后续用户用订阅账号验证了同一份订阅和 API Key 跨入口可用。第 10 节列出仍需核对的范围。 |
 
@@ -19,8 +19,8 @@
 2. **推理接入全部可以落在现有协议族上。** 五个目标都是 OpenAI 兼容或 Anthropic 兼容端点加 Bearer 密钥，不需要新增 DashScope 协议族。需要处理的只有三件事：Anthropic 路由改用 Bearer、Coding Plan 不开放 Responses、按量端点使用可编辑路由。
 3. **`sk-sp-` 套餐密钥查不到任何套餐的用量。** 官方百炼 CLI 的两个用量命令都要求控制台登录，密钥登录不产生控制台会话。用量只有三条通道：团队版走有官方文档的 OpenAPI（AccessKey 签名）；个人版与 Coding Plan 走控制台私有网关（需要阿里云账号 OAuth）；千问AI平台走其官方 CLI 的 Device Flow 管理登录。
 4. **Qoder 的订阅额度来自 Qoder 自家平台**（`qoder.com` / `qoder.com.cn`，接口域 `openapi.qoder.sh`），与百炼、千问AI平台的 Token Plan 和 Coding Plan 无关。在 Qoder 里接入百炼或千问AI平台属于"自定义模型"，走的是另一本账。
-5. **仓库侧是一个新供应商、三个接入点。** 图标 `alibaba` / `qwen` 与模型预置 `alibaba` 已存在，UI 对话框完全由目录驱动。通用缺口有两处：账号同时持有推理密钥与用量凭据的表达方式，以及 AccessKey 签名。
-6. **用量通道已决策**：第二批先只实现新版 Token Plan，原生实现千问官方 CLI 同款 Device Flow 与管理接口查询，不需要安装 CLI（见[设计第 6 节](../core/provider/alibaba-qwen/design.md#6-订阅信息查询第二批)）。是否接入 Qoder 留待另议（见第 9 节）。
+5. **仓库侧是一个新供应商、三个接入点。** 图标 `alibaba` / `qwen` 与模型预置 `alibaba` 已存在，UI 对话框完全由目录驱动。通用缺口有两处：账号同时持有推理密钥与用量凭据的表达方式，以及 AccessKey 签名。第二批另注册订阅接入点 `aliyun-token-plan-subscription`（Device Flow），Key 连接接入点不承载订阅查询。
+6. **用量通道已决策**：第二批先只实现新版 Token Plan，原生实现千问官方 CLI 同款 Device Flow 与管理接口查询，不需要安装 CLI（见[设计第 6 节](../core/provider/alibaba-qwen/design.md#6-订阅信息查询第二批)）。是否接入 Qoder 留待另议（见第 9 节）。2026-12-22 追记：个人版已按千问通道实现，团队版靠后；千问与百炼两条通道的对照见第 5.5 节。
 
 ## 2. 平台全景
 
@@ -115,8 +115,8 @@ flowchart LR
 | 百炼 Token Plan 团队版（按席位） | `GET /tokenplan/subscription/seat-detail`   | AccessKey 签名           | `Items[]{SeatId, SpecType, AssignedStatus, AccountId, EquityList[]{EquityType: "CREDITS", CycleTotalValue, CycleSurplusValue, CycleStartTime, CycleEndTime}}` | 官方文档       |
 | 百炼 Token Plan 个人版      | `zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/usage` | 控制台登录         | `per{N}{Hour|Week|Month}{Percentage|ResetTime}`；配套 `subscription` 返回档位 `specCode`，`quota-config` 返回档位额度   | 官方 CLI 源码  |
 | 百炼 Coding Plan            | `zeldaEasy.broadscope-bailian.codingPlan.queryCodingPlanInstanceInfoV2` | 控制台登录 | `codingPlanInstanceInfos[]{status, instanceType, codingPlanQuotaInfo{per5HourUsedQuota, per5HourTotalQuota, per5HourQuotaNextRefreshTime, perWeek…, perBillMonth…}}` | 官方 CLI 源码  |
-| 千问AI平台 Token Plan 个人版 | `qianwen subscription tokenplan status`         | Device Flow 管理登录     | `individual.tiers[]{tier, windowType, usedPct, remainingPct, resetAt}` · `monthlyCredits` · `harnessAllowances[]`   | 官方 CLI 文档  |
-| 千问AI平台 Token Plan 团队版 | 同上                                             | Device Flow 管理登录     | `team.weeklyCredits` · `fiveHourCredits` · `seatSummary` · `seatSummaries[]{seatType, seatCount, assignedCount, totalCredits, remainingCredits, remainingPct, resetAt}` | 官方 CLI 文档  |
+| 千问AI平台 Token Plan 个人版 | 控制台网关 `subscription` / `quota-config` / `usage`，经 Flat API `GenerateCLIAccessToken` 换二级令牌；命令 `qianwen subscription tokenplan status` | Device Flow 管理登录     | `subscription{status, specCode, instanceCode, startTime, endTime, remainingDays, autoRenewFlag}` · `quota-config{<specCode>{weekly, monthly}}` · `usage{per1WeekPercentage, per1MonthPercentage, per1WeekResetTime, per1MonthResetTime}`（比例 0–1）；命令输出是归一化后的 `individual.tiers[]` · `monthlyCredits` | 官方 CLI 构建产物 |
+| 千问AI平台 Token Plan 团队版 | Flat API `DescribeFrInstances` / `GetSeatSubscriptionSummary` / `GetSubscriptionSummary` / `GetSubscriptionSeatDetails` / `CheckTokenPlanAutoRenewal` | Device Flow 管理登录     | `SubscriptionGroupList[]{SpecType, EquityList[]{EquityType: "CREDITS", TotalValue, SurplusValue}}` · `TotalValue` / `TotalSurplusValue` · `AutoRenewal`；命令输出是归一化后的 `seatSummary` · `seatSummaries[]`（`weeklyCredits` / `fiveHourCredits` 在 1.15.0 中恒为 null） | 官方 CLI 构建产物 |
 
 两条通道的请求细节，供实现时对照：
 
@@ -131,22 +131,74 @@ x-acs-signature-nonce: <随机串>
 Authorization: ACS3-HMAC-SHA256 Credential=<AK>,SignedHeaders=host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-signature-nonce;x-acs-version,Signature=<HMAC-SHA256>
 
 # 千问AI平台 Device Flow（client_id 为本地随机设备 ID，无需登记应用）
-GET https://t.qianwenai.com/cli/device/code?client_id=<device-id>
+# 2026-12-22 按 1.15.0 构建产物更正：两个端点都是 POST、请求体为空，交互式终端默认 PKCE
+POST https://t.qianwenai.com/cli/device/code?client_id=<device-id>&code_challenge=<S256>&code_challenge_method=S256
   → Data.{ Token, VerificationUrl, ExpiresIn, Interval }
-GET https://t.qianwenai.com/cli/device/token?client_id=<device-id>&token=<Token>
-  → Data.Status ∈ authorization_pending | slow_down | access_denied | expired_token | 成功
+POST https://t.qianwenai.com/cli/device/token?client_id=<device-id>&token=<Token>&code_verifier=<verifier>
+  → Data.Status ∈ authorization_pending | slow_down | access_denied | expired_token | complete
+  → complete 时凭据在 Data.Credentials.{ AccessToken, ExpireTime, User }，没有刷新令牌，也没有用户码
 ```
 
 补充说明：
 
 - 团队版 OpenAPI 要求 AccessKey 具备相应的 RAM 权限，官方接口页没有列出具体策略名。据 CodexBar 文档，所需权限动作为 `modelstudio:GetSubscriptionSeatDetails`，系统策略 `AliyunTokenPlanReadOnlyAccess` 已包含它。国际站主机为 `modelstudio.ap-southeast-1.aliyuncs.com`。
 - Coding Plan 用量接口的国内商品码为 `sfm_codingplan_public_cn`，国际为 `sfm_codingplan_public_intl`，请求体带 `onlyLatestOne: true`；网关在国内是 `bailian-cs.console.aliyun.com`，国际是 `bailian-singapore-cs.alibabacloud.com`，动作分别是 `BroadScopeAspnGateway` 与 `IntlBroadScopeAspnGateway`。
-- 个人版 `Percentage` 字段的量纲（0–1 小数还是百分数）社区实现按小数处理，需要实测确认；重置时间为 epoch 毫秒，Coding Plan 的为 epoch 秒。
-- 千问AI平台的管理 API 主机是 `https://cli.qianwenai.com`（`/data/v2/api.json`），控制台网关是 `https://cs-data.qianwenai.com/cli/api.json`，均为私有接口；CLI 把管理令牌存入系统钥匙串（服务名 `qianwen-cli`）或 `~/.qianwen/` 下的加密文件。
+- 个人版 `Percentage` 字段的量纲（0–1 小数还是百分数）社区实现按小数处理，需要实测确认；重置时间为 epoch 毫秒，Coding Plan 的为 epoch 秒。千问 1.15.0 产物按 0–1 解析（展示时乘 100），本仓库实现与之一致，并把大于 1 视为量纲漂移。
+- 千问AI平台的管理 API 主机是 `https://cli.qianwenai.com`（`/data/v2/api.json`），控制台网关是 `https://cs-data.qianwenai.com/cli/api.json`，均为私有接口；CLI 把管理令牌存入系统钥匙串（服务名 `qianwen-cli`）或 `~/.qianwen/` 下的加密文件。控制台网关要先经 Flat API 换二级令牌，三层信封与个人版、团队版的调用清单见第 5.4 节。
 
 ### 5.3 社区做法的取舍
 
 OmniRoute 与 CodexBar 都尝试过用 Coding Plan 密钥直接请求控制台主机的 `/data/api.json`。CodexBar 的文档明确把它列为次级模式，并记录"部分中国账号即使配置了 API Key 仍返回 `ConsoleNeedLogin`，需要网页会话模式"。两者最终都以官方 CLI 或浏览器 Cookie 作为主通道。**不建议在本仓库实现密钥直连控制台的用法**：它既没有文档背书，也没有稳定的成功率。
+
+### 5.4 千问官方 CLI 1.15.0 产物核对（2026-12-22）
+
+官方文档称 CLI 已开源，但给出的仓库地址返回 404（组织不存在），只能取证 npm 包。镜像站最高 1.14.0，公共 registry 有 1.15.0，取证对象是后者：`dist/bin/qianwen.js` 是约 1.1 MB 的单文件打包产物，只做文本检索，没有安装依赖或执行。
+
+登录：
+
+- 设备码与令牌端点都是 POST，参数在查询串、请求体为空；交互式终端默认 PKCE（S256）。等待态是 HTTP 200 加 `Data.Status`，成功态 `complete`，凭据在 `Data.Credentials.{AccessToken, ExpireTime, User}`。没有用户码，只有验证链接。
+- 没有刷新令牌。CLI 用 `new Date(expires_at) <= now` 判过期，剩余不超过 4 小时（`144e5` 毫秒）时提示 `run auth login to refresh`。
+
+管理接口分两层：
+
+| 层 | 地址与形态 | 鉴权 |
+| --- | --- | --- |
+| Flat API | `POST https://cli.qianwenai.com/data/v2/api.json`，JSON 请求体 `{product, action, region: "cn-beijing", params, version?}`，信封 `code === "200"` | `Authorization: Bearer <管理令牌>` |
+| 控制台网关 | `POST https://cs-data.qianwenai.com/cli/api.json?action=BroadScopeAspnGateway&product=sfm_bailian&api=<接口>`，表单体 `params={Api, V: "1.0", Data: {…, cornerstoneParam: {protocol: "V2", console: "ONE_CONSOLE", productCode: "p_efm", switchUserType: 3, consoleSite: "QIANWENAI"}}}` 加 `region` | `Authorization: Bearer <二级令牌>` |
+
+二级令牌由 Flat API `ModelStudioRegional/GenerateCLIAccessToken`（版本 `2026-02-10`）签发，字段 `cliAccessToken`。控制台网关是三层信封：外层 `code` / `successResponse`，中层 `data.success` / `errorCode`（未登录为 `BailianGateway.Login.NotLogined`）与 `data.DataV2.ret[0]`（以 `SUCCESS::` 开头），内层 `data.DataV2.data.{code: "SUCCESS", success: true, data?}`。未订阅时成功响应不带内层 `data` 键。
+
+`subscription tokenplan status` 由十余个调用拼装，总预算 35 秒，逐调用收集诊断，部分失败仍会输出。个人版与团队版用到的调用：
+
+| 用途 | 调用 | 关键字段 |
+| --- | --- | --- |
+| 个人版订阅状态 | 控制台网关 `zeldaHttp.apikeyMgr./tokenplan/personal/api/v2/subscription`，`commodityCode = sfm_tokenplansolo_public_cn` | `status`、`specCode`、`instanceCode`、`startTime`、`endTime`、`remainingDays`、`autoRenewFlag` |
+| 个人版档位额度 | 同前缀 `quota-config` | `<specCode>.weekly` / `.monthly` |
+| 个人版用量 | 同前缀 `usage` | `per1WeekPercentage`、`per1MonthPercentage`（0–1）与对应 `ResetTime`（epoch 毫秒） |
+| 自动续费复核 | Flat API `BssOpenApi/QueryAvailableInstances` | `RenewalDuration`、`RenewalDurationUnit` |
+| 个人版加油包 | 控制台网关同前缀 `addon/list`，`commodityCode = sfm_tokenplansoloaddon_public_cn` | 加油包实例 |
+| 团队版实例 | Flat API `BssOpenAPI-V3/DescribeFrInstances`（`Group: "tokenPlan"`） | `Status.Code`、起止时间 |
+| 团队版席位汇总 | Flat API `BssOpenAPI-V3/GetSeatSubscriptionSummary`、`GetSubscriptionSummary`、`ModelStudio/GetSubscriptionSeatDetails` | `SubscriptionGroupList[]{SpecType, EquityList[]}`、`TotalValue` / `TotalSurplusValue` |
+| 团队版自动续费 | Flat API `BssOpenApi/CheckTokenPlanAutoRenewal`、`BssOpenAPI-V3/CheckInstancesRenewable` | `AutoRenewal`、`RenewalPeriod` |
+| 团队共享用量包 | Flat API `BssOpenAPI-V3/DescribeFrInstances`（加油包商品码）、`PageQuerySubscriptionPackDetail` | `Items[]`、分页 |
+
+产物里没有的东西：团队版结果的 `weeklyCredits` / `fiveHourCredits` 只有 null 初始化，没有组织名称与所有者字段。个人版的 `monthlyCredits` 只在月窗口时填充，周窗口落在 `weeklyCredits`。团队席位规格是 `standard` / `pro` / `max`，前两个与个人版档位的 `specCode` 同名。
+
+### 5.5 千问与百炼通道评估（2026-12-22）
+
+用户提出：千问通道若过于复杂，改走百炼 CLI 的逻辑可能更省事，两边拿到的数据应当一致。对照两个官方 CLI 的实现后结论是取千问通道，差异不在网关形态，而在登录与覆盖面：
+
+| 维度 | 千问官方 CLI（1.15.0 产物） | 百炼官方 CLI（`13a3d85` 源码） |
+| --- | --- | --- |
+| 登录 | Device Flow：`client_id` 是本机随机设备标识，无需登记应用，用户只打开验证链接 | `bl auth login --oauth` 走阿里云 OAuth（scope `openid /internal/bailian/cli`，回环回调），`client_id` 是阿里云自己的 IAM 应用（`4001958595402383681`）；本仓库没有自有应用，沿用就是冒用官方客户端。替代是 `--console`（浏览器回调或手工粘贴令牌）或 `--open-api`（用户 AccessKey） |
+| 个人版 Token Plan | 订阅状态、档位额度、用量三个接口，能拼出套餐、到期、Credits 总量与已用 | `usage token-plan` 只有 `usage` 一个接口（`auth: "console"`），拿到的是各窗口百分比与重置时间，没有订阅状态、档位与到期；没有额度基数，Credits 绝对值只能靠本地档位表推算 |
+| 团队版 Token Plan | 同一登录下的 Flat API 调用 | 不在控制台登录通道内，要走 AccessKey 签名的 OpenAPI（另一套凭据，本仓库尚无签名实现） |
+| 接口形态 | Flat API 加控制台网关（`cs-data.qianwenai.com`），个人版四个调用 | 控制台网关（`bailian-cs.console.aliyun.com`），信封与请求体同形，少一层二级令牌 |
+| Coding Plan | 不在通道内 | `usage coding-plan` 可查（控制台登录） |
+
+两边网关的请求体都是 `params={Api, V, Data: {…, cornerstoneParam}}`，只有 `consoleSite` 不同（`QIANWENAI` 与 `BAILIAN_ALIYUN`）。百炼通道的优势是不需要二级令牌且顺带覆盖 Coding Plan，但个人版信息不全、登录依赖官方 IAM 应用或用户 AccessKey，团队版还要再引入 AccessKey 签名；千问通道一次 Device Flow 同时覆盖个人版与团队版，数据更全。复杂度的来源是把十余个私有调用压到额度卡需要的最少几个，而不是通道本身。
+
+决定：按千问通道实现，先交付个人版（订阅状态、到期、Credits），团队版靠后。个人版实现只复刻第 5.4 节的前三个调用，不复刻自动续费复核、诊断与部分容错；实现见[设计第 6 节](../core/provider/alibaba-qwen/design.md#6-订阅信息查询第二批)。
 
 ## 6. Qoder 的订阅额度来源
 
@@ -174,8 +226,8 @@ Qoder 官方文档站（`docs.qoder.ai`）在本次调研网络下无法建立 T
 | `references/omniroute`        | 四个阿里系 provider family 与地域端点矩阵；Coding Plan 与个人版 Token Plan 两个用量抓取器；完整的 Qoder 供应商 | 端点、响应字段与主机清单可直接对照；Qoder 的令牌交换叶子可受控提取        |
 | `references/zcode` 与 ZCode v4.2.1 | 四个百炼内置模板：百炼中国 / 国际、百炼 Coding Plan（中国）、百炼 Token Plan 团队版（中国） | 确认全部为纯 API Key 接入且不带用量；提供模型 ID 与内置模型清单的参照     |
 | `QwenLM/qwen-code`            | QwenCloud 与 ModelStudio 两组预设，按平台与接入方式细分                                         | 证实 `/models` 发现可用；密钥前缀校验 `sk-sp-` 的做法可借鉴              |
-| `modelstudioai/cli`           | 用量命令、Token Plan 席位管理与 OAuth 登录的完整实现                                             | 第 5 节全部请求与响应形状的来源                                             |
-| `@qianwenai/qianwen-cli`      | Device Flow 登录与订阅状态命令（仅构建产物）                                                     | 第 5.2 节千问AI平台通道的来源；文档给出的 GitHub 仓库地址目前无法访问     |
+| `modelstudioai/cli`           | 用量命令、Token Plan 席位管理与 OAuth 登录的完整实现                                             | 第 5 节请求与响应形状的来源之一；通道评估的对照对象（第 5.5 节）           |
+| `@qianwenai/qianwen-cli`      | Device Flow 登录与订阅状态命令（仅 1.15.0 构建产物） | 第 5.2、5.4 节千问AI平台通道的来源（文本取证）；文档给出的 GitHub 仓库地址返回 404 |
 | `references/new-api`          | 阿里渠道适配器：Chat / Responses / Embeddings 与 Anthropic 透通                                 | 证实 `compatible-mode/v1/responses` 与 `/apps/anthropic/v1/messages` 的路径 |
 | `references/hermes-agent` · `references/openclaw` | 端点矩阵与 Qwen OAuth 的刷新逻辑                                                               | 仅作端点交叉验证；两者都没有用量实现                                       |
 
@@ -210,7 +262,7 @@ ZCode 的情况需要单独说明。`references/zcode` 停在 v3.14.3，只含�
 | ---------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | 供应商目录与贡献             | `packages/core/src/providers/alibaba/`、`providers/contributions.ts`、`providers/index.ts` | `descriptor.ts` · `model-policy.ts` · `adapter.ts` · `bundle.ts`，并在 `builtInProviderSpecs` 增加一项                 |
 | 共享凭据声明表               | `packages/core/src/shared-credential-service.ts` 的 `subscriptionClaims` | 每个接入点都要有条目，没有需要复制的字段时为空数组                                                                   |
-| 刷新提前量                   | `packages/core/src/providers/credential-reuse-policy.ts`           | 仅 Device Flow 与 OAuth 类账号需要；API Key 账号不需要                                                                 |
+| 刷新提前量                   | `packages/core/src/providers/credential-reuse-policy.ts`           | 仅 Device Flow 与 OAuth 类账号需要；API Key 账号不需要。千问管理令牌没有刷新令牌，订阅接入点也不需要 |
 | AccessKey 签名               | 新增纯函数模块                                                      | ACS3-HMAC-SHA256 只需 `node:crypto`，不必引入阿里云 SDK；签名逻辑应可离线单测                                       |
 | 用量凭据表达                 | `packages/core/src/models.ts` 的 `credentialSecretKeys` 与契约表单  | 现有秘密词表只有 `accessToken` · `refreshToken` · `idToken` · `apiKey` · `copilotToken`，没有 AccessKey 对的位置       |
 | 枚举与行为测试               | `packages/core/test/providers-catalog.test.ts` 等                   | 目录顺序、接入点清单、图标键与能力的断言需要同步更新；每个接入点补适配器测试                                       |
@@ -223,14 +275,14 @@ ZCode 的情况需要单独说明。`references/zcode` 停在 v3.14.3，只含�
 单个 `providerId: "alibaba"`，展示名“阿里云 / 千问”。按[三个产品接入点](../core/provider/alibaba-qwen/design.md#2-三个接入点)组织。早期按 ZCode 模板区分国内和国际，之后按地域合并按量入口，用户实测后进一步按产品合并两个客户入口。
 
 - 按量 API 共用配置界面，保留两种主机规则和六地域选择。暂不假设按量密钥互通。
-- Token Plan 个人版和团队版合为一项，百炼和千问只作为可切换的地址预设，默认千问。可用地域、主机和能力从[地域配置](../core/provider/alibaba-qwen/design.md#32-地域和能力配置)读取。用量通道已决策为千问 Device Flow（第 9.2 节）；团队版 OpenAPI 与控制台登录保留为取舍记录，不能据此重复计算订阅。
+- Token Plan 个人版和团队版合为一项，百炼和千问只作为可切换的地址预设，默认千问。可用地域、主机和能力从[地域配置](../core/provider/alibaba-qwen/design.md#32-地域和能力配置)读取。用量通道已决策为千问 Device Flow（第 9.2 节）；团队版 OpenAPI 与控制台登录保留为取舍记录，不能据此重复计算订阅。订阅查询落在独立的订阅接入点 `aliyun-token-plan-subscription`（2026-12-22 个人版已交付），Key 连接接入点不承载订阅查询。
 - Coding Plan 保持百炼中国固定主机。国际套餐主机见第 3 节，留待后续。
 
 ### 8.4 路由与策略细节
 
 - **Anthropic 路由的根地址要带版本前缀。** 本仓库的请求地址由 `baseUrl` 加端点相对路径拼成（`messages`），所以套餐的 Anthropic 根地址写成 `https://token-plan.cn-beijing.maas.aliyuncs.com/apps/anthropic/v1`，`protocolVersion` 为 `2023-06-01`，与月之暗面、智谱的写法一致。
 - **同族根地址约束。** 一个接入点内同族协议共用一个根地址，OpenAI 族的 Chat 与 Responses 都落在 `compatible-mode/v1` 下，按量接入点应开启 `groupByFamily`。
-- **模型目录。** 套餐只向订阅开放清单内的型号（个人版与团队版清单不同，Coding Plan 只有六个型号）。建议套餐接入点以官方清单作为静态目录，`/models` 实测可用后再改为原生发现；按量接入点直接使用 OpenAI 族的原生 `models` 目录。
+- **模型目录。** Token Plan 采用[按 Key 过滤的匿名站点目录](../core/provider/alibaba-qwen/design.md#51-token-plan-站点目录与-key-范围)。千问官方 CLI 1.15.0 通过 `listTokenPlanModels` 按版本读取，CLI 网关匿名与登录查询、Web 网关匿名查询的同版本模型条目一致。按量 API 直接读取 OpenAI 族目录，旧版 Coding Plan 使用随包静态清单。
 - **思考参数。** 千问混合思考模型使用 `enable_thinking`、`reasoning_effort` 与 `thinking_budget`，`auto` 型号不支持 `tool_choice` 与思考预算。参数映射需要在实施时按型号建立真值表，方式同 DeepSeek 的思考开关。
 - **档位倍率。** Credits 套餐的倍率可以按额度线性取值：个人版 Lite / Essential / Standard / Pro 为 1 / 2.25 / 4 / 10，团队版标准 / 高级 / 尊享为 1 / 4 / 10。Coding Plan 目前只有 Pro 一档。每条都带 `sourceUrl` 与 `verifiedAt`。
 - **用量到快照的映射。** Coding Plan 是三个次数窗口（5 小时、周、月）；团队版是按席位类型聚合的月度 Credits 窗口；个人版是百分比窗口，绝对值由档位额度推算。
@@ -239,7 +291,9 @@ ZCode 的情况需要单独说明。`references/zcode` 停在 v3.14.3，只含�
 
 两批划分已采纳进[设计](../core/provider/alibaba-qwen/design.md)与[实施方案](../core/provider/alibaba-qwen/implementation-plan.md)：第一批为三个接入点的推理与模型目录，PolyQuota 沿用用量过滤；第二批为新版 Token Plan 订阅信息查询，通道原生实现千问官方 CLI 同款 Device Flow（第 9 节 D1、D2 已决策）；Coding Plan 与百炼侧通道暂缓。
 
-第一批没有任何私有接口依赖，可以先交付并实测端点、鉴权头与模型列表，为第二批提供真实夹具。
+Token Plan 的模型信息来自匿名站点接口。订阅查询另走登录后的管理接口，推理 Key 与订阅登录相互独立。
+
+2026-12-22：个人版已接入千问 Device Flow，使用四个控制台网关接口查询订阅、额度配置、用量与加油包。团队版用量待实施，调用清单见第 5.4 节。
 
 ## 9. 风险与待决策
 
@@ -258,7 +312,7 @@ ZCode 的情况需要单独说明。`references/zcode` 停在 v3.14.3，只含�
 ### 9.2 待决策
 
 - **D1 用量凭据如何挂到账号上。** 已决策：同一接入点下独立 `device-code` 账号承载订阅查询（Kimi 先例），管理令牌进私有凭据库，推理 api-key 账号不变，契约不附加用量凭据（[设计 §6.1](../core/provider/alibaba-qwen/design.md#61-通道与登录)）。若未来需要单账号双凭据，再评估"账号可附加用量凭据"扩展。
-- **D2 订阅用量走哪条通道。** 已决策：第二批先只实现新版 Token Plan，原生实现千问官方 CLI 同款逻辑——Device Flow 管理登录（client_id 为本地随机设备标识，无需登记应用）加管理接口订阅状态查询，不需要安装 CLI，也不新增进程执行端口。百炼 CLI 子进程（[安装文档](https://bailian.aliyun.com/cli/install.md)）、百炼原生 OAuth 与控制台网关保留为取舍记录；原生 OAuth 需要自有 IAM 应用，否则只能冒用官方客户端。
+- **D2 订阅用量走哪条通道。** 已决策：第二批先只实现新版 Token Plan，原生实现千问官方 CLI 同款逻辑——Device Flow 管理登录（client_id 为本地随机设备标识，无需登记应用）加管理接口订阅状态查询，不需要安装 CLI，也不新增进程执行端口。百炼 CLI 子进程（[安装文档](https://bailian.aliyun.com/cli/install.md)）、百炼原生 OAuth 与控制台网关保留为取舍记录；原生 OAuth 需要自有 IAM 应用，否则只能冒用官方客户端。2026-12-22 追记：对照两条通道后维持千问通道（第 5.5 节）——百炼 CLI 的个人版用量只有一个 `usage` 接口，拿不到订阅状态、档位与到期，登录依赖官方 IAM 应用或用户 AccessKey。先交付个人版，团队版靠后。
 - **D3 是否接入 Qoder。** 用量可以用 PAT 取到，但推理只对 PAT 开放且必须经过本地 `qodercli`（WASM 签名的 Cosy 请求），纯 HTTP 路径已经失效。所以 Qoder 只能作为"仅订阅用量"的供应商接入，形态与 GitHub Copilot 相同，且只能显示剩余量与档位、没有总量。
 
 ## 10. 待验证事项
@@ -268,9 +322,9 @@ ZCode 的情况需要单独说明。`references/zcode` 停在 v3.14.3，只含�
 1. **`GET {Base URL}/models`** 在 Token Plan、Coding Plan 与千问AI平台三个主机上的返回形状，以及是否包含非聊天型号。
 2. **Anthropic 端点的鉴权头**：Bearer 是否为唯一可用方式，`x-api-key` 是否被拒绝。
 3. **Responses 端点**：Token Plan 与千问AI平台的 `compatible-mode/v1/responses` 是否可用；Coding Plan 是否确实返回 404。
-4. **个人版用量的量纲**：`per*Percentage` 是 0–1 小数还是百分数；哪些账号只有月窗口。
+4. **个人版用量的量纲**：`per*Percentage` 是 0–1 小数还是百分数；哪些账号只有月窗口。千问 1.15.0 产物按 0–1 解析，真实账号的月窗口已确认这一量纲。各类账号的窗口分布仍需更多样本。
 5. **团队版 OpenAPI 的覆盖范围**：在千问AI平台购买的团队版订阅，是否也能通过同一阿里云账号的 AccessKey 查到。
-6. **千问AI平台 Device Flow**：管理令牌的有效期与刷新方式；`subscription tokenplan status` 的真实返回是否与文档一致。
+6. **千问AI平台 Device Flow**：协议已按 1.15.0 产物固定（POST 加 PKCE，没有刷新令牌）；本地账号已使用默认身份完成授权和个人版查询。令牌时长与跨购买入口的覆盖范围仍需按账号核对。
 7. **百炼 CLI 用量命令在只登录 API Key 时的实际表现**，确认源码阅读得出的"不可用"结论。
 8. **Qoder 用量接口**：`/api/v3/user/status` 的 `quota` 是剩余次数还是 Credits，以及中国站与国际站的主机差异。
 
@@ -290,6 +344,6 @@ ZCode 的情况需要单独说明。`references/zcode` 停在 v3.14.3，只含�
 源码与实现：
 
 - `github.com/modelstudioai/cli`：`packages/commands/src/commands/usage/{coding-plan,token-plan}.ts`、`packages/commands/src/commands/token-plan/*`、`packages/core/src/console/gateway.ts`、`packages/core/src/auth/{aliyun-config,aliyun-oauth}.ts`
-- `@qianwenai/qianwen-cli@1.15.0`：`dist/bin/qianwen.js`（文本取证，未执行）
+- `@qianwenai/qianwen-cli@1.15.0`：`dist/bin/qianwen.js`（文本取证，未执行；npm 包 `qianwen-cli-1.15.0.tgz`，sha256 `9f153e29779f4fff3084a06ee9b2c5962f0c59b3c064a88ca420664f8acde7ec`）
 - `references/omniroute`：`src/shared/constants/alibabaProviderRegions.ts`、`open-sse/services/bailianQuotaFetcher.ts`、`open-sse/services/qwenTokenPlanQuotaFetcher.ts`、`open-sse/services/usage/qoder.ts`、`open-sse/services/qoderCli.ts`、`open-sse/executors/qoder.ts`
 - `steipete/CodexBar` 的 `docs/alibaba-coding-plan.md`、`docs/alibaba-token-plan.md`、`docs/qwen-cloud.md`、`docs/qoder.md`

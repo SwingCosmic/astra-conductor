@@ -4,12 +4,62 @@ import {
   aliyunCodingPlanRouteConfig,
   aliyunTokenPlanRouteConfig,
 } from "./model-policy.js";
+import {
+  ALIYUN_QIANWEN_CLI_IDENTITY_OPTION,
+  ALIYUN_TOKEN_PLAN_SUBSCRIPTION_DISPLAY_NAME,
+  ALIYUN_TOKEN_PLAN_SUBSCRIPTION_OFFERING_ID,
+} from "./subscription.js";
+
+const ALIYUN_TOKEN_PLAN_PERSONAL_OVERVIEW_URL =
+  "https://platform.qianwenai.com/docs/token-plan/personal/token-plan-personal-overview";
+
+// 个人版档位按官方文档的月度 Credits 取值（Lite 20,000 / Essential 45,000 / Standard 80,000 /
+// Pro 200,000），倍率相对 Lite 线性折算。数据层标识是订阅接口返回的 `specCode`。
+const aliyunTokenPlanVerifiedAt = "2026-12-22";
+const aliyunTokenPlanPersonalPlans: ProviderDescriptor["offerings"][number]["plans"] = [
+  {
+    key: "lite",
+    displayName: "Lite",
+    match: ["lite"],
+    multiplier: 1,
+    source: "published",
+    sourceUrl: ALIYUN_TOKEN_PLAN_PERSONAL_OVERVIEW_URL,
+    verifiedAt: aliyunTokenPlanVerifiedAt,
+  },
+  {
+    key: "essential",
+    displayName: "Essential",
+    match: ["essential"],
+    multiplier: 2.25,
+    source: "published",
+    sourceUrl: ALIYUN_TOKEN_PLAN_PERSONAL_OVERVIEW_URL,
+    verifiedAt: aliyunTokenPlanVerifiedAt,
+  },
+  {
+    key: "standard",
+    displayName: "Standard",
+    match: ["standard"],
+    multiplier: 4,
+    source: "published",
+    sourceUrl: ALIYUN_TOKEN_PLAN_PERSONAL_OVERVIEW_URL,
+    verifiedAt: aliyunTokenPlanVerifiedAt,
+  },
+  {
+    key: "pro",
+    displayName: "Pro",
+    match: ["pro"],
+    multiplier: 10,
+    source: "published",
+    sourceUrl: ALIYUN_TOKEN_PLAN_PERSONAL_OVERVIEW_URL,
+    verifiedAt: aliyunTokenPlanVerifiedAt,
+  },
+];
 
 export const alibabaDescriptor: ProviderDescriptor = {
   provider: "alibaba",
   displayName: "阿里巴巴",
   iconKey: "alibaba",
-  capabilities: ["multiple-accounts", "model-catalog", "inference"],
+  capabilities: ["account", "usage", "multiple-accounts", "model-catalog", "inference"],
   offerings: [
     {
       id: "aliyun-api-key",
@@ -49,6 +99,23 @@ export const alibabaDescriptor: ProviderDescriptor = {
       routeConfig: aliyunCodingPlanRouteConfig,
       authMethods: [{ method: "api-key", interaction: "secret-form" }],
       plans: [],
+    },
+    {
+      id: ALIYUN_TOKEN_PLAN_SUBSCRIPTION_OFFERING_ID,
+      provider: "alibaba",
+      displayName: ALIYUN_TOKEN_PLAN_SUBSCRIPTION_DISPLAY_NAME,
+      description:
+        "登录千问AI平台账号，查看 Token Plan 个人版的到期时间、套餐与加油包额度。",
+      websiteUrl: ALIYUN_TOKEN_PLAN_PERSONAL_OVERVIEW_URL,
+      iconKey: "qwen",
+      authMethods: [
+        {
+          method: "device-code",
+          interaction: "device-code",
+          options: [ALIYUN_QIANWEN_CLI_IDENTITY_OPTION],
+        },
+      ],
+      plans: aliyunTokenPlanPersonalPlans,
     },
   ],
 };

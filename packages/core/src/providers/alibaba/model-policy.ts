@@ -1,12 +1,10 @@
 import {
-  modelEndpointDescriptor,
-  type EndpointProtocol,
   type ModelFacts,
   type OfferingRouteConfig,
 } from "@astra-conductor/contract/common";
 import { AppError } from "../../errors.js";
+import { tokenPlanOverrides } from "../../protocols/qianwen/model-facts.js";
 import type {
-  DiscoveredModel,
   ProviderOfferingModelPolicy,
   RequestPlan,
   ProtocolRequestDraft,
@@ -17,52 +15,14 @@ import {
   resolveAliyunRouteMatch,
   type AliyunRegionsConfig,
 } from "./regions.js";
+import { ALIYUN_TOKEN_PLAN_SUBSCRIPTION_OFFERING_ID } from "./subscription.js";
 import {
   ALIYUN_CODING_PLAN_MODELS,
   aliyunCodingPlanStaticModels,
-  lookupAliyunOfficialModel,
   lookupAliyunStaticModelFacts,
 } from "./static-catalog.js";
 
 const CODING_PLAN_MODEL_IDS = new Set(ALIYUN_CODING_PLAN_MODELS.map(m => m.modelId));
-
-function enrichAliyunCatalogCandidates(
-  candidates: DiscoveredModel[],
-  scope: "route" | "family",
-  protocol: EndpointProtocol,
-): DiscoveredModel[] {
-  const enriched = candidates.map(candidate => {
-    const official = lookupAliyunOfficialModel(candidate.modelId);
-    if (!official) return candidate;
-    return {
-      ...candidate,
-      displayName: official.displayName,
-      facts: {
-        ...official.facts,
-        ...candidate.facts,
-        operations: candidate.facts.operations?.length
-          ? candidate.facts.operations
-          : official.facts.operations,
-        reasoningMode:
-          candidate.facts.reasoningMode && candidate.facts.reasoningMode !== "unknown"
-            ? candidate.facts.reasoningMode
-            : official.facts.reasoningMode,
-        reasoningOutputMode:
-          candidate.facts.reasoningOutputMode ?? official.facts.reasoningOutputMode,
-        effortLevels: candidate.facts.effortLevels ?? official.facts.effortLevels,
-        defaultEffort: candidate.facts.defaultEffort ?? official.facts.defaultEffort,
-        unsupportedParameters:
-          candidate.facts.unsupportedParameters ?? official.facts.unsupportedParameters,
-      },
-    };
-  });
-  if (scope === "family") return enriched;
-  const operation = modelEndpointDescriptor(protocol).operation;
-  return enriched.filter(entry => {
-    const ops = entry.facts.operations;
-    return !ops?.length || ops.includes(operation);
-  });
-}
 
 function isAutoRoutingModel(modelId: string, facts: Partial<ModelFacts>): boolean {
   if (modelId === "auto" || modelId.endsWith("/auto")) return true;
@@ -76,7 +36,7 @@ function mergeKnownModelFacts(
   modelId: string,
   facts: Partial<ModelFacts>,
 ): Partial<ModelFacts> {
-  const known = lookupAliyunStaticModelFacts(modelId);
+  const known = tokenPlanOverrides(modelId) ?? lookupAliyunStaticModelFacts(modelId);
   if (!known) return facts;
   return {
     ...known,
@@ -353,10 +313,6 @@ export function createAliyunModelPolicies(
       resolveAliyunRouteMatch(config, "aliyun-api-key", [route]);
     },
 
-    transformCatalogCandidates(candidates, { scope, route }) {
-      return enrichAliyunCatalogCandidates(candidates, scope, route.protocol);
-    },
-
     transformModelFacts(facts, { operation, modelId }) {
       if (operation !== "chat") return facts;
       const merged = mergeKnownModelFacts(modelId, facts);
@@ -384,7 +340,11 @@ export function createAliyunModelPolicies(
   const aliyunTokenPlanModelPolicy: ProviderOfferingModelPolicy = {
     offeringId: "aliyun-token-plan",
     routeConfig: routeConfigs.aliyunTokenPlanRouteConfig,
-    discovery: { kind: "publisher", skipCatalogFamilies: ["anthropic"] },
+    discovery: {
+      kind: "relay",
+      publicCatalog: "qianwen-token-plan",
+      skipCatalogFamilies: ["anthropic"],
+    },
 
     validateConnectionRoutes({ routes }) {
       const matched = resolveAliyunRouteMatch(config, "aliyun-token-plan", routes);
@@ -398,10 +358,6 @@ export function createAliyunModelPolicies(
       if (matched.isWorkspaceHost) {
         throw new AppError("validation", "Token Plan 仅允许使用官方预设地址");
       }
-    },
-
-    transformCatalogCandidates(candidates, { scope, route }) {
-      return enrichAliyunCatalogCandidates(candidates, scope, route.protocol);
     },
 
     transformModelFacts(facts, { operation, modelId }) {
@@ -523,3 +479,8 @@ export const {
   aliyunTokenPlanModelPolicy,
   aliyunCodingPlanModelPolicy,
 } = createAliyunModelPolicies(aliyunRegionsConfig);
+
+/** Token Plan 订阅接入点只提供账号与用量能力：没有路由，不参与目录与推理。 */
+export const aliyunTokenPlanSubscriptionModelPolicy: ProviderOfferingModelPolicy = {
+  offeringId: ALIYUN_TOKEN_PLAN_SUBSCRIPTION_OFFERING_ID,
+};

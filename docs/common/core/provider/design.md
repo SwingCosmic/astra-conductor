@@ -38,7 +38,7 @@ flowchart TD
 | --- | --- | --- |
 | [供应商平台与双产品 UI 三阶段](./ui-three-phase/design.md) | 已交付 | [设计沉淀索引](./ui-three-phase/design.md) · [实施方案](./ui-three-phase/implementation-plan.md) · [阶段一交付](./ui-three-phase/stage-one-implementation.md) |
 | 2026-11 供应商请求策略拆分与命名重构 | 已归档 | [专项设计与出站契约](./policy-refactor/design.md) · [实施方案](./policy-refactor/implementation-plan.md) |
-| [百炼与千问AI平台接入](./alibaba-qwen/design.md) | 第一批已交付（API Key 推理与模型目录），第二批待实施 | [实施方案](./alibaba-qwen/implementation-plan.md) |
+| [百炼与千问AI平台接入](./alibaba-qwen/design.md) | 第一批已交付（API Key 推理与模型目录）；第二批个人版已交付（Device Flow 订阅用量），团队版待实施 | [实施方案](./alibaba-qwen/implementation-plan.md) |
 | [Kimi Code 与 Moonshot 开放平台接入](./moonshot-kimi/design.md) | 验收进行中 | [绑定设计](./moonshot-kimi/design.md) · [实施方案](./moonshot-kimi/implementation-plan.md) |
 | [模型类型前置与选项治理](./model-type-governance/design.md) | 进行中 | [类型与选项适用设计](./model-type-governance/design.md) · [实施方案](./model-type-governance/implementation-plan.md) |
 
@@ -49,8 +49,8 @@ flowchart TD
 平台统一的是**注册机制、能力发现、调用生命周期、错误模型、安全边界与可序列化事实**；各供应商在认证方式、协议格式、计费与原生状态上的差异，保留在接入点（offering）、路由、能力 facet 与版本化扩展中。
 
 支持三类主要接入形态：
-- **内置订阅接入点**：OpenAI Codex、智谱 BigModel Coding Plan / Z.ai Coding Plan、xAI Grok Build、Google Antigravity、Anthropic Claude Code、OpenCode Go、GitHub Copilot、月之暗面 Kimi Code 国内版 / 国际版，支持各自原生认证与订阅用量。Codex、BigModel / Z.ai Coding Plan、Grok Build 与 OpenCode Go 同时提供模型目录与推理。
-- **内置按量 API 接入点**：OpenAI API、Google Gemini API、月之暗面 Kimi API、DeepSeek API、阿里云百炼 / 千问 API（按量）与 Token Plan / Coding Plan（第一批纯 API Key 接入），以 API Key 接入并发现模型目录（套餐接入点使用随包静态清单）；根地址与启用协议的编辑规则见 [Core 详细设计](./core-design.md#4-应用组合与绑定)。
+- **内置订阅接入点**：OpenAI Codex、智谱 BigModel Coding Plan / Z.ai Coding Plan、xAI Grok Build、Google Antigravity、Anthropic Claude Code、OpenCode Go、GitHub Copilot、月之暗面 Kimi Code 国内版 / 国际版、百炼 / 千问 Token Plan 订阅，支持各自原生认证与订阅用量。Codex、BigModel / Z.ai Coding Plan、Grok Build 与 OpenCode Go 同时提供模型目录与推理。
+- **内置按量 API 接入点**：OpenAI API、Google Gemini API、月之暗面 Kimi API、DeepSeek API、阿里云百炼 / 千问 API（按量）与 Token Plan / Coding Plan（第一批纯 API Key 接入），以 API Key 接入并发现模型目录（Token Plan 按 Key 范围过滤匿名站点目录，Coding Plan 使用随包静态清单）；根地址与启用协议的编辑规则见 [Core 详细设计](./core-design.md#4-应用组合与绑定)。
 - **自定义供应商与模板**：通用兼容接口与 New API 中转站模板，按自定义 `providerId` 独立保存地址、协议族配置与模型目录。
 
 ## 2. 标识、枚举与领域关系
@@ -102,7 +102,7 @@ flowchart TD
 
 ### 内置供应商与接入点
 
-计划新增 [阿里云 / 千问](./alibaba-qwen/design.md#2-三个接入点)（`alibaba`），按量 API、Coding Plan、Token Plan 各一项。个人版与团队版共用 Token Plan 接入点。百炼与千问仅为地址预设，地域与能力由[配置文件](./alibaba-qwen/design.md#32-地域和能力配置)声明。以下为已注册目录。
+[阿里云 / 千问](./alibaba-qwen/design.md#2-三个接入点)（`alibaba`）已注册：按量 API、Coding Plan、Token Plan 三个 Key 连接接入点，以及第二批的订阅接入点 `aliyun-token-plan-subscription`（Device Flow 登录，只提供账号与订阅用量，当前为 Token Plan 个人版，团队版待实施，见[订阅信息查询](./alibaba-qwen/design.md#6-订阅信息查询第二批)）。个人版与团队版共用 Token Plan 连接。百炼与千问仅为地址预设，地域与能力由[配置文件](./alibaba-qwen/design.md#32-地域和能力配置)声明。以下为已注册目录。
 
 | `providerId` · 展示名 · 供应商 `iconKey` | 接入点（`offeringId` · 展示名 · `iconKey`） | 能力 |
 | --- | --- | --- |
@@ -116,8 +116,10 @@ flowchart TD
 | `github` · GitHub · `github` | `github-copilot`（GitHub Copilot · `copilot`） | `account`, `usage` |
 | `opencode` · OpenCode · `opencode` | `opencode-go`（OpenCode Go · `opencode`） | `account`, `usage`, `model-catalog`, `inference` |
 | `compatible-api-key` · 兼容 API Key · `api-key` | `compatible-api-key`（兼容 API Key · `api-key`） | `multiple-accounts`, `model-catalog`, `inference` |
+| `openrouter` · OpenRouter · `openrouter` | `openrouter-api-key`（OpenRouter API · `openrouter`） | `multiple-accounts`, `model-catalog`, `inference` |
+| `alibaba` · 阿里巴巴 · `alibaba` | `aliyun-api-key`（百炼 / 千问 API（按量） · `qwen`）<br/>`aliyun-token-plan`（百炼 / 千问 Token Plan · `qwen`）<br/>`aliyun-coding-plan`（百炼 Coding Plan（旧版） · `alibaba`）<br/>`aliyun-token-plan-subscription`（百炼 / 千问 Token Plan 订阅 · `qwen`） | `account`, `usage`, `multiple-accounts`, `model-catalog`, `inference` |
 
-供应商级 `model-catalog` / `inference` 由具备路由的接入点承载。`antigravity`、`claude-code`、`github-copilot`、`kimi-code-cn` 与 `kimi-code-global` 只提供账号与订阅用量，在模型页标注「仅订阅用量」。
+供应商级 `model-catalog` / `inference` 由具备路由的接入点承载。`antigravity`、`claude-code`、`github-copilot`、`kimi-code-cn`、`kimi-code-global` 与 `aliyun-token-plan-subscription` 只提供账号与订阅用量，在模型页标注「仅订阅用量」。
 
 供应商图标由 `resolveProviderIcon(descriptor)` 只查 `descriptor.iconKey`；接入点图标由 `resolveOfferingIcon(offering, provider)` 依次查 `offering.iconKey`、`provider.iconKey`；均未命中时显示名称首字符，不借用其他供应商或子接入点的图标。[图标解析](../../../../packages/shared-ui/src/presentation.ts)
 

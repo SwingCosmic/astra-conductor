@@ -20,7 +20,7 @@ export type AuthStartResult =
       status: "pending";
       sessionId: string;
       interaction: "device-code";
-      userCode: string;
+      userCode?: string;
       verificationUri: string;
     };
 
@@ -41,7 +41,8 @@ export type AuthFlowStart =
       expiresAt?: string;
       finish(): Promise<Account>;
       cancel(): void;
-      userCode: string;
+      /** 需要用户手工输入的设备码；验证链接已自带授权信息（如千问 Device Flow）时省略。 */
+      userCode?: string;
       verificationUri: string;
     };
 

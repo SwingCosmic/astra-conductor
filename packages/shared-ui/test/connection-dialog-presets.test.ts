@@ -36,6 +36,8 @@ const apiKeyRouteConfig: OfferingRouteConfig = {
       group: "qianwen",
       groupLabel: "千问AI平台",
       groupIconKey: "qwen",
+      groupHint: "可用的地域更广",
+      hint: "可用的地域更广",
       region: "cn-beijing",
       regionLabel: "华北 2（北京）",
       defaultHost: "cn-beijing.maas.qianwenaiapi.com",
@@ -112,6 +114,8 @@ const apiKeyRouteConfig: OfferingRouteConfig = {
       group: "qianwen",
       groupLabel: "千问AI平台",
       groupIconKey: "qwen",
+      groupHint: "可用的地域更广",
+      hint: "可用的地域更广",
       region: "eu-central-1",
       regionLabel: "德国（法兰克福）",
       regionDisabled: true,
@@ -154,8 +158,6 @@ const tokenPlanRouteConfig: OfferingRouteConfig = {
       group: "qianwen",
       groupLabel: "千问AI平台",
       groupIconKey: "qwen",
-      groupHint: "该地址支持订阅查询",
-      hint: "该地址支持订阅查询",
       region: "cn-beijing",
       regionLabel: "华北 2（北京）",
       defaultHost: "token-plan.maas.qianwenaiapi.com",
@@ -238,6 +240,14 @@ describe("ConnectionDialog routePresets and preset-only UI", () => {
     expect(
       wrapper.find('[data-preset-region="cn-beijing"]').attributes("aria-pressed"),
     ).toBe("true");
+    expect(
+      wrapper
+        .get('[data-preset-group="qianwen"] [data-hint-icon="true"]')
+        .attributes("title"),
+    ).toBe("可用的地域更广");
+    expect(wrapper.get('[data-selected-address-hint="true"]').text()).toContain(
+      "可用的地域更广",
+    );
     // Disabled region is visible but disabled
     expect(
       wrapper.find('[data-preset-region="eu-central-1"]').attributes("disabled"),
@@ -245,6 +255,7 @@ describe("ConnectionDialog routePresets and preset-only UI", () => {
 
     // Switch to Bailian -> Tokyo (no defaultHost -> workspace host required)
     await wrapper.find('[data-preset-group="bailian"]').trigger("click");
+    expect(wrapper.find('[data-selected-address-hint="true"]').exists()).toBe(false);
     await wrapper.find('[data-preset-region="ap-northeast-1"]').trigger("click");
 
     await wrapper.find("#connection-name").setValue("Bailian Tokyo");
@@ -285,7 +296,7 @@ describe("ConnectionDialog routePresets and preset-only UI", () => {
     ]);
   });
 
-  it("renders Token Plan preset-only without region selector or manual URL inputs, with hint icon and text", async () => {
+  it("renders Token Plan presets without a region selector, address hint or manual URL inputs", async () => {
     const service = makeService();
     const wrapper = mount(ConnectionDialog, {
       props: {
@@ -301,15 +312,10 @@ describe("ConnectionDialog routePresets and preset-only UI", () => {
     expect(wrapper.find('[aria-label="地域"]').exists()).toBe(false);
     expect(wrapper.find('input[type="url"]').exists()).toBe(false);
 
-    // Qianwen selected by default with circled-i hint icon & description below selector
-    expect(wrapper.find('[data-hint-icon="true"]').attributes("title")).toBe(
-      "该地址支持订阅查询",
-    );
-    expect(wrapper.find('[data-selected-address-hint="true"]').text()).toContain(
-      "该地址支持订阅查询",
-    );
+    expect(wrapper.find('[data-hint-icon="true"]').exists()).toBe(false);
+    expect(wrapper.find('[data-selected-address-hint="true"]').exists()).toBe(false);
 
-    // Switching to Bailian keeps draft key (allowKeyReuseAcrossPresets) and hides Qianwen hint
+    // Switching to Bailian keeps the draft key (allowKeyReuseAcrossPresets).
     await wrapper.find("#connection-name").setValue("My Token Plan");
     await wrapper.find("#connection-key").setValue("sk-sp-shared-token-key");
     await wrapper.find('[data-preset-group="bailian"]').trigger("click");

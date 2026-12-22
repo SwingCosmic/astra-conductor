@@ -315,7 +315,8 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <template v-if="pending?.interaction === 'device-code'">
-          <div class="device-code">{{ pending.userCode }}</div>
+          <!-- 验证链接自带授权信息的流程（如千问 Device Flow）没有需要手工输入的设备码。 -->
+          <div v-if="pending.userCode" class="device-code">{{ pending.userCode }}</div>
           <a
             class="verification-uri"
             :href="pending.verificationUri"

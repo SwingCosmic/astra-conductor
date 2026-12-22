@@ -1,14 +1,9 @@
 import type {
   EndpointProtocol,
   ModelFacts,
-  ModelModality,
-  ProviderOperation,
   UpstreamEndpointDeclaration,
 } from "@astra-conductor/contract/common";
 import type { DiscoveredModel } from "../model-policy.js";
-import rawTokenPlanModels from "./models.json" with { type: "json" };
-
-export type AliyunTokenPlanEdition = "personal" | "team" | "all";
 
 export interface AliyunStaticModelEntry {
   readonly modelId: string;
@@ -16,29 +11,14 @@ export interface AliyunStaticModelEntry {
   readonly checkedAt: string;
   readonly sourceUrl: string;
   readonly protocols: readonly EndpointProtocol[];
-  readonly edition?: AliyunTokenPlanEdition;
   readonly facts: Partial<ModelFacts>;
 }
 
-interface RawAliyunTokenPlanModel {
-  readonly modelId?: unknown;
-  readonly name?: unknown;
-  readonly capabilities?: unknown;
-  readonly editions?: unknown;
-  readonly provider?: unknown;
-}
-
 const CODING_PLAN_SOURCE = "https://help.aliyun.com/zh/model-studio/coding-plan";
-const TOKEN_PLAN_SOURCE = "https://help.aliyun.com/zh/model-studio/token-plan-overview";
 const CHECKED_AT = "2026-12-21";
 
 const CODING_PROTOCOLS: readonly EndpointProtocol[] = [
   "openai-chat",
-  "anthropic-messages",
-];
-const TOKEN_PROTOCOLS: readonly EndpointProtocol[] = [
-  "openai-chat",
-  "openai-responses",
   "anthropic-messages",
 ];
 
@@ -176,305 +156,6 @@ export const ALIYUN_CODING_PLAN_MODELS: readonly AliyunStaticModelEntry[] = [
   },
 ];
 
-/**
- * 已知型号的补充事实（上下文窗口、最大输出、思考模式、受限参数等），
- * 与官方导出的 models.json 合并使用。
- */
-const TOKEN_PLAN_MODEL_FACT_OVERRIDES: Readonly<Record<string, Partial<ModelFacts>>> = {
-  auto: {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 131_072,
-    inputModalities: ["text", "image"],
-    vision: "supported",
-    structuredOutput: "schema",
-    reasoningMode: "native-state",
-    reasoningOutputMode: "full",
-    unsupportedParameters: ["thinking_budget", "thinking.budget_tokens", "tool_choice"],
-  },
-  "qwen4-max": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 131_072,
-    inputModalities: ["text", "image", "video"],
-    structuredOutput: "schema",
-    promptCacheWrite: "supported",
-    reasoningMode: "effort",
-    effortLevels: ["xhigh", "high", "low", "none"],
-    defaultEffort: "high",
-  },
-  "qwen3.8-max": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 131_072,
-    inputModalities: ["text", "image", "video"],
-    structuredOutput: "schema",
-    reasoningMode: "effort",
-    effortLevels: ["xhigh", "high", "medium", "low", "minimal"],
-    defaultEffort: "xhigh",
-  },
-  "qwen3.8-flash": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 131_072,
-    inputModalities: ["text", "image", "video"],
-    structuredOutput: "schema",
-  },
-  "qwen3.7-plus": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 131_072,
-    structuredOutput: "schema",
-  },
-  "qwen3.7-max": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 131_072,
-    structuredOutput: "schema",
-  },
-  "qwen3.6-flash": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 65_536,
-    structuredOutput: "schema",
-  },
-  "qwen4-35b-a3b": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 131_072,
-    structuredOutput: "schema",
-  },
-  "decision-model": {
-    structuredOutput: "schema",
-    reasoningMode: "none",
-    reasoningOutputMode: "none",
-  },
-  "deepseek-v4.1-flash-1214": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 393_216,
-    structuredOutput: "json",
-  },
-  "deepseek-v4.1-flash-1017": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 393_216,
-    structuredOutput: "json",
-  },
-  "deepseek-v4.1-flash": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 393_216,
-    structuredOutput: "json",
-  },
-  "deepseek-v4-pro-0813": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 65_536,
-    structuredOutput: "json",
-  },
-  "deepseek-v4-pro": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 65_536,
-    structuredOutput: "json",
-  },
-  "deepseek-v4-flash-0731": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 65_536,
-    structuredOutput: "json",
-  },
-  "glm-5.4": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 131_072,
-    structuredOutput: "json",
-  },
-  "glm-5.3": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 131_072,
-    structuredOutput: "json",
-  },
-  "glm-5.2": {
-    contextWindow: 1_000_000,
-    maxOutputTokens: 131_072,
-    structuredOutput: "json",
-  },
-};
-
-function parseLocalizedModelName(rawName: unknown, fallback: string): string {
-  if (typeof rawName !== "string" || !rawName.trim()) return fallback;
-  try {
-    const parsed = JSON.parse(rawName) as Record<string, unknown>;
-    const zh = typeof parsed["zh-CN"] === "string" ? parsed["zh-CN"].trim() : "";
-    const en = typeof parsed["en-US"] === "string" ? parsed["en-US"].trim() : "";
-    return zh || en || fallback;
-  } catch {
-    return rawName.trim();
-  }
-}
-
-function parseEdition(rawEditions: unknown): AliyunTokenPlanEdition {
-  if (!Array.isArray(rawEditions)) return "all";
-  const set = new Set(
-    rawEditions.filter((item): item is string => typeof item === "string"),
-  );
-  const hasPersonal = set.has("PERSONAL");
-  const hasTeam = set.has("TEAM");
-  if (hasPersonal && !hasTeam) return "personal";
-  if (hasTeam && !hasPersonal) return "team";
-  return "all";
-}
-
-function formatEditionDisplayName(
-  baseName: string,
-  edition: AliyunTokenPlanEdition,
-): string {
-  if (edition === "personal") return `${baseName}（仅个人版）`;
-  if (edition === "team") return `${baseName}（仅团队版）`;
-  return baseName;
-}
-
-function deriveNonChatCapabilities(capabilities: readonly string[]): {
-  operations: ProviderOperation[];
-  inputModalities: ModelModality[];
-  outputModalities: ModelModality[];
-} | null {
-  if (capabilities.includes("IG")) {
-    return {
-      operations: ["image-generation"],
-      inputModalities: ["text", "image"],
-      outputModalities: ["image"],
-    };
-  }
-  if (capabilities.includes("VG")) {
-    return {
-      operations: ["video-generation"],
-      inputModalities: ["text", "image"],
-      outputModalities: ["video"],
-    };
-  }
-  if (capabilities.includes("TTS")) {
-    return {
-      operations: ["audio-speech"],
-      inputModalities: ["text"],
-      outputModalities: ["audio"],
-    };
-  }
-  if (capabilities.includes("ASR")) {
-    return {
-      operations: ["audio-transcription"],
-      inputModalities: ["audio"],
-      outputModalities: ["text"],
-    };
-  }
-  if (capabilities.includes("Realtime-Chatting")) {
-    return {
-      operations: ["audio-speech"],
-      inputModalities: ["audio", "text"],
-      outputModalities: ["audio", "text"],
-    };
-  }
-  return null;
-}
-
-export interface AliyunOfficialModelMetadata {
-  readonly modelId: string;
-  readonly displayName: string;
-  readonly edition: AliyunTokenPlanEdition;
-  readonly isChat: boolean;
-  readonly facts: Partial<ModelFacts>;
-}
-
-export function parseAliyunOfficialModels(
-  raw: unknown,
-): readonly AliyunOfficialModelMetadata[] {
-  if (!Array.isArray(raw)) {
-    throw new Error("Aliyun models.json must be an array");
-  }
-  const entries: AliyunOfficialModelMetadata[] = [];
-  const seen = new Set<string>();
-  for (const item of raw as readonly RawAliyunTokenPlanModel[]) {
-    if (!item || typeof item !== "object") continue;
-    const modelId = typeof item.modelId === "string" ? item.modelId.trim() : "";
-    if (!modelId || seen.has(modelId)) continue;
-    const capabilities = Array.isArray(item.capabilities)
-      ? item.capabilities.filter((c): c is string => typeof c === "string")
-      : [];
-    seen.add(modelId);
-
-    const edition = parseEdition(item.editions);
-    const baseName = parseLocalizedModelName(item.name, modelId);
-    const override = TOKEN_PLAN_MODEL_FACT_OVERRIDES[modelId];
-
-    if (capabilities.includes("TG")) {
-      const supportsVision = capabilities.includes("VU");
-      const supportsReasoning = capabilities.includes("Reasoning");
-      const derivedFacts: Partial<ModelFacts> = {
-        operations: ["chat"],
-        inputModalities: supportsVision ? ["text", "image"] : ["text"],
-        outputModalities: ["text"],
-        vision: supportsVision ? "supported" : "unsupported",
-        toolCalling: "supported",
-        parallelToolCalling: "supported",
-        promptCacheRead: "supported",
-        reasoningMode: supportsReasoning ? "native-state" : "none",
-        reasoningOutputMode: supportsReasoning ? "full" : "none",
-      };
-      entries.push({
-        modelId,
-        displayName: formatEditionDisplayName(baseName, edition),
-        edition,
-        isChat: true,
-        facts: {
-          ...derivedFacts,
-          ...override,
-        },
-      });
-      continue;
-    }
-
-    const nonChat = deriveNonChatCapabilities(capabilities);
-    if (nonChat) {
-      entries.push({
-        modelId,
-        displayName: formatEditionDisplayName(baseName, edition),
-        edition,
-        isChat: false,
-        facts: {
-          ...nonChat,
-          reasoningMode: "none",
-          reasoningOutputMode: "none",
-          ...override,
-        },
-      });
-    }
-  }
-  return entries;
-}
-
-export function parseAliyunTokenPlanModels(
-  raw: unknown,
-): readonly AliyunStaticModelEntry[] {
-  return parseAliyunOfficialModels(raw)
-    .filter(entry => entry.isChat)
-    .map(entry => ({
-      modelId: entry.modelId,
-      displayName: entry.displayName,
-      checkedAt: CHECKED_AT,
-      sourceUrl: TOKEN_PLAN_SOURCE,
-      protocols: TOKEN_PROTOCOLS,
-      edition: entry.edition,
-      facts: entry.facts,
-    }));
-}
-
-export const ALIYUN_OFFICIAL_MODELS: readonly AliyunOfficialModelMetadata[] =
-  parseAliyunOfficialModels(rawTokenPlanModels);
-
-const OFFICIAL_MODEL_BY_ID = new Map<string, AliyunOfficialModelMetadata>(
-  ALIYUN_OFFICIAL_MODELS.map(m => [m.modelId, m] as const),
-);
-
-export function lookupAliyunOfficialModel(
-  modelId: string,
-): AliyunOfficialModelMetadata | undefined {
-  return OFFICIAL_MODEL_BY_ID.get(modelId);
-}
-
-/**
- * 百炼 / 千问 Token Plan 候选清单，直接由官网拉取的 models.json 解析生成。
- * 实际调用权限由服务端按 Key 识别套餐并校验。
- */
-export const ALIYUN_TOKEN_PLAN_MODELS: readonly AliyunStaticModelEntry[] =
-  parseAliyunTokenPlanModels(rawTokenPlanModels);
-
 function buildEndpointDeclarations(
   protocols: readonly EndpointProtocol[],
 ): UpstreamEndpointDeclaration[] {
@@ -523,7 +204,6 @@ export function toDiscoveredStaticModels(
         static: {
           checkedAt: entry.checkedAt,
           sourceUrl: entry.sourceUrl,
-          ...(entry.edition ? { edition: entry.edition } : {}),
         },
       },
     };
@@ -533,16 +213,12 @@ export function toDiscoveredStaticModels(
 export const aliyunCodingPlanStaticModels: readonly DiscoveredModel[] =
   toDiscoveredStaticModels(ALIYUN_CODING_PLAN_MODELS);
 
-export const aliyunTokenPlanStaticModels: readonly DiscoveredModel[] =
-  toDiscoveredStaticModels(ALIYUN_TOKEN_PLAN_MODELS);
-
-const ALL_STATIC_MODEL_FACTS = new Map<string, Partial<ModelFacts>>([
-  ...ALIYUN_CODING_PLAN_MODELS.map(m => [m.modelId, m.facts] as const),
-  ...ALIYUN_TOKEN_PLAN_MODELS.map(m => [m.modelId, m.facts] as const),
-]);
+const CODING_PLAN_FACTS = new Map(
+  ALIYUN_CODING_PLAN_MODELS.map(m => [m.modelId, m.facts] as const),
+);
 
 export function lookupAliyunStaticModelFacts(
   modelId: string,
 ): Partial<ModelFacts> | undefined {
-  return ALL_STATIC_MODEL_FACTS.get(modelId);
+  return CODING_PLAN_FACTS.get(modelId);
 }

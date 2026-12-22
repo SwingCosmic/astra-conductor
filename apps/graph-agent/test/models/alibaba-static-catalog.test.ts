@@ -10,12 +10,12 @@ import {
   temporaryDirectory,
 } from "../helpers/graph-server.js";
 
-describe("GraphAgent Alibaba / Qwen integration (Batch 1)", () => {
+describe("GraphAgent Alibaba / Qwen integration", () => {
   const prefix = "/api/v1/graph-agent/models/";
 
-  it("supports Token Plan preset-only creation, OpenAI /models refresh enriched with models.json, and bidirectional address switch without key rotation", async () => {
+  it("supports Token Plan preset-only creation, site catalog filtered by the Key, and bidirectional address switch without key rotation", async () => {
     const fetchSpy = vi.fn<typeof fetch>();
-    fetchSpy.mockResolvedValue(
+    fetchSpy.mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           object: "list",
@@ -29,6 +29,34 @@ describe("GraphAgent Alibaba / Qwen integration (Batch 1)", () => {
         { status: 200, headers: { "content-type": "application/json" } },
       ),
     );
+    for (const list of [
+      [
+        { modelId: "wan2.7-image", capabilities: ["IG"] },
+        { modelId: "qwen4-max", capabilities: ["TG"] },
+      ],
+      [
+        { modelId: "qwen4-max", capabilities: ["TG"] },
+        { modelId: "team-only", capabilities: ["TG"] },
+      ],
+    ]) {
+      fetchSpy.mockResolvedValueOnce(
+        Response.json({
+          code: "200",
+          successResponse: true,
+          data: {
+            success: true,
+            DataV2: {
+              ret: ["SUCCESS::"],
+              data: {
+                code: "200",
+                success: true,
+                data: { pageNo: 1, pageSize: 100, total: list.length, list },
+              },
+            },
+          },
+        }),
+      );
+    }
     const graph = await fixture(await temporaryDirectory(), cipher(), {
       http: { fetch: fetchSpy },
     });
@@ -70,7 +98,7 @@ describe("GraphAgent Alibaba / Qwen integration (Batch 1)", () => {
       })
     ).json();
     expect(refreshRes.ok, JSON.stringify(refreshRes.error)).toBe(true);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
     expect(String(fetchSpy.mock.calls[0]?.[0])).toBe(
       "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/models",
     );
@@ -79,9 +107,47 @@ describe("GraphAgent Alibaba / Qwen integration (Batch 1)", () => {
     const accountCatalog = snapshot.accountCatalogs.find(
       c => c.accountId === conn.accountId,
     );
-    expect(accountCatalog?.discoveryMode).toBe("protocol-native");
-    expect(accountCatalog?.sources.map(s => s.source)).toEqual(["openai"]);
+    expect(accountCatalog?.discoveryMode).toBe("vendor-filtered");
+    expect(accountCatalog?.sources.map(s => s.source).sort()).toEqual([
+      "openai",
+      "qianwen-catalog",
+    ]);
+    const scope = {
+      providerId: "alibaba",
+      offeringId: "aliyun-token-plan",
+      accountId: conn.accountId,
+      scope: "account" as const,
+    };
+    const listed = await graph.listModels(scope);
+    expect(listed.items.map(item => item.modelId).sort()).toEqual([
+      "auto",
+      "deepseek-v4.1-flash",
+      "qwen4-max",
+      "wan2.7-image",
+    ]);
+    const detail = await graph.readModelDetail({ ...scope, modelId: "wan2.7-image" });
+    expect(detail.summaryFields.operations).toMatchObject({
+      source: "qianwen-catalog",
+      value: ["image-generation"],
+    });
     expect(accountCatalog?.catalog.state).toBe("ready");
+
+    // Refreshing just the site still re-checks membership. A failed site
+    // request can only supply metadata for IDs left on this Key.
+    fetchSpy
+      .mockResolvedValueOnce(Response.json({ data: [{ id: "auto" }] }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const reduced = await (
+      await graph.command(prefix + "catalogs/refresh", {
+        accountId: conn.accountId,
+        source: "qianwen-catalog",
+      })
+    ).json();
+    expect(reduced.ok, JSON.stringify(reduced.error)).toBe(true);
+    const current = await graph.listModels(scope);
+    expect(current.items.map(item => item.modelId)).toEqual(["auto"]);
+    expect(current.incomplete).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(5);
 
     // 3. Switch Token Plan from Qianwen to Bailian WITHOUT re-entering API Key
     const editRes = await (

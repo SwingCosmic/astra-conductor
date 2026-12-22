@@ -47,6 +47,7 @@ import {
   aliyunApiKeyModelPolicy,
   aliyunCodingPlanModelPolicy,
   aliyunTokenPlanModelPolicy,
+  aliyunTokenPlanSubscriptionModelPolicy,
   createAlibabaProvider,
 } from "./alibaba/index.js";
 import { genericModelPolicy } from "./custom-templates/generic.js";
@@ -128,6 +129,7 @@ const builtInProviderSpecs: readonly BuiltInProviderSpec[] = [
       aliyunApiKeyModelPolicy,
       aliyunTokenPlanModelPolicy,
       aliyunCodingPlanModelPolicy,
+      aliyunTokenPlanSubscriptionModelPolicy,
     ],
     create: createAlibabaProvider,
   },

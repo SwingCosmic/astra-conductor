@@ -124,8 +124,8 @@ export function shortTimeLabel(value: string | null): string | null {
 }
 
 /**
- * 附加信息键的固定文案：跨供应商的小封闭集合（目前只有 grok 与 kimi 的计费
- * 信息）。重置相关文案统一叫"重置额度"，与一等 resetCredits 结构的展示一致；
+ * 附加信息键的固定文案：跨供应商的小封闭集合（目前有 grok 与 kimi 的计费信息、
+ * 阿里 Token Plan 的订阅信息）。重置相关文案统一叫"重置额度"，与一等 resetCredits 结构的展示一致；
  * 未知键回退为连字符转空格的原文。
  */
 const extraTexts: Record<string, string> = {
@@ -136,6 +136,9 @@ const extraTexts: Record<string, string> = {
   "monthly-used": "本月加油包已用",
   "monthly-limit": "月度消费上限",
   "month-code-share": "本月 Code 占用",
+  "addon-credits": "加油包额度",
+  "subscription-end": "订阅到期",
+  "auto-renew": "自动续费",
 };
 
 export function extraLabel(extra: UsageExtra): string {

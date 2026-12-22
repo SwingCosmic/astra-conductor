@@ -48,7 +48,7 @@ export interface OfferingRoutePreset {
   readonly defaultHost?: string;
   /** 业务空间专属主机后缀（如 `eu-central-1.maas.aliyuncs.com`），用户填写单标签前缀 `{WorkspaceId}.{suffix}`。 */
   readonly workspaceHostSuffix?: string;
-  /** 选项级提示（如 Token Plan 千问地址的“该地址支持订阅查询”）。 */
+  /** 选项级提示，例如按量 API 的服务地址说明。 */
   readonly hint?: string;
   /** 静态禁用（展示但不可选）。 */
   readonly disabled?: boolean;

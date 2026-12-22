@@ -81,7 +81,8 @@ export type AuthStartResult =
       status: "pending";
       sessionId: string;
       interaction: "device-code";
-      userCode: string;
+      /** 需要用户在验证页面手工输入的设备码；验证链接已自带授权信息时省略。 */
+      userCode?: string;
       verificationUri: string;
     };
 

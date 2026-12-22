@@ -75,16 +75,46 @@ describe("provider catalog", () => {
     }
     expect(findOffering("kimi-api-key")?.offering.supportsSubscriptionUsage).toBe(false);
     expect(findOffering("kimi-api-key")?.offering.connectionKind).toBe("editable-routes");
+    // 前三个是 Key 连接接入点；Token Plan 订阅账号独立注册，用千问设备码承载订阅用量。
     expect(
       getProviderDescriptor("alibaba").offerings.map(offering => offering.id),
-    ).toEqual(["aliyun-api-key", "aliyun-token-plan", "aliyun-coding-plan"]);
-    for (const offering of getProviderDescriptor("alibaba").offerings) {
-      expect(offering.id.startsWith("aliyun-")).toBe(true);
-      expect(offering.supportsSubscriptionUsage).toBe(false);
-      expect(offering.plans).toEqual([]);
-      expect(offering.authMethods).toEqual([
+    ).toEqual([
+      "aliyun-api-key",
+      "aliyun-token-plan",
+      "aliyun-coding-plan",
+      "aliyun-token-plan-subscription",
+    ]);
+    for (const id of ["aliyun-api-key", "aliyun-token-plan", "aliyun-coding-plan"]) {
+      const offering = findOffering(id)?.offering;
+      expect(offering?.id.startsWith("aliyun-")).toBe(true);
+      expect(offering?.supportsSubscriptionUsage).toBe(false);
+      expect(offering?.plans).toEqual([]);
+      expect(offering?.authMethods).toEqual([
         { method: "api-key", interaction: "secret-form" },
       ]);
+    }
+    const subscription = findOffering("aliyun-token-plan-subscription")?.offering;
+    expect(subscription?.id.startsWith("aliyun-")).toBe(true);
+    expect(subscription?.supportsSubscriptionUsage).toBeUndefined();
+    expect(subscription?.connectionKind).toBeUndefined();
+    expect(subscription?.routeConfig).toBeUndefined();
+    expect(subscription?.authMethods).toEqual([
+      {
+        method: "device-code",
+        interaction: "device-code",
+        options: [expect.objectContaining({ key: "cli-identity", default: false })],
+      },
+    ]);
+    expect(subscription?.plans.map(plan => [plan.key, plan.multiplier])).toEqual([
+      ["lite", 1],
+      ["essential", 2.25],
+      ["standard", 4],
+      ["pro", 10],
+    ]);
+    for (const plan of subscription?.plans ?? []) {
+      expect(plan.source).toBe("published");
+      expect(plan.sourceUrl).toMatch(/^https:\/\/platform\.qianwenai\.com\//);
+      expect(plan.verifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
     expect(findOffering("aliyun-api-key")?.offering.routeConfig?.mode).toBe("editable");
     expect(
@@ -165,9 +195,7 @@ describe("provider catalog", () => {
         "alibaba",
       ].includes(descriptor.provider);
       expect(descriptor.capabilities.includes("usage")).toBe(
-        !["deepseek", "compatible-api-key", "openrouter", "alibaba"].includes(
-          descriptor.provider,
-        ),
+        !["deepseek", "compatible-api-key", "openrouter"].includes(descriptor.provider),
       );
       expect(descriptor.capabilities.includes("model-catalog")).toBe(modelProvider);
       expect(descriptor.capabilities.includes("inference")).toBe(modelProvider);

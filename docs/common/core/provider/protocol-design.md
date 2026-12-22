@@ -1,6 +1,6 @@
 # API 协议族与端点实现设计
 
-本文定义标准协议在字节、路径、请求字段和响应结构上的约定。协议实现接收已解析的请求计划与路由，不选择账号、推断供应商或持有凭据。端点描述、四个聊天端点、三个协议族、六个目录协议以及第 3 节的独立模块与静态索引均已实现。
+本文定义标准协议在字节、路径、请求字段和响应结构上的约定。协议实现接收已解析的请求计划与路由，不选择账号、推断供应商或持有凭据。端点描述、四个聊天端点、三个协议族、七个目录协议以及第 3 节的独立模块与静态索引均已实现。
 
 ## 1. API 协议与路由声明
 
@@ -195,12 +195,15 @@ Chat 的输出预算使用计划选定的 `max_tokens` 或默认 `max_completion
 | Anthropic 模型列表 | 绑定 API Key 的协议级目录 | `anthropic` | `anthropic` | `anthropic` | 族绑定下的 `GET {根地址}/models`，`after_id` 续页，携带本族版本头 | 列表形状同上。`max_tokens` 作为输出上限，`capabilities.effort` 与 `thinking` 决定推理模式与档位，内部校验 `type` 为 `"model"`（如提供） |
 | Gemini 模型列表 | 绑定 API Key 的协议级目录 | `gemini` | `gemini` | `gemini` | 族绑定下的 `GET {根地址}/models`，`pageToken` 续页 | `models` 数组与 `nextPageToken`，兼容 `data` 列表。按 `supportedGenerationMethods` 推导操作 |
 | New API 站点目录 | 供应商站点级公共目录 | `new-api` | `site-catalog` | 无 | 匿名 `GET {站点根}/api/pricing`，单页 | `data` 行、整页 `data` 保留 `endpointDeclaration` 与 `endpointPaths`。行含计费方式、分组报价与端点声明 |
+| 千问 Token Plan 站点目录 | 供应商站点级公共目录 | `qianwen-token-plan` | `qianwen-catalog` | 无 | 匿名表单 `POST https://cs-data.qianwenai.com/cli/api.json` | 按个人版与团队版分页，提取 `data.DataV2.data.data.list`，由 Key 目录限定成员 |
 | OpenRouter 账号目录 | 站点级 Key 权限目录 | `openrouter-key` | `openrouter-key` | 无 | Bearer `GET https://openrouter.ai/api/v1/models/user?output_modalities=all` | 只取 `data[].id`，空列表清空成员，错误或截断保留原快照 |
 | OpenRouter 公开目录 | 供应商站点级公共目录 | `openrouter` | `openrouter-catalog` | 无 | 匿名 `GET https://openrouter.ai/api/v1/models?output_modalities=all`，单页 | `data` 条目。行另带 `canonical_slug`、操作类型、支持的参数、报价与结构化跳过项，不含 UI 文案 |
 
 绑定 API Key 的协议级目录由 `discoverRouteModels` 在账号的族绑定下逐页读取：以真实根地址拼首页路径，先取族固定查询再执行 `transformCatalogQuery`，每页经 `transformCatalogPage` 后转换为条目，按游标续页，最多 100 页、10000 个条目；供应商对某协议不提供目录接口时直接跳过。站点级公共目录由 `createCatalogReader` 返回的带类型读取器读取：同一目录与根地址的并发读取合并，快照同时保留 `models` 与整页级 `data`，支持调用方覆盖 `timeoutMs`，读取失败时按 `allowStale` 返回上次完整快照并标记 `stale`。New API 站点目录的行与整页路径表由模板策略合并进 Key 目录的候选，站点广场经同一读取器直接展示；OpenRouter 公开目录供 `vendor-full` 发现与手动匹配共用，匹配接受 60 秒内的快照。跨厂商型号匹配 `matchOpenRouterModels` 位于 `packages/core/src/model-catalog/openrouter-match.ts`，不进入 `protocols/`。`CatalogReaderPool` 仅复用匿名读取器。站点 Key 读取器在本次凭据回调内创建，授权根地址必须与绑定一致。
 
-**实施状态。** 六个目录协议与 `createCatalogReader` 均已落地，产品已移除目录 GET 入口。
+千问沿用 `@qianwenai/qianwen-cli@1.15.0` 的控制台网关表单。API 为 `zeldaHttp.dashscopeModel./zelda/api/v1/modelCenter/listTokenPlanModels`。请求的 `Data.input` 指定 `edition`（`PERSONAL`、`TEAM`）、从 1 起的 `pageNo` 和 `pageSize = 100`。网关成功后要求业务层 `code = "200"` 且 `success = true`。订阅业务的成功码仍为 `"SUCCESS"`。同一版本的各页总数须一致，每个 ID 只出现一次。仅明确声明合并规则的目录协议允许跨版本重复 ID。
+
+**实施状态。** 七个目录协议与 `createCatalogReader` 均已落地，产品已移除目录 GET 入口。
 
 ### 5.2 错误格式
 

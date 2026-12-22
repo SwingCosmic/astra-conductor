@@ -19,6 +19,8 @@
 
 OpenClaw 用于核对记忆系统，New API 用于核对中转站模型目录和账号能力。各参考仓库可按需初始化，例如 `git submodule update --init references/new-api`。
 
+百炼与千问接入的通道取证不使用本地检出：`modelstudioai/cli` 按提交 `13a3d852eb8eb90ab1549eda4f146ec627e6a877` 经 GitHub 接口读取源码，`@qianwenai/qianwen-cli@1.15.0` 取 npm 包 `qianwen-cli-1.15.0.tgz`（sha256 `9f153e29779f4fff3084a06ee9b2c5962f0c59b3c064a88ca420664f8acde7ec`）对 `dist/bin/qianwen.js` 做文本取证。两者只作协议事实的来源，没有提取任何运行时代码。取证范围与结论见[阿里系平台接入探索报告第 5 节](../common/exploration/alibaba-qwen-platforms.md#5-用量通道)。
+
 ## 2. 从源码观察到的机制
 
 | 源码入口                                                                                                                                                                                                                                                        | 已核对机制                                                                              | GraphAgent 采用与补足                                                                                  |

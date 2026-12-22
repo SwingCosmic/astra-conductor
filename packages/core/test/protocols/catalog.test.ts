@@ -22,13 +22,19 @@ import {
 } from "../../src/internal.js";
 
 describe("catalog protocol feature", () => {
-  it("exposes all six built-in catalogs through protocolRegistry and rejects unknown IDs", () => {
+  it("exposes all built-in catalogs through protocolRegistry and rejects unknown IDs", () => {
     expect(protocolRegistry.findFamilyCatalog("openai")).toBe(openAiCatalog);
     expect(protocolRegistry.findFamilyCatalog("anthropic")).toBe(anthropicCatalog);
     expect(protocolRegistry.findFamilyCatalog("gemini")).toBe(geminiCatalog);
     expect(protocolRegistry.findCatalog("new-api")).toBe(newApiCatalog);
     expect(protocolRegistry.findCatalog("openrouter")).toBe(openRouterCatalog);
-    expect(protocolRegistry.list("catalog")).toHaveLength(6);
+    expect(protocolRegistry.findCatalog("qianwen-token-plan")).toMatchObject({
+      auth: "anonymous",
+      scope: "provider-site",
+      authoritativeMembership: false,
+      source: "qianwen-catalog",
+    });
+    expect(protocolRegistry.list("catalog")).toHaveLength(7);
     expect(
       protocolRegistry.supportedEndpoints({ operation: "chat", family: "openai" }),
     ).toEqual(["openai-chat", "openai-responses"]);

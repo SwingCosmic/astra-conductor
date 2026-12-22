@@ -544,6 +544,7 @@ export type ModelCatalogSourceKind =
   | ProtocolFamily
   | "site-catalog"
   | "openrouter-catalog"
+  | "qianwen-catalog"
   | "openrouter-key"
   | "static";
 
@@ -551,6 +552,7 @@ export const modelCatalogSources = [
   ...protocolFamilies,
   "site-catalog",
   "openrouter-catalog",
+  "qianwen-catalog",
   "openrouter-key",
   "static",
 ] as const;

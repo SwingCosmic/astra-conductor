@@ -191,6 +191,7 @@ export type BasicPriceKind = (typeof basicPriceKinds)[number];
 export function catalogSourceLabel(source: string | null): string {
   if (source === "static") return "内置套餐清单";
   if (source === "site-catalog") return "New API 站点目录";
+  if (source === "qianwen-catalog") return "千问 Token Plan 站点目录";
   if (source === "openrouter-key") return "OpenRouter Key 权限目录";
   if (source === "openrouter-catalog") return "OpenRouter 公开目录";
   if (!source) return "未知";

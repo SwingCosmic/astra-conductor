@@ -124,8 +124,11 @@ export interface CatalogProtocol<TRow = unknown, TData = unknown>
   readonly maxBytes: number;
   readonly defaultTimeoutMs?: number;
   readonly root?: string;
-  page(cursor: string | null): NativeTarget;
-  parsePage(raw: unknown): CatalogPage<TData>;
+  /** Anonymous site catalogs may require a form POST instead of a GET. */
+  page(cursor: string | null): NativeTarget & { readonly form?: URLSearchParams };
+  parsePage(raw: unknown, cursor?: string | null): CatalogPage<TData>;
+  /** Only catalogs with overlapping partitions may combine repeated model IDs. */
+  mergeDuplicate?(previous: TRow, next: TRow): TRow;
   toModel?(row: TRow): DiscoveredModel;
   parseModel(entry: unknown, read: CatalogModelReadContext<TData>): TRow;
 }

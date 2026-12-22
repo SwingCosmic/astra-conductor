@@ -567,6 +567,10 @@ describe("desktop account UI", () => {
     expect(extraLabel({ key: "auto-top-up", value: "已停用" })).toBe("自动充值");
     expect(extraLabel({ key: "future-extra", value: "x" })).toBe("future extra");
     expect(extraLabel({ key: "month-code-share", value: "4.3%" })).toBe("本月 Code 占用");
+    // 阿里 Token Plan 订阅：状态、到期与自动续费。
+    expect(extraLabel({ key: "addon-credits", value: "暂无" })).toBe("加油包额度");
+    expect(extraLabel({ key: "subscription-end", value: "x" })).toBe("订阅到期");
+    expect(extraLabel({ key: "auto-renew", value: "已开启" })).toBe("自动续费");
     // 旧版套餐判定：消费 planLegacy，只对已识别档位生效。
     const legacyUsage = (planKey: string | null, planLegacy: boolean) =>
       ({
@@ -918,6 +922,34 @@ describe("desktop account UI", () => {
     await flushPromises();
     expect(refreshCredentials).toHaveBeenCalledWith(account.id);
     expect(wrapper.text()).toContain("令牌已刷新");
+    wrapper.unmount();
+  });
+
+  it("shows Token Plan add-on credits", () => {
+    const usage = {
+      accountId: account.id,
+      plan: "pro",
+      planKey: "pro",
+      planLabel: "Pro",
+      overallRemainingPercentage: null,
+      groups: [],
+      extras: [{ key: "addon-credits", value: "剩余 500 / 20,000 Credits" }],
+      resetCredits: null,
+      fetchedAt: "2026-12-22T00:00:00.000Z",
+    };
+    const wrapper = mount(QuotaCard, {
+      props: {
+        account: {
+          ...account,
+          provider: "alibaba",
+          offeringId: "aliyun-token-plan-subscription",
+        },
+        busy: false,
+        usage,
+      },
+    });
+    expect(wrapper.get(".extra-button").text()).toContain("加油包额度");
+    expect(wrapper.get(".extra-value").text()).toBe("剩余 500 / 20,000 Credits");
     wrapper.unmount();
   });
 

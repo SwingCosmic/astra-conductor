@@ -45,7 +45,9 @@
 
 `StartAuthRequest`、`AuthStartResult`、`PublicAuthSession`、`PublicAccount` 和凭据刷新结果从现有契约迁移，保持七家供应商的交互与脱敏含义。现有定义见[认证 DTO](../../../packages/contract/src/common/dto/auth.ts)、[账号 DTO](../../../packages/contract/src/common/dto/account.ts)及[操作 DTO](../../../packages/contract/src/common/dto/operations.ts)。凭据管理状态与专用密钥交付结果见[公共 DTO](../../../packages/contract/src/common/dto/credential-sharing.ts)。
 
-声明式授权选项：公开目录的 `PublicAuthMethodDescriptor.options` 为当前认证方式声明附加字段（`key` / `type` / `label` / `description?` / `default?`，当前 `type` 只有 `"boolean"`，每个认证方式至多 8 项）；前端只按 `type` 渲染控件，并把绑定值放进 `StartAuthRequest.options`（slug 键 → 布尔值）。契约解析只约束结构；主进程按目录交叉验证“键已由该接入点的该认证方式声明”，未声明的键返回 `validation`；取值原样进入供应商实现的 `startAuth`，语义不在前端也不在协调器解释。首个用例是 Kimi Code 设备码授权的 `cli-identity` 兼容开关。
+声明式授权选项：公开目录的 `PublicAuthMethodDescriptor.options` 为当前认证方式声明附加字段（`key` / `type` / `label` / `description?` / `default?`，当前 `type` 只有 `"boolean"`，每个认证方式至多 8 项）；前端只按 `type` 渲染控件，并把绑定值放进 `StartAuthRequest.options`（slug 键 → 布尔值）。契约解析只约束结构；主进程按目录交叉验证“键已由该接入点的该认证方式声明”，未声明的键返回 `validation`；取值原样进入供应商实现的 `startAuth`，语义不在前端也不在协调器解释。首个用例是 Kimi Code 设备码授权的 `cli-identity` 兼容开关；百炼 / 千问 Token Plan 订阅的设备码授权沿用同名开关。
+
+`device-code` 等待态的 `userCode` 为可选：验证链接自带授权信息、不需要手工输入用户码的供应商（千问 Token Plan 订阅）省略它，界面不显示验证码框，只给出可打开的验证链接。
 
 现有连接与管理 DTO 的节选如下。代码块使用的 `PublicProviderDescriptor`、`PublicAccount`、`ServiceResult` 为 `contract/common` 的既有类型。
 
@@ -172,7 +174,7 @@ interface EditConnectionRequest {
 
 现有 `publicMetadata` 在迁移期只读兼容，写入新记录时转换为明确共同字段或命名空间扩展。转换完成后删除该无命名空间 map。
 
-[连接地址预设](../core/provider/alibaba-qwen/design.md#2-三个接入点)已在 `OfferingRouteConfig` 增加可选 `routePresets`、`mode: "preset-only"` 与 `allowKeyReuseAcrossPresets`。Core 按地域配置生成地址预设，按量使用可编辑模式。每个预设携带 `region`、`regionLabel` 和服务地址分组，组合生成唯一键。仅投影该组合允许的协议，UI 不维护地域或能力表。连接对话框不感知接入点类型差异：只要有地域配置和预置地址清单就展示选择；选项列表由后端按所选接入点动态投影。选项（服务地址、地域等）支持可选 `hint` 与 `disabled`：`disabled` 静态禁用，展示但不可选；`hint` 在选项上加带圈 i 形图标，悬浮展示描述，选中后也在输入框下方展示。Token Plan 使用受限模式 `preset-only`，只允许选择服务端声明的完整路由组，不支持此模式的客户端不得提交自定义地址。每项包含唯一 `key`、展示名 `label`、各协议的 `routes`（协议、根路径和可选版本），以及服务地址分组 `group`、可选的默认主机 `defaultHost` 和专属主机后缀 `workspaceHostSuffix`。至少提供一种主机来源。仅有后缀时用户必须补全主机。预设由公开目录下发，不含用户的业务空间信息。预设组切换默认要求重填 Key，仅明确声明 `allowKeyReuseAcrossPresets` 且后端确认同一接入点的两个受限预设时允许保留 Key。原 `defaults` 保留一组可用的默认路由，写入连接仍提交完整的实际路由，不持久化预设键。Token Plan 千问地址选项的“该地址支持订阅查询”即一条 hint 配置实例。
+[连接地址预设](../core/provider/alibaba-qwen/design.md#2-三个接入点)已在 `OfferingRouteConfig` 增加可选 `routePresets`、`mode: "preset-only"` 与 `allowKeyReuseAcrossPresets`。Core 按地域配置生成地址预设，按量使用可编辑模式。每个预设携带 `region`、`regionLabel` 和服务地址分组，组合生成唯一键。仅投影该组合允许的协议，UI 不维护地域或能力表。连接对话框不感知接入点类型差异：只要有地域配置和预置地址清单就展示选择；选项列表由后端按所选接入点动态投影。选项（服务地址、地域等）支持可选 `hint` 与 `disabled`：`disabled` 静态禁用，展示但不可选；`hint` 在选项上加带圈 i 形图标，悬浮展示描述，选中后也在输入框下方展示。Token Plan 使用受限模式 `preset-only`，只允许选择服务端声明的完整路由组，不支持此模式的客户端不得提交自定义地址。每项包含唯一 `key`、展示名 `label`、各协议的 `routes`（协议、根路径和可选版本），以及服务地址分组 `group`、可选的默认主机 `defaultHost` 和专属主机后缀 `workspaceHostSuffix`。至少提供一种主机来源。仅有后缀时用户必须补全主机。预设由公开目录下发，不含用户的业务空间信息。预设组切换默认要求重填 Key，仅明确声明 `allowKeyReuseAcrossPresets` 且后端确认同一接入点的两个受限预设时允许保留 Key。原 `defaults` 保留一组可用的默认路由，写入连接仍提交完整的实际路由，不持久化预设键。按量 API 的千问地址通过 `hint` 显示「可用的地域更广」。
 
 套餐的随包清单已在 `CatalogDiscoveryMode` 与 `ModelCatalogSourceKind` 中标记为 `static`，刷新时重新加载本地清单。
 

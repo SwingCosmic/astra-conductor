@@ -60,6 +60,7 @@
           "region": "cn-beijing",
           "address": "qianwen",
           "profile": "api",
+          "hint": "可用的地域更广",
           "defaultHost": "cn-beijing.maas.qianwenaiapi.com"
         },
         {
@@ -73,6 +74,7 @@
           "region": "ap-southeast-1",
           "address": "qianwen",
           "profile": "api",
+          "hint": "可用的地域更广",
           "defaultHost": "ap-southeast-1.maas.qianwenaiapi.com"
         },
         {
@@ -86,6 +88,7 @@
           "region": "us-east-1",
           "address": "qianwen",
           "profile": "api",
+          "hint": "可用的地域更广",
           "defaultHost": "us-east-1.maas.qianwenaiapi.com"
         },
         {
@@ -98,6 +101,7 @@
           "region": "eu-central-1",
           "address": "qianwen",
           "profile": "api",
+          "hint": "可用的地域更广",
           "defaultHost": "eu-central-1.maas.qianwenaiapi.com"
         },
         {
@@ -111,6 +115,7 @@
           "region": "cn-hongkong",
           "address": "qianwen",
           "profile": "api",
+          "hint": "可用的地域更广",
           "defaultHost": "cn-hongkong.maas.qianwenaiapi.com"
         },
         {
@@ -123,6 +128,7 @@
           "region": "ap-northeast-1",
           "address": "qianwen",
           "profile": "api",
+          "hint": "可用的地域更广",
           "defaultHost": "ap-northeast-1.maas.qianwenaiapi.com"
         }
       ]
@@ -141,8 +147,7 @@
           "region": "cn-beijing",
           "address": "qianwen",
           "profile": "token",
-          "defaultHost": "token-plan.maas.qianwenaiapi.com",
-          "hint": "该地址支持订阅查询"
+          "defaultHost": "token-plan.maas.qianwenaiapi.com"
         }
       ]
     },

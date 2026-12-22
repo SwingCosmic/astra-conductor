@@ -151,6 +151,8 @@ export const subscriptionClaims: Readonly<Record<string, readonly string[]>> = {
     "deviceModel",
     "osVersion",
   ],
+  // 千问管理令牌没有刷新协议；订阅查询沿用授权时的客户端身份选择，设备标识用于审计。
+  "aliyun-token-plan-subscription": ["clientIdentity", "deviceId"],
 };
 function offeringClaims(offeringId: string, metadata: PublicMetadata): PublicMetadata {
   return Object.fromEntries(
