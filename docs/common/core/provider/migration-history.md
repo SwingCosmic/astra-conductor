@@ -30,7 +30,7 @@ OmniRoute 并不存在一个包办所有职责的 `ProviderAdapter`。它的完�
 - Codex 用量请求、GLM Coding Plan 配额与重置卡查询、Grok Build 与 Antigravity 的认证、刷新和用量协议、Claude Code 的 CLI 凭据导入/刷新/用量、OpenCode Go 的 API Key 用量，以及 GitHub Copilot 与 Kimi Code 的用量协议（Kimi 另含设备码授权与令牌刷新）；
 - 为本项目注入 `fetchImpl`、收窄声明和替换路径别名所需的可审查改动。
 
-阶段 6 起按[同步工具形态设计](../omniroute-sync-tool-design.md)的最小修改原则维护：抽取产物可以保留尚未支持厂商的纯声明与数据，只要其依赖闭包不超出清单和外部依赖白名单；vendor 的惰性声明不构成能力声明，共享 Core 的公开边界仍由 `ProviderDescriptor` 与能力 facet 决定。
+原阶段 6 计划程序化抽取。各模块的宿主依赖和版本修正需要逐项审查，工具开发已搁置，目录已移除。现按[源码依据与复用规则](../protocol-source-policy.md)手工维护。未启用厂商的纯声明若未引入额外依赖可以保留，公开能力仍由 `ProviderDescriptor` 与能力 facet 决定。
 
 当前明确没有搬运：
 
@@ -89,7 +89,7 @@ OmniRoute 并不存在一个包办所有职责的 `ProviderAdapter`。它的完�
 - 共享 Core 当前只有认证、凭据刷新、用量和套餐目录评分能力，没有模型目录、API 协议类型、推理请求与流式结果契约；
 - 先前草案中的 `ProviderRuntime` 强制所有实现提供用量方法，错误地以 PolyQuota 能力定义共享供应商边界；
 - GraphAgent 的 `ModelPolicy`、`ModelLease`、额度感知调度和模型执行尚无可绑定的共享协议；
-- 当前 OmniRoute vendor 基线与未来推理协议抽取之间没有演进位置，容易在 GraphAgent 启动时另起一套不兼容抽象（该位置已由[同步工具形态设计](../omniroute-sync-tool-design.md)确定：现有产物与未来抽取共用同一清单、闭包规则和门禁）。
+- 当前 OmniRoute vendor 基线与未来推理协议抽取之间没有演进位置，容易在 GraphAgent 启动时另起一套不兼容抽象（后续按阶段 F 分别登记来源与依赖）。
 
 最终结构应消除这些分散判断，保留当前已经验证的凭据、刷新与用量逻辑，并在 GraphAgent 启动前固定模型与协议层的关键边界。
 
@@ -131,7 +131,7 @@ GraphAgent 最小宿主已经运行。普通 API Key、多协议地址、模型�
 
 1. 以固定上游 commit 审核 registry model、format、translator 和 Executor 的最小依赖闭包；
 2. 优先抽取纯类型、纯转换器和 fixture，宿主编排留在产品层；
-3. 每批搬运以 `tools/omniroute-sync` 清单条目的形式登记来源路径、上游 commit、规则与补丁，并更新基线文档；闭包、拒绝路径和幂等门禁按[同步工具形态设计](../omniroute-sync-tool-design.md)执行；
+3. 在[手工抽取基线](../omniroute-manual-extraction-baseline.md)中按批登记上游提交、源路径、目标路径、许可证和改动理由，检查依赖、排除范围、逐文件差异与离线特征测试。
 4. 不让 `references/omniroute` 成为运行时依赖，也不机械复制 `chatCore`、数据库和代理宿主；
 5. 若 OmniRoute 的 OpenAI 中转语义与本项目规范 IR 冲突，以无损能力和 GraphAgent 工具循环需求为准，而不是维持源码形状。
 
@@ -156,7 +156,7 @@ GraphAgent 最小宿主已经运行。普通 API Key、多协议地址、模型�
 | `github-copilot` | `github`（`github-copilot`） | `CopilotAdapter` |
 | `opencode-go` | `opencode`（`opencode-go`） | `OpencodeGoAdapter` |
 
-`deepseek` 与 `compatible-api-key` 的标识不变。当前目录见[总体设计 §2](./design.md#内置供应商与接入点)，Core 落地模块见[Core 详细设计第 12 节](./core-design.md#12-供应商标识归一与启动数据升级)；对照表、各产品升级范围与验收清单见[供应商标识重构设计](../provider-identity/design.md)与[实施方案](../provider-identity/implementation-plan.md)。
+`deepseek` 与 `compatible-api-key` 的标识不变。当前目录见[供应商接入清单](./provider-catalog.md#内置接入点)，Core 落地模块见[Core 详细设计第 12 节](./core-design.md#12-供应商标识归一与启动数据升级)；对照表、各产品升级范围与验收清单见[供应商标识重构设计](../provider-identity/design.md)与[实施方案](../provider-identity/implementation-plan.md)。
 
 ## 5. 重置额度迁移动机
 

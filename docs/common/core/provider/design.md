@@ -5,12 +5,13 @@
 | 范围 | PolyQuota 与 GraphAgent 共用的供应商、接入点、账号、凭据、协议路由、模型事实与能力边界 |
 | 架构依据 | [项目架构](../../../architecture.md)：包边界、依赖方向、Hono 请求路径与交付形态 |
 
-本文定义供应商平台的整体职责、领域模型与不变量。字段细节、协议编解码、实施顺序与历史演进分别由以下专项文档维护：
+本文定义平台职责、领域模型与共用规则。查具体供应商时，从[内置接入点](./provider-catalog.md#内置接入点)或[自定义模板](./provider-catalog.md#自定义模板)进入。
 
 | 文档 | 覆盖内容 |
 | --- | --- |
+| [协议实现的源码依据与复用规则](../protocol-source-policy.md) | 所有协议的来源要求、许可核对与代码复用边界 |
+| [供应商接入清单与来源依据](./provider-catalog.md) | 供应商与接入点标识、两级图标键、能力、认证方式、实现文件、上游来源与验证范围 |
 | [接入与模型目录](./connections-and-models.md) | 普通 API Key、多协议地址、订阅用量资格、模型来源与请求映射场景 |
-| [New API 中转站模板](./new-api-template.md) | New API 站点目录浏览、Key 模型发现、用量查询与 PAT 选 Key |
 | [Core 详细设计](./core-design.md) | 声明、注册、认证、连接记录、模型能力、目录缓存与字段合并 |
 | [API 协议族与端点实现](./protocol-design.md) | 标准协议登记、编码、动作、目录页、版本、认证与错误格式 |
 | [请求策略与执行管道](./request-pipeline.md) | 策略组合、四步编译、规则冲突、原生校验与授权重试 |
@@ -32,26 +33,13 @@ flowchart TD
   P --> D
 ```
 
-专项负责各自的迁移与验收。完成后保留交付范围，长期规则由上表的主题设计维护。
-
-| 需求专项 | 状态 | 设计 · 实施方案 |
-| --- | --- | --- |
-| [供应商平台与双产品 UI 三阶段](./ui-three-phase/design.md) | 已交付 | [设计沉淀索引](./ui-three-phase/design.md) · [实施方案](./ui-three-phase/implementation-plan.md) · [阶段一交付](./ui-three-phase/stage-one-implementation.md) |
-| 2026-11 供应商请求策略拆分与命名重构 | 已归档 | [专项设计与出站契约](./policy-refactor/design.md) · [实施方案](./policy-refactor/implementation-plan.md) |
-| [百炼与千问AI平台接入](./alibaba-qwen/design.md) | 第一批已交付（API Key 推理与模型目录）；第二批个人版已交付（Device Flow 订阅用量），团队版待实施 | [实施方案](./alibaba-qwen/implementation-plan.md) |
-| [Kimi Code 与 Moonshot 开放平台接入](./moonshot-kimi/design.md) | 验收进行中 | [绑定设计](./moonshot-kimi/design.md) · [实施方案](./moonshot-kimi/implementation-plan.md) |
-| [模型类型前置与选项治理](./model-type-governance/design.md) | 进行中 | [类型与选项适用设计](./model-type-governance/design.md) · [实施方案](./model-type-governance/implementation-plan.md) |
-
 ## 1. 目标与能力边界
 
-两款产品共同复用 Provider Platform：PolyQuota 使用账号管理与订阅用量能力，GraphAgent 使用账号管理、模型目录、原生协议代理与后续 Agent 推理能力。
+PolyQuota 与 GraphAgent 共用账号管理。PolyQuota 负责订阅用量与提醒，GraphAgent 负责模型配置、协议代理与推理。平台统一注册、能力发现、调用生命周期、错误处理与凭据边界。接入点声明决定认证方式、用量资格和路由范围。
 
-平台统一的是**注册机制、能力发现、调用生命周期、错误模型、安全边界与可序列化事实**；各供应商在认证方式、协议格式、计费与原生状态上的差异，保留在接入点（offering）、路由、能力 facet 与版本化扩展中。
-
-支持三类主要接入形态：
-- **内置订阅接入点**：OpenAI Codex、智谱 BigModel Coding Plan / Z.ai Coding Plan、xAI Grok Build、Google Antigravity、Anthropic Claude Code、OpenCode Go、GitHub Copilot、月之暗面 Kimi Code 国内版 / 国际版、百炼 / 千问 Token Plan 订阅，支持各自原生认证与订阅用量。Codex、BigModel / Z.ai Coding Plan、Grok Build 与 OpenCode Go 同时提供模型目录与推理。
-- **内置按量 API 接入点**：OpenAI API、Google Gemini API、月之暗面 Kimi API、DeepSeek API、阿里云百炼 / 千问 API（按量）与 Token Plan / Coding Plan（第一批纯 API Key 接入），以 API Key 接入并发现模型目录（Token Plan 按 Key 范围过滤匿名站点目录，Coding Plan 使用随包静态清单）；根地址与启用协议的编辑规则见 [Core 详细设计](./core-design.md#4-应用组合与绑定)。
-- **自定义供应商与模板**：通用兼容接口与 New API 中转站模板，按自定义 `providerId` 独立保存地址、协议族配置与模型目录。
+- **内置订阅**提供账号与用量能力。具备模型路由的订阅还可用于模型发现和推理。
+- **内置 Key 连接**按所选接入点保存凭据和路由，支持固定地址、可编辑地址或受限预设。用量资格由[账号与接入点共同判定](./core-design.md#6-如何判定订阅用量)。
+- **自定义供应商**按实例保存接入点、地址与协议族配置，模型发现和出站行为由绑定的模板决定。
 
 ## 2. 标识、枚举与领域关系
 
@@ -63,7 +51,7 @@ flowchart TD
 | `offeringId` | 供应商声明或用户创建的接入产品、订阅计划或 API 渠道，全局唯一；能力差异全部由接入点声明 |
 | `accountId` | 一次实际接入的稳定账号主键 |
 | `modelId` | 上游目录返回的精确模型 ID 或手工登记目标 |
-| `authMethod` | 认证方式枚举：`oauth-browser` / `device-code` / `cli-import` / `api-key` |
+| `authMethod` | 接入点声明的认证方式，具体交互与来源由[认证方法描述](./core-design.md#23-认证方法)提供 |
 | `protocolFamily` | 原生 API 协议族，声明共同认证机制、附加参数与目录协议 |
 | `protocol` | 归属协议族的明细端点协议，决定实际请求路径与数据格式 |
 | `iconKey` | 供应商与接入点各自声明的品牌图标键，由 `shared-ui` 映射为资产 |
@@ -71,13 +59,13 @@ flowchart TD
 ### 标识命名规则
 
 1. `providerId` 使用小写 kebab-case，优先与随包模型预置的 `vendor` 一致。同一提供方名下的订阅接入点与按量 API 接入点归入同一个 `providerId`。
-2. Core 源码目录与 `providerId` 一一对应：`packages/core/src/providers/<providerId>/`。多接入点供应商在目录内拆分适配器、认证流与策略文件，由单一 `bundle.ts` 导出该供应商的贡献。
-3. 用户创建的自定义供应商使用 `custom-<uuid>`；2A 遗留的通用兼容模板保留 `compatible-api-key`，仅存在旧账号时可见。
+2. 内置实现位于 `packages/core/src/providers/<providerId>/`，各接入点按需拆分适配器、认证流与策略，由[组合入口](./core-design.md#41-唯一组合根与供应商组合工厂)统一登记。
+3. 用户创建的自定义供应商使用 `custom-<uuid>`。存量连接沿用[历史兼容入口](./provider-catalog.md#兼容-api-key)的标识。
 4. 旧标识只出现在 `LEGACY_PROVIDER_ID_MAP` / `LEGACY_OFFERING_ID_MAP` 中，由启动升级改写存量数据（见[供应商标识重构设计](../provider-identity/design.md#44-映射规则与全量升级明细)）。运行期按标识精确查找，不做相似匹配。
 
 #### 固定枚举与业务标识
 
-- **`xxxId` 仅用于数据库主键、运行时动态生成的业务标识或上游动态条目编号**：`accountId`、`providerId`、`offeringId`、`modelId` / `upstreamModelId`、`sessionId`、`callId`、`instanceId`、`contextId`、`previewId`、`confirmationId`、`notificationId`、`eventId`、`generationId`、`itemId`、`rateCardId`、`workspaceId`、`userId` 以及幂等操作号 `operationId`。
+- `Id` 用于主键、业务标识和上游条目编号，例如 `accountId`、`sessionId` 和幂等操作号 `operationId`。
 - **固定代码枚举、协议分类、能力/操作类型禁止以 `Id` 结尾**：使用语义清晰的无后缀名或 `xxxType` / `kind` / `category`。
 
 | 重构前名称 | 最终名称 | 说明 |
@@ -98,34 +86,13 @@ flowchart TD
 
 同一平台账号可在不同地域为同一产品创建密钥时，按产品定义一个接入点，由连接选择地域。用户可为各地域分别保存连接，每条连接独立绑定密钥、路由和模型目录。地域不增加 `offeringId`，切换地域不授予跨地域使用密钥的权限。
 
-账号体系独立的平台保留各自的接入点。智谱 BigModel 与 Z.ai 的系统账号不互通，继续分别使用 `bigmodel-coding-plan` 和 `zai-coding-plan`。同一产品有多个客户入口时，若订阅与推理凭据均可共用，可将服务地址作为连接选项。单凭共享用量池不能推断凭据互通。
+账号体系独立的平台分别设置接入点。同一产品的多个入口只有在确认订阅与推理凭据均可共用时，才可把服务地址作为连接选项。共享用量池本身不足以证明凭据互通。
 
 ### 内置供应商与接入点
 
-[阿里云 / 千问](./alibaba-qwen/design.md#2-三个接入点)（`alibaba`）已注册：按量 API、Coding Plan、Token Plan 三个 Key 连接接入点，以及第二批的订阅接入点 `aliyun-token-plan-subscription`（Device Flow 登录，只提供账号与订阅用量，当前为 Token Plan 个人版，团队版待实施，见[订阅信息查询](./alibaba-qwen/design.md#6-订阅信息查询第二批)）。个人版与团队版共用 Token Plan 连接。百炼与千问仅为地址预设，地域与能力由[配置文件](./alibaba-qwen/design.md#32-地域和能力配置)声明。以下为已注册目录。
+一个供应商可以提供多个接入点，同一接入点也可以绑定多个协议族。供应商声明的模型目录与推理能力只对具备相应路由的接入点生效。各接入点的实际范围见[供应商接入清单](./provider-catalog.md#内置接入点)。
 
-| `providerId` · 展示名 · 供应商 `iconKey` | 接入点（`offeringId` · 展示名 · `iconKey`） | 能力 |
-| --- | --- | --- |
-| `openai` · OpenAI · `openai` | `codex`（OpenAI Codex · `codex`）<br/>`openai-api-key`（OpenAI API · `openai`） | `account`, `usage`, `model-catalog`, `inference` |
-| `anthropic` · Anthropic · `anthropic` | `claude-code`（Claude Code · `claude`） | `account`, `usage` |
-| `google` · Google · `google` | `antigravity`（Antigravity · `antigravity`）<br/>`gemini-api-key`（Gemini API · `gemini`） | `account`, `usage`, `model-catalog`, `inference` |
-| `zai` · 智谱 / Z.ai · `zai` | `bigmodel-coding-plan`（BigModel Coding Plan · `bigmodel`）<br/>`zai-coding-plan`（Z.ai Coding Plan · `zai`） | `account`, `usage`, `model-catalog`, `inference` |
-| `xai` · xAI · `xai` | `grok-build`（Grok Build · `grok`） | `account`, `usage`, `model-catalog`, `inference` |
-| `moonshot` · 月之暗面 / Moonshot AI · `moonshot` | `kimi-code-cn`（Kimi Code 国内版 · `kimi`）<br/>`kimi-code-global`（Kimi Code 国际版 · `kimi`）<br/>`kimi-api-key`（Kimi API · `kimi`） | `account`, `usage`, `model-catalog`, `inference` |
-| `deepseek` · DeepSeek · `deepseek` | `deepseek-api-key`（DeepSeek API · `deepseek`） | `multiple-accounts`, `model-catalog`, `inference` |
-| `github` · GitHub · `github` | `github-copilot`（GitHub Copilot · `copilot`） | `account`, `usage` |
-| `opencode` · OpenCode · `opencode` | `opencode-go`（OpenCode Go · `opencode`） | `account`, `usage`, `model-catalog`, `inference` |
-| `compatible-api-key` · 兼容 API Key · `api-key` | `compatible-api-key`（兼容 API Key · `api-key`） | `multiple-accounts`, `model-catalog`, `inference` |
-| `openrouter` · OpenRouter · `openrouter` | `openrouter-api-key`（OpenRouter API · `openrouter`） | `multiple-accounts`, `model-catalog`, `inference` |
-| `alibaba` · 阿里巴巴 · `alibaba` | `aliyun-api-key`（百炼 / 千问 API（按量） · `qwen`）<br/>`aliyun-token-plan`（百炼 / 千问 Token Plan · `qwen`）<br/>`aliyun-coding-plan`（百炼 Coding Plan（旧版） · `alibaba`）<br/>`aliyun-token-plan-subscription`（百炼 / 千问 Token Plan 订阅 · `qwen`） | `account`, `usage`, `multiple-accounts`, `model-catalog`, `inference` |
-
-供应商级 `model-catalog` / `inference` 由具备路由的接入点承载。`antigravity`、`claude-code`、`github-copilot`、`kimi-code-cn`、`kimi-code-global` 与 `aliyun-token-plan-subscription` 只提供账号与订阅用量，在模型页标注「仅订阅用量」。
-
-供应商图标由 `resolveProviderIcon(descriptor)` 只查 `descriptor.iconKey`；接入点图标由 `resolveOfferingIcon(offering, provider)` 依次查 `offering.iconKey`、`provider.iconKey`；均未命中时显示名称首字符，不借用其他供应商或子接入点的图标。[图标解析](../../../../packages/shared-ui/src/presentation.ts)
-
-- 一个供应商可提供多个接入点与协议族（如 `zai` 同时提供 BigModel 与 Z.ai；`moonshot` 提供 Kimi Code 国内版、国际版两个订阅接入点与 Kimi API；`google` 合并 Antigravity 与 Gemini API；同一网关可同时绑定 OpenAI 与 Anthropic 协议族）。
-- 账号保存 `providerId`、`offeringId` 与认证方式；长期模型选择由 `providerId + accountId + protocol + modelId` 四元组锚定。
-- `familyBindingRevision` 固定账号在该接入点下的族连接与授权，用于目录读取与缓存失效；执行期结合明细端点配置构成完整 `bindingRevision`。
+账号保存 `providerId`、`offeringId` 与认证方式。长期模型选择由 `providerId + accountId + protocol + modelId` 唯一定位。`familyBindingRevision` 标识当前账号的协议族连接与授权，用于目录读取和缓存失效。执行时再结合明细端点配置核验 `bindingRevision`。
 
 ## 3. 共享能力与产品所有权
 
@@ -180,7 +147,7 @@ GraphAgent 不调用 PolyQuota 服务，也不访问 PolyQuota 数据库；两�
 
 - 不引入第三方可执行插件，不复制上游网关的完整运行时或代理宿主，不以无类型 JSON map 替代领域模型。
 - 模型推理与代理调用不属于 PolyQuota；GraphAgent 的完整多智能体调度与工作台契约由[GraphAgent 功能模块设计总览](../../../graph-agent/design/README.md)定义；凭据共享与进程生命周期遵循[凭据共享设计](../credential-sharing/design.md)。
-- 各需求的实施验收在其专项目录的 implementation-plan.md 维护（见上文专项清单）；演进沿革见[迁移沿革](./migration-history.md)。
+- 设计与实施方案按[共享文档索引](../../README.md#供应商平台)定位。各专项维护各自的交付范围和验收状态，历史决策见[迁移沿革](./migration-history.md)。
 
 ## 7. 启动门控与数据升级
 

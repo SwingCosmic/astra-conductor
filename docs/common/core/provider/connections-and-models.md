@@ -6,7 +6,7 @@
 
 GraphAgent 提供「通用兼容接口」和「New API 中转站」两种自定义模板。后者为各接入点保存独立站址，支持添加账号前浏览站点模型广场，以及绑定 Key 后按协议刷新可见目录。[New API 中转站模板](./new-api-template.md)
 
-供应商注册表继续保存内置实现，目录见[总体设计 §2](./design.md#内置供应商与接入点)。新增一个通用兼容接入点，复用 `api-key` 认证。2A 用户为每次接入填写名称、Key 和至少一条协议路由。2B 改为先在 GraphAgent 配置自定义供应商和各 offering 的端点，再把账号绑定到一个 offering。同一中转站的两把 Key 各有独立 `accountId` 与模型权限。现有 BigModel / Z.ai Coding Plan 等订阅接入保留自己的 `offeringId` 和认证流程。
+供应商注册表继续保存内置实现，目录见[供应商接入清单](./provider-catalog.md#内置接入点)。新增一个通用兼容接入点，复用 `api-key` 认证。2A 用户为每次接入填写名称、Key 和至少一条协议路由。2B 改为先在 GraphAgent 配置自定义供应商和各 offering 的端点，再把账号绑定到一个 offering。同一中转站的两把 Key 各有独立 `accountId` 与模型权限。现有 BigModel / Z.ai Coding Plan 等订阅接入保留自己的 `offeringId` 和认证流程。
 
 | 数据 | 标识和归属 | 编辑或使用规则 |
 | --- | --- | --- |

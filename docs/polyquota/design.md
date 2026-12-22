@@ -21,7 +21,7 @@ PolyQuota 是常驻系统托盘的本地桌面工具，用于集中查看多个 
 
 ### 2.1 核心能力
 
-- **8 家主流订阅供应商**：Codex / ChatGPT、智谱 GLM（界面区分为国内 BigModel 与国际 Z.ai Coding Plan）、Grok Build、Antigravity、Claude Code、OpenCode Go、GitHub Copilot 与 Kimi Code（界面区分为国内版与国际版；2026-12-02 接入，国内版设备码登录与用量读取已通过真实账号验证，付费档与国际版验收进行中）；同一服务支持添加多个账号。
+- **9 家订阅供应商**涵盖 OpenAI Codex、智谱 / Z.ai、Grok Build、Antigravity、Claude Code、OpenCode Go、GitHub Copilot、Kimi Code 和百炼 / 千问 Token Plan。智谱与 Kimi Code 各有两个接入点，共 11 个订阅入口，同一服务支持添加多个账号。详见[供应商接入清单](../common/core/provider/provider-catalog.md)。
 - **官方与稳定认证方式**：按各供应商原生能力支持浏览器 OAuth PKCE、设备码授权、API Key 与官方 CLI 凭据只读导入（Codex CLI、Grok CLI、Claude Code、ZCode v2）。
 - **独立账号控制**：每个账号可单独启用或停用；停用后保留最近快照展示，不再参与轮询与通知。
 - **动态代理跟随**：按环境变量 → Windows 系统代理 → 直连的顺序在每次新建请求前解析，切换系统代理开关无需重启。
@@ -73,6 +73,7 @@ flowchart TB
 | OpenCode Go | API Key | 5 小时、周、月三窗口用量 |
 | GitHub Copilot | GitHub 设备码授权 | 订阅配额窗口与重置时间 |
 | Kimi Code | Kimi Code API Key、设备码授权（默认以本应用真实身份请求；设备码授权提供“以官方 CLI 客户端身份请求”的显式兼容开关，选项由目录声明、界面只负责绑定取值） | 5 小时与周配额窗口（计数或比例池，同一窗口取更耗尽的读数）、月度总额度池、本月 Code 占用 / 加油包余额 / 状态与月度消费上限（附加信息）；Free 与 Go 不含 Kimi Code 额度，套餐名照常展示，用量区显示“当前订阅暂无额度信息” |
+| 百炼 / 千问 Token Plan 个人版 | 千问设备码授权，默认使用本应用身份，可选 CLI 兼容模式 | 套餐 Credits、加油包剩余与总量、订阅到期、自动续费。推理 Key 连接独立管理 |
 
 - 回环回调服务仅在登录期间临时监听 `127.0.0.1`，完成、取消或超时后立即关闭。
 - 官方 CLI 凭据导入后独立加密保存于本应用，后续刷新不回写原文件，避免与 CLI 状态冲突。
@@ -120,7 +121,7 @@ flowchart TB
 | 决策项 | 结论 | 原因 |
 | --- | --- | --- |
 | 产品形态 | 独立桌面托盘工具，不包装完整网关 | 保持轻量聚焦，避免引入网关与额外运行负担 |
-| 协议来源 | 受控提取固定上游认证与用量协议，保留来源追踪 | 避免凭空推测协议，且不依赖上游界面与运行时 |
+| 协议来源 | 所有协议均须有[可靠源码依据](../common/core/protocol-source-policy.md)，按来源和许可证决定复用范围 | 避免凭空推测协议，且不依赖上游界面与运行时 |
 | 前端与分层 | Vue 3 前端 + Hono 服务 + 无框架 Core | 便于跨产品复用、独立测试与严格控制凭据暴露 |
 | 凭据保护 | SQLite 存业务 + 逐账号系统安全存储加密 | 事务边界清晰，静态保护与本机用户绑定 |
 

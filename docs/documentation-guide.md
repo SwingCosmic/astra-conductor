@@ -18,7 +18,9 @@
 | 问题 | 唯一维护位置 |
 | --- | --- |
 | 领域关系、命名和产品所有权 | [供应商平台总体设计](./common/core/provider/design.md) |
-| 哪个供应商提供什么能力、如何注册、认证、绑定与发现模型 | [Core 详细设计](./common/core/provider/core-design.md) |
+| 所有协议的源码依据、许可证核对、代码搬运与独立实现边界 | [协议实现的源码依据与复用规则](./common/core/protocol-source-policy.md) |
+| 哪些供应商与接入点已支持、各自的能力与图标、实现文件及来源依据 | [供应商接入清单](./common/core/provider/provider-catalog.md) |
+| 如何注册、认证、绑定与发现模型 | [Core 详细设计](./common/core/provider/core-design.md) |
 | 标准协议如何表示型号、参数、动作、目录页与错误 | [API 协议族与端点实现](./common/core/provider/protocol-design.md) |
 | 调用如何组合策略、编译计划、校验、授权与重试 | [请求策略与执行管道](./common/core/provider/request-pipeline.md) |
 | GraphAgent 如何消费一次性上下文、组合代理入口和转发原生响应 | [原生协议透明代理](./graph-agent/design/native-proxy.md) |
@@ -45,7 +47,7 @@
 
 **已归档专项示例。** 请求策略拆分专项保留[专项设计](./common/core/provider/policy-refactor/design.md)和[实施方案](./common/core/provider/policy-refactor/implementation-plan.md)，现行规则在[请求管道](./common/core/provider/request-pipeline.md)等主题设计维护。涉及新的迁移时另开专项。
 
-**变动日志示例。** [2026-10 档位漂移排查](./common/core/2026-10-drift-review/README.md)是已结束的评审。之后的档位改名、新增、停报、倍率修正与处置统一进入[供应商档位变动日志](./common/core/tier-drift-log/README.md)，按该索引的约定使用 `YYYY-MM-DD-<offering 简称>.md`：同一事件补注日期，不同事件分别登记。核对当前档位时查 `packages/core/src/providers/` 下相应 descriptor。
+**变动日志示例。** [2026-10 档位漂移排查](./common/core/2026-10-drift-review/README.md)是已结束的评审。首次接入的档位与额度依据写入供应商专项设计，并在[接入清单](./common/core/provider/provider-catalog.md)登记来源。接入发布后，上游导致的档位改名、新增、停报、倍率修正与处置统一进入[供应商档位变动日志](./common/core/tier-drift-log/README.md)，按该索引的约定使用 `YYYY-MM-DD-<offering 简称>.md`：同一事件补注日期，不同事件分别登记。核对当前档位时查 `packages/core/src/providers/` 下相应 descriptor。
 
 ## 3. 维护依赖和入口
 

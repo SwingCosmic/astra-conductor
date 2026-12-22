@@ -77,7 +77,7 @@ flowchart LR
 
 ## 4. 套餐与额度
 
-价格以页面为准；官方记录显示 Token Plan 个人版四档额度在 2026-11-09 上调过一次，接入后应纳入[供应商档位变动日志](../core/tier-drift-log/README.md)。
+价格以页面为准。官方记录显示 Token Plan 个人版四档额度在 2026-11-09 上调过一次。首次接入采用调整后的额度，匹配与倍率规则见[个人版订阅设计](../core/provider/alibaba-qwen/design.md#62-订阅快照与公共用量映射)。
 
 | 套餐                      | 中国站价格                              | 国际站价格                        | 额度                                                  | 重置规则                                                   |
 | ------------------------- | --------------------------------------- | --------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------- |
@@ -266,7 +266,7 @@ ZCode 的情况需要单独说明。`references/zcode` 停在 v3.14.3，只含�
 | AccessKey 签名               | 新增纯函数模块                                                      | ACS3-HMAC-SHA256 只需 `node:crypto`，不必引入阿里云 SDK；签名逻辑应可离线单测                                       |
 | 用量凭据表达                 | `packages/core/src/models.ts` 的 `credentialSecretKeys` 与契约表单  | 现有秘密词表只有 `accessToken` · `refreshToken` · `idToken` · `apiKey` · `copilotToken`，没有 AccessKey 对的位置       |
 | 枚举与行为测试               | `packages/core/test/providers-catalog.test.ts` 等                   | 目录顺序、接入点清单、图标键与能力的断言需要同步更新；每个接入点补适配器测试                                       |
-| 文档                         | `docs/common/core/provider/alibaba-qwen/` 与总体设计 §2             | 绑定设计与实施方案；同步总体设计的内置供应商表与 Core 策略清单                                                       |
+| 文档 | `docs/common/core/provider/alibaba-qwen/` | 维护专项设计与实施方案，同步[供应商接入清单](../core/provider/provider-catalog.md#百炼与千问) |
 
 新增供应商不需要数据版本升级或迁移条目：`identity-migration.ts` 的旧标识映射只服务于已有供应商改名。
 

@@ -2,13 +2,9 @@
 
 ## 1. 文档用途
 
-本文记录阶段 2 与阶段 7 的 OmniRoute 手工抽取结果，供真实账号校正输出形态、阶段 6 确定迁移与同步方式时参考。它回答三个问题：
+本文记录从 OmniRoute 手工复制的协议文件、固定来源、局部改动与特征测试。各模块的依赖和宿主耦合方式不同，部分修正还要对照其他上游版本，现阶段无法按统一规则程序化抽取。同步工具开发已搁置，原目录已移除。所有协议按[源码依据与复用规则](./protocol-source-policy.md)维护。
 
-1. 当前从固定上游复制了哪些文件；
-2. 哪些文件保持原文，哪些文件做了手工裁剪或改写；
-3. 哪些变化已由现有同步工具维护，哪些仍需在阶段 6 评估自动化程度。
-
-本文不是机器可读 manifest，也不替代逐文件 diff 和特征测试。阶段 6 已在[同步工具形态设计](./omniroute-sync-tool-design.md)中定稿工具形态，并已按其收敛方案完成一次手动迁移：扩大清单闭包、取消成员裁剪、合并 `stage7.ts`、反内联帧解码；Claude Code 与 OpenCode Go 边界验证又把产物从 45 个扩展到 49 个，2026-10-16 批次再为 Antigravity 扩入共享模型目录与模型别名两个整文件复制产物（51 个），2026-12-02 批次为 Kimi Code 与 Moonshot 开放平台扩入 9 个协议叶子（当前共 60 个，见第 3、4 节的当前形态）。同步工具本身尚未实现（`tools/omniroute-sync` 只有 README，同步命令尚未注册），清单化仍待实施。当前输出、`.diff` 与测试结果仍是实际基线。真实账号验证发现遗漏时，应先修正手工样板和本文，再按工具设计转化为清单条目。
+阶段 2 与阶段 7 的手工样板经依赖调整、取消成员裁剪、合并 `stage7.ts` 和恢复独立帧解码后，从 38 个产物扩至 45 个。Claude Code 与 OpenCode Go 接入后为 49 个，2026-10-16 Antigravity 增加共享模型目录与模型别名后为 51 个，2026-12-02 Kimi Code 与 Moonshot 开放平台增加 9 个协议文件后共 60 个。
 
 ## 2. 基线与目录约定
 
@@ -40,7 +36,7 @@ vendor 内部使用两个明确的路径别名：
 git -c core.safecrlf=false diff --no-index --ignore-space-at-eol --no-ext-diff --text -- <source> <target>
 ```
 
-空 diff 表示文本内容没有需要审查的变化，不代表文件哈希一定相同。正式同步工具对整文件复制应优先使用字节复制，并单独固定换行策略。`.diff` 目录不入库，每次改动 vendor 产物后都应按上述命令整体重算；2026-12-02 重算时发现 Antigravity 批次（`antigravityModelAliases.ts`、`antigravityUpstream.ts`、`antigravityHeaders.ts`、`usage/antigravity.ts`、`usage/quota.ts` 等）提交后遗留的是旧 diff，本文第 7 节的行数已按重算结果更新。
+空 diff 表示文本内容没有需要审查的变化，不代表文件哈希一定相同。对比前确认源文件取自本节固定提交，单独记录后续对齐的版本。`.diff` 目录不入库，每次改动 vendor 产物后都应按上述命令整体重算；2026-12-02 重算时发现 Antigravity 批次（`antigravityModelAliases.ts`、`antigravityUpstream.ts`、`antigravityHeaders.ts`、`usage/antigravity.ts`、`usage/quota.ts` 等）提交后遗留的是旧 diff，本文第 7 节的行数已按重算结果更新。
 
 ## 3. 复制范围
 
@@ -77,7 +73,7 @@ git -c core.safecrlf=false diff --no-index --ignore-space-at-eol --no-ext-diff -
 | `open-sse/services/tokenRefresh.ts`                 | 声明裁剪     | 提前量、全部厂商 lead 成员、废弃 provider 表和 `getRefreshLeadMs` |
 | `open-sse/services/tokenRefresh/providers/codex.ts` | 宿主依赖替换 | Codex 刷新请求、旋转 refresh token 和不可恢复错误分类 |
 
-这一范围只包含稳定授权与用量协议，不包含页面、数据库、桌面宿主或同步工具自身。当前 60 个产物是手工维护的事实基线（含第 3.7 节闭包扩展模块、第 3.8 节的 GitHub Copilot 用量叶子与第 3.9 节的 Kimi 协议叶子），不是共享 Core 的永久能力上限；阶段 6 的目标是把它们全部纳入同步清单，GraphAgent 所需的 provider/model registry、协议 codec 和 Executor 必须按[跨供应商服务协议设计](./provider/design.md)另立清单分节、固定来源并选择性抽取，不能无记录地扩进本基线。
+本基线覆盖认证、用量及其依赖，排除页面、数据库和桌面宿主。GraphAgent 所需的模型注册、协议编解码和执行器按[跨供应商服务协议设计](./provider/design.md)另行确定范围和来源。
 
 ### 3.3 GLM Coding Plan
 
@@ -189,7 +185,7 @@ Kimi 的 vendor 产物只保留订阅用量读取与设备码授权两条协议�
 | `open-sse/config/providerHeaderProfiles.ts`         | `@/shared/constants/antigravityClientProfile` | `@omniroute/src/shared/constants/antigravityClientProfile.ts` |
 | `open-sse/services/antigravityHeaders.ts`           | `@/shared/constants/antigravityClientProfile` | `@omniroute/src/shared/constants/antigravityClientProfile.ts` |
 
-别名同时配置在 Core 的 TypeScript、Vitest 和 esbuild 构建链中。同步工具只负责生成源码写法，不应把 `references/omniroute` 变成运行时依赖。
+别名同时配置在 Core 的 TypeScript、Vitest 和 esbuild 构建链中。不得把 `references/omniroute` 变成运行时依赖。
 
 ### 4.2 类型补充
 
@@ -206,7 +202,7 @@ Kimi 的 vendor 产物只保留订阅用量读取与设备码授权两条协议�
 
 #### `src/lib/oauth/constants/oauth.ts`
 
-历史上的 `stage7.ts` 拆分已在收敛中取消：`oauth.ts` 整文件复制，保留全部厂商 OAuth 配置与 `PROVIDERS` 汇总表，原 `GROK_CLI_CONFIG`、`GROK_BUILD_OAUTH_CONFIG`、`ANTIGRAVITY_CONFIG` 等声明回到同一来源文件，四个纯依赖模块扩入清单（见第 3.6 节）。公开客户端凭证继续从 `publicCreds.ts` 读取，不在项目适配器中复制常量。
+历史上的 `stage7.ts` 拆分已在收敛中取消：`oauth.ts` 整文件复制，保留全部厂商 OAuth 配置与 `PROVIDERS` 汇总表，原 `GROK_CLI_CONFIG`、`GROK_BUILD_OAUTH_CONFIG`、`ANTIGRAVITY_CONFIG` 等声明回到同一来源文件，一并保留四个纯依赖模块（见第 3.7 节）。公开客户端凭证继续从 `publicCreds.ts` 读取，不在项目适配器中复制常量。
 
 #### `open-sse/services/refreshSerializer.ts`
 
@@ -276,7 +272,7 @@ Kimi 的 vendor 产物只保留订阅用量读取与设备码授权两条协议�
 
 ## 5. 明确排除的来源
 
-手工抽取和后续自动化都不得因为导入闭包或目录扫描而带入以下内容：
+手工复制和后续升级都要检查完整依赖，排除以下内容。
 
 - `src/app/**`、React、Next.js 和 OAuth 页面；
 - `src/lib/db/**` 及连接创建、更新、查重和云同步；
@@ -290,40 +286,22 @@ Kimi 的 vendor 产物只保留订阅用量读取与设备码授权两条协议�
 
 如果保留声明引用了这些模块，应继续缩小声明、改成稳定宿主端口或注入依赖，不能直接扩大复制范围。
 
-## 6. 自动化提取规则建议
+## 6. 手工维护与上游升级
 
-本节是阶段 6 定型前的归纳，最终规则体系以[同步工具形态设计](./omniroute-sync-tool-design.md)为准：七类规则在该设计中收敛为全局 import 规范化加 `select`、`injectFetch`、`patch` 三种条目规则，`copy-file` 表现为无规则条目，`reject-path` 转为校验门禁。下表保留作为手工改动类型的历史索引：
-
-| 规则类型         | 适用内容                                       | 首选实现方式             |
-| ---------------- | ---------------------------------------------- | ------------------------ |
-| `copy-file`      | LICENSE、纯协议叶子、设备授权、批量导入纯函数  | 文件字节复制             |
-| `select-decl`    | `CODEX_CONFIG`、刷新提前量、CLI 解析器、错误类 | TypeScript Compiler API  |
-| `select-member`  | `EMBEDDED_DEFAULTS`、`ROTATION_LOCK_GROUP`     | TypeScript Compiler API  |
-| `rewrite-import` | `@/*`、跨 `open-sse` / `src` 的复杂相对路径    | 按模块说明符精确改写     |
-| `inject-param`   | 授权、设备码、用量和刷新函数的 `fetchImpl`     | AST 参数与调用表达式改写 |
-| `add-types`      | 上游依赖宽松配置、当前严格编译所需的局部类型   | AST 改写或小型可审查补丁 |
-| `reject-path`    | 数据库、页面、Cookie、代理和执行器             | 生成前后的路径与导入检查 |
-
-第一版优先使用 TypeScript Compiler API。当前变化集中在 TypeScript 声明、对象成员、导入说明符、参数和调用表达式，不需要先引入 Babel 或 `ts-morph`。只有 Compiler API 无法稳定覆盖的新语法出现时，才重新评估工具。
-
-建议采用两段式生成：
-
-1. 从固定提交生成到临时目录，执行复制、裁剪、别名转换和依赖注入；
-2. 检查工具负责的文件集合、拒绝路径、逐文件 diff、类型、测试和构建，全部通过后再与清单外的手工扩展合并并原子替换 vendor。
-
-同步工具不能直接在现有 vendor 上原地修改，否则删除规则失效时可能留下已经不属于范围的旧文件。最小修改原则（优先整文件复制和扩大清单闭包，而非裁剪声明）同样由工具设计确定。
+1. **固定来源。** 对照上游提交、源路径和许可证确认需要的协议行为。模块另行对齐其他版本时，列明对应提交、行为差异与采用理由。
+2. **优先原样复制。** 纯协议文件及其必要的纯依赖可整文件保留。未启用供应商的纯声明若未引入额外依赖，可以保留。只有依赖触及第 5 节排除范围或无法解开宿主耦合时才裁剪。
+3. **逐项审查改动。** 别名改写、传输注入、严格类型补充与协议行为修正分别说明。检查所有导入，确保宿主、数据库和代理栈未随依赖带入。
+4. **更新基线。** 按第 2 节重算本地 `.diff`，同时更新源文件映射、改动说明和离线特征测试。真实请求暴露遗漏时，先核对来源，再修正实现和用例。
+5. **单独升级上游。** 比较新旧提交，逐文件核对新增依赖、失效补丁与已移除的文件。完成类型检查、测试、构建和模块加载检查后，更新固定提交及相关章节。
 
 ## 7. 验收基线
 
-当前手工输出满足以下条件，后续迁移或同步方式至少需要保持同等约束：
+以下是当前手工维护的范围与验收结果。
 
 - vendor 共有 60 个 TypeScript 协议产物与一份 LICENSE（含第 3.7 节的 7 个闭包扩展模块、第 3.8 节的 GitHub Copilot 用量叶子与第 3.9 节的 9 个 Kimi 协议叶子），另有 61 份可追溯到上游来源的 `.diff`（60 份产物 diff 与 LICENSE.diff；`github.ts` 的 diff 于 2026-10-15 数据侧批次补建，此前接入时遗漏）；
 - 其中 22 个为零 diff 整文件复制（含 Kimi 批次的 5 个整文件复制；`grokBuild.ts` 随版本同步转为带补丁偏差，`antigravityModelAliases.ts` 与 `antigravityUpstream.ts` 随 Antigravity 批次转为带补丁偏差；改名产物 `claude.ts`、`kimi.ts` 按目标路径、`grok.ts` 按上游来源路径保存并对照各自上游来源计算差异）；非空差异共 38 份，合计 -4940 / +2190 行（2026-12-03 按 Kimi 真实账号验收结果补入比例池解析后，按第 2 节命令重算 `usage/kimi.ts` 并更新合计；统计 `^-` / `^+` 行且不含 diff 头；2026-12-02 Kimi 批次后的整体重算发现 Antigravity 批次遗留旧 diff，使此前记录的 -4684 / +1547 偏低）；
-- 60 个产物当前全部手工维护；阶段 6 的目标是按[同步工具形态设计](./omniroute-sync-tool-design.md)把它们全部纳入清单，工具实现落地前清单完备门禁不生效；
 - 不存在 `references/omniroute` 运行时导入、单个 `@/*` 或外部 `@omniroute/*` 依赖；vendor 的外部依赖只有 Node 内置模块与 `zod`；
 - 浏览器 OAuth、设备授权、CLI 导入、换票、刷新和用量均有无网络特征测试；
 - Core 的类型检查、测试、构建和编译后模块加载通过；
 - 编译后的 JavaScript 不残留未解析的 `@omniroute/*`；
 - Codex 三种认证方式已经完成真实账号闭环；Grok Build 与 Antigravity 已随阶段 7 完成逐种交互式真实账号验收；Claude Code 与 OpenCode Go 已于 2026-10-12 通过真实账号测试验收；Kimi Code 国内版已于 2026-12-02 通过真实账号验证设备码授权（真实身份）与 Free 账号的用量读取，API Key、付费账号的比例池与月度总额度、令牌刷新、国际版以及 Moonshot 开放平台目录 / 推理仍只有无网络特征测试，待真实账号验收。
-
-阶段 6 应以四家手工样板的实际差异为依据，决定自动生成、辅助迁移和差异校验各自覆盖的范围。为了让工具通过而新增的例外，必须先回到手工样板说明原因并补充测试。

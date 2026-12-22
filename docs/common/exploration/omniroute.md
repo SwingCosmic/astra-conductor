@@ -2,14 +2,14 @@
 
 | 项目     | 内容                                                                                                                              |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| 状态     | 探索结论，供手工抽取、后续同步清单和适配器实现使用                                                                                |
+| 状态     | 探索结论，供核对协议来源与手工适配范围使用                                                                                |
 | 更新日期 | 2026-09-22                                                                                                                        |
 | 上游基线 | `references/omniroute` @ `3ee283bb944d6d62cc219f74317d5186942e1780`（`release/v3.8.51` 线，提交说明为 `v3.8.50-4412-g3ee283bb9`） |
 | 许可证   | MIT，Copyright (c) 2026 diegosouzapw。抽取物必须保留版权与许可声明                                                                |
 | 设计依据 | [PolyQuota 设计说明](../../polyquota/design.md)、[实施计划](../../polyquota/plan.md)                                               |
 | 界面对照 | [用量页截图](./omniroute.png) 只核对信息层级                                                                                      |
 
-本报告回答实施计划里「哪些模块可以原样抽取，哪些必须用适配层解开数据库、Next.js 或网关依赖」。`tools/omniroute-sync` 落地后，允许清单以工具配置为准；本报告说明每一项为什么要抽、抽到哪一层为止。
+本报告记录 OmniRoute 哪些模块可以原样复制，哪些需要解开数据库、Next.js 或网关依赖。各模块的依赖和本地修正缺乏统一转换规则，程序化抽取已搁置，原工具目录已移除。复用边界见[协议源码依据与复用规则](../core/protocol-source-policy.md)，实际保留范围见[手工抽取基线](../core/omniroute-manual-extraction-baseline.md)。
 
 阅读范围限于首批四个服务的认证、刷新、用量归一化和只读额外额度。对已经指定的厂商，认证范围取固定上游中全部稳定机制的并集；默认入口只影响产品交互，不缩小源码抽取范围。推理执行、路由、兑换、MITM、Next.js 页面、完整代理栈，以及依赖 Cookie 或 Web 登录状态的方式只用于划定拒绝边界。
 
@@ -97,7 +97,7 @@ type QuotaGroup = {
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `open-sse/services/usage/quota.ts`             | `UsageQuota`、`parseResetTime`、`createQuotaFromUsage`                                                                                         |
 | `open-sse/services/usage/scalars.ts`           | `toNumber`、`toRecord`、`toPercentage`、`getFieldValue`                                                                                        |
-| `open-sse/utils/publicCreds.ts`                | 公开 OAuth client 的解码。手工样板和后续同步都只保留 `codex_id`、`grok_id`、`antigravity_id`、`antigravity_alt` 四组字节和 `resolvePublicCred` |
+| `open-sse/utils/publicCreds.ts`                | 公开 OAuth client 的解码。早期手工样板只保留 `codex_id`、`grok_id`、`antigravity_id`、`antigravity_alt` 四组字节和 `resolvePublicCred`，后续改为整文件复制 |
 | `open-sse/services/tokenRefresh/shared.ts`     | `buildFormParams`。刷新请求体用它，避免手写表单时漏字段                                                                                        |
 | `open-sse/services/refreshSerializer.ts`       | `rotationGroupFor`、`serializeRefresh`。首版只需保留 `codex → openai-auth0` 这一组，以及约 2 秒的同组间隔                                      |
 | `open-sse/services/tokenRefresh.ts` 中的提前量 | `REFRESH_LEAD_MS`：Codex 5 分钟，Antigravity 15 分钟。Grok 没有单独条目，落在默认 5 分钟                                                       |
@@ -298,7 +298,7 @@ GLM 叶子只依赖 `scalars.ts`、`quota.ts` 和 `glmProvider.ts`，没有数�
 
 设备码响应必须同时有 `device_code`、`user_code`、`verification_uri`。`user_code` 只允许字母、数字和连字符。验证地址只允许 `https`，或主机为 `localhost` / `127.0.0.1` 的 `http`。默认有效期 1800 秒，轮询间隔 5 秒。界面展示用户码，并用系统浏览器打开 `verification_uri_complete`。这条流程不需要回环端口。
 
-浏览器 PKCE 由 `src/lib/oauth/providers/grok-cli.ts`、`grok-cli-oauth.ts` 和 `xai-oauth.ts` 的身份解析共同实现：端口 `56122`，路径 `/callback`，主机 `127.0.0.1`，回调字符串 `http://127.0.0.1:56122/callback`，verifier 96 字节。设备码可以是界面默认入口，但两种方式都是同一 `grok-cli` 适配器的一等能力，都必须进入抽取清单、特征测试和真实认证验证。
+浏览器 PKCE 由 `src/lib/oauth/providers/grok-cli.ts`、`grok-cli-oauth.ts` 和 `xai-oauth.ts` 的身份解析共同实现：端口 `56122`，路径 `/callback`，主机 `127.0.0.1`，回调字符串 `http://127.0.0.1:56122/callback`，verifier 96 字节。设备码可以是界面默认入口，但两种方式都是同一 `grok-cli` 适配器的一等能力，都要记录来源，并覆盖特征测试和真实认证验证。
 
 ### 6.2 身份与刷新
 
@@ -328,7 +328,7 @@ GLM 叶子只依赖 `scalars.ts`、`quota.ts` 和 `glmProvider.ts`，没有数�
 
 ### 6.3 用量
 
-来源：`open-sse/services/usage/grokCli.ts`。它依赖 `zod` 做响应边界校验，同步时把这个依赖带上，不要改成手写的宽松解析。
+来源：`open-sse/services/usage/grokCli.ts`。它依赖 `zod` 做响应边界校验，手工适配时把这个依赖带上，不要改成手写的宽松解析。
 
 顺序：
 
@@ -408,7 +408,7 @@ User-Agent 里的系统标记固定写成 `darwin/arm64`，即使跑在 Windows 
 | `providerSpecificData.tier`                     | 套餐映射的输入                                                                                                              |
 | `providerSpecificData.oauthClient`              | `builtin` 或 `custom:<clientId>`。刷新时必须用签发这枚 refresh token 的同一对 client，不能因为后来改了环境变量就换另一对    |
 
-`open-sse/services/antigravityProjectPersist.ts` 把发现到的 `projectId` 写回 OmniRoute 数据库。同步时删掉 `updateProviderConnection`，改成调用本项目账号存储。发现逻辑本身留在适配器里。
+`open-sse/services/antigravityProjectPersist.ts` 把发现到的 `projectId` 写回 OmniRoute 数据库。手工适配时删掉 `updateProviderConnection`，改成调用本项目账号存储。发现逻辑本身留在适配器里。
 
 ### 7.2 刷新
 
@@ -447,7 +447,7 @@ User-Agent 里的系统标记固定写成 `darwin/arm64`，即使跑在 Windows 
 
 `getAntigravityUsage` 今天有三处不该进入桌面工具的依赖：
 
-| 位置                                                               | 上游行为                                                                                                       | 同步时的处理                                                                                 |
+| 位置                                                               | 上游行为                                                                                                       | 手工适配时的处理                                                                                 |
 | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `getAntigravityLocalUsageUnits`                                    | `getDbInstance()` 查询 `usage_history`，用本网关的推理令牌估算配额                                             | 删除。本应用没有推理账本，`quotaSource: "localUsageHistory"` 不会出现                        |
 | `getAntigravityRemainingCredits` / `probeAntigravityCreditBalance` | 来自 `open-sse/executors/antigravity.ts`，且只在 `ANTIGRAVITY_CREDITS=always` 加手动强制刷新时主动消耗付费积分 | 删除。上游安全说明把 `always` 标成封号高风险。首版不展示、不探测 `quotas.credits`            |
@@ -457,11 +457,11 @@ User-Agent 里的系统标记固定写成 `darwin/arm64`，即使跑在 Windows 
 
 `open-sse/services/antigravityCredits.ts`、`antigravity429Engine.ts`、执行器里的推理头和项目池选择不抽取。
 
-版本号缓存在 `antigravityVersion.ts`。User-Agent 依赖它。同步时一并带上；如果它会联网探测 IDE 版本，适配层改成使用文件里的默认版本，避免登录和用量请求附带一次版本扫描。实施阶段打开该文件确认后再定这条规则。
+上游 `antigravityVersion.ts` 缓存 User-Agent 所需的版本。手工适配时保留请求头构造，解除在线版本探测依赖。
 
-## 8. 建议的手工抽取与同步顺序
+## 8. 手工抽取顺序与适配边界
 
-阶段 2 先得到完整、可运行的 Codex 手工样板，不同时编写同步工具。
+阶段 2 先完成可运行的 Codex 手工样板。以下保留初次抽取时的范围。
 
 步骤 1 已完成基础协议叶子：
 
@@ -488,27 +488,23 @@ User-Agent 里的系统标记固定写成 `darwin/arm64`，即使跑在 Windows 
 
 阶段 3 只编写本项目模型、宿主端口、存储、适配器和胶水代码，不再从 OmniRoute 复制实现。阶段 5 用真实 Codex 账号验证手工样板；发现源文件、声明或裁剪范围遗漏时，直接回补阶段 2 的文件、逐文件 diff 和特征测试，直到闭环稳定。
 
-阶段 6 再把已经验证的 Codex 样板编码为同步工具。整文件按字节复制；声明、对象成员和导入的裁剪优先由 TypeScript Compiler API 定位。此时才增加机器可读同步清单，并让生成结果与阶段 2 样板逐文件比较。Babel、`ts-morph` 和宽泛正则均不是首选。
+下表列出手工适配时需要核对的上游写法与处理方式。
 
-以下转换是同步工具的候选规则，只有在手工样板和真实闭环中实际出现后才能固化：
-
-| 上游写法                                                    | 生成物                                                                        |
+| 上游写法                                                    | 手工处理 |
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `@omniroute/open-sse/...`                                   | 保留并映射到 vendor 的 `open-sse` 根目录                                      |
 | 上游 `@/...`                                                | 改为 `@omniroute/src/...`，映射到 vendor 的 `src` 根目录                      |
 | 跨 `open-sse` / `src` 的复杂相对路径                        | 使用上述两个命名别名；同目录或同子树的短相对路径保持上游写法                  |
-| `@/lib/db/...`、`getDbInstance`、`updateProviderConnection` | 删除，或换成同步时注入的存储端口。Antigravity 项目 id 用端口写回              |
-| `runWithProxyContext`                                       | 本项目的 `withProxy`。叶子里的裸 `fetch` 保持不动，由调用方包一层             |
-| `startLocalServer` 的 `0.0.0.0`                             | 不生成该文件。回环由桌面壳实现                                                |
+| `@/lib/db/...`、`getDbInstance`、`updateProviderConnection` | 移除数据库操作。由本项目适配层保存 Antigravity 项目 ID              |
+| `runWithProxyContext`                                       | 移除上游代理上下文，按需注入 `fetchImpl`             |
+| `startLocalServer` 的 `0.0.0.0`                             | 排除上游回环服务，由桌面壳实现                                                |
 | 许可证信息                                                  | 不给每个文件新增注释头；vendor 目录保留上游 LICENSE，来源清单记录提交和源路径 |
 
-生成清单记录上游提交、源路径、生成路径、来源哈希和实际应用的转换规则。工具先写临时目录，完成格式化、类型检查、特征测试、拒绝范围检查和样板对比后再替换正式目录；同一提交连续运行两次必须无差异。应用构建不引用 `references/omniroute`。
-
-阶段 7 再按计划顺序扩展其他服务，每家都先人工确认目标输出，再单独更新同步清单：
+应用构建不引用 `references/omniroute`。阶段 7 逐家核对来源、宿主边界、逐文件差异与特征测试。
 
 1. GLM：`glmProvider.ts` 的区域、配额 URL、团队头和重置卡列表 URL；`usage/glm.ts`；`usage/glmResetCards.ts` 的列表与计数。
 2. Grok：`config/grokBuild.ts`；`usage/grokCli.ts`；`grokResetCredits.ts` 与帧解码的读取部分；`executors/grok-cli.ts` 的刷新函数；`oauth/providers/grok-cli.ts` 的设备码、身份解析和 `mapTokens`；`oauth/providers/grok-cli-oauth.ts` 的浏览器 PKCE；`oauth/providers/xai-oauth.ts` 的共享身份解析；`oauth/utils/grokCliAuthJson.ts` 的完整凭证文件导入。
-3. Antigravity：第 7.4 节列出的请求叶子和头文件；`oauth/providers/antigravity.ts`；`tokenRefresh/providers/google.ts`；`quotaNormalize.ts`。同步规则里删除数据库查询、积分探测和定时器。
+3. Antigravity：第 7.4 节列出的请求叶子和头文件；`oauth/providers/antigravity.ts`；`tokenRefresh/providers/google.ts`；`quotaNormalize.ts`。手工适配时排除数据库查询、积分探测和定时器。
 
 ## 9. 拒绝抽取
 

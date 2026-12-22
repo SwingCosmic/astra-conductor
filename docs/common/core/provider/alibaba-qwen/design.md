@@ -187,9 +187,9 @@ flowchart LR
 - 个人版加油包规格为 100 元 / 20,000 Credits，最多 5 个，有效期 1 个月。按官方 CLI 一次请求 50 条，校验第一页包含全部实例。额度取接口值，每项须为生效状态，且剩余量在零与总量之间。订单标识不进入快照。
 - 已用比例必须是 0–1 的有限数，大于 1 视为量纲漂移并报错，不换算。
 - 控制台网关是三层信封（`code` / `successResponse` → `success` / `DataV2.ret[0]` → `code` / `success` / `data`），`DataV2.ret[0]` 以 `SUCCESS::` 开头才算成功。任何一层失败、未登录或形态未识别都报错，公开错误只含机器可读的错误码与 HTTP 状态。
-- 接口为私有接口：解析器固定夹具，形态变化记入[供应商档位变动日志](../../tier-drift-log/README.md)。
+- 私有接口的响应结构由解析用例覆盖。发布后上游调整档位标识或额度时，按[档位变动日志](../../tier-drift-log/README.md)记录影响与处置。
 
-档位目录挂在订阅接入点上：Lite / Essential / Standard / Pro 的倍率为 1 / 2.25 / 4 / 10，均标注 `source: "published"`、来源为千问AI平台个人版文档、`verifiedAt: "2026-12-22"`（月度 Credits 20,000 / 45,000 / 80,000 / 200,000）。
+[个人版档位声明](../../../../../packages/core/src/providers/alibaba/descriptor.ts)按 `specCode` 同名匹配 `lite`、`essential`、`standard`、`pro`，均标注 `source: "published"` 和 `verifiedAt: "2026-12-22"`。根据[千问个人版概览](https://platform.qianwenai.com/docs/token-plan/personal/token-plan-personal-overview)和[定价页](https://platform.qianwenai.com/pricing/token-plan)，四档月度 Credits 分别为 20,000、45,000、80,000 和 200,000。相对 Lite 的倍率 1、2.25、4 和 10 仅用于综合评分。卡片总量读取 `quota-config`，缺失时回退到百分比刻度。价格与接入前的额度调整见[套餐与额度](../../../exploration/alibaba-qwen-platforms.md#4-套餐与额度)。
 
 ### 6.3 展示与刷新
 

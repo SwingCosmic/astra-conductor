@@ -12,7 +12,7 @@
 - [阿里系平台接入探索报告：百炼、千问AI平台与 Qoder](./exploration/alibaba-qwen-platforms.md)
 - [OmniRoute 用量页面参考图](./exploration/omniroute.png)
 
-`references/` 下的仓库用于参考与受控提取，不成为产品运行依赖。
+`references/` 下的仓库只作开发参考。协议实现按[源码依据与复用规则](./core/protocol-source-policy.md)核对来源，不引入参考仓库作为运行依赖。
 
 ## 前后端契约与公共传输
 
@@ -27,6 +27,7 @@
 平台长期设计按主题维护在 `core/provider/` 根目录。专项沿用相应主题设计，独立需求可单设设计。
 
 - [主设计：供应商平台总体边界](./core/provider/design.md)
+- [供应商接入清单与来源依据](./core/provider/provider-catalog.md)：按接入点查认证、用量、模型目录、推理协议、上游来源与实现文件
 - [供应商接入、模型目录与请求映射](./core/provider/connections-and-models.md)
 - [New API 中转站模板、站点目录与 Key 权限](./core/provider/new-api-template.md)
 - [Core 功能详细设计](./core/provider/core-design.md)
@@ -68,9 +69,10 @@
 ## 供应商抽取、排查与专项重构
 
 - [OmniRoute 手工抽取基线](./core/omniroute-manual-extraction-baseline.md)
-- [OmniRoute 同步工具形态设计](./core/omniroute-sync-tool-design.md)
+- [协议实现的源码依据与复用规则](./core/protocol-source-policy.md)（适用于所有供应商）
+- [OmniRoute 同步工具原方案](./core/omniroute-sync-tool-design.md)（已搁置，依赖裁剪和版本修正尚无法统一抽取，工具目录已移除）
 - [2026-10 供应商档位漂移与包结构排查](./core/2026-10-drift-review/README.md)（已结束的评审）
-- [供应商档位变动日志](./core/tier-drift-log/README.md)（持续维护）：基线评审之后的上游档位变动，按时间顺序记录
+- [供应商档位变动日志](./core/tier-drift-log/README.md)（持续维护）：只记录接入发布后的上游档位漂移与变动
 
 供应商接入与标识类专项见上文「供应商平台 · 需求专项」。
 
