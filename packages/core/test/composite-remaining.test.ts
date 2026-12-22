@@ -745,6 +745,7 @@ describe("single-card group-weighted overall remaining", () => {
           },
         ],
         extras: [],
+        extraCredits: null,
         resetCredits: null,
         fetchedAt,
       },

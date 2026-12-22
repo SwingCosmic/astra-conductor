@@ -77,7 +77,7 @@ export type AliyunPersonalTokenPlanStatus =
   | {
       status: "active";
       subscription: AliyunPersonalSubscription;
-      addonCredits: { remaining: number; total: number } | null;
+      addonCredits: { remaining: number; total: number }[];
       usage: AliyunPersonalUsage | null;
       /** 当前档位在计费窗口内的 Credits 总量；额度配置缺失时为 null。 */
       totalCredits: number | null;
@@ -232,10 +232,7 @@ function parseAddonCredits(envelope: QianwenBusinessEnvelope) {
   ) {
     throw unrecognized("加油包列表");
   }
-  if (!page.items.length) return null;
-  let remaining = 0;
-  let total = 0;
-  for (const item of page.items) {
+  return page.items.map((item: unknown) => {
     const pack = record(item);
     if (
       !pack ||
@@ -247,10 +244,8 @@ function parseAddonCredits(envelope: QianwenBusinessEnvelope) {
     const limit = addonAmount(pack.totalCredits);
     const left = addonAmount(pack.remainingCredits);
     if (left > limit) throw unrecognized("加油包额度");
-    total += limit;
-    remaining += left;
-  }
-  return { remaining, total };
+    return { remaining: left, total: limit };
+  });
 }
 
 export async function fetchAliyunPersonalTokenPlanStatus(

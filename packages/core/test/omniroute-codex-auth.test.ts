@@ -253,6 +253,7 @@ describe("vendored Codex refresh and usage requests", () => {
           primary_window: { used_percent: 25, limit_window_seconds: 18_000 },
           secondary_window: { used_percent: 10, limit_window_seconds: 604_800 },
         },
+        credits: { has_credits: true, balance: "12.50", unlimited: false },
         rate_limit_reset_credits: { available_count: 2 },
       });
     });
@@ -267,6 +268,8 @@ describe("vendored Codex refresh and usage requests", () => {
     expect(usage.plan).toBe("plus");
     expect(usage.quotas?.session?.remaining).toBe(75);
     expect(usage.quotas?.weekly?.remaining).toBe(90);
+    expect(usage.paidCredits).toMatchObject({ hasCredits: true, balance: 12.5 });
+    expect(fetchMock).toHaveBeenCalledOnce();
     expect(usage.bankedResetCredits).toBe(2);
     expect(fetchMock).toHaveBeenCalledWith(
       "https://chatgpt.com/backend-api/wham/usage",

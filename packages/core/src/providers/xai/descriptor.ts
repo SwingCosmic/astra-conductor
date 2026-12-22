@@ -12,7 +12,7 @@ export const xAiDescriptor: ProviderDescriptor = {
       id: "grok-build",
       provider: "xai",
       displayName: "Grok Build",
-      description: "查看 Grok Build 订阅用量。",
+      description: "查看 Grok Build 订阅用量、重置次数和额外额度。",
       iconKey: "grok",
       routeConfig: grokBuildRouteConfig,
       authMethods: [

@@ -1,3 +1,4 @@
+import { walletCredits } from "../extra-credits.js";
 import { createHash, randomUUID } from "node:crypto";
 import { createCredentialReuseCheck } from "../credential-reuse-policy.js";
 import { CoreServices } from "../../services/contracts.js";
@@ -182,7 +183,7 @@ function formatShare(ratio: number): string {
   return `${Number.isInteger(percent) ? percent.toFixed(0) : percent.toFixed(1)}%`;
 }
 
-/** 加油包（Extra Usage）事实走 extras；不暴露上游支付方式等非白名单字段。 */
+/** 加油包状态和月度消费信息走 extras；不暴露上游支付方式等非白名单字段。 */
 function billingExtras(
   billing: KimiBillingStatus,
   monthlyCodeShare: number | null,
@@ -193,12 +194,6 @@ function billingExtras(
     extras.push({ key: "month-code-share", value: formatShare(monthlyCodeShare) });
   }
   const walletPresent = billing.extraCreditsMinorUnits !== undefined;
-  if (billing.extraCreditsMinorUnits !== undefined) {
-    extras.push({
-      key: "extra-credits",
-      value: formatMoney(billing.extraCreditsMinorUnits, billing.currency),
-    });
-  }
   extras.push({
     key: "extra-usage",
     value: extraUsageStatusTexts[billing.extraUsageStatus],
@@ -450,6 +445,11 @@ export class KimiAdapter implements UsageProviderAdapter {
       overallRemainingPercentage: percentages.length ? Math.min(...percentages) : null,
       groups: [{ key: "default", displayName: null, quotas }],
       extras: billingExtras(result.billing, result.monthlyCodeShare ?? null),
+      extraCredits: walletCredits(
+        "addon-pack",
+        result.billing.currency,
+        result.billing.extraCreditsMinorUnits,
+      ),
       resetCredits: null,
       fetchedAt: this.clock.now().toISOString(),
     };

@@ -1028,6 +1028,20 @@ describe("Kimi adapter", () => {
       plan: "Allegro",
       overallRemainingPercentage: 19,
       fetchedAt: now.toISOString(),
+      extraCredits: {
+        labelKey: "addon-pack",
+        kind: "aggregate",
+        entries: [
+          {
+            balance: {
+              kind: "money",
+              currency: "CNY",
+              remainingCents: 1234,
+              totalCents: null,
+            },
+          },
+        ],
+      },
       resetCredits: null,
     });
     expect(snapshot.groups[0]?.quotas).toEqual([
@@ -1057,7 +1071,6 @@ describe("Kimi adapter", () => {
       },
     ]);
     expect(snapshot.extras).toEqual([
-      { key: "extra-credits", value: "¥12.34" },
       { key: "extra-usage", value: "已启用" },
       { key: "monthly-used", value: "¥2.34" },
       { key: "monthly-limit", value: "¥50.00" },
@@ -1097,8 +1110,11 @@ describe("Kimi adapter", () => {
         rawAmounts: false,
       },
     ]);
+    expect(fallback.extraCredits?.entries[0]?.balance).toMatchObject({
+      remainingCents: 0,
+      currency: "CNY",
+    });
     expect(fallback.extras).toEqual([
-      { key: "extra-credits", value: "¥0.00" },
       { key: "extra-usage", value: "已冻结" },
       { key: "monthly-used", value: "¥0.00" },
       { key: "monthly-limit", value: "不限" },
@@ -1123,6 +1139,7 @@ describe("Kimi adapter", () => {
     );
     expect(free).toMatchObject({ plan: "free", overallRemainingPercentage: null });
     expect(free.groups[0]?.quotas).toEqual([]);
+    expect(free.extraCredits).toBeNull();
     expect(free.extras).toEqual([{ key: "extra-usage", value: "不可用" }]);
     expect(toPublicUsage(free, "kimi-code-cn")).toMatchObject({
       planKey: "free",

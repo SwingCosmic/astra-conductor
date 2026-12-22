@@ -143,7 +143,7 @@ interface ProviderContribution {
 }
 ```
 
-`redeemResetCard` 是用量实现的可选动作。[公开用量](../../contract/common-api.md#6-用量事实与重置额度)通过 `resetCredits` 区分聚合计数与逐卡明细。聚合模式按类型消耗，多桶时必须指定类型，由服务端选卡。逐卡模式须提交对应卡的标识。应用服务统一经 `ProviderRegistry.requireUsage(provider).redeemResetCard` 分派。
+`redeemResetCard` 是用量实现的可选动作。[公开用量](../../contract/common-api.md#6-用量事实与重置额度)通过 `resetCredits` 区分聚合计数、逐卡明细和只读列表。只读列表与独立的 `extraCredits` 余额不支持消耗。聚合模式按类型消耗，多桶时必须指定类型，由服务端选卡。逐卡模式须提交对应卡的标识。应用服务通过 `RefreshCoordinator.redeemResetCredit` 在账号队列中校验选择并准备凭据，经 `ProviderRegistry.requireUsage(provider).redeemResetCard` 分派。兑换不参与认证失败后的自动重试。
 
 ### 3.5 接入点与模板策略解析
 
@@ -544,7 +544,7 @@ Core 从 `ModelSelection` 解析固定账号、路由、目录或手工条目，
 - 不提供主动刷新方法的 API Key 账号继续使用现有凭据，不调用伪造的 refresh；
 - OAuth 在需要时刷新，认证失败只强制重试一次；
 - `fetchUsage` 只返回所属 `accountId` 的规范快照；
-- 重置额度两种形态完整：聚合计数按类型分桶且消耗带类型（单桶可省略），分体逐项含 id / 类型 / 过期时间且消耗按 id，消耗后按形态正确对账；
+- 重置机会只读列表不提供兑换，两种可兑换形态完整：聚合计数按类型分桶且消耗带类型（单桶可省略），分体逐项含 id / 类型 / 过期时间且消耗按 id，消耗后按形态正确对账；
 - 错误转换后没有秘密；
 - AbortSignal 能终止等待和请求；
 - 上游缺字段时保持未知，不编造值。

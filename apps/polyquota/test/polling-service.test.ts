@@ -34,6 +34,7 @@ const outcome: RefreshOutcome = {
     overallRemainingPercentage: 0,
     groups: [],
     extras: [],
+    extraCredits: null,
     resetCredits: null,
     fetchedAt: "2026-09-25T12:00:00.000Z",
   },

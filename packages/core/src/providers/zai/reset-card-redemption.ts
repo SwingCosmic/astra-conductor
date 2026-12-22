@@ -49,11 +49,11 @@ export async function redeemGlmResetCard(
 ): Promise<GlmResetCard> {
   const listed = await fetchGlmResetCardList(apiKey, providerSpecificData, fetchImpl);
   if (!listed) {
-    throw new AppError("upstream", "使用前无法确认 GLM 重置卡列表，请稍后重试", true);
+    throw new AppError("upstream", "使用前无法确认 GLM 重置额度列表，请稍后重试", true);
   }
   const card = listed.cards.find(candidate => candidate.id === selectionToken);
   if (!card) {
-    throw new AppError("validation", "所选 GLM 重置卡已不可用，请刷新后确认列表");
+    throw new AppError("validation", "所选 GLM 重置额度已不可用，请刷新后确认列表");
   }
 
   const baseUrl = GLM_RESET_CARD_URLS[getGlmApiRegion(providerSpecificData)];
@@ -108,14 +108,14 @@ export async function redeemGlmResetCard(
   }
   if (response.ok && envelopeAccepted(payload)) return card;
   if (response.status === 401 || response.status === 403) {
-    throw new AppError("authentication", "GLM 重置卡接口拒绝了当前 API Key");
+    throw new AppError("authentication", "GLM 重置额度接口拒绝了当前 API Key");
   }
   if (response.status === 429) {
-    throw new AppError("rate-limit", "GLM 重置卡使用请求过于频繁，请稍后重试", true);
+    throw new AppError("rate-limit", "GLM 重置额度使用请求过于频繁，请稍后重试", true);
   }
   const reason = envelopeMessage(payload);
   throw new AppError(
     "upstream",
-    reason ? `GLM 重置卡使用失败：${reason}` : "GLM 重置卡使用被上游拒绝",
+    reason ? `GLM 重置额度使用失败：${reason}` : "GLM 重置额度使用被上游拒绝",
   );
 }

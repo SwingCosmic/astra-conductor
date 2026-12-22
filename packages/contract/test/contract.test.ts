@@ -68,7 +68,7 @@ describe("PolyQuota contract request validation", () => {
     }
   });
   it("keeps the schema version explicit so clients can compare it", () => {
-    expect(POLYQUOTA_SCHEMA_VERSION).toBe(6);
+    expect(POLYQUOTA_SCHEMA_VERSION).toBe(7);
   });
 
   it("accepts only explicit absolute shared directories and rejects extra export fields", () => {

@@ -172,7 +172,7 @@ describe("codex reset credit redemption", () => {
         creditId: "c-gone",
         fetchImpl: missing.fetchImpl,
       }),
-    ).rejects.toThrow("所选 Codex 重置额度已不可用，请刷新后确认");
+    ).rejects.toThrow("所选 Codex 重置项已不可用，请刷新后确认");
   });
 
   it("rejects when no credits are available", async () => {
@@ -180,7 +180,7 @@ describe("codex reset credit redemption", () => {
 
     await expect(
       adapterWith(fetchImpl).redeemResetCard(account, envelope, { kind: "aggregate" }),
-    ).rejects.toThrow("没有可用的 Codex 重置额度");
+    ).rejects.toThrow("Codex 重置次数已用完");
   });
 
   it("maps nothing_to_reset to a validation error", async () => {
@@ -203,7 +203,7 @@ describe("codex reset credit redemption", () => {
 
     await expect(
       adapterWith(fetchImpl).redeemResetCard(account, envelope, { kind: "aggregate" }),
-    ).rejects.toThrow("Codex 重置额度接口拒绝了当前令牌");
+    ).rejects.toThrow("Codex 重置接口拒绝了当前令牌");
   });
 
   it("requires a codex account and access token", async () => {
@@ -214,7 +214,7 @@ describe("codex reset credit redemption", () => {
         kind: "item",
         itemId: "x",
       }),
-    ).rejects.toThrow("只有 Codex 账号支持使用重置额度");
+    ).rejects.toThrow("只有 Codex 账号支持此重置操作");
     const secretless = { ...envelope, secrets: {} };
     await expect(
       adapterWith(fetchImpl).redeemResetCard(account, secretless, {
@@ -269,16 +269,63 @@ describe("codex reset credit redemption", () => {
         rate_limit: {
           primary_window: { used_percent: 25, limit_window_seconds: 18_000 },
         },
+        credits: { has_credits: true, balance: null },
         rate_limit_reset_credits: { available_count: 3 },
       });
     }) as typeof fetch;
 
     const snapshot = await adapterWith(fetchImpl).fetchUsage(account, envelope);
 
+    expect(snapshot.extraCredits?.entries[0]?.balance).toEqual({
+      kind: "credit-status",
+      status: "available",
+      remaining: null,
+    });
     expect(snapshot.resetCredits).toEqual({
       kind: "aggregate",
       totals: [{ type: "banked", total: 3 }],
     });
+  });
+
+  it("separates paid credit states and amounts without triggering extra requests", async () => {
+    const cases: [unknown, unknown][] = [
+      [undefined, null],
+      [{}, null],
+      [{ balance: "invalid", has_credits: "true" }, null],
+      [{ balance: "12.50" }, { kind: "credits", remaining: 12.5, total: null }],
+      [
+        { balance: 0, has_credits: false },
+        { kind: "credits", remaining: 0, total: null },
+      ],
+      [
+        { unlimited: true },
+        { kind: "credit-status", status: "unlimited", remaining: null },
+      ],
+      [
+        { balance: 5, overage_limit_reached: true, unlimited: true },
+        { kind: "credit-status", status: "limit-reached", remaining: 5 },
+      ],
+      [
+        { hasCredits: false },
+        { kind: "credit-status", status: "unavailable", remaining: null },
+      ],
+    ];
+    for (const [credits, expected] of cases) {
+      const urls: string[] = [];
+      const snapshot = await adapterWith(async input => {
+        urls.push(String(input));
+        return Response.json({
+          plan_type: "plus",
+          credits,
+          rate_limit: {
+            primary_window: { used_percent: 25, limit_window_seconds: 18000 },
+          },
+        });
+      }).fetchUsage(account, envelope);
+      expect(snapshot.extraCredits?.entries[0]?.balance ?? null).toEqual(expected);
+      expect(snapshot.resetCredits).toBeNull();
+      expect(urls).toEqual(["https://chatgpt.com/backend-api/wham/usage"]);
+    }
   });
 
   it("reports an empty itemized list when no credits are banked", async () => {
@@ -312,6 +359,6 @@ describe("codex reset credit redemption", () => {
         kind: "aggregate",
         type: "weekly",
       }),
-    ).rejects.toThrow("Codex 不存在该类型的重置额度：weekly");
+    ).rejects.toThrow("Codex 不支持该重置类型：weekly");
   });
 });

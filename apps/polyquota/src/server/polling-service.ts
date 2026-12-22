@@ -3,6 +3,7 @@ import type {
   CredentialRefreshOutcome,
   NotificationCandidate,
   RefreshCoordinator,
+  ResetCreditRedemption,
   RefreshOutcome,
   StoragePort,
 } from "@astra-conductor/core/internal";
@@ -57,6 +58,16 @@ export class PollingService {
     const outcome = await this.coordinator.refresh(accountId);
     await this.notify(outcome);
     return outcome;
+  }
+
+  redeemResetCredit(
+    accountId: string,
+    request: ResetCreditRedemption,
+    isVisible: () => boolean,
+  ): Promise<void> {
+    if (!this.accepting)
+      return Promise.reject(new AppError("service-unavailable", "轮询已停止"));
+    return this.track(this.coordinator.redeemResetCredit(accountId, request, isVisible));
   }
 
   refreshCredentials(accountId: string): Promise<CredentialRefreshOutcome> {

@@ -23,6 +23,7 @@ import {
 } from "@astra-conductor/contract/polyquota";
 import {
   AppError,
+  ResetCreditRedemptionError,
   type CredentialService,
   type CredentialMutationGate,
   computeCompositeRemaining,
@@ -34,7 +35,6 @@ import {
   toPublicUsage,
   type Account,
   type AuthCoordinator,
-  type CredentialEnvelope,
   type CredentialRefreshOutcome,
   type ProviderRegistry,
   type RefreshOutcome,
@@ -47,7 +47,7 @@ import type { RefreshScheduler, RefreshSource } from "./refresh-scheduler.js";
 export interface PolyQuotaApplicationServiceOptions {
   publishChanged: (event: PolyQuotaChangedEvent) => void;
   detectProxyStatus: () => Promise<PublicSystemStatus>;
-  /** 唯一的供应商注册表：目录投影、认证与重置额度分派全部经它解析。 */
+  /** 唯一的供应商注册表：目录投影、认证与重置机会分派全部经它解析。 */
   registry: ProviderRegistry;
   mutations?: CredentialMutationGate;
   isShared?(): boolean;
@@ -181,10 +181,7 @@ export class PolyQuotaApplicationService {
       const usageByAccountId = Object.fromEntries(
         accounts.map(account => {
           const snapshot = this.storage.snapshots.get(account.id);
-          return [
-            account.id,
-            snapshot ? toPublicUsage(snapshot, account.offeringId) : null,
-          ];
+          return [account.id, snapshot ? this.publicUsage(snapshot, account) : null];
         }),
       );
       const settings = this.getSettings();
@@ -267,7 +264,7 @@ export class PolyQuotaApplicationService {
           .then(outcome => this.reconcilePendingResetCreditUses(outcome))
           .then(outcome => {
             this.logPlanResolution(outcome);
-            return toRefreshOutcome(outcome, this.offeringIdOf(accountId));
+            return this.toRefreshOutcome(outcome);
           }),
       ["accounts", "usage"],
     );
@@ -307,7 +304,7 @@ export class PolyQuotaApplicationService {
           .map(outcome => this.reconcilePendingResetCreditUses(outcome))
           .map(outcome => {
             this.logPlanResolution(outcome);
-            return toRefreshOutcome(outcome, this.offeringIdOf(outcome.accountId));
+            return this.toRefreshOutcome(outcome);
           }),
       }),
       ["accounts", "usage"],
@@ -328,53 +325,40 @@ export class PolyQuotaApplicationService {
     accountId: string,
     redemption: ResetCreditRedemption,
   ): Promise<RedeemResetCreditOutcomeDto> {
+    if (
+      [...this.operations.values()].some(
+        op => op.kind === "use-reset-credit" && op.accountId === accountId,
+      )
+    ) {
+      return Promise.reject(new AppError("conflict", "该账号正在重置，请勿重复提交。"));
+    }
     return this.runOperation(
       "use-reset-credit",
       accountId,
       "manual",
       async () => {
-        const account = this.storage.accounts.get(accountId);
-        if (!account) throw new AppError("validation", "Account does not exist");
-        if (
-          this.options.visibleAccountIds?.()?.has(accountId) === false ||
-          !supportsSubscriptionUsage(account, this.options.registry)
-        )
-          throw new AppError("permission", "此账号没有可用的订阅用量能力");
-        if (!account.enabled)
-          throw new AppError("permission", "请先启用该账号再使用重置额度");
-        const envelope = await this.vault.load(accountId);
-        const usage = this.options.registry.requireUsage(account.provider);
-        if (!usage.redeemResetCard) {
-          throw new AppError("validation", "该供应商的重置额度使用协议尚未接入");
+        let failure: ResetCreditRedemptionError | undefined;
+        try {
+          await this.polling.redeemResetCredit(
+            accountId,
+            redemption,
+            () => this.options.visibleAccountIds?.()?.has(accountId) !== false,
+          );
+        } catch (error) {
+          if (!(error instanceof ResetCreditRedemptionError)) throw error;
+          failure = error;
         }
-        // 消耗请求与快照形态的一致性、聚合 type 与分体 itemId 的有效性由实现校验。
-        await usage.redeemResetCard(account, envelope, redemption);
-        if (redemption.kind === "item") {
+        // 失效或已使用的条目也要过滤。结果未知时只重新读取，不推断已经消耗。
+        if (redemption.kind === "item" && failure?.outcome !== "unknown") {
           const pending = this.pendingCredits.get(accountId) ?? new Set<string>();
           pending.add(redemption.itemId);
           this.pendingCredits.set(accountId, pending);
         }
-        const refreshed = this.reconcilePendingResetCreditUses(
-          await this.polling.refresh(accountId),
-        );
+        const refreshed = await this.refreshAfterRedemption(accountId);
         this.logPlanResolution(refreshed);
-        let remainingResetCredits: number | null = null;
-        if (redemption.kind === "item") {
-          const currentSnapshot =
-            refreshed.status === "updated"
-              ? refreshed.snapshot
-              : this.storage.snapshots.get(accountId);
-          const reconciled = currentSnapshot
-            ? reconcileRedeemedResetItems(
-                currentSnapshot,
-                this.pendingCredits.get(accountId) ?? new Set<string>(),
-              )
-            : null;
-          if (reconciled && reconciled.snapshot !== currentSnapshot) {
-            this.storage.snapshots.save(reconciled.snapshot);
-          }
-          remainingResetCredits = reconciled?.remainingResetCredits ?? null;
-        }
+        const remainingResetCredits =
+          redemption.kind === "item" ? this.remainingAfterRedemption(refreshed) : null;
+        if (failure) throw failure;
         return {
           status: "redeemed",
           accountId,
@@ -384,6 +368,33 @@ export class PolyQuotaApplicationService {
       },
       ["accounts", "usage"],
     );
+  }
+
+  private remainingAfterRedemption(refreshed: RefreshOutcome): number | null {
+    // 成功刷新的逐卡列表已在 reconcilePendingResetCreditUses 中处理。
+    if (refreshed.status === "updated") {
+      const credits = refreshed.snapshot.resetCredits;
+      return credits?.kind === "itemized" ? credits.items.length : null;
+    }
+    const snapshot = this.storage.snapshots.get(refreshed.accountId);
+    const pending = this.pendingCredits.get(refreshed.accountId);
+    if (!snapshot || !pending?.size) return null;
+    const result = reconcileRedeemedResetItems(snapshot, pending);
+    if (result.snapshot !== snapshot) this.storage.snapshots.save(result.snapshot);
+    return result.remainingResetCredits;
+  }
+
+  private async refreshAfterRedemption(accountId: string): Promise<RefreshOutcome> {
+    try {
+      return this.reconcilePendingResetCreditUses(await this.polling.refresh(accountId));
+    } catch {
+      // 兑换已结束，刷新不可用时仍按独立的刷新失败返回。
+      return {
+        accountId,
+        status: "failed",
+        error: { code: "upstream", message: "重置后用量暂未刷新", retryable: true },
+      };
+    }
   }
 
   async startAuth(request: StartAuthRequest): Promise<AuthStartResult> {
@@ -552,9 +563,25 @@ export class PolyQuotaApplicationService {
     }
   }
 
-  /** 刷新结果里的快照同样要在主进程完成套餐解析；账号已删除时查表自然落空。 */
-  private offeringIdOf(accountId: string): string | null {
-    return this.storage.accounts.get(accountId)?.offeringId ?? null;
+  private publicUsage(snapshot: UsageSnapshot, account: Account | null): PublicUsage {
+    const registry = this.options.registry;
+    const canRedeem =
+      !!account &&
+      supportsSubscriptionUsage(account, registry) &&
+      !!registry.getUsage(account.provider)?.redeemResetCard;
+    return toPublicUsage(snapshot, account?.offeringId ?? "", canRedeem);
+  }
+
+  private toRefreshOutcome(outcome: RefreshOutcome): RefreshOutcomeDto {
+    if (outcome.status !== "updated") return outcome;
+    return {
+      status: "updated",
+      accountId: outcome.accountId,
+      snapshot: this.publicUsage(
+        outcome.snapshot,
+        this.storage.accounts.get(outcome.accountId) ?? null,
+      ),
+    };
   }
 
   /**
@@ -666,20 +693,6 @@ function resolvePlanDetail(
     multiplier: planMultiplier(account.offeringId, snapshot.plan),
     fetchedAt: snapshot.fetchedAt,
   };
-}
-
-function toRefreshOutcome(
-  outcome: RefreshOutcome,
-  offeringId: string | null,
-): RefreshOutcomeDto {
-  if (outcome.status === "updated") {
-    return {
-      status: "updated",
-      accountId: outcome.accountId,
-      snapshot: toPublicUsage(outcome.snapshot, offeringId ?? ""),
-    };
-  }
-  return outcome;
 }
 
 function toCredentialRefreshOutcome(

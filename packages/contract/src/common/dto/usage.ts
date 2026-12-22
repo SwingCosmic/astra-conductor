@@ -63,6 +63,46 @@ export type ResetCreditRedemption =
   | { kind: "aggregate"; type?: string }
   | { kind: "item"; itemId: string };
 
+/** inventory 仅提供有效期，条目无可公开的兑换标识。 */
+export type ResetFacts =
+  | ResetCredits
+  | { kind: "inventory"; items: readonly { expiresAt: string | null }[] };
+
+/** 金额按分计，Credits 保留小数。状态与余额可并存，消费限制优先展示。 */
+export type ExtraBalance =
+  | { kind: "money"; currency: string; remainingCents: number; totalCents: number | null }
+  | { kind: "credits"; remaining: number; total: number | null }
+  | {
+      kind: "credit-status";
+      status: "available" | "unlimited" | "unavailable" | "limit-reached";
+      remaining: number | null;
+    };
+
+export interface ExtraCreditEntry {
+  key: string;
+  displayName: string | null;
+  balance: ExtraBalance;
+  expiresAt: string | null;
+}
+
+export interface ExtraCredits {
+  labelKey: "extra-credits" | "addon-pack" | "paid-credits" | "google-one-ai";
+  kind: "aggregate" | "itemized";
+  entries: readonly ExtraCreditEntry[];
+}
+
+/** 仅用于旧快照中的格式化余额，刷新后由结构化条目替代。 */
+export type LegacyExtraCredits = {
+  kind: "legacy";
+  labelKey: ExtraCredits["labelKey"];
+  text: string;
+};
+
+export type PublicResetCredits = ResetFacts & {
+  labelKey: "reset-opportunity" | "reset-card";
+  canRedeem: boolean;
+};
+
 export interface PublicUsage {
   accountId: string;
   /** 上游原始 plan 标识（数据层标识符）：审计与最后回退用，展示走 `planLabel`。 */
@@ -85,6 +125,7 @@ export interface PublicUsage {
   overallRemainingPercentage: number | null;
   groups: UsageQuotaGroup[];
   extras: UsageExtra[];
-  resetCredits: ResetCredits | null;
+  resetCredits: PublicResetCredits | null;
+  extraCredits: ExtraCredits | LegacyExtraCredits | null;
   fetchedAt: string;
 }

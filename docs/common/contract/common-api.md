@@ -431,9 +431,18 @@ interface PublicExtension {
 
 ## 6. 用量事实与重置额度
 
-已有公开用量类型的目标归属为 `contract/common`，当前定义见[用量 DTO](../../../packages/contract/src/common/dto/usage.ts)。`PublicUsage` 保留 `groups + extras`、套餐解析结果和 `resetCredits`：配额组表达窗口、绝对值、剩余百分比与重置时间；附加项表达其他事实。原生 `displayName`、`windowSeconds` 和真实量标记保留，缺失不编造 0、无限或默认窗口。套餐 `planId/planLabel` 由服务端解析，未知档位保留 `planId: null`。
+[用量 DTO](../../../packages/contract/src/common/dto/usage.ts) 定义 `PublicUsage`。套餐由服务端解析为 `planKey` 和 `planLabel`，未知档位保留 `planKey: null`。一次快照分别返回以下四类事实。
 
-重置额度按供应商返回的事实区分聚合与逐项形态：
+| 字段 | 数据及约束 |
+| --- | --- |
+| `groups` | 套餐窗口、绝对值、剩余百分比和自然重置时间。保留原生名称、窗口时长与真实量标记，缺失时不编造读数 |
+| `resetCredits` | `PublicResetCredits` 包含 `labelKey`、`canRedeem` 和 `ResetFacts`。支持聚合计数、逐卡明细和只读 `inventory`，后者只含逐条有效期，永远不可兑换 |
+| `extraCredits` | `ExtraCredits` 按 `aggregate` 余额池或 `itemized` 单包提供 `entries`。每项带快照内唯一键、可空名称与有效期。余额区分 `money`（币种和整数分）、`credits`（积分数量）和 `credit-status`（可用、不限、不可用或已达上限，余额可空）。只读，不进入套餐评分 |
+| `extras` | 普通附加项，如订阅到期、自动续费和月度消费上限 |
+
+两类额度都以 `null` 表示未提供，确认的空列表和数字零必须保留。投影旧快照时，历史重置计数转换为只读单桶，已格式化的余额使用 `LegacyExtraCredits` 原文。有效结构优先于同类旧值，`reset-credits`、`extra-credits`、`addon-credits` 从普通附加项移除。正常刷新后存储新结构。
+
+支持兑换的两种重置形态和选择参数如下。
 
 ```ts
 type ResetCredits =

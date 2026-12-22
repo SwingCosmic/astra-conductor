@@ -182,17 +182,25 @@ function refreshAll(): void {
 
 function useResetCredit(account: PublicAccount, redemption: ResetCreditRedemption): void {
   void run(`redeem:${account.id}`, async () => {
+    const success =
+      usage.value[account.id]?.resetCredits?.labelKey === "reset-card"
+        ? "重置额度使用成功"
+        : "重置成功";
     const outcome = unwrap(await service.redeemResetCredit(account.id, redemption));
-    await reloadSnapshot();
+    // 兑换已完成。快照读取失败时仍需明确告知成功，避免重复提交。
+    const reloaded = await reloadSnapshot().then(
+      () => true,
+      () => false,
+    );
     messageTone.value = "success";
     const remaining =
       outcome.remainingResetCredits === null
         ? ""
         : `，剩余 ${outcome.remainingResetCredits} 次`;
     message.value =
-      outcome.refreshStatus === "updated"
-        ? `重置额度使用成功${remaining}`
-        : `重置额度使用成功${remaining}；供应商最新用量暂未刷新`;
+      reloaded && outcome.refreshStatus === "updated"
+        ? `${success}${remaining}`
+        : `${success}${remaining}，最新用量暂未刷新`;
   });
 }
 

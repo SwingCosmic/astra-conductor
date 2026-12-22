@@ -223,6 +223,18 @@ export class AntigravityAdapter implements UsageProviderAdapter {
       groups,
       extras: [],
       resetCredits: null,
+      extraCredits: result.aiCredits
+        ? {
+            kind: "aggregate",
+            labelKey: "google-one-ai",
+            entries: result.aiCredits.map((remaining, index) => ({
+              key: `google-one-ai-${index + 1}`,
+              displayName: null,
+              expiresAt: null,
+              balance: { kind: "credits", remaining, total: null },
+            })),
+          }
+        : null,
       fetchedAt: this.clock.now().toISOString(),
     };
   }

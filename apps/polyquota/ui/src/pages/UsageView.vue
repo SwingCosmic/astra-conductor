@@ -108,7 +108,7 @@ function clearFilters(): void {
 </script>
 
 <template>
-  <section class="content-page content-page--wide usage-page">
+  <section class="content-page content-page--wide usage-page" tabindex="-1">
     <header class="content-header">
       <div class="content-header-copy">
         <h1>用量概览</h1>

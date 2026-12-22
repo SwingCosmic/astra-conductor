@@ -150,6 +150,7 @@ export class GlmAdapter implements UsageProviderAdapter {
       overallRemainingPercentage: percentages.length ? Math.min(...percentages) : null,
       groups: [{ key: "default", displayName: null, quotas: includedQuotas(quotas) }],
       extras: [],
+      extraCredits: null,
       resetCredits,
       fetchedAt: this.clock.now().toISOString(),
     };
@@ -165,16 +166,16 @@ export class GlmAdapter implements UsageProviderAdapter {
     request: ResetCreditRedemption,
   ): Promise<void> {
     if (request.kind !== "item") {
-      throw new AppError("validation", "GLM 重置卡为逐张使用，请选择具体重置卡");
+      throw new AppError("validation", "请在 GLM 重置额度中选择具体条目");
     }
     if (account.provider !== "zai" || envelope.provider !== "zai") {
-      throw new AppError("validation", "只有 GLM Coding Plan 账号支持使用重置卡");
+      throw new AppError("validation", "只有 GLM Coding Plan 账号支持使用重置额度");
     }
     const apiKey = envelope.secrets.apiKey;
     if (!apiKey) throw new AppError("authentication", "GLM Coding Plan API Key 不可用");
     const itemId = request.itemId.trim();
     if (!itemId || itemId.length > 256) {
-      throw new AppError("validation", "GLM 重置卡选择标识无效");
+      throw new AppError("validation", "GLM 重置额度选择标识无效");
     }
     await redeemGlmResetCard(
       apiKey,

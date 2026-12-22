@@ -11,6 +11,8 @@ import type {
   PublicMetadata,
   ResetCreditRedemption,
   ResetCreditItem,
+  ExtraCredits,
+  ExtraBalance,
   ResetCredits,
   UsageQuota,
   UsageSnapshot,
@@ -27,7 +29,10 @@ import {
   listAvailableCodexResetCredits,
   redeemCodexResetCredit,
 } from "./reset-card-redemption.js";
-import { getCodexUsage } from "@omniroute/open-sse/services/usage/codex.ts";
+import {
+  getCodexUsage,
+  type CodexPaidCredits,
+} from "@omniroute/open-sse/services/usage/codex.ts";
 import { refreshCodexToken } from "@omniroute/open-sse/services/tokenRefresh/providers/codex.ts";
 import {
   codex,
@@ -129,6 +134,27 @@ function toResetCreditItem(credit: {
     id: credit.id,
     type: resetCreditKind(credit.resetType),
     expiresAt: credit.expiresAt ?? null,
+  };
+}
+
+function paidCredits(credits: CodexPaidCredits | null): ExtraCredits | null {
+  if (!credits) return null;
+  const { balance: remaining, hasCredits, unlimited, limitReached } = credits;
+  // 正余额也可能已达消费上限，Business 账号可能只返回可用状态。
+  let balance: ExtraBalance;
+  if (limitReached)
+    balance = { kind: "credit-status", status: "limit-reached", remaining };
+  else if (unlimited) balance = { kind: "credit-status", status: "unlimited", remaining };
+  else if (remaining !== 0 && hasCredits === false)
+    balance = { kind: "credit-status", status: "unavailable", remaining };
+  else if (remaining !== null) balance = { kind: "credits", remaining, total: null };
+  else if (hasCredits)
+    balance = { kind: "credit-status", status: "available", remaining };
+  else return null;
+  return {
+    labelKey: "paid-credits",
+    kind: "aggregate",
+    entries: [{ key: "paid", displayName: null, expiresAt: null, balance }],
   };
 }
 
@@ -303,6 +329,7 @@ export class CodexAdapter implements UsageProviderAdapter {
       overallRemainingPercentage: quotas[0]?.remainingPercentage ?? null,
       groups: [{ key: "default", displayName: null, quotas: includedQuotas(quotas) }],
       extras: [],
+      extraCredits: paidCredits(result.paidCredits),
       resetCredits: await this.fetchResetCredits(
         account,
         envelope,
@@ -313,7 +340,7 @@ export class CodexAdapter implements UsageProviderAdapter {
   }
 
   /**
-   * 重置额度目标为分体形态：用量刷新合并拉取明细端点（逐卡 id、类型、过期
+   * 重置机会目标为分体形态：用量刷新合并拉取明细端点（逐卡 id、类型、过期
    * 时间）。明细端点暂时不可用时退回计数，以聚合形态如实展示——不虚构逐项
    * 明细，也不编造有效期。
    */
@@ -342,7 +369,7 @@ export class CodexAdapter implements UsageProviderAdapter {
   }
 
   /**
-   * Codex 的重置额度当前只有 banked 计数兜底与逐卡消耗两种输入：分体请求
+   * Codex 的重置机会当前只有 banked 计数兜底与逐卡消耗两种输入：分体请求
    * 携带对应重置卡 id（兑换协议会重新校验列表），聚合请求由服务端挑选
    * 最先过期的一张。
    */
@@ -356,14 +383,14 @@ export class CodexAdapter implements UsageProviderAdapter {
       account.offeringId !== "codex" ||
       envelope.provider !== "openai"
     ) {
-      throw new AppError("validation", "只有 Codex 账号支持使用重置额度");
+      throw new AppError("validation", "只有 Codex 账号支持此重置操作");
     }
     const accessToken = envelope.secrets.accessToken;
     if (!accessToken) throw new AppError("authentication", "Codex 访问令牌不可用");
     if (request.kind === "item") {
       const creditId = request.itemId.trim();
       if (!creditId || creditId.length > 256) {
-        throw new AppError("validation", "Codex 重置额度选择标识无效");
+        throw new AppError("validation", "Codex 重置项标识无效");
       }
       await redeemCodexResetCredit({
         accessToken,
@@ -377,7 +404,7 @@ export class CodexAdapter implements UsageProviderAdapter {
       return;
     }
     if (request.type !== undefined && request.type !== "banked") {
-      throw new AppError("validation", `Codex 不存在该类型的重置额度：${request.type}`);
+      throw new AppError("validation", `Codex 不支持该重置类型：${request.type}`);
     }
     await redeemCodexResetCredit({
       accessToken,

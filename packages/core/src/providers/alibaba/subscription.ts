@@ -7,7 +7,7 @@ import type { ProviderAuthOptionDescriptor } from "../types.js";
  */
 export const ALIYUN_TOKEN_PLAN_SUBSCRIPTION_OFFERING_ID =
   "aliyun-token-plan-subscription";
-export const ALIYUN_TOKEN_PLAN_SUBSCRIPTION_DISPLAY_NAME = "百炼 / 千问 Token Plan 订阅";
+export const ALIYUN_TOKEN_PLAN_SUBSCRIPTION_DISPLAY_NAME = "百炼 / 千问 Token Plan";
 
 export const ALIYUN_QIANWEN_CLI_IDENTITY_OPTION_KEY = "cli-identity";
 
@@ -20,6 +20,6 @@ export const ALIYUN_QIANWEN_CLI_IDENTITY_OPTION: ProviderAuthOptionDescriptor = 
   type: "boolean",
   label: "兼容模式：以千问 CLI 客户端身份请求",
   description:
-    "默认使用本应用的真实身份。仅当真实身份被上游拒绝时再开启：开启后设备授权与订阅查询会携带官方千问 CLI 的客户端标识，可能违反平台的使用约定并导致账号被限制。",
+    "默认使用本应用的真实身份，仅当真实身份被上游拒绝时再开启：开启后会使用官方千问 CLI 的客户端标识。",
   default: false,
 };

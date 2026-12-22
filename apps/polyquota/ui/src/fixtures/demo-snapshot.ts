@@ -12,7 +12,7 @@ import {
 /**
  * 浏览器预览（无 Electron 后端）的综合演示数据：覆盖每个供应商接入点与
  * 多种展示场景——健康/告警/临界用量、旧版套餐、未识别档位、分体与聚合
- * 重置额度、附加信息、真实原始量刻度、无限额度、停用账号、尚无用量。
+ * 重置机会、附加信息、真实原始量刻度、无限额度、停用账号、尚无用量。
  * 数据是纯展示虚构，不对应任何真实账号；重置卡的消耗模拟见
  * `consumeDemoResetCredit`。
  */
@@ -82,6 +82,22 @@ function group(
 
 const providers: PublicProviderDescriptor[] = [
   {
+    provider: "alibaba",
+    displayName: "阿里云",
+    iconKey: "qwen",
+    offerings: [
+      {
+        id: "aliyun-token-plan-subscription",
+        provider: "alibaba",
+        displayName: "百炼 / 千问 Token Plan",
+        description: "查看个人版订阅用量和加油包。",
+        iconKey: "qwen",
+        authMethods: [{ method: "device-code", interaction: "device-code" }],
+        plans: [],
+      },
+    ],
+  },
+  {
     provider: "openai",
     displayName: "OpenAI",
     iconKey: "openai",
@@ -115,7 +131,7 @@ const providers: PublicProviderDescriptor[] = [
         id: "bigmodel-coding-plan",
         provider: "zai",
         displayName: "BigModel Coding Plan",
-        description: "智谱国内 Coding Plan，查看 5 小时、周配额和重置卡。",
+        description: "智谱国内 Coding Plan，查看 5 小时、周配额和重置额度。",
         iconKey: "bigmodel",
         authMethods: [
           {
@@ -132,7 +148,7 @@ const providers: PublicProviderDescriptor[] = [
         id: "zai-coding-plan",
         provider: "zai",
         displayName: "Z.ai Coding Plan",
-        description: "智谱国际版 Coding Plan，查看 5 小时、周配额和重置卡。",
+        description: "智谱国际版 Coding Plan，查看 5 小时、周配额和重置额度。",
         iconKey: "zai",
         authMethods: [
           {
@@ -156,7 +172,7 @@ const providers: PublicProviderDescriptor[] = [
         id: "grok-build",
         provider: "xai",
         displayName: "Grok Build",
-        description: "查看 Grok Build 订阅用量。",
+        description: "查看 Grok Build 订阅用量、重置次数和额外额度。",
         iconKey: "grok",
         authMethods: [
           { method: "device-code", interaction: "device-code" },
@@ -246,6 +262,14 @@ const providers: PublicProviderDescriptor[] = [
 ];
 
 const accountSpecs: DemoAccountSpec[] = [
+  {
+    id: "demo-qwen",
+    provider: "alibaba",
+    offeringId: "aliyun-token-plan-subscription",
+    authMethod: "device-code",
+    displayName: "千问账号",
+    maskedIdentifier: "12***90",
+  },
   {
     id: "demo-codex-plus",
     provider: "openai",
@@ -341,7 +365,41 @@ function demoUsage(): Record<string, PublicUsage | null> {
     ...partial,
   });
   const byId: Record<string, PublicUsage | null> = {
-    // codex Plus：健康档 + 聚合重置额度（分桶）+ 额外额度附加信息。
+    "demo-qwen": usage({
+      plan: "lite",
+      planKey: "lite",
+      planLabel: "Lite",
+      overallRemainingPercentage: 96,
+      groups: [
+        group("default", [
+          {
+            key: "monthly",
+            displayName: "月 Credits",
+            windowSeconds: 2592000,
+            used: 800,
+            total: 20000,
+            remaining: 19200,
+            remainingPercentage: 96,
+            resetAt: inMinutes(25 * 24 * 60),
+            unlimited: false,
+            rawAmounts: true,
+          },
+        ]),
+      ],
+      extras: [{ key: "auto-renew", value: "未开启" }],
+      resetCredits: null,
+      extraCredits: {
+        labelKey: "addon-pack",
+        kind: "itemized",
+        entries: [250, 8000].map((remaining, i) => ({
+          key: "pack-" + (i + 1),
+          displayName: null,
+          expiresAt: null,
+          balance: { kind: "credits", remaining, total: 20000 },
+        })),
+      },
+    }),
+    // codex Plus：健康档 + 按类型统计的重置次数和额外额度。
     "demo-codex-plus": usage({
       plan: "plus",
       planKey: "plus",
@@ -359,8 +417,22 @@ function demoUsage(): Record<string, PublicUsage | null> {
           }),
         ]),
       ],
-      extras: [{ key: "extra-credits", value: "$5.00" }],
+      extras: [],
+      extraCredits: {
+        kind: "aggregate",
+        labelKey: "paid-credits",
+        entries: [
+          {
+            key: "paid",
+            displayName: null,
+            expiresAt: null,
+            balance: { kind: "credits", remaining: 12.5, total: null },
+          },
+        ],
+      },
       resetCredits: {
+        labelKey: "reset-opportunity",
+        canRedeem: true,
         kind: "aggregate",
         totals: [
           { type: "banked", total: 2 },
@@ -387,9 +459,10 @@ function demoUsage(): Record<string, PublicUsage | null> {
         ]),
       ],
       extras: [],
+      extraCredits: null,
       resetCredits: null,
     }),
-    // BigModel Pro：真实原始量刻度（积分）+ 分体重置额度（带过期时间）。
+    // BigModel Pro：真实原始量刻度（积分）+ 逐项重置额度（带过期时间）。
     "demo-bigmodel-pro": usage({
       plan: "Glm Coding Pro",
       planKey: "pro",
@@ -436,7 +509,10 @@ function demoUsage(): Record<string, PublicUsage | null> {
         ]),
       ],
       extras: [],
+      extraCredits: null,
       resetCredits: {
+        labelKey: "reset-card",
+        canRedeem: true,
         kind: "itemized",
         items: [
           {
@@ -451,7 +527,7 @@ function demoUsage(): Record<string, PublicUsage | null> {
     // Z.ai Lite：停用账号 + 尚无用量（卡片空态 + 停用提示叠加）。
     "demo-zai-lite": null,
     // Grok 存量 SuperGrok Pro：旧版套餐（原始串仍报 SuperGrok Pro 形态）+
-    // 附加信息三件套（重置计数走 extras）。
+    // 逐次重置、只读余额与自动充值状态。
     "demo-grok-legacy": usage({
       plan: "SuperGrok Pro",
       planKey: "supergrok-pro",
@@ -468,13 +544,33 @@ function demoUsage(): Record<string, PublicUsage | null> {
           percentQuota("grok-web-app", 30, { displayName: "Grok Web App" }),
         ]),
       ],
-      extras: [
-        { key: "reset-credits", value: "3" },
-        { key: "extra-credits", value: "$12.34" },
-        { key: "auto-top-up", value: "已停用" },
-      ],
-      // grok 的重置额度暂以计数展示在 extras（未接入消耗协议），演示数据同构。
-      resetCredits: null,
+      extras: [{ key: "auto-top-up", value: "已停用" }],
+      extraCredits: {
+        kind: "aggregate",
+        labelKey: "extra-credits",
+        entries: [
+          {
+            key: "prepaid",
+            displayName: null,
+            expiresAt: null,
+            balance: {
+              kind: "money",
+              currency: "USD",
+              remainingCents: 1234,
+              totalCents: null,
+            },
+          },
+        ],
+      },
+      resetCredits: {
+        kind: "itemized",
+        labelKey: "reset-opportunity",
+        canRedeem: true,
+        items: [
+          { id: "demo-grok-first", type: "grok-reset", expiresAt: inMinutes(5400) },
+          { id: "demo-grok-second", type: "grok-reset", expiresAt: null },
+        ],
+      },
     }),
     // Grok Ultra：新档位、健康用量。
     "demo-grok-ultra": usage({
@@ -492,6 +588,7 @@ function demoUsage(): Record<string, PublicUsage | null> {
         ]),
       ],
       extras: [],
+      extraCredits: null,
       resetCredits: null,
     }),
     // 未识别套餐仍保留原名，已知模型族按官方窗口展示（other_models 排除，双组等权平均 35%）。
@@ -539,6 +636,16 @@ function demoUsage(): Record<string, PublicUsage | null> {
         ),
       ],
       extras: [],
+      extraCredits: {
+        labelKey: "google-one-ai",
+        kind: "aggregate",
+        entries: [100, 50].map((remaining, i) => ({
+          key: "google-one-ai-" + (i + 1),
+          displayName: null,
+          expiresAt: null,
+          balance: { kind: "credits", remaining, total: null },
+        })),
+      },
       resetCredits: null,
     }),
     // Claude Max 20x：会话 + 周/按模型周配额（adapter 实际都归 default 组）。
@@ -565,6 +672,7 @@ function demoUsage(): Record<string, PublicUsage | null> {
         ]),
       ],
       extras: [],
+      extraCredits: null,
       resetCredits: null,
     }),
     // OpenCode Go：三窗口 + 无限额度场景。
@@ -590,9 +698,10 @@ function demoUsage(): Record<string, PublicUsage | null> {
         ]),
       ],
       extras: [],
+      extraCredits: null,
       resetCredits: null,
     }),
-    // Copilot Pro+：月度请求配额（无重置额度）。
+    // Copilot Pro+：月度请求配额（无重置机会）。
     "demo-copilot-pro-plus": usage({
       plan: "copilot_pro_plus",
       planKey: "copilot-pro-plus",
@@ -609,6 +718,7 @@ function demoUsage(): Record<string, PublicUsage | null> {
         ]),
       ],
       extras: [],
+      extraCredits: null,
       resetCredits: null,
     }),
   };
@@ -638,8 +748,8 @@ export function createDemoSnapshot(): PolyQuotaSnapshot {
       band: "attention",
       sessionBand: "attention",
       weeklyBand: "attention",
-      enabledAccountCount: 9,
-      scoredAccountCount: 9,
+      enabledAccountCount: 10,
+      scoredAccountCount: 10,
     },
     operations: [],
     settings: {
@@ -659,9 +769,9 @@ export function createDemoSnapshot(): PolyQuotaSnapshot {
 }
 
 /**
- * 重置卡消耗模拟：移除对应的演示重置额度（分体按 id、聚合按类型扣减，
- * 耗尽后整个 resetCredits 置 null），并把该账号全部配额与总体剩余度回满。
- * 返回兑换结果；账号不存在或没有匹配的重置额度时返回 null。
+ * 重置卡消耗模拟：移除对应的演示重置机会（分体按 id、聚合按类型扣减，
+ * 耗尽后保留零值），并把该账号全部配额与总体剩余度回满。
+ * 返回兑换结果；账号不存在或没有匹配的重置机会时返回 null。
  */
 export function consumeDemoResetCredit(
   snapshot: PolyQuotaSnapshot,
@@ -669,7 +779,8 @@ export function consumeDemoResetCredit(
   redemption: ResetCreditRedemption,
 ): { remainingResetCredits: number } | null {
   const usage = snapshot.usageByAccountId[accountId];
-  if (!usage?.resetCredits) return null;
+  if (!usage?.resetCredits?.canRedeem || usage.resetCredits.kind === "inventory")
+    return null;
   const credits = usage.resetCredits;
   let remaining: number;
   if (credits.kind === "itemized") {
@@ -681,6 +792,7 @@ export function consumeDemoResetCredit(
     remaining = next.length;
   } else {
     if (redemption.kind !== "aggregate") return null;
+    if (redemption.type === undefined && credits.totals.length !== 1) return null;
     const bucket = redemption.type
       ? credits.totals.find(total => total.type === redemption.type)
       : (credits.totals[0] ?? null);
@@ -688,7 +800,6 @@ export function consumeDemoResetCredit(
     bucket.total -= 1;
     remaining = credits.totals.reduce((sum, total) => sum + total.total, 0);
   }
-  if (remaining <= 0) usage.resetCredits = null;
   refillDemoUsage(usage);
   return { remainingResetCredits: remaining };
 }

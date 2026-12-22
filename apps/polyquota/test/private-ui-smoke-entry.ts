@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { app, BrowserWindow, protocol, safeStorage, session } from "electron";
-import { silentLogger } from "@astra-conductor/core/internal";
+import { silentLogger, StartupGateController } from "@astra-conductor/core/internal";
 import {
   startRuntime,
   type PolyQuotaRuntime,
@@ -103,16 +103,22 @@ void app.whenReady().then(async () => {
     );
   };
   let adapter!: ElectronProtocolAdapter;
+  let gate: StartupGateController | undefined;
   const resources = new ElectronDynamicResourceService(
     path.join(root, "assets/icons"),
     new Map([["product-icon", "polyquota.png"]]),
   );
   const useRuntime = (current: PolyQuotaRuntime) => {
-    adapter = new ElectronProtocolAdapter(
-      createHonoApp(current),
-      resources,
-      new Set(["null"]),
-    );
+    gate?.dispose();
+    gate = new StartupGateController({
+      execute: async () => ({
+        kind: "ready",
+        upgraded: false,
+        activated: createHonoApp(current),
+      }),
+    });
+    void gate.start();
+    adapter = new ElectronProtocolAdapter(gate.app, resources, new Set(["null"]));
   };
   try {
     assert(
@@ -143,8 +149,8 @@ void app.whenReady().then(async () => {
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     const evaluate = (body: string): Promise<unknown> =>
       window!.webContents.executeJavaScript(`(async () => {
-      const wait = async predicate => { const deadline=Date.now()+10000; while(!predicate()) { if(Date.now()>deadline) throw new Error('render-timeout: '+document.body.innerText); await new Promise(resolve=>setTimeout(resolve,20)); } };
-      const button=(root,label)=>[...root.querySelectorAll('button')].find(item=>item.textContent.trim().endsWith(label));
+      const wait = async predicate => { const deadline=Date.now()+10000; while(!predicate()) { if(Date.now()>deadline) throw new Error('render-timeout: '+predicate.toString()); await new Promise(resolve=>setTimeout(resolve,20)); } };
+      const button=(root,label)=>root && [...root.querySelectorAll('button')].find(item=>item.textContent.trim().endsWith(label));
       ${body}
     })()`);
     await window.loadFile(renderer);
@@ -152,7 +158,7 @@ void app.whenReady().then(async () => {
       if (typeof window.require !== 'undefined' || 'polyQuotaElectronService' in window) throw new Error('business-preload-visible');
       await wait(()=>button(document.querySelector('nav'),'供应商'));
       button(document.querySelector('nav'),'供应商').click();
-      await wait(()=>document.querySelectorAll('.provider-row').length===8);
+      await wait(()=>[...document.querySelectorAll('.provider-row')].some(row=>row.textContent.includes('BigModel Coding Plan')));
       const row=[...document.querySelectorAll('.provider-row')].find(row=>row.textContent.includes('BigModel Coding Plan'));
       if (!row.textContent.includes('尚未接入')) throw new Error('private-profile-not-empty');
       button(row,'添加账号').click(); await wait(()=>document.querySelector('[role=dialog]'));
@@ -167,6 +173,14 @@ void app.whenReady().then(async () => {
       await wait(()=>button(row,'停用'));
       if (document.body.innerText.includes(${JSON.stringify(secret)})) throw new Error('secret-rendered');
       button(row,'停用').click(); await wait(()=>row.textContent.includes('已停用'));
+      button(document.querySelector('nav'),'用量').click();
+      await wait(()=>document.querySelector('.extra-list--credits button')?.innerText.includes('重置额度 0 次'));
+      document.querySelector('.extra-list--credits button').click();
+      await wait(()=>document.querySelector('dialog[open]')?.innerText.includes('暂无可用的重置额度'));
+      if (document.querySelector('.credit-redeem-action')) throw new Error('empty-reset-action');
+      document.querySelector('dialog .icon-button').click();
+      button(document.querySelector('nav'),'供应商').click();
+      await wait(()=>document.querySelector('.provider-row'));
     `);
     const first = await runtime.providers.getSnapshot();
     assert.equal(first.accounts.length, 1);
@@ -209,7 +223,7 @@ void app.whenReady().then(async () => {
     await window.loadFile(renderer);
     await evaluate(`
       await wait(()=>button(document.querySelector('nav'),'供应商')); button(document.querySelector('nav'),'供应商').click();
-      await wait(()=>document.querySelectorAll('.provider-row').length===8);
+      await wait(()=>[...document.querySelectorAll('.provider-row')].some(row=>row.textContent.includes('BigModel Coding Plan')));
       const row=[...document.querySelectorAll('.provider-row')].find(row=>row.textContent.includes('BigModel Coding Plan'));
       row.querySelector('[aria-label="展开账号"]').click(); await wait(()=>button(row,'启用'));
       window.confirm=()=>true; row.querySelector('[aria-label="删除"]').click(); await wait(()=>row.textContent.includes('尚未接入'));
@@ -219,6 +233,7 @@ void app.whenReady().then(async () => {
     runtime = await createRuntime("private");
     assert.equal((await runtime.providers.getSnapshot()).accounts.length, 0);
     assert.equal((await isolated.providers.getSnapshot()).accounts.length, 0);
+    gate?.dispose();
     window.destroy();
     window = undefined;
     await runtime.stop();
@@ -234,6 +249,7 @@ void app.whenReady().then(async () => {
       "POLYQUOTA_PRIVATE_UI_SMOKE_FAILED",
       error instanceof Error ? error.stack : "unknown",
     );
+    gate?.dispose();
     window?.destroy();
     adapter?.abortRequests();
     await runtime?.stop();

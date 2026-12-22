@@ -1,4 +1,17 @@
-/* 重置额度详情弹窗、全局提示与设置页辅助样式 */
+/* 额度和附加信息使用原生模态窗口，焦点限制在窗口内。 */
+.usage-dialog {
+  padding: 0;
+  border: 0;
+  margin: auto;
+  width: min(440px, calc(100% - 24px));
+  background: transparent;
+  color: var(--text-primary);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  &::backdrop {
+    background: var(--surface-backdrop);
+  }
+}
 .detail-modal {
   width: min(440px, 100%);
   /* 限制在视口内（backdrop 上下留白各 24px）；条目多时由列表内部滚动。 */
@@ -82,6 +95,7 @@
 .credit-item-details {
   display: grid;
   gap: 4px;
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 
@@ -95,10 +109,15 @@
   border-radius: var(--radius-md);
   background: var(--surface-subtle);
   font-size: 13px;
-
+  gap: 12px;
+  span {
+    flex-shrink: 0;
+  }
   strong {
+    text-align: right;
+    overflow-wrap: anywhere;
     color: var(--brand-text);
-    font-size: 20px;
+    font-size: 16px;
     font-variant-numeric: tabular-nums;
   }
 }

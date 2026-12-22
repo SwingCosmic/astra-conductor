@@ -19,7 +19,8 @@ export async function fetchGrokResetCredits(
       body: Buffer.from([0, 0, 0, 0, 0]),
       signal: AbortSignal.timeout(8_000),
     });
-    if (!response.ok) return null;
+    const status = response.headers.get("grpc-status");
+    if (!response.ok || (status !== null && status !== "0")) return null;
     return decodeGrokResetCreditsFrame(Buffer.from(await response.arrayBuffer()));
   } catch {
     return null;

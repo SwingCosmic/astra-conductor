@@ -151,15 +151,8 @@ function creditsQuota(
 
 function subscriptionExtras(status: AliyunPersonalTokenPlanStatus): UsageExtra[] {
   if (status.status !== "active") return [];
-  const { subscription, addonCredits } = status;
-  const credits = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 6 });
+  const { subscription } = status;
   return [
-    {
-      key: "addon-credits",
-      value: addonCredits
-        ? `剩余 ${credits.format(addonCredits.remaining)} / ${credits.format(addonCredits.total)} Credits`
-        : "暂无",
-    },
     {
       key: "subscription-end",
       value: `${formatTimestamp(subscription.endTimeMs)}（剩余 ${subscription.remainingDays} 天）`,
@@ -184,6 +177,19 @@ function toUsageSnapshot(
     overallRemainingPercentage: percentages.length ? Math.min(...percentages) : null,
     groups: [{ key: "default", displayName: null, quotas: included }],
     extras: subscriptionExtras(status),
+    extraCredits:
+      status.status === "active"
+        ? {
+            labelKey: "addon-pack",
+            kind: "itemized",
+            entries: status.addonCredits.map(({ remaining, total }, index) => ({
+              key: `pack-${index + 1}`,
+              displayName: null,
+              expiresAt: null,
+              balance: { kind: "credits", remaining, total },
+            })),
+          }
+        : null,
     resetCredits: null,
     fetchedAt,
   };

@@ -134,9 +134,14 @@ describe("Grok Build protocol", () => {
                 creditUsagePercent: 20,
                 currentPeriod: { end: "2026-10-01T00:00:00.000Z" },
                 productUsage: [{ product: "Grok Build", usagePercent: 45 }],
-                prepaidBalance: { val: -1234 },
+                prepaidBalance: { val: autoTopUpAvailable ? -1234 : 0 },
               },
             });
+          }
+          if (url.endsWith("/GetRemainingResets") && autoTopUpAvailable) {
+            // 两条 field 10，每条只含一个私有令牌标识。
+            const payload = [82, 5, 82, 3, 97, 98, 99, 82, 5, 82, 3, 100, 101, 102];
+            return new Response(new Uint8Array([0, 0, 0, 0, payload.length, ...payload]));
           }
           if (url.endsWith("/auto-topup-rule")) {
             return autoTopUpAvailable
@@ -175,10 +180,21 @@ describe("Grok Build protocol", () => {
       { key: "weekly", remainingPercentage: 80, windowSeconds: 604_800 },
       { key: "product_grok_build", displayName: "Grok Build", remainingPercentage: 55 },
     ]);
-    expect(snapshot.extras).toEqual([
-      { key: "extra-credits", value: "$12.34" },
-      { key: "auto-top-up", value: "已停用" },
-    ]);
+    expect(snapshot.resetCredits).toEqual({
+      kind: "itemized",
+      items: Array.from({ length: 2 }, () => ({
+        id: expect.stringMatching(/^grok-[A-Za-z0-9_-]{43}$/u),
+        type: "grok-reset",
+        expiresAt: null,
+      })),
+    });
+    expect(snapshot.extraCredits?.entries[0]?.balance).toEqual({
+      kind: "money",
+      currency: "USD",
+      remainingCents: 1234,
+      totalCents: null,
+    });
+    expect(snapshot.extras).toEqual([{ key: "auto-top-up", value: "已停用" }]);
 
     autoTopUpAvailable = false;
     const snapshotWithoutAutoTopUp = await adapter.fetchUsage(account, {
@@ -189,8 +205,10 @@ describe("Grok Build protocol", () => {
       expiresAt: null,
       secrets: { accessToken: "access", refreshToken: "refresh" },
     });
-    expect(snapshotWithoutAutoTopUp.extras).toEqual([
-      { key: "extra-credits", value: "$12.34" },
-    ]);
+    expect(snapshotWithoutAutoTopUp.extras).toEqual([]);
+    expect(snapshotWithoutAutoTopUp.resetCredits).toBeNull();
+    expect(snapshotWithoutAutoTopUp.extraCredits?.entries[0]?.balance).toMatchObject({
+      remainingCents: 0,
+    });
   });
 });

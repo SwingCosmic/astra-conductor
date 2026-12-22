@@ -14,6 +14,12 @@ import type {
   ResetCreditItem,
   ResetCreditRedemption,
   ResetCredits,
+  ResetFacts,
+  ExtraCredits,
+  ExtraBalance,
+  ExtraCreditEntry,
+  PublicResetCredits,
+  LegacyExtraCredits,
   UsageExtra,
   UsageExtraItem,
   UsageQuota,
@@ -29,6 +35,12 @@ export type {
   ResetCreditItem,
   ResetCreditRedemption,
   ResetCredits,
+  ResetFacts,
+  ExtraCredits,
+  ExtraBalance,
+  ExtraCreditEntry,
+  PublicResetCredits,
+  LegacyExtraCredits,
   UsageExtra,
   UsageExtraItem,
   UsageQuota,
@@ -117,8 +129,8 @@ export interface UsageSnapshot {
   overallRemainingPercentage: number | null;
   groups: UsageQuotaGroup[];
   extras: UsageExtra[];
-  /** 重置额度一等结构（§9.3）：聚合按类型分桶，分体逐项含 id / 类型 / 过期时间。 */
-  resetCredits: ResetCredits | null;
+  resetCredits: ResetFacts | null;
+  extraCredits: ExtraCredits | null;
   fetchedAt: string;
 }
 

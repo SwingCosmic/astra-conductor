@@ -5,6 +5,8 @@ import {
   DEFAULT_PLAN_MULTIPLIER,
   MemoryStorage,
   ProviderRegistry,
+  RefreshCoordinator,
+  ResetCreditRedemptionError,
   computeCompositeRemaining,
   providerCatalog,
   type Account,
@@ -46,6 +48,7 @@ const refreshOutcome: Extract<RefreshOutcome, { status: "updated" }> = {
     overallRemainingPercentage: 80,
     groups: [],
     extras: [],
+    extraCredits: null,
     resetCredits: null,
     fetchedAt: "2026-09-27T00:01:00.000Z",
   },
@@ -77,7 +80,7 @@ function testRegistry(redeemResetCredit?: Mock): ProviderRegistry {
           fetchUsage: async () => {
             throw new Error("not used in this test");
           },
-          ...(descriptor.provider === "zai" && redeemResetCredit
+          ...(["zai", "xai"].includes(descriptor.provider) && redeemResetCredit
             ? { redeemResetCard: redeemResetCredit }
             : {}),
         },
@@ -134,9 +137,12 @@ function createService(
   const vault = Object.assign(new CredentialVault(storage, cipher), {
     knownExpiry: vi.fn((_id: string): string | undefined => undefined),
   });
+  const registry = testRegistry(redeemResetCredit);
+  const coordinator = new RefreshCoordinator(storage, vault, registry);
+  polling.redeemResetCredit = coordinator.redeemResetCredit.bind(coordinator);
   const service = new PolyQuotaApplicationService(storage, vault, polling, auth, {
     publishChanged: event => events.push(event),
-    registry: testRegistry(redeemResetCredit),
+    registry,
     mutations,
     isShared: () => shared,
     visibleAccountIds: () => visibleAccountIds ?? null,
@@ -294,8 +300,12 @@ describe("PolyQuotaApplicationService", () => {
     const baselineEvents = events.length;
 
     const first = await service.getSnapshot();
-    expect(first.usageByAccountId[account.id]?.resetCredits).toBeNull();
-    expect(first.usageByAccountId[account.id]?.extras[0]?.key).toBe("reset-credits");
+    expect(first.usageByAccountId[account.id]?.resetCredits).toMatchObject({
+      kind: "aggregate",
+      canRedeem: false,
+      totals: [{ type: "legacy", total: 2 }],
+    });
+    expect(first.usageByAccountId[account.id]?.extras).toEqual([]);
     await service.getSnapshot();
     expect(polling.refresh).not.toHaveBeenCalled();
     expect(storage.snapshots.get(account.id)).toEqual(legacySnapshot);
@@ -508,6 +518,7 @@ describe("PolyQuotaApplicationService", () => {
       overallRemainingPercentage: Math.min(session, weekly),
       fetchedAt,
       extras: [],
+      extraCredits: null,
       resetCredits: null,
       groups: [
         {
@@ -612,6 +623,7 @@ describe("PolyQuotaApplicationService", () => {
       plan: "plus",
       overallRemainingPercentage: 20,
       extras: [],
+      extraCredits: null,
       resetCredits: null,
       fetchedAt: "2026-09-26T00:00:00.000Z",
       groups: [
@@ -735,6 +747,7 @@ describe("PolyQuotaApplicationService", () => {
       snapshot: {
         ...refreshOutcome.snapshot,
         accountId: glmAccount.id,
+        extraCredits: null,
         resetCredits: {
           kind: "itemized",
           items: [
@@ -744,6 +757,7 @@ describe("PolyQuotaApplicationService", () => {
         },
       },
     };
+    storage.snapshots.save(staleSnapshot.snapshot);
     vi.mocked(polling.refresh).mockResolvedValueOnce(staleSnapshot);
 
     await expect(
@@ -770,6 +784,8 @@ describe("PolyQuotaApplicationService", () => {
     expect(laterRefresh.status).toBe("updated");
     if (laterRefresh.status !== "updated") throw new Error("Expected updated refresh");
     expect(laterRefresh.snapshot.resetCredits).toEqual({
+      canRedeem: true,
+      labelKey: "reset-card",
       kind: "itemized",
       items: [{ id: "record-2", type: "weekly", expiresAt: null }],
     });
@@ -791,9 +807,11 @@ describe("PolyQuotaApplicationService", () => {
       snapshot: {
         ...refreshOutcome.snapshot,
         accountId: glmAccount.id,
+        extraCredits: null,
         resetCredits: { kind: "aggregate", totals: [{ type: "banked", total: 3 }] },
       },
     };
+    storage.snapshots.save(aggregateSnapshot.snapshot);
     vi.mocked(polling.refresh).mockImplementationOnce(async () => {
       // 模拟真实 PollingService：服务端刷新结果落库后再返回。
       storage.snapshots.save(aggregateSnapshot.snapshot);
@@ -819,6 +837,115 @@ describe("PolyQuotaApplicationService", () => {
       totals: [{ type: "banked", total: 3 }],
     });
   });
+
+  it("uses the same projection for all reads and checks the saved selection", async () => {
+    const redeem = vi.fn();
+    const { service, polling, storage } = createService(
+      {
+        ...account,
+        provider: "zai",
+        offeringId: "bigmodel-coding-plan",
+        authMethod: "api-key",
+      },
+      redeem,
+    );
+    const snapshot: UsageSnapshot = {
+      ...refreshOutcome.snapshot,
+      resetCredits: { kind: "inventory", items: [{ expiresAt: null }] },
+    };
+    storage.snapshots.save(snapshot);
+    vi.mocked(polling.refresh).mockResolvedValueOnce({ ...refreshOutcome, snapshot });
+    vi.mocked(polling.refreshAll).mockResolvedValueOnce([
+      { ...refreshOutcome, snapshot },
+    ]);
+    const expected = (await service.getSnapshot()).usageByAccountId[account.id];
+    expect(expected?.resetCredits).toMatchObject({ canRedeem: false, kind: "inventory" });
+    expect(await service.refreshAccount(account.id)).toMatchObject({
+      snapshot: expected,
+    });
+    expect(await service.refreshAll("manual")).toMatchObject({
+      outcomes: [{ snapshot: expected }],
+    });
+    for (const credits of [
+      snapshot.resetCredits,
+      2,
+      {
+        kind: "aggregate",
+        totals: [
+          { type: "a", total: 0 },
+          { type: "b", total: 1 },
+        ],
+      },
+      { kind: "itemized", items: [] },
+    ]) {
+      storage.snapshots.save({ ...snapshot, resetCredits: credits } as UsageSnapshot);
+      await expect(
+        service.redeemResetCredit(account.id, { kind: "aggregate" }),
+      ).rejects.toMatchObject({ code: "validation" });
+      await expect(
+        service.redeemResetCredit(account.id, { kind: "item", itemId: "unknown" }),
+      ).rejects.toMatchObject({ code: "validation" });
+    }
+    expect(redeem).not.toHaveBeenCalled();
+  });
+
+  it.each(["success", "unknown", "unavailable", "refresh-failed"] as const)(
+    "protects a Grok selection from concurrent writes and reconciles %s",
+    async outcome => {
+      const grok: Account = {
+        ...account,
+        provider: "xai",
+        offeringId: "grok-build",
+        authMethod: "browser-oauth",
+      };
+      const redeem = vi.fn().mockImplementation(async () => {
+        if (outcome === "unknown" || outcome === "unavailable")
+          throw new ResetCreditRedemptionError(outcome, "未完成");
+      });
+      const { service, storage, polling } = createService(grok, redeem);
+      const current: UsageSnapshot = {
+        ...refreshOutcome.snapshot,
+        resetCredits: {
+          kind: "itemized",
+          items: [
+            { id: "first", type: "grok-reset", expiresAt: null },
+            { id: "second", type: "grok-reset", expiresAt: null },
+          ],
+        },
+      };
+      storage.snapshots.save(current);
+      expect(
+        (await service.getSnapshot()).usageByAccountId[account.id]?.resetCredits,
+      ).toMatchObject({ labelKey: "reset-opportunity", canRedeem: true });
+      if (outcome === "refresh-failed")
+        vi.mocked(polling.refresh).mockRejectedValueOnce(new Error("unavailable"));
+      else
+        vi.mocked(polling.refresh).mockResolvedValueOnce({
+          ...refreshOutcome,
+          snapshot: current,
+        });
+      const request = { kind: "item", itemId: "second" } as const;
+      const first = service.redeemResetCredit(account.id, request);
+      await expect(service.redeemResetCredit(account.id, request)).rejects.toMatchObject({
+        code: "conflict",
+      });
+      if (outcome === "unknown" || outcome === "unavailable")
+        await expect(first).rejects.toMatchObject({ outcome });
+      else
+        await expect(first).resolves.toMatchObject({
+          status: "redeemed",
+          remainingResetCredits: 1,
+          refreshStatus: outcome === "success" ? "updated" : "failed",
+        });
+      expect(polling.refresh).toHaveBeenCalledOnce();
+      expect(redeem).toHaveBeenCalledOnce();
+      const saved = storage.snapshots.get(account.id)?.resetCredits;
+      expect(saved).toMatchObject({
+        items:
+          outcome === "unknown" ? [{ id: "first" }, { id: "second" }] : [{ id: "first" }],
+      });
+    },
+  );
 
   it("rejects redemption for providers without a redemption protocol", async () => {
     const { service } = createService(account);

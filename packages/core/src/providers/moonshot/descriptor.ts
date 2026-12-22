@@ -14,7 +14,7 @@ export const KIMI_CLI_IDENTITY_OPTION: ProviderAuthOptionDescriptor = {
   type: "boolean",
   label: "兼容模式：以 Kimi Code CLI 客户端身份请求",
   description:
-    "默认使用本应用的真实身份。仅当真实身份被上游拒绝时再开启：开启后授权、刷新与用量请求会携带官方 Kimi Code CLI 的客户端标识，属于官方社区规范禁止的“篡改客户端身份”，可能导致会员权益被暂停。",
+    "默认使用本应用的真实身份，仅当真实身份被上游拒绝时再开启。开启后请求会携带官方 Kimi Code CLI 的客户端标识，属于官方社区规范禁止的“篡改客户端身份”，可能导致会员权益被暂停。",
   default: false,
 };
 

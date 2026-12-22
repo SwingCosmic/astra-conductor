@@ -1,3 +1,6 @@
+import { grokResetItems, redeemGrokResetCredit } from "./reset-card-redemption.js";
+import { canonicalizeProviderId } from "../identity-migration.js";
+import { walletCredits } from "../extra-credits.js";
 import { createCredentialReuseCheck } from "../credential-reuse-policy.js";
 import { CoreServices } from "../../services/contracts.js";
 import type { ServiceResolver } from "../../services/registry.js";
@@ -8,6 +11,7 @@ import type {
   Account,
   CredentialEnvelope,
   PublicMetadata,
+  ResetCreditRedemption,
   UsageQuota,
   UsageSnapshot,
 } from "../../models.js";
@@ -241,21 +245,6 @@ export class GrokBuildAdapter implements UsageProviderAdapter {
       };
     });
     const extras = [];
-    if (result.resetCredits?.ok) {
-      extras.push({
-        key: "reset-credits",
-        value: String(result.resetCredits.snapshot.count),
-      });
-    }
-    if (result.billing.extraCreditsMinorUnits !== null) {
-      extras.push({
-        key: "extra-credits",
-        value: new Intl.NumberFormat("en-US", {
-          style: "currency",
-          currency: "USD",
-        }).format(result.billing.extraCreditsMinorUnits / 100),
-      });
-    }
     if (result.billing.autoTopUpAvailable) {
       extras.push({
         key: "auto-top-up",
@@ -270,11 +259,40 @@ export class GrokBuildAdapter implements UsageProviderAdapter {
         : null,
       groups: [{ key: "default", displayName: null, quotas: includedQuotas(quotas) }],
       extras,
-      // grok 的重置额度暂以计数展示在 extras；grpc 帧已能解出逐项 token 与
-      // 过期时间但无类型字段且未接入消耗协议，升级分体时另行评估。
-      resetCredits: null,
+      extraCredits: walletCredits(
+        "extra-credits",
+        "USD",
+        result.billing.extraCreditsMinorUnits,
+      ),
+      // 仅保存账号绑定的选择标识和有效期。
+      resetCredits: result.resetCredits?.ok
+        ? {
+            kind: "itemized",
+            items: grokResetItems(account.id, result.resetCredits.tokens),
+          }
+        : null,
       fetchedAt: this.clock.now().toISOString(),
     };
+  }
+
+  async redeemResetCard(
+    account: Account,
+    envelope: CredentialEnvelope,
+    request: ResetCreditRedemption,
+  ): Promise<void> {
+    if (
+      account.provider !== "xai" ||
+      account.offeringId !== "grok-build" ||
+      canonicalizeProviderId(envelope.provider) !== "xai" ||
+      envelope.accountId !== account.id
+    ) {
+      throw new AppError("validation", "请使用对应的 Grok Build 账号执行重置");
+    }
+    if (request.kind !== "item")
+      throw new AppError("validation", "请选择具体的 Grok 重置项");
+    const token = envelope.secrets.accessToken;
+    if (!token) throw new AppError("authentication", "Grok Build 授权已失效，请重新接入");
+    await redeemGrokResetCredit(account.id, token, request.itemId, this.fetchImpl);
   }
 
   private fromTokens(

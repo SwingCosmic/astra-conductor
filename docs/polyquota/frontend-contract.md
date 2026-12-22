@@ -47,11 +47,12 @@ interface PolyQuotaSnapshot {
 
 快照读取一个已提交的产品状态。删除账号时，账号、用量和相关操作状态在同一修订移除；刷新后账号状态与新用量一致出现。broker 记录修订与产品快照修订独立，用量成功不能覆盖更新的共享凭据失效状态，也不宣称两库原子提交。
 
-账号、配额和重置额度直接复用[公共用量事实](../common/contract/common-api.md#6-用量事实与重置额度)。本产品负责以下呈现与行为：
+PolyQuota 快照协议版本为 7。账号、套餐配额、重置机会和额外额度直接复用[公共用量事实](../common/contract/common-api.md#6-用量事实与重置额度)。本产品负责以下呈现与行为：
 
-- 消费已解析的 `planLabel`，对 `planId: null` 给出未知档位提示。配额/附加项标签按原生名称 → 窗口时长等展示计算 → 原 key 回退。
-- `PublicUsage.overallRemainingPercentage` 由主进程在投影快照（`toPublicUsage`）时按非排除分组的加权平均统一推导，与 `compositeRemaining` 共用 Core 的分组排除与权重目录（见[整体用量的语义](./product-identity-and-runtime-icon-plan.md#5-整体用量的语义)）；前端卡片顶条、`需关注`（黄色）与 `告警`（红色）统计及剩余排序直接消费该字段，公开快照 DTO 不增删字段。
-- 聚合重置额度按类型显示计数与使用入口，单桶可不标类型；逐项额度展示类型、有效期与兑换入口。兑换成功后重取产品快照，逐项移除或聚合计数均以服务端对账为准，不做本地扣减。
+- 消费已解析的 `planLabel`，对 `planKey: null` 给出未知档位提示。配额/附加项标签按原生名称 → 窗口时长等展示计算 → 原 key 回退。
+- `PublicUsage.overallRemainingPercentage` 由主进程在投影快照（`toPublicUsage`）时按非排除分组的加权平均统一推导，与 `compositeRemaining` 共用 Core 的分组排除与权重目录（见[整体用量的语义](./product-identity-and-runtime-icon-plan.md#5-整体用量的语义)）；前端卡片顶条、`需关注`（黄色）与 `告警`（红色）统计及剩余排序直接消费该字段。额外额度和重置机会不参与评分、排序与低额通知。
+- `resetCredits`、`extraCredits` 在套餐窗口下方各占一行，与普通 `extras` 分组。按 `labelKey` 选择文案，重置统一按次计数，点击按账号和类别从当前快照展开明细。多包合计同单位的独立余额，跨币种只报项数。Antigravity 的「AI点数」逐笔保留并汇总。Codex 的「额外额度」保留可用性和消费限制，未知余额不显示为零。
+- 只有 `canRedeem` 为真且有可用次数才显示「使用」。停用或操作中不可提交。确认后按类型或逐卡标识兑换，成功后重取快照，以服务端对账为准。Grok 逐项确认并复查最新列表，失败不自动重放，结果未知时只刷新核对。旧版只读列表、旧计数和所有余额均无消费入口。详见[用量卡片与详情](./usage-credits/design.md#1-卡片与详情)。
 - 普通推理 Key 在公共管理页可见，用量快照、评分、轮询、托盘与告警按订阅资格筛选；资格判断归 [Core](../common/core/provider/core-design.md#6-如何判定订阅用量)。
 
 ## 3. 产品事件与并发

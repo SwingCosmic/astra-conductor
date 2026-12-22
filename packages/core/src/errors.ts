@@ -34,6 +34,17 @@ export class AppError extends Error {
   }
 }
 
+/** Distinguishes a stale selection from an uncertain non-idempotent write. */
+export class ResetCreditRedemptionError extends AppError {
+  constructor(
+    readonly outcome: "unavailable" | "unknown",
+    message: string,
+  ) {
+    super(outcome === "unavailable" ? "validation" : "upstream", message, false);
+    this.name = "ResetCreditRedemptionError";
+  }
+}
+
 export interface PublicErrorDto {
   code: AppErrorCode;
   message: string;

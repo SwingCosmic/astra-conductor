@@ -3,6 +3,7 @@ import type {
   Account,
   CredentialEnvelope,
   NotificationCandidate,
+  ResetCreditRedemption,
   UsageSnapshot,
 } from "./models.js";
 import type {
@@ -56,6 +57,27 @@ function notificationCandidates(snapshot: UsageSnapshot): NotificationCandidate[
   );
 }
 
+// 旧数字计数及只读列表不能用于兑换。适配器仍需在真正消耗前复核。
+function matchesResetSelection(
+  credits: UsageSnapshot["resetCredits"] | undefined,
+  request: ResetCreditRedemption,
+): boolean {
+  if (request.kind === "item") {
+    return (
+      credits?.kind === "itemized" &&
+      credits.items.some(item => item.id === request.itemId)
+    );
+  }
+  if (credits?.kind !== "aggregate") return false;
+  return credits.totals.some(
+    bucket =>
+      bucket.total > 0 &&
+      (request.type === undefined
+        ? credits.totals.length === 1
+        : request.type === bucket.type),
+  );
+}
+
 export class RefreshCoordinator {
   private readonly inFlight = new Map<string, Promise<RefreshOutcome>>();
   private readonly credentialRefreshes = new Map<
@@ -96,6 +118,40 @@ export class RefreshCoordinator {
   /** Account edits share the provider queue so a late refresh cannot restore a deleted account. */
   runAccountOperation<T>(accountId: string, operation: () => T | Promise<T>): Promise<T> {
     return this.serialize(accountId, async () => operation());
+  }
+
+  /** Serialize the check and write with account edits. Never replay a consumption on auth failure. */
+  redeemResetCredit(
+    accountId: string,
+    request: ResetCreditRedemption,
+    isVisible: () => boolean,
+  ): Promise<void> {
+    return this.runAccountOperation(accountId, async () => {
+      const account = this.storage.accounts.get(accountId);
+      if (!account) throw new AppError("validation", "Account does not exist");
+      if (!isVisible() || !supportsSubscriptionUsage(account, this.registry)) {
+        throw new AppError("permission", "此账号没有可用的订阅用量能力");
+      }
+      if (!account.enabled) throw new AppError("permission", "请先启用该账号再执行重置");
+      const usage = this.registry.requireUsage(account.provider);
+      const redeem = usage.redeemResetCard;
+      if (!redeem) throw new AppError("validation", "该供应商暂不支持重置");
+      if (
+        !matchesResetSelection(
+          this.storage.snapshots.get(accountId)?.resetCredits,
+          request,
+        )
+      ) {
+        throw new AppError("validation", "所选重置项已不可用，请刷新后确认");
+      }
+      await this.withCurrentCredential(
+        account,
+        envelope => redeem.call(usage, account, envelope, request),
+        false,
+        undefined,
+        { retryOn: () => false },
+      );
+    });
   }
 
   async refreshAll(): Promise<RefreshOutcome[]> {

@@ -49,8 +49,9 @@
 [OpenAI](../../../../packages/core/src/providers/openai/descriptor.ts) · `account`、`usage`、`model-catalog`、`inference`
 
 - **Codex** 的 OAuth PKCE、设备码、CLI 导入、令牌旋转和用量读取来自 [OmniRoute §3.2](../omniroute-manual-extraction-baseline.md#32-codex-完整协议)。[适配器](../../../../packages/core/src/providers/openai/adapter.ts)组合这些能力。[重置额度兑换](../../../../packages/core/src/providers/openai/reset-card-redemption.ts)按同一基线的 `codexResetCredits` 单独实现。目录查询附带 `client_version`，过滤隐藏条目，优先采用 `slug`。订阅请求要求 `stream: true`、`store: false` 和非空 `instructions`，拒绝温度、top P 与最大输出参数。
+- **Codex 付费额度** 由 [getCodexUsage](../../../../packages/core/src/vendor/omniroute/open-sse/services/usage/codex.ts) 读取 `credits`。独立解析参考 OmniRoute `907ca1c61a` 和 OpenAI Codex `157d33b498`，见[来源和字段差异](../omniroute-manual-extraction-baseline.md#open-sseservicesusagecodexts)。只读展示，余额与重置次数互相独立。
 - **OpenAI API** 使用项目 Key 和 `https://api.openai.com/v1`。[模型策略](../../../../packages/core/src/providers/openai/model-policy.ts)分别声明 API 与 Codex 的路由和约束。官方预置明确排除聊天操作时禁用聊天，目录仅返回 ID 且无预置依据时需手工确认用途。
-- **验证范围**：Codex 三种认证方式和用量已实测。兑换、API Key 连接与推理按离线覆盖计。
+- **验证范围**：Codex 三种认证方式和用量已实测。付费额度、兑换、API Key 连接与推理按离线覆盖计。
 
 ### 智谱与 Z.ai
 
@@ -65,7 +66,7 @@
 [xAI](../../../../packages/core/src/providers/xai/descriptor.ts) · `account`、`usage`、`model-catalog`、`inference`
 
 - **Grok Build** 的设备码、OAuth、CLI 文件导入、刷新和额度解码来自 [OmniRoute §3.4](../omniroute-manual-extraction-baseline.md#34-grok-build)。[客户端配置](../../../../packages/core/src/vendor/omniroute/open-sse/config/grokBuild.ts)单独记录了客户端版本由 `0.2.106` 更新到 `1.0.41` 的差异。
-- [适配器](../../../../packages/core/src/providers/xai/adapter.ts)处理凭据与用量。[模型策略](../../../../packages/core/src/providers/xai/model-policy.ts)使用 `cli-chat-proxy.grok.com/v1` 的模型列表和 Responses，处理会话头、`_meta` 和推理强度，强制流式输出并在启用思考时补充 `include`。
+- [适配器](../../../../packages/core/src/providers/xai/adapter.ts)处理凭据与用量。Grok 重置列表保留账号绑定的选择标识与有效期，预付余额按美元分返回。[逐次兑换](../../../../packages/core/src/providers/xai/reset-card-redemption.ts)按 [OmniRoute ea96ddeb6da8](../omniroute-manual-extraction-baseline.md#34-grok-build) 独立实现，先复查后提交，兑换仅有离线覆盖。[模型策略](../../../../packages/core/src/providers/xai/model-policy.ts)使用 `cli-chat-proxy.grok.com/v1` 的模型列表和 Responses，处理会话头、`_meta` 和推理强度，强制流式输出并在启用思考时补充 `include`。
 - **验证范围**：三种登录方式与用量已实测。请求字段转换有离线覆盖。
 
 ### Google
@@ -73,6 +74,7 @@
 [Google](../../../../packages/core/src/providers/google/descriptor.ts) · `account`、`usage`、`model-catalog`、`inference`
 
 - **Antigravity** 的 OAuth、刷新、项目识别与配额读取依据 [OmniRoute §3.5](../omniroute-manual-extraction-baseline.md#35-antigravity)。[请求头补丁](../../../../packages/core/src/vendor/omniroute/open-sse/services/antigravityHeaders.ts)另对齐 `release/v3.8.55` 的 `3e23a8afe0`。[适配器](../../../../packages/core/src/providers/google/adapter.ts)处理项目和额度组，配额涉及的模型名称仅用于展示用量。
+- **Google One AI 积分** 由 [getAntigravityUsage](../../../../packages/core/src/vendor/omniroute/open-sse/services/usage/antigravity.ts) 复用订阅查询，只读提取余额。独立实现参考 CLIProxyAPI `fb3ba1e15d` 和 Gemini CLI `153967b395`，见[来源和字段差异](../omniroute-manual-extraction-baseline.md#open-sseservicesusageantigravityts-的积分读取)。积分明细按离线覆盖计。
 - **Gemini API** 由[模型策略](../../../../packages/core/src/providers/google/model-policy.ts)绑定 `generativelanguage.googleapis.com/v1beta`，[原生目录](../../../../packages/core/src/protocols/gemini/catalog.ts)按 `pageToken` 续页。默认路由为 GenerateContent 与 TTS，另可配置 Interactions TTS。具备推理能力的聊天模型缺少输出模式时默认展示摘要。
 - **验证范围**：Antigravity 登录和用量已实测。Gemini API 的路由、目录与参数由[离线用例](../../../../packages/core/test/gemini-provider.test.ts)覆盖。
 

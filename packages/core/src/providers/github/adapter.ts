@@ -329,6 +329,7 @@ export class CopilotAdapter implements UsageProviderAdapter {
         : null,
       groups: [{ key: "default", displayName: null, quotas: includedQuotas(quotas) }],
       extras: [],
+      extraCredits: null,
       resetCredits: null,
       fetchedAt: this.clock.now().toISOString(),
     };

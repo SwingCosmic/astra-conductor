@@ -568,6 +568,7 @@ describe("stage 3 core boundaries", () => {
                 },
               ],
               extras: [],
+              extraCredits: null,
               resetCredits: null,
               fetchedAt: now.toISOString(),
             }),
@@ -629,6 +630,7 @@ describe("stage 3 core boundaries", () => {
                 overallRemainingPercentage: 80,
                 groups: [],
                 extras: [],
+                extraCredits: null,
                 resetCredits: null,
                 fetchedAt: now.toISOString(),
               };
@@ -658,7 +660,13 @@ describe("stage 3 core boundaries", () => {
       planLabel: "Plus",
       overallRemainingPercentage: null,
       groups: [{ key: "default", displayName: null, quotas: [] }],
-      extras: [{ key: "reset-credits", value: "2" }],
+      extras: [],
+      extraCredits: null,
+      resetCredits: {
+        kind: "aggregate",
+        canRedeem: false,
+        totals: [{ type: "legacy", total: 2 }],
+      },
     });
   });
 
@@ -668,6 +676,7 @@ describe("stage 3 core boundaries", () => {
       overallRemainingPercentage: null,
       groups: [],
       extras: [],
+      extraCredits: null,
       resetCredits: null,
       fetchedAt: now.toISOString(),
     };
@@ -701,6 +710,7 @@ describe("stage 3 core boundaries", () => {
       overallRemainingPercentage: null,
       groups: [],
       extras: [],
+      extraCredits: null,
       resetCredits: null,
       fetchedAt: now.toISOString(),
     };
@@ -769,6 +779,7 @@ describe("stage 3 core boundaries", () => {
           },
         ],
         extras: [],
+        extraCredits: null,
         resetCredits: null,
         fetchedAt: now.toISOString(),
       },
@@ -778,7 +789,7 @@ describe("stage 3 core boundaries", () => {
     expect(usage.groups[0]?.quotas[1]).not.toHaveProperty("detail");
   });
 
-  it("projects pre-upgrade itemized reset-credit extras without adaptation", () => {
+  it("keeps only a read-only count from pre-upgrade reset-credit extras", () => {
     const legacy = {
       accountId: "legacy",
       plan: "plus",
@@ -801,21 +812,74 @@ describe("stage 3 core boundaries", () => {
       ],
       fetchedAt: now.toISOString(),
     } as unknown as Parameters<typeof toPublicUsage>[0];
-    // 破坏性结构更新：旧形态不做折算，resetCredits 为 null；旧结构由桌面端
-    // 检测后触发刷新换取新数据，而不是在投影层适配。
-    expect(toPublicUsage(legacy, "codex")).toMatchObject({
-      resetCredits: null,
-      extras: [
-        {
-          key: "reset-credits",
-          value: "2",
-          items: [
-            { key: "weekly:0", kind: "weekly", expiresAt: null },
-            { key: "five-hour:1", kind: "five-hour", expiresAt: null },
-          ],
-        },
-      ],
+    const usage = toPublicUsage(legacy, "codex", true);
+    expect(usage.resetCredits).toEqual({
+      kind: "aggregate",
+      labelKey: "reset-opportunity",
+      canRedeem: false,
+      totals: [{ type: "legacy", total: 2 }],
     });
+    expect(usage.extras).toEqual([]);
+    expect(JSON.stringify(usage)).not.toContain("c-1");
+  });
+
+  it("projects a legacy wallet once and prefers structured empty and zero values", () => {
+    const snapshot = {
+      accountId: "old",
+      plan: "",
+      overallRemainingPercentage: null,
+      groups: [],
+      fetchedAt: now.toISOString(),
+      resetCredits: null,
+      extraCredits: null,
+      extras: [
+        { key: "extra-credits", value: "¥10.50" },
+        { key: "auto-renew", value: "未开启" },
+        { key: "reset-credits", value: "3" },
+      ],
+    };
+    expect(toPublicUsage(snapshot, "kimi-code-cn")).toMatchObject({
+      extraCredits: { kind: "legacy", labelKey: "addon-pack", text: "¥10.50" },
+      extras: [{ key: "auto-renew", value: "未开启" }],
+    });
+    const items = [{ expiresAt: null, tokenId: "private" }];
+    const usage = toPublicUsage(
+      {
+        ...snapshot,
+        resetCredits: { kind: "inventory", items },
+        extraCredits: { kind: "itemized", labelKey: "addon-pack", entries: [] },
+      },
+      "grok-build",
+      true,
+    );
+    expect(usage.resetCredits).toEqual({
+      kind: "inventory",
+      labelKey: "reset-opportunity",
+      canRedeem: false,
+      items: [{ expiresAt: null }],
+    });
+    expect(usage.extraCredits).toEqual({
+      kind: "itemized",
+      labelKey: "addon-pack",
+      entries: [],
+    });
+    expect(usage.extras).toEqual([{ key: "auto-renew", value: "未开启" }]);
+    expect(
+      toPublicUsage(
+        {
+          ...snapshot,
+          resetCredits: { kind: "aggregate", totals: [{ type: "banked", total: 0 }] },
+        },
+        "codex",
+        true,
+      ).resetCredits,
+    ).toMatchObject({ canRedeem: true, totals: [{ type: "banked", total: 0 }] });
+    for (const value of ["-1", "NaN", "2.5", "9007199254740992", ""]) {
+      expect(
+        toPublicUsage({ ...snapshot, extras: [{ key: "reset-credits", value }] }, "codex")
+          .resetCredits,
+      ).toBeNull();
+    }
   });
 
   it("rolls back in-memory transactions", () => {

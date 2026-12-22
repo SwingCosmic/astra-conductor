@@ -1,4 +1,9 @@
-import type { PublicAccount, PublicUsage } from "@astra-conductor/contract/common";
+import type {
+  ExtraBalance,
+  PublicAccount,
+  PublicUsage,
+  UsageExtra,
+} from "@astra-conductor/contract/common";
 import { computeAccountOverallRemaining } from "./composite-remaining.js";
 import type { Account, UsageSnapshot } from "./models.js";
 import { matchOfferingPlan, resolveAuthMethodLabel } from "./providers/catalog.js";
@@ -33,14 +38,15 @@ export function toPublicAccount(
  * （叶子附带时，随数据侧批次提供）→ 原始标识串；未识别档位 `planKey: null`，
  * 倍率仍走默认档（既有行为），由 UI 给出可见提示。
  */
-export function toPublicUsage(snapshot: UsageSnapshot, offeringId: string): PublicUsage {
+export function toPublicUsage(
+  snapshot: UsageSnapshot,
+  offeringId: string,
+  canRedeem = false,
+): PublicUsage {
   const value = structuredClone(snapshot) as UsageSnapshot & {
     quotas?: UsageSnapshot["groups"][number]["quotas"];
-    resetCredits?: number;
-    overallRemainingPercentage?: number | null;
   };
-  // Older snapshots gain this field on the next normal usage refresh.
-  const resetCredits = snapshot.resetCredits ?? null;
+  const extras = Array.isArray(value.extras) ? value.extras : [];
   const plan = typeof value.plan === "string" ? value.plan : "";
   const matched = matchOfferingPlan(offeringId, plan);
   const rawPlanLabel =
@@ -88,25 +94,21 @@ export function toPublicUsage(snapshot: UsageSnapshot, offeringId: string): Publ
       }),
     };
   });
-  if (!Array.isArray(value.extras)) {
-    value.extras =
-      typeof value.resetCredits === "number"
-        ? [{ key: "reset-credits", value: String(value.resetCredits) }]
-        : [];
-  }
-  value.extras = value.extras.map(({ key, value: extraValue, items }) => ({
-    key,
-    value: String(extraValue),
-    ...(Array.isArray(items)
-      ? {
-          items: items.map(item => ({
-            key: item.key,
-            kind: item.kind,
-            expiresAt: item.expiresAt ?? null,
-          })),
-        }
-      : {}),
-  }));
+  const ordinaryExtras = extras
+    .filter(({ key }) => !creditKeys.has(key))
+    .map(({ key, value: extraValue, items }) => ({
+      key,
+      value: String(extraValue),
+      ...(Array.isArray(items)
+        ? {
+            items: items.map(({ key, kind, expiresAt }) => ({
+              key,
+              kind,
+              expiresAt: expiresAt ?? null,
+            })),
+          }
+        : {}),
+    }));
   const overallRemainingPercentage = value.groups.length
     ? computeAccountOverallRemaining({ plan, groups: value.groups }, offeringId)
     : (value.overallRemainingPercentage ?? null);
@@ -119,8 +121,103 @@ export function toPublicUsage(snapshot: UsageSnapshot, offeringId: string): Publ
     planLegacy: matched?.legacy === true,
     overallRemainingPercentage,
     groups: value.groups,
-    extras: value.extras,
-    resetCredits,
+    extras: ordinaryExtras,
+    resetCredits: projectResetCredits(value.resetCredits, extras, offeringId, canRedeem),
+    extraCredits: projectExtraCredits(value.extraCredits, extras, offeringId),
     fetchedAt: value.fetchedAt,
   };
+}
+
+const creditKeys = new Set(["reset-credits", "extra-credits", "addon-credits"]);
+
+function projectResetCredits(
+  credits: UsageSnapshot["resetCredits"] | number | undefined,
+  extras: UsageExtra[],
+  offeringId: string,
+  canRedeem: boolean,
+): PublicUsage["resetCredits"] {
+  const labelKey =
+    offeringId === "bigmodel-coding-plan" || offeringId === "zai-coding-plan"
+      ? "reset-card"
+      : "reset-opportunity";
+  if (credits != null && typeof credits === "object") {
+    switch (credits.kind) {
+      case "aggregate":
+        return {
+          kind: credits.kind,
+          labelKey,
+          canRedeem,
+          totals: credits.totals.map(({ type, total }) => ({ type, total })),
+        };
+      case "itemized":
+        return {
+          kind: credits.kind,
+          labelKey,
+          canRedeem,
+          items: credits.items.map(({ id, type, expiresAt }) => ({
+            id,
+            type,
+            expiresAt: expiresAt ?? null,
+          })),
+        };
+      case "inventory":
+        return {
+          kind: credits.kind,
+          labelKey,
+          canRedeem: false,
+          items: credits.items.map(({ expiresAt }) => ({ expiresAt: expiresAt ?? null })),
+        };
+    }
+  }
+  // 旧计数没有可靠的选择标识，历史附加项中的操作字段也不能下发。
+  const raw = credits ?? extras.find(item => item.key === "reset-credits")?.value;
+  const total = typeof raw === "string" && /^\d+$/u.test(raw) ? Number(raw) : raw;
+  if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0) return null;
+  return {
+    kind: "aggregate",
+    labelKey,
+    canRedeem: false,
+    totals: [{ type: "legacy", total }],
+  };
+}
+
+function projectBalance(balance: ExtraBalance): ExtraBalance {
+  switch (balance.kind) {
+    case "money": {
+      const { kind, currency, remainingCents, totalCents } = balance;
+      return { kind, currency, remainingCents, totalCents };
+    }
+    case "credits":
+      return { kind: balance.kind, remaining: balance.remaining, total: balance.total };
+    case "credit-status":
+      return { kind: balance.kind, status: balance.status, remaining: balance.remaining };
+  }
+}
+
+function projectExtraCredits(
+  credits: UsageSnapshot["extraCredits"] | undefined,
+  extras: UsageExtra[],
+  offeringId: string,
+): PublicUsage["extraCredits"] {
+  if (credits) {
+    return {
+      kind: credits.kind,
+      labelKey: credits.labelKey,
+      entries: credits.entries.map(({ key, displayName, balance, expiresAt }) => ({
+        key,
+        displayName,
+        balance: projectBalance(balance),
+        expiresAt,
+      })),
+    };
+  }
+  const old = extras.find(
+    item => item.key === "extra-credits" || item.key === "addon-credits",
+  );
+  if (!old?.value) return null;
+  const labelKey =
+    old.key === "addon-credits" || offeringId.startsWith("kimi-code-")
+      ? "addon-pack"
+      : "extra-credits";
+  return { kind: "legacy", labelKey, text: old.value };
 }

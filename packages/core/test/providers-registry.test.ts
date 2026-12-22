@@ -195,7 +195,7 @@ describe("provider registry", () => {
     const registry = fullRegistry();
     expect(typeof registry.requireUsage("openai").redeemResetCard).toBe("function");
     expect(typeof registry.requireUsage("zai").redeemResetCard).toBe("function");
-    expect(registry.requireUsage("xai").redeemResetCard).toBeUndefined();
+    expect(typeof registry.requireUsage("xai").redeemResetCard).toBe("function");
     expect(typeof registry.requireAccount("openai").refreshCredentials).toBe("function");
     expect(registry.requireAccount("zai").refreshCredentials).toBeUndefined();
     expect(registry.requireAccount("opencode").refreshCredentials).toBeUndefined();

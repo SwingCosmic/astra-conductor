@@ -110,6 +110,7 @@ export class OpencodeGoAdapter implements UsageProviderAdapter {
       ),
       groups: [{ key: "default", displayName: null, quotas: includedQuotas(quotas) }],
       extras: [],
+      extraCredits: null,
       resetCredits: null,
       fetchedAt: this.clock.now().toISOString(),
     };

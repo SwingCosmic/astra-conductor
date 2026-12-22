@@ -166,7 +166,7 @@ flowchart LR
 
 二级令牌与签发方绑定，只在内存中按管理令牌缓存，不写入凭据库；被网关以未登录拒绝时重新签发一次，仍失败则如实报告。第 2 步确认未订阅或已到期时返回空配额和空附加信息。订阅生效时并发执行第 3 至 5 步。整个查询有 35 秒总预算（同官方 CLI），超时保留上次快照。
 
-快照归一化为 `PublicUsage`（[用量 DTO](../../../contract/common-api.md#6-用量事实与重置额度)）：额度窗口进 `groups`，套餐进 `planKey` / `planLabel`，加油包额度、订阅到期与自动续费进 `extras`。
+快照归一化为 `PublicUsage`（[用量 DTO](../../../contract/common-api.md#6-用量事实与重置额度)）：额度窗口进 `groups`，套餐进 `planKey` / `planLabel`，加油包逐包写入 `extraCredits`，订阅到期与自动续费进 `extras`。
 
 | 上游字段 | 快照内容 | 公共用量落点 |
 | --- | --- | --- |
@@ -175,7 +175,7 @@ flowchart LR
 | `usage.per1WeekPercentage` / `per1MonthPercentage`（0–1），周窗口优先 | 当前窗口已用比例 | `remainingPercentage`；有档位额度时按比例折算 `used` / `remaining`，是真实 Credits 刻度（`rawAmounts: true`）；额度配置缺失时退回 0–100 合成刻度（`rawAmounts: false`） |
 | `usage.per1WeekResetTime` / `per1MonthResetTime`（epoch 毫秒） | 额度刷新时间 | `resetAt`；缺失为 null，不编造 |
 | `subscription.startTime` / `endTime` / `remainingDays` | 到期时间与上游剩余天数 | `extras` 中的 `subscription-end` |
-| `addon/list.items[].remainingCredits` / `totalCredits` | 分别汇总生效中的加油包剩余量与总量 | `extras` 中的 `addon-credits` 显示「剩余 X / Y Credits」，列表为空时显示「暂无」 |
+| `addon/list.items[].remainingCredits` / `totalCredits` | 保留每个生效包的剩余量与总量 | `extraCredits` 的 `itemized` 列表，按同一列表生成合计和详情，空列表显示「暂无」 |
 | `subscription.autoRenewFlag` | 自动续费 | `extras`：`auto-renew`（已开启 / 未开启） |
 
 额度窗口进入唯一配额组 `default`，配额项以计费窗口为键：`weekly` 展示「周 Credits」（窗口 7 天），`monthly` 展示「月 Credits」（窗口 30 天）。上游暂无窗口（`usage` 的 `data` 为 null）时没有配额项，保留加油包额度、订阅到期和自动续费。加油包独立展示，不计入套餐剩余百分比。订阅实例标识 `instanceCode` 只用于解析，不进入公开快照。自动续费直接取 `autoRenewFlag`；官方 CLI 另调 Flat API `BssOpenApi/QueryAvailableInstances` 复核，本仓库不复核。

@@ -181,6 +181,84 @@ describe("Antigravity protocol", () => {
     }
   });
 
+  it("reads Google One AI balances only from the current subscription", async () => {
+    const g1 = (creditAmount: unknown) => ({
+      creditType: "GOOGLE_ONE_AI",
+      creditAmount,
+      minimumCreditAmountForUsage: "50",
+    });
+    const other = { creditType: "OTHER", creditAmount: "200" };
+    const cases: [unknown, number[] | null][] = [
+      [
+        [g1("100"), other, g1(50)],
+        [100, 50],
+      ],
+      [[g1("0")], [0]],
+      [[other], null],
+      [[], null],
+      [undefined, null],
+      [[g1(10), g1("bad")], null],
+      [[g1(Number.MAX_SAFE_INTEGER), g1("1")], null],
+    ];
+    for (const [availableCredits, expected] of cases) {
+      const requests: string[] = [];
+      const adapter = new AntigravityAdapter(
+        httpServices(
+          async input => {
+            const url = String(input);
+            requests.push(url.split(":").at(-1)!);
+            if (url.includes("loadCodeAssist"))
+              return json({ paidTier: { id: "g1-pro-tier", availableCredits } });
+            if (url.includes("retrieveUserQuotaSummary"))
+              return json({
+                groups: [
+                  {
+                    displayName: "Gemini Models",
+                    buckets: [{ displayName: "Weekly Quota", remainingFraction: 0.5 }],
+                  },
+                ],
+              });
+            return json({});
+          },
+          { now: () => now },
+        ),
+      );
+      const account: Account = {
+        id: "agy-tier",
+        provider: "antigravity",
+        offeringId: "antigravity",
+        authMethod: "browser-oauth",
+        stableIdentity: "project-1:user",
+        displayName: "user@example.test",
+        maskedIdentifier: "us***@example.test",
+        enabled: true,
+        credentialState: "available",
+        publicMetadata: { projectId: "project-1", tier: "free-tier" },
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+      };
+      const snapshot = await adapter.fetchUsage(account, {
+        version: 1,
+        accountId: account.id,
+        provider: "antigravity",
+        authMethod: "browser-oauth",
+        expiresAt: null,
+        secrets: { accessToken: "access", refreshToken: "refresh" },
+      });
+      expect(snapshot.extraCredits?.entries.map(entry => entry.balance) ?? null).toEqual(
+        expected?.map(remaining => ({ kind: "credits", remaining, total: null })) ?? null,
+      );
+      expect(snapshot.resetCredits).toBeNull();
+      expect(snapshot.groups[0]?.quotas[0]?.remainingPercentage).toBe(50);
+      expect(requests.sort()).toEqual([
+        "fetchAvailableModels",
+        "loadCodeAssist",
+        "retrieveUserQuota",
+        "retrieveUserQuotaSummary",
+      ]);
+    }
+  });
+
   it("uses a 15-minute refresh lead and normalizes live groups", async () => {
     const adapter = new AntigravityAdapter(
       httpServices(

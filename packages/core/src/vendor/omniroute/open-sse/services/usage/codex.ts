@@ -10,7 +10,7 @@
 
 import { buildCodexUsageQuotas } from "../codexUsageQuotas.ts";
 import { getCodexBackendIdentityHeaders } from "../../config/codexClient.ts";
-import { getFieldValue } from "./scalars.ts";
+import { getFieldValue, toRecord } from "./scalars.ts";
 
 // Codex (OpenAI) API config
 const CODEX_CONFIG = {
@@ -70,6 +70,8 @@ export async function getCodexUsage(
       plan: String(getFieldValue(data, "plan_type", "planType") || "unknown"),
       limitReached: Boolean(getFieldValue(rateLimit, "limit_reached", "limitReached")),
       quotas,
+      // [astra] OmniRoute 907ca1c61a, parseCodexPaidCredits. Keep separate from reset counts.
+      paidCredits: parsePaidCredits(toRecord(data).credits),
       // Banked reset credits (display-only, eligibility-gated — issue #5199).
       // Absent for most accounts; never throws when the upstream omits it.
       ...(bankedResetCredits !== undefined ? { bankedResetCredits } : {}),
@@ -78,4 +80,21 @@ export async function getCodexUsage(
   } catch (error) {
     return { message: `Failed to fetch Codex usage: ${(error as Error).message}` };
   }
+}
+
+export type CodexPaidCredits = NonNullable<ReturnType<typeof parsePaidCredits>>;
+
+function parsePaidCredits(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const fields = value as Record<string, unknown>;
+  const hasCredits = fields.has_credits ?? fields.hasCredits;
+  const raw = fields.balance;
+  const amount = typeof raw === "string" && /^\d+(?:\.\d+)?$/u.test(raw.trim())
+    ? Number(raw) : raw;
+  return {
+    balance: typeof amount === "number" && Number.isFinite(amount) && amount >= 0 ? amount : null,
+    hasCredits: typeof hasCredits === "boolean" ? hasCredits : null,
+    unlimited: fields.unlimited === true,
+    limitReached: (fields.overage_limit_reached ?? fields.overageLimitReached) === true,
+  };
 }

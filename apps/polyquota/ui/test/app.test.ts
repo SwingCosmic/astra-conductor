@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App.vue";
+import { createDemoSnapshot } from "../src/fixtures/demo-snapshot";
 import { AuthDialog as AuthModal, providerServiceKey } from "@astra-conductor/shared-ui";
 import QuotaCard from "../src/components/QuotaCard.vue";
 import type {
@@ -80,7 +81,7 @@ const providerCatalogFixture: PublicProviderDescriptor[] = [
         id: "bigmodel-coding-plan",
         provider: "zai",
         displayName: "BigModel Coding Plan",
-        description: "智谱国内 Coding Plan，查看 5 小时、周配额和重置卡。",
+        description: "智谱国内 Coding Plan，查看 5 小时、周配额和重置额度。",
         iconKey: "bigmodel",
         authMethods: [
           {
@@ -97,7 +98,7 @@ const providerCatalogFixture: PublicProviderDescriptor[] = [
         id: "zai-coding-plan",
         provider: "zai",
         displayName: "Z.ai Coding Plan",
-        description: "智谱国际版 Coding Plan，查看 5 小时、周配额和重置卡。",
+        description: "智谱国际版 Coding Plan，查看 5 小时、周配额和重置额度。",
         iconKey: "zai",
         authMethods: [
           {
@@ -310,6 +311,7 @@ describe("desktop account UI", () => {
           quotas: [],
         })),
         extras: [],
+        extraCredits: null,
         resetCredits: null,
         fetchedAt: "2026-11-28T00:00:00Z",
       };
@@ -394,6 +396,7 @@ describe("desktop account UI", () => {
         overallRemainingPercentage: null,
         groups: [],
         extras: [],
+        extraCredits: null,
         resetCredits: null,
         fetchedAt: "2026-09-27T00:00:00.000Z",
       }) satisfies PublicUsage;
@@ -560,15 +563,10 @@ describe("desktop account UI", () => {
     expect(resetCreditTypeLabel("weekly")).toBe("每周周期");
     expect(resetCreditTypeLabel("banked")).toBe("结转额度");
     expect(resetCreditTypeLabel("future-kind")).toBe("future kind");
-    // extras 键固定文案：重置相关统一叫"重置额度"（grok 的计数展示与一等
-    // resetCredentials 结构一致），未知键回退连字符转空格。
-    expect(extraLabel({ key: "reset-credits", value: "3" })).toBe("重置额度");
-    expect(extraLabel({ key: "extra-credits", value: "$1.00" })).toBe("额外额度");
     expect(extraLabel({ key: "auto-top-up", value: "已停用" })).toBe("自动充值");
     expect(extraLabel({ key: "future-extra", value: "x" })).toBe("future extra");
     expect(extraLabel({ key: "month-code-share", value: "4.3%" })).toBe("本月 Code 占用");
     // 阿里 Token Plan 订阅：状态、到期与自动续费。
-    expect(extraLabel({ key: "addon-credits", value: "暂无" })).toBe("加油包额度");
     expect(extraLabel({ key: "subscription-end", value: "x" })).toBe("订阅到期");
     expect(extraLabel({ key: "auto-renew", value: "已开启" })).toBe("自动续费");
     // 旧版套餐判定：消费 planLegacy，只对已识别档位生效。
@@ -582,6 +580,7 @@ describe("desktop account UI", () => {
         overallRemainingPercentage: null,
         groups: [],
         extras: [],
+        extraCredits: null,
         resetCredits: null,
         fetchedAt: "2026-09-27T00:00:00.000Z",
       }) satisfies PublicUsage;
@@ -638,6 +637,7 @@ describe("desktop account UI", () => {
           overallRemainingPercentage: 80,
           groups: [],
           extras: [],
+          extraCredits: null,
           resetCredits: null,
           fetchedAt: "2026-09-24T00:00:00.000Z",
         },
@@ -685,6 +685,7 @@ describe("desktop account UI", () => {
             },
           ],
           extras: [],
+          extraCredits: null,
           resetCredits: null,
           fetchedAt: "2026-12-17T00:00:00.000Z",
         },
@@ -708,6 +709,7 @@ describe("desktop account UI", () => {
           overallRemainingPercentage: null,
           groups: [{ key: "default", displayName: null, quotas: [] }],
           extras: [],
+          extraCredits: null,
           resetCredits: null,
           fetchedAt: "2026-12-17T00:00:00.000Z",
         },
@@ -748,6 +750,7 @@ describe("desktop account UI", () => {
           overallRemainingPercentage: 99,
           groups: [],
           extras: [],
+          extraCredits: null,
           resetCredits: null,
           fetchedAt: "2026-12-16T00:00:00.000Z",
         },
@@ -784,6 +787,7 @@ describe("desktop account UI", () => {
           overallRemainingPercentage: 80,
           groups: [],
           extras: [],
+          extraCredits: null,
           resetCredits: null,
           fetchedAt: "2026-09-24T00:00:00.000Z",
         },
@@ -826,6 +830,7 @@ describe("desktop account UI", () => {
           overallRemainingPercentage: 45,
           groups: [],
           extras: [],
+          extraCredits: null,
           resetCredits: null,
           fetchedAt: "2026-09-24T00:00:00.000Z",
         },
@@ -868,13 +873,14 @@ describe("desktop account UI", () => {
           overallRemainingPercentage: null,
           groups: [{ key: "default", displayName: null, quotas: [] }],
           extras: [{ key: "extra-usage", value: "不可用" }],
+          extraCredits: null,
           resetCredits: null,
           fetchedAt: "2026-12-02T14:00:00.000Z",
         },
       },
     });
     expect(wrapper.get(".plan-tag").text()).toBe("Free");
-    expect(wrapper.get(".empty-quota").text()).toBe("当前订阅暂无额度信息");
+    expect(wrapper.get(".empty-quota").text()).toBe("当前订阅暂无套餐配额");
     expect(wrapper.find(".quota-window").exists()).toBe(false);
     expect(wrapper.find(".empty-usage").exists()).toBe(false);
     expect(wrapper.text()).toContain("不可用");
@@ -933,7 +939,19 @@ describe("desktop account UI", () => {
       planLabel: "Pro",
       overallRemainingPercentage: null,
       groups: [],
-      extras: [{ key: "addon-credits", value: "剩余 500 / 20,000 Credits" }],
+      extras: [],
+      extraCredits: {
+        kind: "itemized",
+        labelKey: "addon-pack",
+        entries: [
+          {
+            key: "one",
+            displayName: null,
+            expiresAt: null,
+            balance: { kind: "credits", remaining: 500, total: 20000 },
+          },
+        ],
+      } as const,
       resetCredits: null,
       fetchedAt: "2026-12-22T00:00:00.000Z",
     };
@@ -948,8 +966,106 @@ describe("desktop account UI", () => {
         usage,
       },
     });
-    expect(wrapper.get(".extra-button").text()).toContain("加油包额度");
+    expect(wrapper.get(".extra-button").text()).toContain("加油包");
     expect(wrapper.get(".extra-value").text()).toBe("剩余 500 / 20,000 Credits");
+    wrapper.unmount();
+  });
+
+  it("groups credit rows separately, keeps a read-only dialog live and closes it on removal", async () => {
+    const usage: PublicUsage = {
+      accountId: account.id,
+      plan: "",
+      planKey: null,
+      planLabel: null,
+      overallRemainingPercentage: null,
+      groups: [],
+      extras: [{ key: "auto-top-up", value: "已停用" }],
+      fetchedAt: "2026-12-22T00:00:00.000Z",
+      resetCredits: {
+        kind: "inventory",
+        labelKey: "reset-opportunity",
+        canRedeem: false,
+        items: [{ expiresAt: null }, { expiresAt: "2099-01-02T00:00:00.000Z" }],
+      },
+      extraCredits: {
+        labelKey: "addon-pack",
+        kind: "itemized",
+        entries: [
+          {
+            key: "a",
+            displayName: "赠送包",
+            expiresAt: null,
+            balance: { kind: "credits", remaining: 8000, total: 20000 },
+          },
+          {
+            key: "b",
+            displayName: "赠送包",
+            expiresAt: "2099-01-01T00:00:00.000Z",
+            balance: { kind: "credits", remaining: 250, total: 20000 },
+          },
+        ],
+      },
+    };
+    const wrapper = mount(QuotaCard, { props: { usage, account, busy: false } });
+    const rows = wrapper.findAll(".extra-list--credits button");
+    expect(rows).toHaveLength(2);
+    expect(wrapper.get(".extra-list--information").text()).toContain("自动充值");
+    expect(rows[1]!.text()).toContain("2 个 · 剩余 8,250 / 40,000 Credits");
+    await rows[0]!.trigger("click");
+    expect(wrapper.findAll("dialog li")).toHaveLength(2);
+    expect(wrapper.find(".credit-redeem-action").exists()).toBe(false);
+    await wrapper.get("dialog .icon-button").trigger("click");
+    await rows[1]!.trigger("click");
+    const packs = wrapper.findAll("dialog li");
+    expect(packs).toHaveLength(2);
+    expect(packs[0]!.text()).toContain("赠送包 1");
+    expect(packs[0]!.text()).toContain("250 / 20,000 Credits");
+    expect(packs[1]!.text()).toContain("8,000 / 20,000 Credits");
+    expect(wrapper.find(".credit-redeem-action").exists()).toBe(false);
+    await wrapper.setProps({
+      usage: {
+        ...usage,
+        extraCredits: { kind: "itemized", labelKey: "addon-pack", entries: [] },
+      },
+    });
+    expect(wrapper.get("dialog").text()).toContain("暂无生效的加油包");
+    await wrapper.setProps({ usage: { ...usage, extraCredits: null } });
+    expect(wrapper.find("dialog").exists()).toBe(false);
+    expect(wrapper.emitted("redeem")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("confirms the selected Grok opportunity while the wallet stays read-only", async () => {
+    const snapshot = createDemoSnapshot();
+    const account = snapshot.accounts.find(a => a.id === "demo-grok-legacy")!;
+    const wrapper = mount(QuotaCard, {
+      props: {
+        account,
+        busy: false,
+        providers: snapshot.providers,
+        usage: snapshot.usageByAccountId[account.id]!,
+      },
+    });
+    const rows = wrapper.findAll(".extra-list--credits button");
+    await rows[1]!.trigger("click");
+    expect(wrapper.find(".credit-redeem-action").exists()).toBe(false);
+    await wrapper.get("dialog .icon-button").trigger("click");
+    await rows[0]!.trigger("click");
+    const items = wrapper.findAll("dialog li");
+    expect(items[0]!.text()).toContain("有效期至");
+    expect(items[1]!.text()).toContain("第 2 次重置");
+    const confirm = vi
+      .spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    await items[0]!.get("button").trigger("click");
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("有效期至"));
+    expect(wrapper.emitted("redeem")).toBeUndefined();
+    await items[1]!.get("button").trigger("click");
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("第 2 次重置"));
+    expect(wrapper.emitted("redeem")).toEqual([
+      [{ kind: "item", itemId: "demo-grok-second" }],
+    ]);
     wrapper.unmount();
   });
 
@@ -972,7 +1088,10 @@ describe("desktop account UI", () => {
           overallRemainingPercentage: 75,
           groups: [],
           extras: [],
+          extraCredits: null,
           resetCredits: {
+            labelKey: "reset-card",
+            canRedeem: true,
             kind: "itemized",
             items: [
               {
@@ -988,7 +1107,7 @@ describe("desktop account UI", () => {
       },
     });
     expect(wrapper.text()).toContain("BigModel Coding Plan");
-    expect(wrapper.text()).toContain("重置额度 2");
+    expect(wrapper.text()).toContain("重置额度 2 次");
     await wrapper.get(".extra-button").trigger("click");
     expect(wrapper.text()).toContain("5 小时周期");
     expect(wrapper.text()).toContain("每周周期");
@@ -996,6 +1115,11 @@ describe("desktop account UI", () => {
     expect(wrapper.findAll(".credit-items li")).toHaveLength(2);
     expect(wrapper.findAll(".credit-redeem-action")).toHaveLength(2);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await wrapper.setProps({ busy: true });
+    expect(wrapper.get(".credit-redeem-action").attributes()).toHaveProperty("disabled");
+    await wrapper.setProps({ busy: false, account: { ...glmAccount, enabled: false } });
+    expect(wrapper.get(".credit-redeem-action").attributes()).toHaveProperty("disabled");
+    await wrapper.setProps({ account: glmAccount });
     await wrapper.get(".credit-redeem-action").trigger("click");
     expect(wrapper.emitted("redeem")).toBeUndefined();
     confirm.mockReturnValue(true);
@@ -1021,7 +1145,10 @@ describe("desktop account UI", () => {
           overallRemainingPercentage: 80,
           groups: [],
           extras: [],
+          extraCredits: null,
           resetCredits: {
+            labelKey: "reset-opportunity",
+            canRedeem: true,
             kind: "aggregate",
             totals: [
               { type: "banked", total: 2 },
@@ -1032,7 +1159,7 @@ describe("desktop account UI", () => {
         },
       },
     });
-    expect(wrapper.text()).toContain("重置额度 3");
+    expect(wrapper.text()).toContain("重置次数 3 次");
     await wrapper.get(".extra-button").trigger("click");
     const rows = wrapper.findAll(".credit-items li");
     expect(rows).toHaveLength(2);
@@ -1047,59 +1174,71 @@ describe("desktop account UI", () => {
     ]);
   });
 
-  it("shows a persistent success notice after using a reset credit", async () => {
-    const glmAccount: PublicAccount = {
-      ...account,
-      provider: "zai",
-      offeringId: "bigmodel-coding-plan",
-      authMethod: "api-key",
-    };
-    const usage: PublicUsage = {
-      accountId: glmAccount.id,
-      plan: "Pro",
-      planKey: "pro",
-      planLabel: "Pro",
-      overallRemainingPercentage: 75,
-      groups: [],
-      extras: [],
-      resetCredits: {
-        kind: "itemized",
-        items: [{ id: "record-1", type: "five-hour", expiresAt: null }],
-      },
-      fetchedAt: "2026-09-27T00:00:00.000Z",
-    };
-    const redeemResetCredit = vi.fn().mockResolvedValue({
-      ok: true,
-      value: {
-        status: "redeemed",
+  it.each(["updated", "failed", "snapshot-error"])(
+    "reports a successful redemption even when refresh status is %s",
+    async status => {
+      const glmAccount: PublicAccount = {
+        ...account,
+        provider: "zai",
+        offeringId: "bigmodel-coding-plan",
+        authMethod: "api-key",
+      };
+      const usage: PublicUsage = {
         accountId: glmAccount.id,
-        refreshStatus: "updated",
-        remainingResetCredits: 0,
-      },
-    });
-    const service = serviceWithSnapshot(
-      snapshot([glmAccount], { [glmAccount.id]: usage }),
-      {
-        redeemResetCredit,
-      },
-    );
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    const wrapper = mountApp(service);
-    await flushPromises();
-
-    await wrapper.get(".extra-button").trigger("click");
-    await wrapper.get(".credit-redeem-action").trigger("click");
-    await vi.waitFor(() =>
-      expect(redeemResetCredit).toHaveBeenCalledWith(glmAccount.id, {
-        kind: "item",
-        itemId: "record-1",
-      }),
-    );
-    await vi.waitFor(() =>
-      expect(wrapper.get(".global-message").text()).toBe("重置额度使用成功，剩余 0 次"),
-    );
-    expect(wrapper.get(".global-message").classes()).toContain("message-success");
-  });
+        plan: "Pro",
+        planKey: "pro",
+        planLabel: "Pro",
+        overallRemainingPercentage: 75,
+        groups: [],
+        extras: [],
+        extraCredits: null,
+        resetCredits: {
+          labelKey: "reset-card",
+          canRedeem: true,
+          kind: "itemized",
+          items: [{ id: "record-1", type: "five-hour", expiresAt: null }],
+        },
+        fetchedAt: "2026-09-27T00:00:00.000Z",
+      };
+      const redeemResetCredit = vi.fn().mockResolvedValue({
+        ok: true,
+        value: {
+          status: "redeemed",
+          accountId: glmAccount.id,
+          refreshStatus: status === "failed" ? "failed" : "updated",
+          remainingResetCredits: 0,
+        },
+      });
+      const service = serviceWithSnapshot(
+        snapshot([glmAccount], { [glmAccount.id]: usage }),
+        {
+          redeemResetCredit,
+        },
+      );
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      const wrapper = mountApp(service);
+      await flushPromises();
+      if (status === "snapshot-error")
+        vi.spyOn(service, "getSnapshot").mockRejectedValueOnce(
+          new Error("snapshot failed"),
+        );
+      await wrapper.get(".extra-button").trigger("click");
+      await wrapper.get(".credit-redeem-action").trigger("click");
+      await vi.waitFor(() =>
+        expect(redeemResetCredit).toHaveBeenCalledWith(glmAccount.id, {
+          kind: "item",
+          itemId: "record-1",
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(wrapper.get(".global-message").text()).toBe(
+          "重置额度使用成功，剩余 0 次" +
+            (status === "updated" ? "" : "，最新用量暂未刷新"),
+        ),
+      );
+      expect(wrapper.get(".global-message").classes()).toContain("message-success");
+    },
+  );
 
   it("renders provider-independent quota groups", async () => {
     const wrapper = mount(QuotaCard, {
@@ -1133,6 +1272,7 @@ describe("desktop account UI", () => {
             },
           ],
           extras: [],
+          extraCredits: null,
           resetCredits: null,
           fetchedAt: "2026-09-24T00:00:00.000Z",
         },
@@ -1184,6 +1324,7 @@ describe("desktop account UI", () => {
       overallRemainingPercentage: overall,
       groups: [],
       extras: [],
+      extraCredits: null,
       resetCredits: null,
       fetchedAt: "2026-11-28T00:00:00Z",
     });
@@ -1444,6 +1585,7 @@ describe("desktop account UI", () => {
           overallRemainingPercentage: 100,
           groups: [],
           extras: [],
+          extraCredits: null,
           resetCredits: null,
           fetchedAt: "2026-09-27T00:00:00.000Z",
         },
@@ -1542,6 +1684,7 @@ describe("desktop account UI", () => {
             overallRemainingPercentage: 100,
             groups: [],
             extras: [],
+            extraCredits: null,
             resetCredits: null,
             fetchedAt: "2026-09-27T00:00:00.000Z",
           },

@@ -243,7 +243,7 @@ function account(overrides: Partial<Account> = {}): Account {
     offeringId,
     authMethod: "device-code",
     stableIdentity: "aliyun-token-plan:1234567890",
-    displayName: "百炼 / 千问 Token Plan 订阅",
+    displayName: "百炼 / 千问 Token Plan",
     maskedIdentifier: "12***90",
     enabled: true,
     credentialState: "available",
@@ -958,7 +958,7 @@ describe("Alibaba Token Plan adapter", () => {
       offeringId,
       authMethod: "device-code",
       stableIdentity: "aliyun-token-plan:1234567890",
-      displayName: "百炼 / 千问 Token Plan 订阅",
+      displayName: "百炼 / 千问 Token Plan",
       maskedIdentifier: "12***90",
     });
     expect(saved.publicMetadata).toEqual({ deviceId });
@@ -1136,10 +1136,10 @@ describe("Alibaba Token Plan adapter", () => {
         },
       ],
       extras: [
-        { key: "addon-credits", value: "暂无" },
         { key: "subscription-end", value: expect.stringMatching(/（剩余 45 天）$/) },
         { key: "auto-renew", value: "已开启" },
       ],
+      extraCredits: { kind: "itemized", labelKey: "addon-pack", entries: [] },
       resetCredits: null,
       fetchedAt: now.toISOString(),
     });
@@ -1184,7 +1184,7 @@ describe("Alibaba Token Plan adapter", () => {
     expect(serialized).not.toContain("inst-1");
   });
 
-  it("summarizes active add-ons separately from the plan and promotional credits", async () => {
+  it("keeps individual active add-ons separately from the plan and promotional credits", async () => {
     const owner = account();
     const { adapter } = build(
       management(
@@ -1211,9 +1211,16 @@ describe("Alibaba Token Plan adapter", () => {
       owner,
       envelope(owner, { accessToken: "t" }),
     );
-    expect(snapshot.extras).toContainEqual({
-      key: "addon-credits",
-      value: "剩余 1,200.125 / 40,000 Credits",
+    expect(snapshot.extraCredits).toMatchObject({
+      kind: "itemized",
+      labelKey: "addon-pack",
+      entries: [
+        {
+          key: "pack-1",
+          balance: { kind: "credits", remaining: 1200.125, total: 20000 },
+        },
+        { key: "pack-2", balance: { kind: "credits", remaining: 0, total: 20000 } },
+      ],
     });
     expect(snapshot.overallRemainingPercentage).toBe(62.5);
     expect(snapshot.groups[0]?.quotas).toHaveLength(1);
@@ -1334,6 +1341,7 @@ describe("Alibaba Token Plan adapter", () => {
       envelope(owner, { accessToken: "t" }),
     );
     expect(notSubscribed).toMatchObject({
+      extraCredits: null,
       plan: "",
       overallRemainingPercentage: null,
       groups: [{ key: "default", displayName: null, quotas: [] }],
@@ -1362,7 +1370,6 @@ describe("Alibaba Token Plan adapter", () => {
       overallRemainingPercentage: null,
       groups: [{ key: "default", displayName: null, quotas: [] }],
       extras: [
-        { key: "addon-credits", value: "暂无" },
         { key: "subscription-end", value: expect.any(String) },
         { key: "auto-renew", value: "已开启" },
       ],

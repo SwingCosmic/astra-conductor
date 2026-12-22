@@ -358,5 +358,25 @@ export async function getAntigravityUsage(
       message: "Antigravity quota summary is unavailable",
     } as const;
   }
-  return { plan, paidTierId, groups } as const;
+  return { plan, paidTierId, groups, aiCredits: googleOneCredits(subscription) } as const;
+}
+
+// [astra] Read Google One AI balances from the existing loadCodeAssist response.
+// Never generate content to probe credits. A partial sum would understate the balance.
+function googleOneCredits(subscription: unknown): number[] | null {
+  const entries = record(record(subscription).paidTier).availableCredits;
+  if (!Array.isArray(entries)) return null;
+  const amounts: number[] = [];
+  let sum = 0;
+  for (const entry of entries) {
+    const { creditType, creditAmount } = record(entry);
+    if (creditType !== "GOOGLE_ONE_AI") continue;
+    const amount = typeof creditAmount === "string" && /^\d+$/u.test(creditAmount.trim())
+      ? Number(creditAmount) : creditAmount;
+    if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 0) return null;
+    sum += amount;
+    if (!Number.isSafeInteger(sum)) return null;
+    amounts.push(amount);
+  }
+  return amounts.length ? amounts : null;
 }

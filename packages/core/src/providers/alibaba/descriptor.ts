@@ -78,7 +78,8 @@ export const alibabaDescriptor: ProviderDescriptor = {
       id: "aliyun-token-plan",
       provider: "alibaba",
       displayName: "百炼 / 千问 Token Plan",
-      description: "使用 Token Plan（个人版 / 团队版）API Key，可选千问或百炼官方地址。",
+      description:
+        "使用 Token Plan（个人版 / 团队版）API Key，可选千问或百炼官方地址；获取用量信息需要额外接入。",
       websiteUrl: "https://help.aliyun.com/zh/model-studio/token-plan-overview",
       iconKey: "qwen",
       supportsSubscriptionUsage: false,
@@ -105,7 +106,7 @@ export const alibabaDescriptor: ProviderDescriptor = {
       provider: "alibaba",
       displayName: ALIYUN_TOKEN_PLAN_SUBSCRIPTION_DISPLAY_NAME,
       description:
-        "登录千问AI平台账号，查看 Token Plan 个人版的到期时间、套餐与加油包额度。",
+        "登录千问AI平台账号，查看 Token Plan 个人版的到期时间、套餐与加油包额度；无法接入模型。",
       websiteUrl: ALIYUN_TOKEN_PLAN_PERSONAL_OVERVIEW_URL,
       iconKey: "qwen",
       authMethods: [

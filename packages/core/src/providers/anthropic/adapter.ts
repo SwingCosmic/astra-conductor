@@ -220,6 +220,7 @@ export class ClaudeAdapter implements UsageProviderAdapter {
           : []),
       ],
       extras: [],
+      extraCredits: null,
       resetCredits: null,
       fetchedAt: this.clock.now().toISOString(),
     };

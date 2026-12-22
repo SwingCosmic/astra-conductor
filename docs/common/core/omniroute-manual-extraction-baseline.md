@@ -66,7 +66,7 @@ git -c core.safecrlf=false diff --no-index --ignore-space-at-eol --no-ext-diff -
 | `open-sse/config/codexClient.ts`                    | 别名改写     | 后端用量身份头、版本和 User-Agent                     |
 | `open-sse/services/tokenRefresh/shared.ts`          | 类型补充     | 表单构造、刷新错误读取和不可恢复错误识别              |
 | `open-sse/services/refreshSerializer.ts`            | 整文件复制   | 全部厂商的刷新串行组、间隔控制和旋转判断              |
-| `open-sse/services/usage/codex.ts`                  | 传输注入     | Codex 用量请求、工作区绑定和配额归一化                |
+| `open-sse/services/usage/codex.ts`                  | 传输注入、余额提取 | Codex 用量请求、工作区绑定、配额归一化和付费额度                |
 | `src/lib/oauth/constants/oauth.ts`                  | 整文件复制   | 全部厂商 OAuth 配置与 `PROVIDERS` 汇总表             |
 | `src/lib/oauth/utils/codexAuthImport.ts`            | 声明裁剪     | `parseAndValidateCodexAuth`、JWT 解析与返回类型       |
 | `src/lib/oauth/utils/codexAuthFile.ts`              | 声明裁剪     | `CodexAuthFileError`                                  |
@@ -96,9 +96,11 @@ GLM 的 vendor 产物只保留 Coding Plan 的用量读取链路（按量 API �
 | `open-sse/services/usage/grokCli.ts`          | 宿主解耦、传输注入 | 套餐、账户级与产品级配额、额外积分和自动充值状态         |
 | `open-sse/services/grokCliQuotaFrame.ts`      | 整文件复制         | gRPC-web 帧头探测与 Protobuf 解码基础                    |
 | `open-sse/services/grokResetCreditsFrame.ts`  | 整文件复制         | 重置卡 Protobuf 帧解码、编码与 RPC 拆帧                  |
-| `open-sse/services/grokResetCredits.ts`       | 声明裁剪、传输注入 | 重置卡查询（兑换协议属拒绝范围，由项目边界接入）         |
+| `open-sse/services/grokResetCredits.ts`       | 声明裁剪、传输注入 | 重置卡查询，HTTP 或 gRPC 状态失败时不返回可用条目。兑换由 xAI 适配器独立实现         |
 
-Grok Build 同时保留设备码、浏览器 OAuth PKCE 和完整 CLI 导入。刷新请求继续携带 CLI 响应给出的 `userId`、`email` 与 `principalType`；CLI 导入不接受只有短期 access token、缺少 refresh token 的记录。`grokResetCreditsFrame.ts` 恢复上游结构并重新依赖整文件复制的 `grokCliQuotaFrame.ts`，不再内联解码实现；解码结果回到上游判别联合形态，适配器按 `ok` 分支读取 `snapshot.count`。当前 vendor 样板保留重置卡查询，使用能力后续在项目边界内接入。
+Grok Build 同时保留设备码、浏览器 OAuth PKCE 和完整 CLI 导入。刷新请求继续携带 CLI 响应给出的 `userId`、`email` 与 `principalType`；CLI 导入不接受只有短期 access token、缺少 refresh token 的记录。`grokResetCreditsFrame.ts` 恢复上游结构并重新依赖整文件复制的 `grokCliQuotaFrame.ts`，不再内联解码实现；解码结果回到上游判别联合形态，适配器按 `ok` 分支读取逐项有效期，在服务端生成账号绑定的选择标识。查询同时校验响应头和帧尾的 gRPC 状态。
+
+[项目兑换实现](../../../packages/core/src/providers/xai/reset-card-redemption.ts)独立对照 OmniRoute `ea96ddeb6da8ec12e59f4b16c6666ae207f5c192` 的 [consumeGrokResetCredit 与状态映射](https://github.com/diegosouzapw/OmniRoute/blob/ea96ddeb6da8ec12e59f4b16c6666ae207f5c192/open-sse/services/grokResetCredits.ts#L103-L213) 和[兑换后刷新](https://github.com/diegosouzapw/OmniRoute/blob/ea96ddeb6da8ec12e59f4b16c6666ae207f5c192/src/lib/usage/grokResetCredits.ts#L110-L139)。使用 Grok OAuth Bearer 向 `https://grok.com/prod_mc_billing.ConsumerUiSvc/` 依次 POST `GetRemainingResets` 与 `RedeemReset`。复用现有 gRPC-Web 编解码，选择匹配后才把令牌标识写入 Protobuf 字段 10。gRPC 状态 0 为成功，9 表示已使用或无可用机会，3 且消息含 `token_id` 表示所选项无效。响应消息不透传。接口无幂等键，禁止自动重放，不沿用上游的默认选卡行为。
 
 ### 3.5 Antigravity
 
@@ -240,7 +242,13 @@ Kimi 的 vendor 产物只保留订阅用量读取与设备码授权两条协议�
 
 #### `open-sse/services/usage/codex.ts`
 
-为 `getCodexUsage` 增加 `fetchImpl: typeof fetch = fetch` 参数，并把内部请求改为调用该参数。默认行为仍使用全局 `fetch`，测试和阶段 3 适配器可以注入传输；请求 URL、工作区头、身份头和响应归一化保持不变。
+为 `getCodexUsage` 增加 `fetchImpl: typeof fetch = fetch` 参数，并把内部请求改为调用该参数。默认行为仍使用全局 `fetch`，测试和阶段 3 适配器可以注入传输；请求 URL、工作区头、身份头和窗口归一化保持不变。
+
+`parsePaidCredits` 独立解析顶层 `credits`。字段参考 [OmniRoute 907ca1c61a 的 parseCodexPaidCredits](https://github.com/diegosouzapw/OmniRoute/blob/907ca1c61a18163ebf0949ebf48b821f4bbbdbec/src/lib/providers/codexPaidCredits.ts) 和 [OpenAI 客户端 map_credits](https://github.com/openai/codex/blob/157d33b49848f1155997c27723e67b6671f7bbb8/codex-rs/backend-client/src/client.rs#L911-L919)。缺失的可用标记与明确的 false 分开，未知余额保留空值。不引入上游的付费开关、预检或路由依赖。
+
+#### `open-sse/services/usage/antigravity.ts` 的积分读取
+
+`googleOneCredits` 从现有 `loadCodeAssist` 响应提取 `paidTier.availableCredits`。独立解析依据 [CLIProxyAPI 的 Antigravity 余额读取](https://github.com/router-for-me/CLIProxyAPI/blob/fb3ba1e15de80ffc2465c635ce82f8e4fe70fe0d/internal/runtime/executor/antigravity_executor_credits.go#L2638-L2664) 和 [Gemini CLI 的 getG1CreditBalance](https://github.com/google-gemini/gemini-cli/blob/153967b395520a79fb9c1839eaa47c0fb73764c0/packages/core/src/billing/billing.ts#L115-L136)。保留每条 Google One AI 余额，非法金额或合计越界时整组留空。舍弃 OmniRoute 的生成请求余额探测、推理重试和余额缓存。
 
 #### GLM 用量与重置卡
 
@@ -248,7 +256,7 @@ Kimi 的 vendor 产物只保留订阅用量读取与设备码授权两条协议�
 
 #### Grok Build 与 Antigravity
 
-两家新增协议函数都增加可选 `fetchImpl`，由 Core 适配器注入桌面 HTTP 宿主。Grok Build 删除连接数据库、Cookie 会话和执行器调用，保留 OAuth、完整 CLI 凭据、主体化刷新、用量与重置卡查询；使用协议后续由项目边界接入。Antigravity 删除数据库读写、连接选择、代理上下文和在线版本探测，保留 Google OAuth、身份请求头、项目发现、套餐与用量请求，并复用服务无关的额度动作契约承接后续能力。
+两家新增协议函数都增加可选 `fetchImpl`，由 Core 适配器注入桌面 HTTP 宿主。Grok Build 删除连接数据库、Cookie 会话和执行器调用，保留 OAuth、完整 CLI 凭据、主体化刷新、用量与重置卡查询；使用协议由 xAI 适配器负责。Antigravity 删除数据库读写、连接选择、代理上下文和在线版本探测，保留 Google OAuth、身份请求头、项目发现、套餐与用量请求，并复用服务无关的额度动作契约承接后续能力。
 
 #### `open-sse/services/tokenRefresh/providers/codex.ts`
 

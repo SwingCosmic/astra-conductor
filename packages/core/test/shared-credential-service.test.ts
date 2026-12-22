@@ -519,6 +519,7 @@ describe("shared credential backend", () => {
           overallRemainingPercentage: null,
           groups: [],
           extras: [],
+          extraCredits: null,
           resetCredits: null,
           fetchedAt: now,
         };
@@ -574,6 +575,7 @@ describe("shared credential backend", () => {
           overallRemainingPercentage: null,
           groups: [],
           extras: [],
+          extraCredits: null,
           resetCredits: null,
           fetchedAt: now,
         };
@@ -689,6 +691,7 @@ describe("shared credential backend", () => {
             overallRemainingPercentage: null,
             groups: [],
             extras: [],
+            extraCredits: null,
             resetCredits: null,
             fetchedAt: now,
           };

@@ -178,10 +178,10 @@ function selectFromListed(
   if (requestedCreditId) {
     const selected = credits.find(credit => credit.id === requestedCreditId);
     if (selected) return selected;
-    throw new AppError("validation", "所选 Codex 重置额度已不可用，请刷新后确认");
+    throw new AppError("validation", "所选 Codex 重置项已不可用，请刷新后确认");
   }
   if (credits[0]) return credits[0];
-  throw new AppError("validation", "没有可用的 Codex 重置额度");
+  throw new AppError("validation", "Codex 重置次数已用完");
 }
 
 export interface ListCodexResetCreditsOptions {
@@ -203,7 +203,7 @@ export async function listAvailableCodexResetCredits(
       signal: AbortSignal.timeout(CODEX_RESET_CREDIT_TIMEOUT_MS),
     },
     fetchImpl,
-    "使用前无法确认 Codex 重置额度列表，请稍后重试",
+    "使用前无法确认 Codex 重置次数，请稍后重试",
   );
   if (!listed.response.ok) throw mapUpstreamFailure(listed.response, listed.payload);
   return parseAvailableResetCredits(listed.payload);
@@ -254,7 +254,7 @@ async function request(
 function outcomeValidationError(payload: unknown): AppError | null {
   const outcome = extractOutcome(payload);
   if (outcome === "nocredit" || outcome === "nocredits") {
-    return new AppError("validation", "没有可用的 Codex 重置额度");
+    return new AppError("validation", "Codex 重置次数已用完");
   }
   if (outcome === "nothingtoreset") {
     return new AppError("validation", "当前没有已耗尽、可重置的 Codex 限额");
@@ -266,12 +266,12 @@ function mapUpstreamFailure(response: Response, payload: unknown): AppError {
   const validation = outcomeValidationError(payload);
   if (validation) return validation;
   if (response.status === 401 || response.status === 403) {
-    return new AppError("authentication", "Codex 重置额度接口拒绝了当前令牌");
+    return new AppError("authentication", "Codex 重置接口拒绝了当前令牌");
   }
   if (response.status === 429) {
-    return new AppError("rate-limit", "Codex 重置额度请求过于频繁，请稍后重试", true);
+    return new AppError("rate-limit", "Codex 重置请求过于频繁，请稍后重试", true);
   }
-  return new AppError("upstream", `Codex 重置额度接口返回 HTTP ${response.status}`, true);
+  return new AppError("upstream", `Codex 重置接口返回 HTTP ${response.status}`, true);
 }
 
 function parseConsumeOutcome(payload: unknown): CodexResetCreditOutcome {

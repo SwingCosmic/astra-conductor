@@ -39,6 +39,7 @@ function snapshot(accountId: string, plan: string): UsageSnapshot {
     overallRemainingPercentage: null,
     groups: [],
     extras: [],
+    extraCredits: null,
     resetCredits: null,
     fetchedAt: "2026-09-24T01:00:00.000Z",
   };

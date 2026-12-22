@@ -39,7 +39,7 @@ function cloneSnapshot(snapshot: PolyQuotaSnapshot): PolyQuotaSnapshot {
  * 综合演示数据（见 fixtures/demo-snapshot.ts），便于在纯浏览器里排查
  * UI 交互。用量卡片的交互全部可用且不报"仅桌面可用"：
  * - 启停账号直接修改演示数据并广播变更；
- * - 使用重置卡模拟兑换成功：移除对应的演示重置额度并把用量回满；
+ * - 使用重置卡模拟兑换成功：移除对应的演示重置机会并把用量回满；
  * - 刷新（单账号 / 全部）不接上游，返回无效果的成功（skipped），数据保持原样。
  * 其余写操作（删除账号、刷新令牌、认证、保存设置）仍报告不可用。
  */
@@ -258,7 +258,7 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
         ok: false,
         error: {
           code: "validation",
-          message: "演示数据中没有匹配的重置额度",
+          message: "演示数据中没有匹配的重置项",
           retryable: false,
         },
       });

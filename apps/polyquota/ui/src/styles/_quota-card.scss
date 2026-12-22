@@ -432,7 +432,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 附加信息：L2 次级内嵌块，逐行展示重置额度与计费信息。 */
+/* 重置与余额共用强调区，普通附加信息独立成组。 */
 .extra-list {
   margin: 6px 0 4px;
   overflow: hidden;
@@ -442,37 +442,65 @@
 }
 
 .extra-button {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  gap: 7px;
   width: 100%;
-  height: 34px;
-  padding: 0 10px;
+  min-height: 34px;
+  padding: 7px 10px;
   border: 0;
   background: transparent;
   color: var(--text-secondary);
   font-size: 12.5px;
+  text-align: left;
+  line-height: 1.5;
   cursor: pointer;
   transition: background-color 0.14s ease;
 
   & + & {
     border-top: 1px solid var(--border-subtle);
   }
-
   &:hover {
     background: var(--surface-hover);
   }
+  &:focus-visible {
+    outline: 2px solid var(--brand-accent);
+    outline-offset: -2px;
+  }
+}
+
+.extra-label {
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .extra-value {
-  color: var(--text-primary);
-  font-weight: 650;
+  margin-left: 4px;
   font-variant-numeric: tabular-nums;
 }
 
 .extra-detail {
-  color: var(--brand-text);
   font-size: 12px;
+  white-space: nowrap;
+}
+
+.extra-list--credits {
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
+  .extra-button {
+    color: var(--brand-text);
+    min-height: 38px;
+  }
+  .extra-button + .extra-button {
+    border-color: var(--brand-border);
+  }
+  .extra-label {
+    color: var(--text-primary);
+  }
+  .extra-value {
+    font-weight: 650;
+  }
 }
 
 .inline-icon-label {

@@ -33,6 +33,8 @@ export function createXAiProvider(services: ServiceResolver): ProviderContributi
     usage: {
       providerId: "xai",
       fetchUsage: (account, envelope) => adapter.fetchUsage(account, envelope),
+      redeemResetCard: (account, envelope, request) =>
+        adapter.redeemResetCard(account, envelope, request),
     },
     modelPolicies: [grokBuildModelPolicy],
   };
