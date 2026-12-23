@@ -203,7 +203,7 @@ describe("model type governance phase 1", () => {
     expect(stored()?.presetSnapshot?.applied.facts).toContain("contextWindow");
     expect(stored()?.presetSnapshot?.applied.facts).not.toContain("maxOutputTokens");
     const pack = structuredClone(
-      readModelPackDirectory(new URL("../../resources/model-presets/", import.meta.url)),
+      readModelPackDirectory(new URL("../../resources/presets/model/", import.meta.url)),
     );
     pack.revision = "fixture-frozen";
     const file = pack.files.find(item => item.path === "families/openai.json")!;
@@ -816,7 +816,7 @@ describe("model type governance phase 1", () => {
     const { connection, snapshot, run } = harness;
     // 导入一份含只做识别的型号的预置包；来源信息沿用同分片的既有条目。
     const pack = structuredClone(
-      readModelPackDirectory(new URL("../../resources/model-presets/", import.meta.url)),
+      readModelPackDirectory(new URL("../../resources/presets/model/", import.meta.url)),
     );
     pack.revision = "fixture-recognition";
     const file = pack.files.find(item => item.path === "families/openai.json")!;

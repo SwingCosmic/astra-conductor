@@ -1,4 +1,4 @@
 # 模型清单，由于变动频繁暂不加入
 
-model-presets/*
-!model-presets/README.md
+presets/model/*
+!presets/model/README.md

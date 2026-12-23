@@ -17,6 +17,7 @@ GraphAgent 是以自由执行图（Execution Graph）为核心的多智能体协
 - [原生协议透明代理设计](./design/native-proxy.md)持续维护产品入口与运行规则。已完成的原生代理重构[专项设计](./native-proxy-refactor/design.md)记录一阶段修改前的调用链与完成后的最终结构，[实施方案](./native-proxy-refactor/implementation-plan.md)维护迁移步骤、验收清单与实施记录。
 - [Web 共享目录记忆](./design/web-shared-vault.md)：独立 Web 入口复用已授权共享凭据库的绑定与解析规则。
 - [模型配置 UI 专题](./ui/model-configuration/README.md) · [UI 交互优化设计](./ui/interaction-refinement/design.md) · [预置模型族图标与展示回退设计](./model-family-icons/design.md)
+- [服务端工具调用](../common/core/provider/model-structure.md#服务端工具调用)按模型配置内置工具、标准名映射及适用协议。[供应商预置](../../apps/graph-agent/resources/presets/provider/README.md)已有首批数据，配置和 Chat 接入见[专项实施方案](./server-tool-calling/implementation-plan.md)。
 - [模型目录适配设计](../common/core/provider/model-catalog-adaptation/design.md)：目录发现解耦、单份聚合目录、模型级统一配置、OpenRouter 接入及匹配填充与预置数据弹框（已交付）· [实施方案](../common/core/provider/model-catalog-adaptation/implementation-plan.md)。
 - [正式 Chat 模式升级与输入区选型设计](./test-chat-selection/design.md)：试聊升级为正式 Chat 模式（含提示词与宿主环境快照）、输入区直接选择账号/模型/端点与思考强度、退役全局测试绑定与 v7 迁移（待实施）· [实施方案](./test-chat-selection/implementation-plan.md)。
 - [运行与配置说明](../../apps/graph-agent/README.md)：Web 与桌面端启动命令、Profile 与环境变量说明。

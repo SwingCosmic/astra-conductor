@@ -784,7 +784,7 @@ export function bundledModelPack(): ValidatedPack {
   if (!cachedBundledPack) {
     cachedBundledPack = validateModelPack(
       readModelPackDirectory(
-        new URL("../../../resources/model-presets/", import.meta.url),
+        new URL("../../../resources/presets/model/", import.meta.url),
       ),
     );
   }

@@ -15,7 +15,8 @@
 | 型号预置 `ModelPreset` | 稳定的 `key`（如 `openai/gpt-4.1-mini`），原厂 `vendor`，`family / series / modelId`，`displayName`、`checkedAt`、`referenceUrl`、`sourceRef`，可选 `inherit`（`presetKey + fields + referenceUrl`）与 `prices` | 随应用打包的可更新数据文件。保存原厂身份和有证据的能力；部署照用原始上游 ID。`inherit.fields` 是同系列允许继承的字段白名单 |
 | 能力条目 `capabilities[]` | 预置内按 `operation` 一条，含 `ioProfiles[]`（`kind / requiredInputs / optionalInputs / outputs`）、`facts`、`parameters`（建议默认值）、`parameterTemplateRef`、`rateCardRefs[]`（`rateCardId + revision + planKey`） | 一个操作拥有自己的输入输出组合、限额、可调整参数及价卡引用。目录行可以折叠成一个型号，筛选与调用会定位到具体操作 |
 | 路由部署 | 供应商、接入点、账号、明细协议（`protocol`）、`upstreamModelId` 与 `bindingRevision` 选择；按 `operation` 记录实际开放的 `ioProfile` 与报价 | 账号发现提供观测值，宿主核对执行能力及授权。手工部署即使没有精确预置也能管理。绑定保留原始 ID；匹配预置不会改写请求目标 |
-| 工具绑定（后续设计） | 有方向的「主调能力 → 工具 → 模型能力或服务能力」、执行位置与已批准的绑定 | 支持供应商托管工具或 GraphAgent 代调。直接可用、能发起工具调用、能作为工具调用都可以独立筛选。[Decision 与工具](../../../graph-agent/ui/model-configuration/decision-and-tools.md) |
+| [服务端工具调用](#服务端工具调用)（待实施） | 调用方模型配置中的支持开关、工具名与适用协议 | 记录供应商在本次模型请求内可执行的工具，供请求组装时排除同名本地工具 |
+| 工具绑定（后续设计） | 有方向的「主调能力 → 工具 → 模型能力或服务能力」、执行位置与已批准的绑定 | 需要指定执行目标时，分别登记供应商托管和 GraphAgent 代调的目标。[决策与工具绑定](../../../graph-agent/ui/model-configuration/decision-and-tools.md) |
 | 价目表 `RateCard` | `rateCardId`、版本、接入产品、套餐、区域、币种、生效期、计费行及条件规则 | 同一型号在官方 API、中转和订阅下可有不同报价。用「部署 × 操作 × 接入产品/套餐」选定适用的卡与版本；单价、阶梯、峰谷及订阅权益保存在价目表。[报价结构与计算](./model-pricing.md) |
 
 网关聚合目录、当前令牌的可见目录、GraphAgent 的可执行绑定分别保留证据。对网关内部的渠道可见性按实际回执记录；公开挂牌价与当前账号价格分开。无型号的网页搜索服务可作为工具目标进入会话费用明细，无需增加一个虚构模型预置。[New API 与 Hermes 源码对照](../../../graph-agent/ui/model-configuration/implementation-references.md)
@@ -50,6 +51,66 @@
 **组合以一次调用为准。** 每个 `ioProfile` 有稳定的 `kind`、`requiredInputs`、`optionalInputs` 和 `outputs`。必需输入同时满足，可选输入可随同提交。同一型号上某种输入可带可不带时（如生成图像时附参考图），用一个 profile 的 `optionalInputs` 表达；两种组合由不同端点承接时分别建 profile（如图片生成与图片编辑）。输出列表表示同一结果可交付的模态；与主输出一同返回的可选输出（如图像附带的说明文本）登记在[型号的输出模态](./model-type-governance/design.md#各类型的选项适用)上，互斥结果或独立端点用不同 profile。细化约束放在对应 profile 下，如文件类型、候选数量、输入长度或结果编码。一个型号的多个 profile 的输入并集和输出并集只用于展示概览。搜索「音频 → 图像」时，两端必须命中同一可用 profile。[筛选语义](../../../graph-agent/ui/model-configuration/interaction.md#查询语义)
 
 **事实、可调项和本地默认值。** `facts` 存已知规格或硬上限。`parameterTemplateRef` 指向数据包内按操作登记的参数模板，声明值类型、单位、范围和枚举；`parameters` 保存该操作的建议默认值，用户可逐项覆盖。例如「最长可生成 30 秒」是视频能力事实，「本次生成 8 秒」是请求参数，「每生成 1 秒」是计费单位。三项各有来源，变更一项不会自动改写另外两项。对不适用的字段隐藏控件；适用但资料缺失的字段显示「未知」。
+
+### 服务端工具调用
+
+**目标设计，待实施。** 对文本生成模型的 `chat` 操作，在「工具调用」旁增加「服务端工具调用」开关。开启后可从供应商预置勾选或手填支持的工具。这里的服务端指在同一次推理请求内执行工具的上游供应商。由 GraphAgent 调用的函数、独立搜索服务和本地挂载的 MCP 工具都算本地工具，即使服务部署在远端。
+
+`toolCalling` 描述模型能否向宿主发起工具调用，`parallelToolCalling` 描述能否并行发起。服务端工具与这两个事实独立。例如纯文本模型可通过供应商的图像理解工具获取描述，模型自身的 `inputModalities` 和派生的 `vision` 保持原值，附件仍按实际端点的输入约束校验。
+
+#### 配置与继承
+
+在 GraphAgent 的 `ModelOverrides` 中增加可选的 `serverToolCalling`。开关与列表作为一个配置项保存和重置。下例只选择了千问的两项工具。
+
+```json
+{
+  "serverToolCalling": {
+    "enabled": true,
+    "tools": [
+      { "name": "web_search", "protocols": ["openai-responses"] },
+      { "name": "web_extractor", "standardName": "web_extract", "protocols": ["openai-responses"] }
+    ]
+  }
+}
+```
+
+- `enabled` 为布尔值。各层均未设置时默认关闭，列表为空。关闭保留已填列表，生效集合为空。开启但未填工具时也为空，界面提示「尚未添加服务端工具」。开关记录本地对支持情况的配置，无法禁止上游自行触发内置工具。
+- `tools` 每行填写供应商公开的 `name` 和非空的 `EndpointProtocol[]`。名称去除首尾空白后区分大小写，禁止空名、内部空白和控制字符。相同名称只保留一行，多协议在该行勾选。重复名称、重复协议、未知协议或非聊天端点按行报错。显示名只用于展示。
+- 每行可填一个标准工具名 `standardName`，对应 GraphAgent 工具目录中的稳定名称，采用小写 ASCII `snake_case`。去除首尾空白后为空则省略。未填时只匹配原名，不做模糊匹配。映射仅用于识别冲突，协议声明、回执与续写始终保留供应商原名和原生参数。
+- 按账号端点、账号公共层、接入点端点、接入点公共层的顺序，取首个明确设置的完整对象。编辑公共层时跳过端点层，自定义供应商只读写账号范围。显式关闭或空表可屏蔽继承项，重置删除本层对象。数组不跨层拼接。切到其他模型类型后保留旧值、停止生效并拒绝新增或修改。
+- 现有 `shared` 和 `endpointOverrides[protocol]` 随模型配置保存。添加预置时复制工具名、协议和可选映射。用户可修改或清空映射，读取时不再用预置补回。刷新目录、改参考型号、更新预置均不自动改写选择。工具配置不参与型号系列继承、覆盖远端目录或普通调用参数序列化。
+
+#### 供应商预置与协议
+
+GraphAgent 的[供应商预置](../../../../apps/graph-agent/resources/presets/provider/README.md)按 `provider/<providerId>/<offeringId>.json` 拆分。每项记录工具名、可选标准名、中文标签、明细协议、适用型号、触发方式和来源。模型服务负责读取和筛选数据，Core 负责协议编码和接入点硬约束。工具清单留在资源文件中，新增同类工具无需修改供应商代码。
+
+供应商和[模型预置](../../../../apps/graph-agent/resources/presets/model/README.md)共用[清单校验脚本](../../../../apps/graph-agent/scripts/refresh-presets-manifest.mjs)，各自维护修订与分片摘要。导入或回滚模型包只影响模型预置。加载供应商清单时，先校验路径、摘要和结构，再发布候选。加载失败时显示预置不可用，保留已保存配置，依赖该预置的行暂停生效。
+
+相同协议族下的 `openai-chat` 与 `openai-responses` 分别匹配。只限 Anthropic Messages 的工具只登记 `anthropic-messages`。同名模型经中转站接入时，按中转站实际能力配置。
+
+| 接入范围 | 工具与依据 | 适用条件 |
+| --- | --- | --- |
+| 千问 Token Plan 推理接入点 `alibaba / aliyun-token-plan` | 联网搜索 `web_search`、文搜图 `web_search_image`、图搜图 `image_search`、网页抓取 `web_extractor`、代码解释器 `code_interpreter`。[个人版](https://platform.qianwenai.com/docs/token-plan/personal/token-plan-personal-overview) · [团队版](https://platform.qianwenai.com/docs/token-plan/team/token-plan-team-overview) | 限 `openai-responses`。套餐说明列为自动触发、按 Credits 抵扣。按量 API 的[显式工具声明](https://help.aliyun.com/zh/model-studio/qwen-api-via-openai-responses)单独适配 |
+| DeepSeek API | 联网搜索 `web_search`。[Responses 工具支持表](https://api-docs.deepseek.com/zh-cn/guides/responses_api/) | `deepseek-v4-pro` 的 `openai-responses` 需原生声明。排除忽略此工具的 `deepseek-flash` |
+| GLM Coding Plan | [通用图像理解](https://docs.bigmodel.cn/cn/coding-plan/mcp/vision-mcp-server.md) `image_analysis`、[联网搜索](https://docs.bigmodel.cn/cn/coding-plan/mcp/search-mcp-server.md) | 官方内置说明限定 Claude Code 场景。核实 GraphAgent 的接入点、客户端条件、协议和公开名后再开放对应预置，单独安装的 MCP 工具另计 |
+| Codex、Grok Build | [Codex 网页搜索](https://developers.openai.com/codex/config-basic/)、[Grok Responses 搜索](https://docs.x.ai/developers/rest-api-reference/inference/responses) | 分别核实订阅接入点上的工具名、型号与触发方式。通用 API 或原厂客户端的支持情况只作候选依据 |
+
+已知工具只允许在预置的协议范围内缩小选择。手填同名项也受相同限制。手填未收录的工具标为「手动」，由配置者确认该接入点在所选协议下已自动提供此工具。需显式声明的工具必须先适配。表单只接收名称、可选标准名和协议，不接受请求片段、地址或凭据。
+
+保存时由宿主按接入点和工具名判定来源，在存储行附记 `source: "preset" | "manual"`。原预置下架时保留原行并标为待核实，避免将其误判为手动确认的自动工具。协议停用、型号不匹配或接入条件待核实时，同样保留原行并显示排除原因。
+
+#### 请求组装与同名优先级
+
+模型详情和请求预览先按实际账号、接入点、型号和明细协议解析配置，展示匹配项和未匹配原因。公共层展示各工具的协议范围。配置阶段只做预览说明，保持当前受限 Chat 和原生透明代理的请求行为。[专项实施方案](../../../graph-agent/server-tool-calling/implementation-plan.md)
+
+未来接入工具调用时，每次组织模型可见工具清单都按以下顺序处理。
+
+1. 用当次绑定重新筛选配置。开关开启、协议命中、上游条件满足且当前任务允许使用的工具才进入候选。单独筛出已获授权的本地工具。换账号、换模型或回退到其他协议时重新计算。
+2. 对确认自动提供的工具只登记名称。对需要原生声明的工具，由协议适配器成功生成声明后登记名称。缺少适配或条件未确认时提示原因，不猜测原生字段。若策略禁止某项且上游无法关闭其自动触发，停止使用该绑定。
+3. **服务端优先。** 对每个已生效的服务端工具，收集原名和可选标准名。若本地工具的模型可见名称与服务端原名相同，或本地标准名命中该集合，则从本轮本地清单移除，并记录冲突来源。多项工具映射到同一标准名时只过滤一次，保留各自的服务端原名。
+4. 用过滤后的清单生成声明、工具选择约束与本地派发表。自动提供的工具无需重复发送。保留本地注册和原有次序。服务端结果不触发本地执行，服务端失败也不自动改派同名本地工具。
+
+例如本地提供 `web_search`、`web_extract` 和 `web_crawl`。上例通过 Responses 调用且两项服务端工具可用时，第一项按原名、第二项按映射排除，本地只提供 `web_crawl`。清空映射后恢复 `web_extract`。改用 Messages、关闭开关或清空列表后，三项本地工具都可按原权限进入清单。
 
 ### 思考参数与可见输出
 
@@ -188,14 +249,14 @@
 
 ## 数据文件与更新
 
-GraphAgent 的随包资源为目录 `apps/graph-agent/resources/model-presets/`，默认经 `model_state.active_pack = "$bundled"` 直接从打包资源读取并做进程内缓存，不再复制写入 SQLite `model_packs`；本地导入和在线更新使用相同的 UTF-8 JSON 包并存入 `model_packs`（支持回滚至 `$bundled`）。目录内数据与校验信息分离：
+GraphAgent 的随包模型预置目录为 `apps/graph-agent/resources/presets/model/`，默认经 `model_state.active_pack = "$bundled"` 直接从打包资源读取并做进程内缓存，不再复制写入 SQLite `model_packs`；本地导入和在线更新使用相同的 UTF-8 JSON 包并存入 `model_packs`（支持回滚至 `$bundled`）。目录内数据与校验信息分离：
 
 - `manifest.json` 单独承载 `schemaVersion`、`revision`（内容版本）与 `files`（每个分片的相对路径和 SHA-256），不含任何模型数据。
 - `parameters/operations.json` 存放模型类型限定的参数模板：每种模型类型一份默认模板（`id` 等于该类型的操作名），只包含该类型适用的参数键及取值范围——例如聊天模板不提供图像尺寸字段。
 - `parameters/families.json` 存放厂商/家族限定的参数模板变体（如 `image.gpt-image-1` 的尺寸与画质枚举）。预置能力通过 `parameterTemplateRef` 引用变体时使用变体，其余型号使用该类型的默认模板。
 - `families/<vendor>.json` 按模型家族陈列模型数据：`presets`（含 `operation`、`ioProfiles`、`facts`、`parameters`、`parameterTemplateRef`、`rateCardRefs`）、`sources`（`sourceRef` 指向的资料）与该家族的价卡。
 
-装配与校验：装载时按清单逐片读取，分片物理文件只含 `{presets?, templates?, sources?, rateCards?}`（模板分片物理上无 `presets` 键，装配补空槽），对 `{presets, templates?, sources?, rateCards?}` 的紧凑 `JSON.stringify` UTF-8 字节计算摘要并与清单比对，再走与导入包相同的 `validateModelPack`。清单与实际分片一一对应。每个操作用 `parameterTemplateRef` 引用包内模板，型号用 `sourceRef` 引用资料。限于具体渠道的价卡用 ID、修订和套餐键绑定，保存与试算时校验供应商及 offering。宿主从 `GRAPH_AGENT_MODEL_PACK_URL` 读取管理员指定的更新地址（单文件 JSON 包，导入/更新通道格式不变），完整校验后在 SQLite 中切换活动版本。[随包预置目录](../../../../apps/graph-agent/resources/model-presets/manifest.json) · [模型配置表](../../../graph-agent/design/business-database.md#模型配置表)
+装配与校验：装载时按清单逐片读取，分片物理文件只含 `{presets?, families?, templates?, sources?, rateCards?}`（模板分片物理上无 `presets` 键，装配补空槽），对 `{presets, families?, templates?, sources?, rateCards?}` 的紧凑 `JSON.stringify` UTF-8 字节计算摘要并与清单比对，再走与导入包相同的 `validateModelPack`。清单与实际分片一一对应。每个操作用 `parameterTemplateRef` 引用包内模板，型号用 `sourceRef` 引用资料。限于具体渠道的价卡用 ID、修订和套餐键绑定，保存与试算时校验供应商及 offering。宿主从 `GRAPH_AGENT_MODEL_PACK_URL` 读取管理员指定的更新地址（单文件 JSON 包，导入/更新通道格式不变），完整校验后在 SQLite 中切换活动版本。[随包预置目录](../../../../apps/graph-agent/resources/presets/model/manifest.json) · [模型配置表](../../../graph-agent/design/business-database.md#模型配置表)
 
 已交付的数据包结构以上文为准：型号标识使用 `key / vendor / family / series / modelId`，能力内联 `operation`、`ioProfiles`（`kind / requiredInputs / optionalInputs / outputs`）、`facts`、`parameters`、`parameterTemplateRef` 与 `rateCardRefs`（`rateCardId + revision + planKey`），系列继承用预置上的 `inherit`（`presetKey + fields + referenceUrl`）表达。变体细分（`variantId / exactIds`）、按 profile 的参数 schema 引用（`parameterSchemaRef`）与决策输出契约（`decisionContractRef`）仍属后续设计，随后续数据包批次落地。
 

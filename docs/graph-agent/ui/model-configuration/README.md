@@ -24,5 +24,6 @@
 | 用户从哪里进入、目录怎样筛选、各类字段如何编辑和保存 | [界面与交互验收](./interaction.md) · [公共组件、主题与键盘行为](../../../common/ui/design.md#模型配置所需的公共表单) |
 | 型号、系列、变种、操作和部署怎样关联，预置数据在哪里更新 | [模型结构、七家族来源、数据包与重置](../../../common/core/provider/model-structure.md) |
 | 决策能返回什么，GPT 如何调用图像模型或搜索服务 | [决策与工具绑定](./decision-and-tools.md) |
+| 怎样配置服务端工具、限制适用协议并避免同名冲突 | [服务端工具调用](../../../common/core/provider/model-structure.md#服务端工具调用) · [专项实施方案](../../server-tool-calling/implementation-plan.md) |
 | 条件费率、订阅、实际用量与估价怎样核对 | [报价、试算与回执](../../../common/core/provider/model-pricing.md) |
 | 哪些设计来自现有工具 | [OpenRouter、New API、Hermes Agent、Cline、Zoo Code、Kilo Code 对照](./implementation-references.md) |

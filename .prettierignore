@@ -3,4 +3,4 @@ packages/core/src/vendor/omniroute
 docs
 pnpm-lock.yaml
 /.agents/
-/apps/graph-agent/resources/model-presets/**/*.json
+/apps/graph-agent/resources/presets/**/*.json

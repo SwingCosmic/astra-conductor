@@ -31,4 +31,4 @@ pnpm --filter @astra-conductor/graph-agent package    # 生成 Windows x64 安�
 ## 模型配置与预置包
 
 - 支持内置官方 API、订阅供应商、通用兼容供应商与 New API 中转站接入，并可在账号的「模型配置」中按能力、参数、规则与价卡维护目录，在测试页进行原生协议流式试聊与费用试算。
-- 空业务库首次启动时自动载入随包预置目录（`resources/model-presets/manifest.json`），后续可在模型页导入版本化 JSON 预置包或一键回滚至上一版本。
+- 空业务库首次启动时自动载入[模型预置](./resources/presets/model/README.md)，后续可在模型页导入版本化 JSON 预置包或一键回滚至上一版本。[供应商预置](./resources/presets/provider/README.md)单独维护服务端工具候选。两类数据共用[清单校验脚本](./scripts/refresh-presets-manifest.mjs)。

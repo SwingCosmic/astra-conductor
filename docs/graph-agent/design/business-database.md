@@ -37,7 +37,7 @@ GraphAgent 新建的私有凭据文件只保存账号 ID、供应商 ID、账号
 
 | 表 | 主键和主要列 | 数据粒度与写入边界 |
 | --- | --- | --- |
-| `model_packs` | `revision` 主键，`schema_version, digest, content_json` | 仅保存用户手动导入或在线更新的预置包，含型号、精确 ID、操作、输入输出组合、模板、来源及随包报价；随应用打包的默认预置直接从资源目录 `resources/model-presets/` 读取（manifest.json 携带修订与逐片哈希），不再复制写入数据库。导入失败保留原包。 |
+| `model_packs` | `revision` 主键，`schema_version, digest, content_json` | 仅保存用户手动导入或在线更新的预置包，含型号、精确 ID、操作、输入输出组合、模板、来源及随包报价；随应用打包的默认预置直接从资源目录 `resources/presets/model/` 读取（manifest.json 携带修订与逐片哈希），不再复制写入数据库。导入失败保留原包。 |
 | `model_catalogs` | `visibility_ref, provider_id, offering_id, account_id` 联合主键，另存 `updated_at, sources_json, models_json`。`account_id` 引用账号，级联删除。 | 一行是当前账号下与协议无关的共用去重模型目录。`sources_json` 记录各目录源的拉取状态、修订、时间、绑定修订与错误；`models_json` 按唯一 `modelId` 存一份公共事实（`facts` + `fieldSources`）、仅在跨源取值不一致时写入稀疏 `fieldDiffs`、各源观测记录 `observedBy`，以及按目录源隔离的原始专属字段 `sourceExtras`（如 New API 的原始 `endpointTypes` 与 `billing`、OpenRouter 的 `canonicalSlug`）。部分目录源失败时保留已有源快照并标记未完整。 |
 | `model_configs` | `id` 主键，`provider_id, offering_id, upstream_model_id, account_id, account_identity, model_type, config_json`。非空 `account_id` 引用账号，`account_identity` 记录该账号覆盖所属的已核验身份。`model_type` 可空，仅在用户显式确认类型时写入。 | 模型级统一配置行，一个模型在同一作用域内只占一行。公共默认行用于内置 offering，`account_id IS NULL`。`config_json` 保存 `displayName`、与路由绑定修订解耦的 `manual`（`{ visibilityRef, registeredAt }`）、纯协议列表 `endpoints`（`{ mode: "custom", selected: EndpointProtocol[] }`）、公共覆写层 `shared`（统一作用于全部已选端点）与稀疏端点覆写字典 `endpointOverrides[protocol]`。空配置行自动清理；单纯浏览远端目录不写行。 |
 | `model_state` | 固定单行，`id, settings_revision, active_pack, previous_pack`。`active_pack`/`previous_pack` 使用 `$bundled` 指向随包资源或引用用户导入包修订。 | 空库默认指向 `$bundled`（直接读取打包资源）。启用及回滚包在事务内更新引用；草稿与端点配置保存使用 `settings_revision` 做并发检查。SQLite 第 7 号迁移已重建表移除历史全局测试绑定列并清理孤儿空配置行。 |

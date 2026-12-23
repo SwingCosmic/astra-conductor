@@ -1,0 +1,41 @@
+{
+  "providerId": "alibaba",
+  "offeringId": "aliyun-token-plan",
+  "referenceUrls": [
+    "https://platform.qianwenai.com/docs/token-plan/personal/token-plan-personal-overview",
+    "https://platform.qianwenai.com/docs/token-plan/team/token-plan-team-overview"
+  ],
+  "tools": [
+    {
+      "name": "web_search",
+      "label": "联网搜索",
+      "protocols": ["openai-responses"],
+      "activation": "automatic"
+    },
+    {
+      "name": "web_search_image",
+      "label": "文搜图",
+      "protocols": ["openai-responses"],
+      "activation": "automatic"
+    },
+    {
+      "name": "image_search",
+      "label": "图搜图",
+      "protocols": ["openai-responses"],
+      "activation": "automatic"
+    },
+    {
+      "name": "web_extractor",
+      "standardName": "web_extract",
+      "label": "网页抓取",
+      "protocols": ["openai-responses"],
+      "activation": "automatic"
+    },
+    {
+      "name": "code_interpreter",
+      "label": "代码解释器",
+      "protocols": ["openai-responses"],
+      "activation": "automatic"
+    }
+  ]
+}

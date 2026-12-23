@@ -108,7 +108,7 @@ Core 按服务地址和地域生成[公开路由预设](../../../contract/common
 - **按量 API**在配置为 `openai-models` 时沿用 DeepSeek 的 `publisher` 发现，跳过 Anthropic 目录，只请求当前 OpenAI 根地址下的 `GET /models`。未启用 OpenAI 族时允许手工登记。空列表或请求失败时保留同连接有效缓存和手工配置，显示失败原因；密钥无效仅由 401 判定。
 - **Coding Plan** 通过 `CatalogDiscoverySpec` 的 `static` 来源加载随包型号清单。刷新时重读清单，复用候选规范化、协议过滤、缓存与用户覆盖逻辑。服务端按 Key 校验授权，未授权调用按 403 处理。
 - **Token Plan** 采用 `vendor-filtered`，由当前连接的 Key 列表确定可见模型，再按完整模型 ID 匹配千问匿名站点目录。百炼和千问两个推理地址共用同一份站点数据，详见第 5.1 节。
-- **模型预置与思考参数**沿用 `apps/graph-agent/resources/model-presets/families/alibaba.json` 补充型号事实：预置只补充事实，Coding Plan 候选范围以静态清单为准，用户显式配置优先。思考能力按型号以 `reasoningMode` 声明：`"effort"` 型号提供推理强度（`effortLevels` / `defaultEffort`，对应 `reasoning_effort`）；`"native-state"` 型号只有思考开关（`enable_thinking`），没有推理强度——部分型号属此类，UI 对其不显示强度选项，编译与原生代理出站不携带 `reasoning_effort`。`thinking_budget` 与 `tool_choice` 按型号和协议核对，已确认受限的 auto 型号禁用预算和 `tool_choice`，未声明的参数不注入。编译请求与原生代理分别验证。
+- **模型预置与思考参数**沿用 `apps/graph-agent/resources/presets/model/families/alibaba.json` 补充型号事实：预置只补充事实，Coding Plan 候选范围以静态清单为准，用户显式配置优先。思考能力按型号以 `reasoningMode` 声明：`"effort"` 型号提供推理强度（`effortLevels` / `defaultEffort`，对应 `reasoning_effort`）；`"native-state"` 型号只有思考开关（`enable_thinking`），没有推理强度——部分型号属此类，UI 对其不显示强度选项，编译与原生代理出站不携带 `reasoning_effort`。`thinking_budget` 与 `tool_choice` 按型号和协议核对，已确认受限的 auto 型号禁用预算和 `tool_choice`，未声明的参数不注入。编译请求与原生代理分别验证。
 
 ### 5.1 Token Plan 站点目录与 Key 范围
 

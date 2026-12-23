@@ -1,0 +1,16 @@
+{
+  "providerId": "deepseek",
+  "offeringId": "deepseek-api-key",
+  "referenceUrls": [
+    "https://api-docs.deepseek.com/zh-cn/guides/responses_api/"
+  ],
+  "tools": [
+    {
+      "name": "web_search",
+      "label": "联网搜索",
+      "protocols": ["openai-responses"],
+      "modelIds": ["deepseek-v4-pro"],
+      "activation": "declaration"
+    }
+  ]
+}

@@ -251,7 +251,7 @@ ZCode 的情况需要单独说明。`references/zcode` 停在 v3.14.3，只含�
 
 - **UI 与契约**：`AuthDialog` 按 `interaction` 渲染密钥表单，`ConnectionDialog` 按 `routeConfig.mode` 渲染可编辑或固定路由，均无厂商分支。共用页面需增加声明驱动的地域选择和专属主机输入。
 - **图标**：`packages/shared-ui/src/presentation.ts` 已登记 `alibaba` 与 `qwen` 两个 `iconKey` 及对应 SVG。
-- **模型预置**：`apps/graph-agent/resources/model-presets/families/alibaba.json` 已存在（`vendor: "alibaba"`，族 `Qwen`）。预置按 `vendor === providerId` 匹配，新供应商取 `alibaba` 即可自动命中，但当前只有 5 个型号，需要按套餐模型清单补齐。
+- **模型预置**：`apps/graph-agent/resources/presets/model/families/alibaba.json` 已存在（`vendor: "alibaba"`，族 `Qwen`）。预置按 `vendor === providerId` 匹配，新供应商取 `alibaba` 即可自动命中，但当前只有 5 个型号，需要按套餐模型清单补齐。
 - **Bearer 鉴权转换**：`transformAuthHeaders` 已在[月之暗面策略](../../../packages/core/src/providers/moonshot/model-policy.ts)中用于把 Anthropic 的 `x-api-key` 换成 Bearer，可照搬。
 - **按接入点选端点**：`moonshot/regions.ts` 与 `zai` 的 `offeringRegions` 已经确立"地域是按 `offeringId` 解析的实现细节，不进入 descriptor"的做法。它适用于独立入口，百炼与千问按量另需可选地域预设。
 - **Device Flow**：`authMethod: "device-code"` 与 `interaction: "device-code"` 已在 Kimi 接入中落地，协调器与对话框都支持。

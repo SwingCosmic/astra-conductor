@@ -55,7 +55,7 @@ flowchart LR
 2. 按[设计 §1.2](./design.md#12-内置供应商重构对照表)重构 `packages/core/src/providers/` 下的 10 家内置供应商目录与声明，并在 `contributions.ts` 统一注册：
    - `openai`（`codex` + `openai-api-key`）、`anthropic`（`claude-code`）、`google`（合并 `antigravity` + `gemini-api-key` 及对应策略，见[设计 §1.3](./design.md#13-google-合并结构与-core-内部耦合收敛)）、`zai`、`xai`、`moonshot`（保持 `provider.kimi.deviceId` 不变）、`deepseek`、`github`、`opencode`、`compatible-api-key`。
 3. 改造 `packages/core/src/providers/credential-reuse-policy.ts` 与 `packages/core/src/shared-credential-service.ts`，将刷新提前窗口与 `subscriptionClaims` 改为按 `offeringId` 索引，并显式映射到 vendored `getRefreshLeadMs` 上游键。
-4. 更新 `apps/graph-agent/src/server/models/resolution.ts`（`matchesVendor` 优先按 `providerId === vendor` 匹配）与随包预置 `apps/graph-agent/resources/model-presets/families/openai.json`（`scope.providerId` 改为 `"openai"`），同步刷新 `manifest.json` 并更新 `packages/core/test/` 单测。
+4. 更新 `apps/graph-agent/src/server/models/resolution.ts`（`matchesVendor` 优先按 `providerId === vendor` 匹配）与随包预置 `apps/graph-agent/resources/presets/model/families/openai.json`（`scope.providerId` 改为 `"openai"`），同步刷新 `manifest.json` 并更新 `packages/core/test/` 单测。
 
 验收：
 

@@ -53,7 +53,7 @@ flowchart LR
 4. **设备标识设置键保持不变**（[moonshot/adapter.ts](../../../../packages/core/src/providers/moonshot/adapter.ts)）：`provider.kimi.deviceId` 针对编程产品 Kimi Code，目录迁至 `moonshot/` 后继续沿用原设置键名 `provider.kimi.deviceId`，不做键名迁移。
 5. **模型预置厂商匹配与随包价卡更新**：
    - [models/resolution.ts](../../../../apps/graph-agent/src/server/models/resolution.ts) 中 `matchesVendor` 以 `selection.providerId.toLowerCase() === vendor.toLowerCase()` 为主匹配路径，7 个模型原厂（`openai`、`anthropic`、`google`、`zai`、`xai`、`moonshot`、`deepseek`）全部直接精确命中，移除依赖 `displayName` 英文分词拼接的隐式约束。
-   - 更新随包预置 [openai.json](../../../../apps/graph-agent/resources/model-presets/families/openai.json) 中 `rateCards[0].scope.providerId`（`"codex"` → `"openai"`），并运行 `node scripts/refresh-model-presets-manifest.mjs` 刷新 `manifest.json` 摘要。
+   - 更新随包预置 [openai.json](../../../../apps/graph-agent/resources/presets/model/families/openai.json) 中 `rateCards[0].scope.providerId`（`"codex"` → `"openai"`），并运行 `node scripts/refresh-presets-manifest.mjs` 刷新 `manifest.json` 摘要。
 
 ---
 

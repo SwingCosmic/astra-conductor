@@ -2,8 +2,8 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 范围 | `apps/graph-agent/resources/model-presets/` 模型族图标声明与新增 3 组模型（MiniMax / Xiaomi MiMo / Meta Muse）、`model_configs` 手动模型家族覆盖、`packages/shared-ui` 图标资产补充与解析、`@astra-conductor/contract/graph-agent` 契约扩展、GraphAgent 聊天模型选择器与模型配置页展示与编辑 |
-| 依据 | [随包模型预置目录说明](../../../apps/graph-agent/resources/model-presets/README.md) · [供应商标识重构与图标分层设计](../../common/core/provider-identity/design.md) · [模型目录适配设计](../../common/core/provider/model-catalog-adaptation/design.md) |
+| 范围 | `apps/graph-agent/resources/presets/model/` 模型族图标声明与新增 3 组模型（MiniMax / Xiaomi MiMo / Meta Muse）、`model_configs` 手动模型家族覆盖、`packages/shared-ui` 图标资产补充与解析、`@astra-conductor/contract/graph-agent` 契约扩展、GraphAgent 聊天模型选择器与模型配置页展示与编辑 |
+| 依据 | [随包模型预置目录说明](../../../apps/graph-agent/resources/presets/model/README.md) · [供应商标识重构与图标分层设计](../../common/core/provider-identity/design.md) · [模型目录适配设计](../../common/core/provider/model-catalog-adaptation/design.md) |
 
 ## 1. 现状核查与持久化设计
 
@@ -46,7 +46,7 @@
 
 ### 2.1 分片声明格式
 
-在 `apps/graph-agent/resources/model-presets/families/<vendor>.json` 顶层新增可选数组 `families[]`，按家族集中声明图标键，避免在每条 `preset` 上重复冗余并防止同一家族图标冲突：
+在 `apps/graph-agent/resources/presets/model/families/<vendor>.json` 顶层新增可选数组 `families[]`，按家族集中声明图标键，避免在每条 `preset` 上重复冗余并防止同一家族图标冲突：
 
 ```json
 {
@@ -67,7 +67,7 @@
 
 ### 2.2 清单摘要、校验器与向后兼容
 
-1. **分片摘要计算口径**（[pack.ts](../../../apps/graph-agent/src/server/models/pack.ts) 与 [refresh-model-presets-manifest.mjs](../../../apps/graph-agent/scripts/refresh-model-presets-manifest.mjs) 同步更新）：
+1. **分片摘要计算口径**（[pack.ts](../../../apps/graph-agent/src/server/models/pack.ts) 与 [refresh-presets-manifest.mjs](../../../apps/graph-agent/scripts/refresh-presets-manifest.mjs) 同步更新）：
    ```text
    sha256( JSON.stringify({ presets, families?, templates?, sources?, rateCards? }) )
    ```
@@ -80,7 +80,7 @@
 3. **运行期索引与旧包迁移**：
    - `ValidatedPack` 新增 `familyIcons: ReadonlyMap<string, string>`（键为 `family.toLowerCase()`，值为 `iconKey`）。
    - `migrateLegacyModelPackJson` 重算分片摘要时保留 `f.families`。
-   - 更新 [apps/graph-agent/resources/model-presets/README.md](../../../apps/graph-agent/resources/model-presets/README.md) 同步记录 `families[]` 结构、摘要键序与新增 3 组模型的取数来源。
+   - 更新 [apps/graph-agent/resources/presets/model/README.md](../../../apps/graph-agent/resources/presets/model/README.md) 同步记录 `families[]` 结构、摘要键序与新增 3 组模型的取数来源。
 
 ---
 
@@ -113,11 +113,11 @@
 
 ### 新增 3 组预置分片的取数规范
 
-`families/minimax.json`、`families/xiaomi.json`、`families/meta.json` 沿用 [model-presets/README.md](../../../apps/graph-agent/resources/model-presets/README.md) 的现有数据规范：
+`families/minimax.json`、`families/xiaomi.json`、`families/meta.json` 沿用 [presets/model/README.md](../../../apps/graph-agent/resources/presets/model/README.md) 的现有数据规范：
 
 - 从 OpenRouter 目录 API（`https://openrouter.ai/api/v1/models`）与对应官方模型/定价页采集当前在役模型（如 MiniMax 主力文本模型、Xiaomi MiMo 系列、Meta Muse 系列）的 `modelId`、上下文窗口、输出上限、模态、推理模式与阶梯价格。
 - 每条 `preset` 完整填写 `key`（`<vendor>/<modelId>`）、`vendor`、`family`、`series`、`capabilities[]`（含 `ioProfiles`、`facts`、`parameterTemplateRef: "chat"`）、`prices[]` 与同分片 `sources[]`（满足 `sourceRef` / `referenceUrl` / `checkedAt` 三者一致）。
-- 分片顶层同步声明 `families[]`（`MiniMax` → `minimax`、`MiMo` → `mimo`、`Muse` → `meta`），最后运行 `node apps/graph-agent/scripts/refresh-model-presets-manifest.mjs` 登记分片摘要并通过 `validateModelPack`。
+- 分片顶层同步声明 `families[]`（`MiniMax` → `minimax`、`MiMo` → `mimo`、`Muse` → `meta`），最后运行 `node apps/graph-agent/scripts/refresh-presets-manifest.mjs` 登记分片摘要并通过 `validateModelPack`。
 
 ---
 
@@ -232,10 +232,10 @@ export function resolveModelIconMeta(
    - 从 `references/omniroute/public/providers/` 引入 `qwen.svg`、`cohere.svg`、`alibaba.svg`、`minimax.svg`、`meta.svg`；
    - 从 `references/zcode/packages/ui/src/assets/provider-icons/model-provider-xiaomi-mimo.png` 复制并重命名为 `mimo.png`。
    - 在 [presentation.ts](../../../packages/shared-ui/src/presentation.ts) 登记上述 6 个键到 `ICON_ASSET_META`（核对单色/彩色/透明底板策略），并导出 `resolveModelIconMeta`。
-2. 扩展 [pack.ts](../../../apps/graph-agent/src/server/models/pack.ts)（`ValidatedPack.familyIcons`、`validateModelPack`、`readModelPackDirectory`、`migrateLegacyModelPackJson`）与 [refresh-model-presets-manifest.mjs](../../../apps/graph-agent/scripts/refresh-model-presets-manifest.mjs) 支持分片顶层 `families[]`。
-3. 为现有 11 个 `families/*.json` 分片补齐 `families[]` 图标映射（其中 `GLM` 映射 `zai`），运行 `node apps/graph-agent/scripts/refresh-model-presets-manifest.mjs` 刷新 `manifest.json`，并更新 [model-presets/README.md](../../../apps/graph-agent/resources/model-presets/README.md)。
+2. 扩展 [pack.ts](../../../apps/graph-agent/src/server/models/pack.ts)（`ValidatedPack.familyIcons`、`validateModelPack`、`readModelPackDirectory`、`migrateLegacyModelPackJson`）与 [refresh-presets-manifest.mjs](../../../apps/graph-agent/scripts/refresh-presets-manifest.mjs) 支持分片顶层 `families[]`。
+3. 为现有 11 个 `families/*.json` 分片补齐 `families[]` 图标映射（其中 `GLM` 映射 `zai`），运行 `node apps/graph-agent/scripts/refresh-presets-manifest.mjs` 刷新 `manifest.json`，并更新 [presets/model/README.md](../../../apps/graph-agent/resources/presets/model/README.md)。
 
-- [x] `node apps/graph-agent/scripts/refresh-model-presets-manifest.mjs --check` 通过。
+- [x] `node apps/graph-agent/scripts/refresh-presets-manifest.mjs --check` 通过。
 - [x] 随包预置单测验证现有 11 个分片、内置命名模型族均具备符合 slug 规范的 `iconKey`；已具备资产的 14 个键（`openai`、`claude`、`gemini`、`google`、`deepseek`、`kimi`、`grok`、`zai`、`qwen`、`cohere`、`alibaba`、`minimax`、`meta`、`mimo`）均在 `ICON_ASSET_META` 注册。
 - [x] 不含 `families` 字段的历史 v2 预置包仍可通过 `validateModelPack` 校验，摘要计算无破坏性变更。
 
@@ -264,9 +264,9 @@ export function resolveModelIconMeta(
 ### 阶段四：补充 MiniMax、Xiaomi MiMo 与 Meta Muse 真实模型预置数据
 
 1. 按第 3 节取数规范，采集并编写 3 个新分片：`families/minimax.json`（`MiniMax` / `minimax`）、`families/xiaomi.json`（`MiMo` / `mimo`）、`families/meta.json`（`Muse` / `meta`），补齐真实 `presets[]`、`sources[]` 与 `families[]`。
-2. 运行 `node apps/graph-agent/scripts/refresh-model-presets-manifest.mjs` 更新 `manifest.json`，并在 [model-presets/README.md](../../../apps/graph-agent/resources/model-presets/README.md) 记录本次新增模型的数据来源与核对日期。
+2. 运行 `node apps/graph-agent/scripts/refresh-presets-manifest.mjs` 更新 `manifest.json`，并在 [presets/model/README.md](../../../apps/graph-agent/resources/presets/model/README.md) 记录本次新增模型的数据来源与核对日期。
 3. 补充针对新增 3 组模型家族的匹配与图标解析测试（覆盖直连 ID 与带渠道前缀 ID）。
 
-- [x] `node apps/graph-agent/scripts/refresh-model-presets-manifest.mjs --check` 通过。
+- [x] `node apps/graph-agent/scripts/refresh-presets-manifest.mjs --check` 通过。
 - [x] 随包预置单测验证 14 个分片、14 个命名模型族（已移除 `Rerank` / `Decision` / `OpenAI` 非系列占位并拆分 `GPT Image`）全部通过 `validateModelPack`，新增 3 组模型（MiniMax / MiMo / Muse）在聊天模型列表与模型配置页均解析到对应家族图标。
 - [x] `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 全部通过。

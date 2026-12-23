@@ -29,11 +29,13 @@ GraphAgent 默认采用 **provider 原生工具调用 + JSON Schema 参数 + 宿
 
 ## 2. 执行事实与协议投影
 
+组装模型可见清单时先按[服务端工具优先规则](../../common/core/provider/model-structure.md#请求组装与同名优先级)过滤原名冲突或标准名映射命中的本地工具。以下派发流程只处理本轮清单中交由宿主执行的调用。供应商已执行的工具结果保留原生状态与回执，不进入本地派发。
+
 工具名使用稳定的 ASCII `snake_case`，参数使用明确的对象、枚举、数字和字符串；避免 `execute(action, arbitrary_json)` 式万能工具。内部工具 ID 与版本由目录管理，provider 名称只是投影。模型只提交业务参数；`operationId`、权限、执行 epoch、资源锁和幂等键由宿主补齐。
 
 ```mermaid
 flowchart TD
-    A["模型的原生工具块"] --> B["共享 codec 完整解码<br/>保留 provider call ID 与原生状态"]
+    A["交由宿主执行的原生工具块"] --> B["共享 codec 完整解码<br/>保留 provider call ID 与原生状态"]
     B --> C["本地 schema 校验与参数规范化"]
     C --> D["Interceptor / Policy Gate / 资源解析"]
     D --> E["固定最终 envelope、digest、版本与 operationId"]
@@ -58,6 +60,19 @@ interface ToolResult {
 ```
 
 每个工具的 `data` 必须有明确判定字段，禁止空对象或纯“成功”回执。大结果先归档再裁剪，通过 `result_read` 继续读取；引用不能绕过读取权限或外发检查。退出码非零放在结构字段中，不只放在一段 stderr 文本里。
+
+### Chat 中的服务端工具
+
+上游能在一次推理中自行选择工具、执行并继续生成。若随响应返回最终答案，Chat 展示结果即可，无需额外模型轮次。只有出现待执行的本地调用或明确的续写信号时，Agent Loop 才为工具处理发起下一步。
+
+| 环节 | Chat 接入规则 |
+| --- | --- |
+| 请求准备 | 每一步由宿主按任务权限、外发范围、预算和实际绑定确定可用工具。系统提示、预览、原生声明和派发表来自同一份清单。自动提供项不重复声明，需声明项由适配器编码。将清单与单次准备上下文绑定，出站时校验工具与选择约束，拒绝客户端擅自增补。外部原生代理继续按其独立契约透传 |
+| 响应与展示 | JSON 与流式响应共用事件语义。按响应 ID、原生项 ID 或块索引合并增量、完成事件与终态快照。展示工具进度、失败、引用与产物，区分服务端工具结果和等待本地执行的函数请求。仅有工具结果时也保留可展示内容 |
+| 续写 | 保留原生输出项、关联 ID、顺序与必要的签名。按绑定支持的方式续传历史，每个新请求重新准备。收到本地调用时只回填该调用的结果。服务端已完成项不补造本地结果。切换供应商后不复用其他绑定的原生续写标识 |
+| 权限与结算 | 自主搜索、网页抓取和执行代码可能产生外发或计费，授权在出站前完成。按上游用量与回执归属父请求，去除流式重复事件。取消或中断时保留已知结果，对执行状态未知的调用不自动重放 |
+
+例如 [DeepSeek Responses](https://api-docs.deepseek.com/zh-cn/guides/responses_api/) 可回传原始 `web_search_call` 供后续推理使用。[Anthropic Messages](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) 的 `server_tool_use` 与 `web_search_tool_result` 属于上游执行。若收到 `pause_turn`，在步数、预算与取消状态允许时原样续传暂停的 assistant 消息。仅在对应协议和接入点支持时启用这些行为。
 
 ### 2.1 错误与恢复
 

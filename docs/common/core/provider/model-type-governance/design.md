@@ -128,6 +128,7 @@ flowchart TD
 | --- | --- |
 | `toolCalling`、`structuredOutput`、`promptCacheRead`、`promptCacheWrite`、`reasoningMode` | 始终可编辑 |
 | `parallelToolCalling` | 工具调用为「支持」 |
+| [服务端工具调用](../model-structure.md#服务端工具调用)（待实施） | 支持开关独立可编辑，开启后可编辑工具列表和适用协议 |
 | `reasoningOutputMode` | 推理模式为「可调强度」或「原生推理状态」 |
 | `effortLevels`、`defaultEffort` | 推理模式为「可调强度」 |
 

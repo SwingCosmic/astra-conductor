@@ -13,7 +13,7 @@ describe("2B model packs", () => {
   it("checks all shard digests and manifest references atomically, updates from the admin source, and reopens the selected revision", async () => {
     const directory = await temporaryDirectory();
     const pack = readModelPackDirectory(
-      new URL("../../resources/model-presets/", import.meta.url),
+      new URL("../../resources/presets/model/", import.meta.url),
     );
     const next = { ...pack, revision: "fixture-update" };
     const http = { fetch: vi.fn(async () => Response.json(next)) };

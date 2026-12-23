@@ -5,7 +5,7 @@ GraphAgent 的内置模型预置数据。数据与校验信息分离:`manifest.j
 ## 目录结构
 
 ```
-model-presets/
+presets/model/
 ├── manifest.json          # 清单:schemaVersion(2) + revision + files[{path, sha256}];不含模型数据
 ├── parameters/
 │   ├── operations.json    # 模型类型限定的参数模板:每种 operation 一份默认模板(id 等于操作名),
@@ -80,7 +80,7 @@ sha256( JSON.stringify({ presets, families?, templates?, sources?, rateCards? })
 ## 维护流程
 
 1. 编辑或新增 `families/*.json` / `parameters/*.json`(新厂商家族直接新建文件;新增模型需要同时补 `sources` 条目并让 `sourceRef / referenceUrl / checkedAt` 三者一致)。
-2. 重算清单:`node scripts/refresh-model-presets-manifest.mjs`(新增分片自动登记,已删除分片的条目自动移除;`--check` 只比对不写入,适合提交前确认)。
+2. 从 GraphAgent 目录运行 `node scripts/refresh-presets-manifest.mjs`。脚本同时检查模型与[供应商预置](../provider/README.md)，分别更新有变化的清单。新增分片自动登记，已删除的分片自动移除。加 `--check` 只比对不写入。
 3. 走真实校验器确认:`pnpm build && pnpm test`(graph-agent 服务测试以本目录为夹具完整校验装配结果)。
 
 校验器硬约束速查:`key` 全包唯一;`vendor + modelId` 全包唯一;分片路径仅限 `[a-zA-Z0-9_-]` 段;整包序列化后不超过 2 MB;清单与分片一一对应;以上任一不满足都会在装载或导入时报"模型预置包字段无效"。

@@ -267,6 +267,12 @@ interface ModelParameters {
 | `POST /api/v1/graph-agent/models/selection/save`   | `SaveModelSelectionRequest` → `GraphModelSnapshot` |
 | `POST /api/v1/graph-agent/models/request-preview`  | `PreviewModelRequest` → `ModelRequestPreview`      |
 
+**服务端工具调用（待实施）。** 按[配置与继承](../../common/core/provider/model-structure.md#配置与继承)扩展现有 DTO，沿用草稿和请求预览路由。
+
+- `SaveModelDraftRequest.serverToolCalling` 省略时保持原值，传完整对象时替换目标层，传 `null` 时删除该层覆盖。对象中的 `enabled: false` 表示显式关闭。工具行包含 `name`、`standardName?: string` 和 `protocols`，替换对象时省略标准名即清空该映射。允许只修改这一项，校验错误定位到 `serverToolCalling.tools[i]` 的具体字段。
+- `ModelEntryView` 通过现有两层 `ModelOverrides` 返回各自保存的对象，另以 `serverToolCalling` 返回解析值、来源和可选预置。客户端不能通过保存命令修改预置或声明适配器。
+- `ModelRequestPreview.serverTools` 返回本次协议匹配的原名、可选标准名及排除项（名称、原因），独立于 `body`。预览草稿与保存使用同一解析器，预览不写库。
+
 ```ts
 interface BoundModelCommand extends CommandContext {
   selection: ModelSelection;
