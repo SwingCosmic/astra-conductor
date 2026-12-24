@@ -476,7 +476,7 @@ flowchart TD
 | **Git 与 Worktree 模式** | Git 状态探测与隔离按**单个目录（`directoryId`）**独立管理。启动 `Work` 任务时，对应目录可选：<br/>1. `direct`：直接在目录当前工作树执行；<br/>2. `worktree`：基于选定基准分支为该目录创建独立 Git Worktree，允许多任务并行修改互不冲突，任务完成后提供 Diff 检视、合并/创建 PR 与清理入口。非 Git 目录仅支持 `direct`。 |
 | **默认项目（Default Project）** | 首次进入 `Work` 且未选项目时自动初始化，仅用于未指定项目时的托管临时工作区；**默认不提供“默认项目转为正式项目”能力**。需要针对正式仓库或目标目录开展长期开发时，新建或选择对应正式项目，避免默认项目历史上下文、运行中进程与相对路径记忆引用在原位迁移中产生状态污染。 |
 | **项目级配置继承** | 每个项目可独立配置：默认安全策略、`autoWriteInProject` 开关、默认工作子模式、项目级黑白名单、默认模型策略与预算上限、环境变量模板与初始化脚本（按目录/Target 生效）。项目未配置项回退到全局应用默认设置；安全底线不可低于系统硬约束。 |
-| **规范与信任摘要** | 各绑定目录内的 `AGENTS.md`、OpenSpec 主规范目录与项目级自定义 Hook/Skill 均按 `(directoryId, relativePath)` 登记内容摘要（`sha256`）与用户信任状态，并强制校验符号链接/硬链接防逃逸；外部变更后重新校验。 |
+| **规范与信任摘要** | 各绑定目录内的 `AGENTS.md`、OpenSpec 主规范目录与项目级自定义 Hook/Skill 均按 `(directoryId, relativePath)` 登记内容摘要（`sha256`）与用户信任状态，并强制校验符号链接/硬链接防逃逸；外部变更后重新校验。兼容指令文件、项目专属 Skill 与项目 MCP 配置沿用同一登记方式，见 [08 提示词系统](./08_prompt-system.md#6-项目指令项目专属-skill-与项目专属-mcp-的加载规则)。 |
 | **数据与临时目录隔离** | 项目知识库与运行产物保存在 `<graphAgentDataRoot>/workspaces/<projectId>/`，不污染用户代码仓库（除用户明确选择在仓库内落盘的 OpenSpec 文档与业务代码修改外）；Chat 临时目录位于 `<graphAgentDataRoot>/chat-temp/<conversationId>/`，受容量配额限制并在会话删除或过期清理时回收。 |
 
 ### 4.3 单项目多目录上下文治理与单 Agent 单 Target 约束
@@ -489,10 +489,10 @@ flowchart TD
   - 在同一 `targetId` 下，至多指定一个**主目录（`isPrimary: true`）**作为该 Target 上 Agent 的默认 `cwd` 与相对路径解析基准；其余同 Target 目录登记为**附加目录（`additionalDirectories`）**。
   - 提示词的 `environment` 区块向执行 Agent 注入**当前绑定 `targetId` 下已授权目录的结构化清单**（含 `directoryId`、`alias`、`rootPath`、`isPrimary`、`accessMode`、`gitBranch` 与用途说明），防止模型盲猜路径。
 - **规范文件延迟注入（Lazy Injection）与预算上限**：
-  - 会话启动时仅预加载当前绑定 `targetId` **主目录根级**已信任的 `AGENTS.md`（受单文件字节/token 上限约束，超限截断并提示按需读取；拒绝符号链接与硬链接逃逸）。
-  - **附加目录及各子目录的 `AGENTS.md` 不在首轮全量拼入提示词**，改为**按需延迟注入**：当 Agent 首次读取、搜索或编辑某个附加目录或子目录时，由宿主通过独立受控的 `workspace-guidance` 块（类似 `<system-reminder>`）注入该目录已信任的规范内容，并显式标明仅对该 `directoryId` / 子树生效。
+  - 会话启动时仅预加载当前绑定 `targetId` **主目录根级**已信任的 `AGENTS.md`（单文件 16 KiB、单会话累计 32 KiB 为初始配额，超限截断并提示按需读取；拒绝符号链接与硬链接逃逸）。
+  - **附加目录及各子目录的指令文件不在首轮全量拼入提示词**，默认采用**按需延迟注入**；默认只加载 `AGENTS.md`，可选 `CLAUDE.md` / `GEMINI.md` 兼容开关、递归加载开关，以及项目专属 Skill / MCP 的加载与信任门禁见[08 提示词系统](./08_prompt-system.md#6-项目指令项目专属-skill-与项目专属-mcp-的加载规则)。
 - **确定性作用域优先级与路径消歧**：
-  - 规则优先级固定为：`宿主策略 > 当前 TaskRevision > 目标目录专属 AGENTS.md（仅对该 directoryId 生效） > 当前 Target 主目录 AGENTS.md`。同级不同目录的规范互不覆盖；冲突时显式报错或由调用方澄清。
+  - 规则优先级为：`宿主策略 > 当前 TaskRevision > 目标子目录指令（层级越深越具体） > 目录根指令 > 当前 Target 主目录根指令`；同目录启用多个指令文件时按 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md` 的顺序取值。附加目录与子目录的指令只在其所属目录内生效；同级不同目录的规范互不覆盖，冲突时显式报错或由调用方澄清。完整的权威顺序见 [08 §6.1](./08_prompt-system.md#61-指令文件加载与兼容开关)。
   - 文件、搜索、Git 与进程工具支持显式传入 `directoryId`（或以规范化绝对路径唯一反查所属 `directoryId`）；未指定 `directoryId` 时相对路径一律仅基于当前 Target 主目录解析。
   - `files_search` / `files_list` 的返回条目强制附带 `directoryId` 与 `relativePath`，避免多个目录下存在同名文件（如多个 `package.json`）造成误改。
   - `autoWriteInProject` 在多目录场景下仅对**当前 Agent 绑定 `targetId` 内且 `accessMode === "read-write"`** 的已登记目录生效。
@@ -612,6 +612,7 @@ interface AssignmentTargetBinding {
 | [04 工具调用](./04_tool-execution.md) | 工具目录按 `Chat` / `Work` 及子模式裁剪；`confirm` 模式的 `autoWriteInProject` 仅放行当前绑定 `targetId` 内已授权可写目录的受管文件写工具；跨 Target 目录引用直接拒绝 `CROSS_TARGET_ACCESS_DENIED`；无默认 OS 沙箱约束与 [终端与脚本](./tools/terminal-and-scripts.md)一致。 |
 | [05 拦截器、记忆、整理与技能](./05_interception-memory-and-skills.md) | 黑名单硬拦截、确定性风险拦截器与 `auto-approve` 决策模型接入 `tool-call-before` 管线；安全研究策略开放越狱类 Skill/插件加载策略；记忆按 `projectId` 命名空间隔离。 |
 | [06 工作台与外部对接](./06_workspace-and-integrations.md) | 侧栏采用 Chat + Projects 分组结构，输入区提供模式、多目录/Target、安全档位与 Worktree 控件，待处理区仅展示主 Agent 上报审批与安全研究黑名单单次审批。 |
+| [08 提示词系统](./08_prompt-system.md) | 承接各工作模式（Chat / Work / Plan / Spec / Goal）英文默认提示词、精简环境快照与分类能力发现、`AGENTS.md`（及兼容与递归开关）/ 项目 Skill / 项目 MCP 加载，以及模型定向纠偏与专用命令模板。 |
 | [跨设备任务派发设计](./cross-device-dispatch-design.md) | 跨设备项目目录映射为 `ResourceBinding`，多 Target 协作通过按 `targetId` 拆分子任务并经 `ArtifactRevision` 显式交付实现。 |
 
 ### 5.2 待决事项
@@ -621,7 +622,7 @@ interface AssignmentTargetBinding {
 | 决策模型（Decision Model）的默认提示模板、结构化输出 schema 与误报/漏报评测集 | `auto-approve` 模式在常见工程命令上的自动通过率与拦截准确率 | 阶段 3.5 拦截器实施前，基于至少 50 条覆盖 Windows PowerShell 与 POSIX 的混合命令样本完成离线评测 |
 | OpenSpec 格式校验器采纳外部 CLI 还是内置 TypeScript Schema 校验 | `Work + Spec` 模式的离线可用性与规范版本同步 | 阶段 2.2 / 4.1 落地 `Spec` 子模式前确定，首版建议内置无外部依赖校验器并固定 `openspec/v1` 规则集 |
 | 越狱/攻防研究类 Skill 与插件的标识元数据标准（如 `skill.yaml` 中的 `securityClass: "offensive-research"`） | `security-research` 模式的自动加载过滤与退出清理 | 阶段 3.2 技能系统实施前在 Skill metadata schema 中固定字段 |
-| 多目录延迟注入 `AGENTS.md` 的单文件字节上限与累计 token 预算配额数值 | 多仓库大型项目中的上下文占用控制 | 阶段 2.1 Prompt Composer 实施前结合实测基线定稿 |
+| 多目录延迟注入 `AGENTS.md` 的单文件与累计预算取值（[08 §6.1](./08_prompt-system.md#61-指令文件加载与兼容开关) 给出的初始值为 16 KiB / 32 KiB） | 多仓库大型项目中的上下文占用控制 | 阶段 2.1 Prompt Composer 实施时结合实测基线确定 |
 
 ---
 
