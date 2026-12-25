@@ -33,6 +33,154 @@ import type {
 } from "../common/index.js";
 import type { NativeChatProtocol } from "./chat.js";
 
+export type ServerToolActivation = "automatic" | "declaration";
+export type ServerToolSource = "preset" | "manual";
+
+export interface ServerToolConfigInput {
+  name: string;
+  description?: string;
+  standardName?: string;
+  protocols: NativeChatProtocol[];
+}
+
+export interface ServerToolConfig extends ServerToolConfigInput {
+  source?: ServerToolSource;
+}
+
+export interface ServerToolCallingInput {
+  enabled: boolean;
+  tools: ServerToolConfigInput[];
+}
+
+export interface ServerToolCallingConfig {
+  enabled: boolean;
+  tools: ServerToolConfig[];
+}
+
+export type ServerToolExclusionReasonCode =
+  | "disabled"
+  | "non-chat-model"
+  | "protocol-mismatch"
+  | "protocol-disabled"
+  | "model-mismatch"
+  | "region-mismatch"
+  | "preset-unavailable"
+  | "preset-removed"
+  | "pending-verification"
+  | "adapter-unavailable";
+
+export interface ServerToolPresetCandidate {
+  name: string;
+  standardName?: string;
+  label: string;
+  protocols: NativeChatProtocol[];
+  activation: ServerToolActivation;
+  modelIds?: string[];
+  notes?: string;
+  referenceUrls: string[];
+  verificationStatus: "verified" | "pending-verification";
+  unverifiedReason?: string;
+}
+
+export interface ResolvedServerToolEntry {
+  name: string;
+  description?: string;
+  standardName?: string;
+  label?: string;
+  protocols: NativeChatProtocol[];
+  source: ServerToolSource;
+  activation: ServerToolActivation | "unknown";
+  matched: boolean;
+  activeProtocols: NativeChatProtocol[];
+  exclusionCode?: ServerToolExclusionReasonCode;
+  exclusionReason?: string;
+}
+
+export type ServerToolEffectiveLayer =
+  | "account-endpoint"
+  | "account-shared"
+  | "offering-endpoint"
+  | "offering-shared"
+  | "preset"
+  | "default";
+
+export interface ServerToolCallingView {
+  enabled: boolean;
+  tools: ResolvedServerToolEntry[];
+  source: FieldSource | null;
+  effectiveLayer: ServerToolEffectiveLayer;
+  hasOwnOverride: boolean;
+  /** 当前接入点支持的聊天协议列表，用于限制适用协议选项。 */
+  availableProtocols: NativeChatProtocol[];
+  presetsStatus: "ready" | "unavailable";
+  presetsUnavailableReason?: string;
+  presetsRevision?: string;
+  presets: ServerToolPresetCandidate[];
+}
+
+export interface PreviewMatchedServerTool {
+  name: string;
+  description?: string;
+  standardName?: string;
+  label?: string;
+  source: ServerToolSource;
+  activation: ServerToolActivation;
+}
+
+export interface PreviewExcludedServerTool {
+  name: string;
+  description?: string;
+  standardName?: string;
+  label?: string;
+  source: ServerToolSource;
+  code: ServerToolExclusionReasonCode;
+  reason: string;
+}
+
+export interface ModelRequestPreviewServerTools {
+  enabled: boolean;
+  protocol: EndpointProtocol;
+  matched: PreviewMatchedServerTool[];
+  excluded: PreviewExcludedServerTool[];
+}
+
+/** GraphAgent 内置工具目录的标准名称列表，供 UI 选择或映射参考。 */
+export const graphAgentStandardToolNames = [
+  "web_search",
+  "web_extract",
+  "web_crawl",
+  "execute_code",
+  "media_view",
+  "http_request",
+  "http_download",
+  "result_read",
+  "files_list",
+  "files_read",
+  "files_search",
+  "files_write",
+  "files_edit",
+  "files_prepare",
+  "files_apply",
+  "files_diff",
+  "files_patch_create",
+  "files_merge",
+  "process_exec",
+  "terminal_run",
+  "process_read",
+  "process_write",
+  "process_wait",
+  "process_cancel",
+  "process_list",
+  "ask_user",
+  "todo_read",
+  "todo_update",
+  "git_status",
+  "git_diff",
+  "git_log",
+  "git_stage",
+  "git_commit",
+] as const;
+
 /** Wire inputs may select the single registered endpoint of a specialised family. */
 export type ModelCommandInput<T> = {
   [K in keyof T]: K extends "selection"
@@ -322,6 +470,7 @@ export interface ModelOverrides {
   facts: Partial<ModelFacts>;
   prices: Array<ModelPriceKey & { amount: string | null }>;
   parameters: Partial<ModelParameters>;
+  serverToolCalling?: ServerToolCallingConfig;
   presetKey?: string;
   /** 取预置值、排在远端目录之前的事实字段。未记录时沿用上一作用域。 */
   presetOverRemote?: string[];
@@ -397,6 +546,7 @@ export interface ModelEntryView {
   presetPrefixMatch?: boolean;
   presetDisplayName?: string;
   fields: ModelFieldValues;
+  serverToolCalling?: ServerToolCallingView;
   prices: ModelPriceField[];
   referencePrices: ModelPrice[];
   settingsRevision: string;
@@ -689,6 +839,8 @@ export interface SaveModelDraftRequest extends CommandContext {
   changes: ModelFieldChange[];
   priceChanges: ModelPriceChange[];
   parameterChanges: ModelParameterChange[];
+  /** 服务端工具调用配置：省略保持原值，传完整对象替换目标层，传 null 删除本层覆盖恢复继承。 */
+  serverToolCalling?: ServerToolCallingInput | null;
   /** 模型级手动家族覆盖（仅 target="shared" 可写；null / undefined / 空白串视为清空恢复自动匹配）。 */
   family?: string | null;
   presetKey?: string | null;
@@ -790,6 +942,8 @@ export interface ModelRequestPreview {
   headers: Record<string, string>;
   body: Record<string, JsonValue>;
   warnings: { code: string; message: string }[];
+  /** 当前协议的服务端工具匹配与排除说明，与上游请求体分开返回。 */
+  serverTools?: ModelRequestPreviewServerTools;
 }
 export type GraphModelChangeReason = "bindings" | "catalogs" | "model-settings";
 export type GraphModelChangedEvent = ChangedEvent<

@@ -18,11 +18,13 @@ import {
 } from "@astra-conductor/contract/graph-agent";
 import {
   AppError,
+  aliyunRegionsConfig,
   familyRoutes,
   computeRouteBindingRevision,
   defaultRoutesFromConfig,
   isCustomProviderId,
   isLocalKeyAccount,
+  resolveAliyunRouteMatch,
   resolveModelRoutes,
   type CatalogReaderPool,
   type Account,
@@ -45,6 +47,10 @@ import {
 } from "./repository.js";
 import { disabled, enabled } from "./resolution.js";
 
+import {
+  bundledProviderPresets,
+  type ProviderPresetsRegistry,
+} from "./provider-presets.js";
 import { endpoint, available } from "./support.js";
 export interface ModelServiceOptions {
   catalogReaders?: CatalogReaderPool;
@@ -57,6 +63,7 @@ export interface ModelServiceOptions {
   registry: ProviderRegistry;
   mutations: CredentialMutationGate;
   connectionProviders?: ConnectionProviderSource;
+  providerPresets?: () => ProviderPresetsRegistry;
   customProviders?: {
     list(): ReadonlyArray<{
       providerId: string;
@@ -77,6 +84,7 @@ export class ModelBindings {
       ModelServiceOptions,
       | "connectionProviders"
       | "mutations"
+      | "providerPresets"
       | "providers"
       | "registry"
       | "repository"
@@ -86,6 +94,26 @@ export class ModelBindings {
   ) {}
   private get repo() {
     return this.options.repository;
+  }
+
+  getProviderPresets(): ProviderPresetsRegistry {
+    return this.options.providerPresets
+      ? this.options.providerPresets()
+      : bundledProviderPresets();
+  }
+
+  resolveAccountRegionId(account: Account): string | undefined {
+    if (account.provider !== "alibaba") return undefined;
+    const policy = this.getPolicy(account.provider, account.offeringId);
+    const routes = this.resolveLocalRoutes(account, policy);
+    if (!routes?.length) return undefined;
+    try {
+      return resolveAliyunRouteMatch(aliyunRegionsConfig, account.offeringId, routes, {
+        allowDisabled: true,
+      }).region.id;
+    } catch {
+      return undefined;
+    }
   }
 
   access(account: Account): ActionAvailability {

@@ -41,6 +41,7 @@ import {
 } from "../platform/broker-binding.js";
 
 import { GraphModelService } from "./models/service.js";
+import type { ProviderPresetsRegistry } from "./models/provider-presets.js";
 import { GraphChatService } from "./chat/service.js";
 import { NewApiService } from "./new-api/service.js";
 import { reserveNewApiCreation } from "./new-api/creations.js";
@@ -56,6 +57,7 @@ export interface GraphServicesOptions {
   directoryPicker?: DirectoryPicker;
   brokerBinding?: BrokerBinding;
   rememberedBindingError?: string | null;
+  providerPresets?: () => ProviderPresetsRegistry;
 }
 
 export async function createGraphServices(options: GraphServicesOptions) {
@@ -230,6 +232,7 @@ async function assembleGraphServices(
     repository: business.models,
     visibilityRef: () => storage.visibilityRef,
     connectionProviders: providers.routeSource,
+    providerPresets: options.providerPresets,
     customProviders,
     storage,
     credentials,

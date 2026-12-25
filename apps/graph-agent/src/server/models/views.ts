@@ -342,6 +342,15 @@ export class ModelViews {
 
     const policyCtx = this.bindings.policyContext(account.provider, account.offeringId);
     const access = this.bindings.access(account);
+    const providerPresets = this.bindings.getProviderPresets();
+    const regionId =
+      input.scope === "account"
+        ? this.bindings.resolveAccountRegionId(account)
+        : undefined;
+    const compatibleProtocols = availableEndpoints.map(e => e.protocol);
+    const enabledProtocols = new Set(
+      endpointSupport.effectiveEndpoints.map(e => e.protocol),
+    );
 
     const repEp = this.bindings.representativeEndpoint(
       evidence.modelType,
@@ -371,7 +380,14 @@ export class ModelViews {
             catalog,
             state,
             policyCtx,
-            { target: "shared" },
+            {
+              target: "shared",
+              scope: input.scope,
+              regionId,
+              providerPresets,
+              compatibleProtocols,
+              enabledProtocols,
+            },
           )
         : null;
 
@@ -400,7 +416,14 @@ export class ModelViews {
         catalog,
         state,
         policyCtx,
-        { target: protocol },
+        {
+          target: protocol,
+          scope: input.scope,
+          regionId,
+          providerPresets,
+          compatibleProtocols,
+          enabledProtocols,
+        },
       );
       if (
         entry.actions.select.state === "enabled" &&
@@ -484,6 +507,25 @@ export class ModelViews {
       ? this.repo.get(this.bindings.configKey(sel, account.offeringId, true))
       : undefined;
 
+    const pack = this.repo.activePack(state.active);
+    const vis = this.options.visibilityRef();
+    const manual = localRow?.document.manual?.visibilityRef === vis;
+    const availableEndpoints = this.bindings.availableEndpointsFor(account, routes, real);
+    const { support } = resolveEndpointSupport({
+      modelId: sel.modelId,
+      pack,
+      localRow,
+      commonRow,
+      catModel,
+      manual,
+      availableEndpoints,
+      scope,
+    });
+    const regionId =
+      scope === "account" ? this.bindings.resolveAccountRegionId(account) : undefined;
+    const compatibleProtocols = availableEndpoints.map(e => e.protocol);
+    const enabledProtocols = new Set(support.effectiveEndpoints.map(e => e.protocol));
+
     const ep =
       target !== "shared"
         ? endpoint(target)
@@ -509,7 +551,7 @@ export class ModelViews {
       },
       account.offeringId,
       ep,
-      this.options.visibilityRef(),
+      vis,
       this.bindings.access(account),
       localRow,
       commonRow,
@@ -517,7 +559,15 @@ export class ModelViews {
       catalog,
       state,
       this.bindings.policyContext(account.provider, account.offeringId),
-      { target, forcedModelType },
+      {
+        target,
+        forcedModelType,
+        scope,
+        regionId,
+        providerPresets: this.bindings.getProviderPresets(),
+        compatibleProtocols,
+        enabledProtocols,
+      },
     );
 
     if (

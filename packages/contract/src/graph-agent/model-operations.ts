@@ -1,6 +1,7 @@
 import { hasAsciiControl } from "../common/validation/control-characters.js";
 import {
   apiOperation,
+  ContractValidationError,
   resolveEndpointProtocol,
   protocolFamilies,
   modelCatalogSources,
@@ -21,6 +22,7 @@ import {
   type ModelSelection,
 } from "../common/index.js";
 import { exact, fail, object } from "../common/validation/request.js";
+import { isNativeChatProtocol, type NativeChatProtocol } from "./chat.js";
 import type {
   MatchOpenRouterRequest,
   OpenRouterMatches,
@@ -52,6 +54,8 @@ import type {
   ModelEndpointSupport,
   ReadEndpointSelectionRequest,
   SaveEndpointSelectionRequest,
+  ServerToolCallingInput,
+  ServerToolConfigInput,
 } from "./models.js";
 
 const root = "/api/v1/graph-agent/models/";
@@ -546,6 +550,109 @@ function command<I extends CommandContext, O>(
     },
   };
 }
+const serverToolNamePattern = /^[^\s\p{Cc}]+$/u;
+const serverToolStandardNamePattern = /^[a-z][a-z0-9_]{0,127}$/;
+
+export function parseServerToolCalling(value: unknown): ServerToolCallingInput | null {
+  if (value === null) return null;
+  const row = object(value, "serverToolCalling");
+  exact(row, ["enabled", "tools"], "serverToolCalling");
+  if (typeof row.enabled !== "boolean") return fail("serverToolCalling.enabled");
+  if (!Array.isArray(row.tools) || row.tools.length > 128)
+    return fail("serverToolCalling.tools");
+  const seenNames = new Set<string>();
+  const tools: ServerToolConfigInput[] = row.tools.map((item, index) => {
+    const itemPath = `serverToolCalling.tools[${index}]`;
+    const entry = object(item, itemPath);
+    exact(entry, ["name", "description", "standardName", "protocols"], itemPath);
+    if (typeof entry.name !== "string") return fail(`${itemPath}.name`);
+    const name = entry.name.trim();
+    if (
+      !name ||
+      name.length > 128 ||
+      !serverToolNamePattern.test(name) ||
+      hasAsciiControl(name)
+    ) {
+      throw new ContractValidationError(
+        "服务端工具原名不能为空，且不能包含空白或控制字符",
+        `${itemPath}.name`,
+      );
+    }
+    if (seenNames.has(name)) {
+      throw new ContractValidationError(
+        `服务端工具原名重复：${name}`,
+        `${itemPath}.name`,
+      );
+    }
+    seenNames.add(name);
+
+    let description: string | undefined;
+    if (entry.description !== undefined) {
+      if (typeof entry.description !== "string" || hasAsciiControl(entry.description)) {
+        return fail(`${itemPath}.description`);
+      }
+      const trimmedDesc = entry.description.trim();
+      if (trimmedDesc.length > 128) {
+        return fail(`${itemPath}.description`);
+      }
+      if (trimmedDesc.length > 0) {
+        description = trimmedDesc;
+      }
+    }
+
+    let standardName: string | undefined;
+    if (entry.standardName !== undefined) {
+      if (typeof entry.standardName !== "string") return fail(`${itemPath}.standardName`);
+      const trimmedStd = entry.standardName.trim();
+      if (trimmedStd.length > 0) {
+        if (!serverToolStandardNamePattern.test(trimmedStd)) {
+          throw new ContractValidationError(
+            "标准工具名须为小写 ASCII snake_case",
+            `${itemPath}.standardName`,
+          );
+        }
+        standardName = trimmedStd;
+      }
+    }
+
+    if (
+      !Array.isArray(entry.protocols) ||
+      entry.protocols.length === 0 ||
+      entry.protocols.length > 16
+    ) {
+      throw new ContractValidationError(
+        "请至少选择一个聊天协议",
+        `${itemPath}.protocols`,
+      );
+    }
+    const seenProtocols = new Set<NativeChatProtocol>();
+    const protocols: NativeChatProtocol[] = [];
+    for (const rawProtocol of entry.protocols) {
+      if (typeof rawProtocol !== "string" || !isNativeChatProtocol(rawProtocol)) {
+        throw new ContractValidationError(
+          "服务端工具仅支持聊天协议端点",
+          `${itemPath}.protocols`,
+        );
+      }
+      if (seenProtocols.has(rawProtocol)) {
+        throw new ContractValidationError(
+          `适用协议重复：${rawProtocol}`,
+          `${itemPath}.protocols`,
+        );
+      }
+      seenProtocols.add(rawProtocol);
+      protocols.push(rawProtocol);
+    }
+    return {
+      name,
+      ...(description !== undefined ? { description } : {}),
+      ...(standardName !== undefined ? { standardName } : {}),
+      protocols,
+    };
+  });
+  return { enabled: row.enabled, tools };
+}
+
 const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
   "draft/save",
   [
@@ -555,6 +662,7 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
     "changes",
     "priceChanges",
     "parameterChanges",
+    "serverToolCalling",
     "operation",
     "modelType",
     "ioProfile",
@@ -591,6 +699,9 @@ const draftOperation = command<SaveModelDraftRequest, GraphModelSnapshot>(
       c => c.field,
       "parameterChanges",
     ),
+    ...(row.serverToolCalling !== undefined && {
+      serverToolCalling: parseServerToolCalling(row.serverToolCalling),
+    }),
     ...(row.expectedPackRevision !== undefined && {
       expectedPackRevision: label(row.expectedPackRevision, "expectedPackRevision"),
     }),

@@ -14,18 +14,25 @@ import {
   type FieldSource,
   type ModelType,
 } from "@astra-conductor/contract/common";
-import type {
-  ActionAvailability,
-  ModelEntryView,
-  ModelEndpointDescriptor,
-  ModelFacts,
-  ModelOverrides,
-  ModelParameters,
-  ModelSelection,
-  ProviderOperation,
-  RateCard,
-  ModelPriceField,
-  ModelPriceKey,
+import {
+  isNativeChatProtocol,
+  type ActionAvailability,
+  type ModelEntryView,
+  type ModelEndpointDescriptor,
+  type ModelFacts,
+  type ModelOverrides,
+  type ModelParameters,
+  type ModelSelection,
+  type NativeChatProtocol,
+  type ProviderOperation,
+  type RateCard,
+  type ResolvedServerToolEntry,
+  type ServerToolCallingConfig,
+  type ServerToolCallingView,
+  type ServerToolEffectiveLayer,
+  type ServerToolSource,
+  type ModelPriceField,
+  type ModelPriceKey,
 } from "@astra-conductor/contract/graph-agent";
 import {
   matchPreset,
@@ -33,6 +40,15 @@ import {
   type PresetSnapshot,
   type ValidatedPack,
 } from "./pack.js";
+import {
+  bundledProviderPresets,
+  evaluatePresetToolForContext,
+  findPendingVerificationTool,
+  intersectChatProtocols,
+  offeringPresetKey,
+  resolveServerToolCandidates,
+  type ProviderPresetsRegistry,
+} from "./provider-presets.js";
 import {
   applyPolicyChain,
   getBuiltInModelPolicy,
@@ -287,11 +303,13 @@ function mergeOverrideLayers(
       : undefined;
   const presetOverRemote = override?.presetOverRemote ?? base?.presetOverRemote;
   const chosenPlan = override?.ratePlanKey ?? base?.ratePlanKey;
+  const serverToolCalling = override?.serverToolCalling ?? base?.serverToolCalling;
   return {
     ...(importSources && Object.keys(importSources).length ? { importSources } : {}),
     facts: { ...(base?.facts ?? {}), ...(override?.facts ?? {}) },
     prices: [...priceMap.values()],
     parameters: { ...(base?.parameters ?? {}), ...(override?.parameters ?? {}) },
+    ...(serverToolCalling !== undefined ? { serverToolCalling } : {}),
     presetKey: override?.presetKey ?? base?.presetKey,
     ...(presetOverRemote !== undefined ? { presetOverRemote } : {}),
     ratePlanKey: chosenPlan,
@@ -299,6 +317,381 @@ function mergeOverrideLayers(
     rateCard: Object.hasOwn(rateCards, chosenPlan ?? "default")
       ? rateCards[chosenPlan ?? "default"]
       : undefined,
+  };
+}
+
+function resolveServerToolCallingView(input: {
+  providerId: string;
+  offeringId: string;
+  modelId: string;
+  regionId?: string;
+  effectiveModelType: ModelType;
+  targetProtocol?: EndpointProtocol;
+  scope: "account" | "offering";
+  localShared?: StoredOverrideLayer;
+  localEp?: StoredOverrideLayer;
+  commonShared?: StoredOverrideLayer;
+  commonEp?: StoredOverrideLayer;
+  providerPresets: ProviderPresetsRegistry;
+  offeringAllowedProtocols?: readonly EndpointProtocol[];
+  compatibleProtocols?: readonly EndpointProtocol[];
+  enabledProtocols?: ReadonlySet<EndpointProtocol>;
+}): ServerToolCallingView {
+  const {
+    providerId,
+    offeringId,
+    modelId,
+    regionId,
+    effectiveModelType,
+    targetProtocol,
+    scope,
+    localShared,
+    localEp,
+    commonShared,
+    commonEp,
+    providerPresets,
+    offeringAllowedProtocols,
+    compatibleProtocols,
+    enabledProtocols,
+  } = input;
+
+  const offeringChatProtocols = offeringAllowedProtocols
+    ? offeringAllowedProtocols.filter((p): p is NativeChatProtocol =>
+        isNativeChatProtocol(p),
+      )
+    : undefined;
+  const compatibleChatProtocols = compatibleProtocols
+    ? compatibleProtocols.filter((p): p is NativeChatProtocol => isNativeChatProtocol(p))
+    : undefined;
+  const rawAvailableProtocols = offeringChatProtocols?.length
+    ? compatibleChatProtocols?.length
+      ? offeringChatProtocols.filter(p => compatibleChatProtocols.includes(p))
+      : offeringChatProtocols
+    : (compatibleChatProtocols ?? []);
+  const availableProtocols: NativeChatProtocol[] = [
+    ...new Set(
+      rawAvailableProtocols.length
+        ? rawAvailableProtocols
+        : (offeringChatProtocols ?? []),
+    ),
+  ];
+
+  const searchOrder: Array<{
+    layer: StoredOverrideLayer | undefined;
+    effectiveLayer: Exclude<ServerToolEffectiveLayer, "default" | "preset">;
+    scope: "account" | "offering";
+  }> = targetProtocol
+    ? [
+        { layer: localEp, effectiveLayer: "account-endpoint", scope: "account" },
+        { layer: localShared, effectiveLayer: "account-shared", scope: "account" },
+        { layer: commonEp, effectiveLayer: "offering-endpoint", scope: "offering" },
+        { layer: commonShared, effectiveLayer: "offering-shared", scope: "offering" },
+      ]
+    : [
+        { layer: localShared, effectiveLayer: "account-shared", scope: "account" },
+        { layer: commonShared, effectiveLayer: "offering-shared", scope: "offering" },
+      ];
+
+  let chosen:
+    | {
+        config: ServerToolCallingConfig;
+        layer: StoredOverrideLayer;
+        effectiveLayer: Exclude<ServerToolEffectiveLayer, "default" | "preset">;
+        scope: "account" | "offering";
+      }
+    | undefined;
+  for (const item of searchOrder) {
+    if (item.layer?.serverToolCalling !== undefined) {
+      chosen = {
+        config: item.layer.serverToolCalling,
+        layer: item.layer,
+        effectiveLayer: item.effectiveLayer,
+        scope: item.scope,
+      };
+      break;
+    }
+  }
+
+  const candidates =
+    effectiveModelType === "text-llm"
+      ? resolveServerToolCandidates({
+          registry: providerPresets,
+          providerId,
+          offeringId,
+          modelId,
+          regionId,
+          protocol: targetProtocol,
+          offeringAllowedProtocols,
+        })
+      : {
+          status: providerPresets.status,
+          ...(providerPresets.status === "unavailable"
+            ? { unavailableReason: providerPresets.reason }
+            : { revision: providerPresets.revision }),
+          verified: [],
+          pendingVerification: [],
+        };
+
+  const usePresetDefault =
+    !chosen && effectiveModelType === "text-llm" && candidates.verified.length > 0;
+
+  const effectiveConfig: ServerToolCallingConfig = chosen
+    ? chosen.config
+    : usePresetDefault
+      ? {
+          enabled: true,
+          tools: candidates.verified.map(item => ({
+            name: item.name,
+            description: item.label,
+            ...(item.standardName !== undefined
+              ? { standardName: item.standardName }
+              : {}),
+            protocols: [...item.protocols],
+            source: "preset" as const,
+          })),
+        }
+      : {
+          enabled: false,
+          tools: [],
+        };
+
+  const source: FieldSource | null = chosen
+    ? (() => {
+        const stamp = chosen.layer.stamps?.["serverToolCalling"] ?? chosen.layer;
+        return {
+          kind: "user",
+          scope: chosen.scope,
+          revision: stamp.revision,
+          checkedAt: stamp.updatedAt,
+          referenceUrl: null,
+        };
+      })()
+    : usePresetDefault
+      ? {
+          kind: "preset",
+          revision: candidates.revision ?? "1",
+          checkedAt: null,
+          referenceUrl: candidates.verified[0]?.referenceUrls[0] ?? null,
+        }
+      : null;
+
+  const effectiveLayer: ServerToolEffectiveLayer = chosen
+    ? chosen.effectiveLayer
+    : usePresetDefault
+      ? "preset"
+      : "default";
+
+  const hasOwnOverride =
+    scope === "offering"
+      ? Boolean(
+          targetProtocol
+            ? commonEp?.serverToolCalling !== undefined
+            : commonShared?.serverToolCalling !== undefined,
+        )
+      : Boolean(
+          targetProtocol
+            ? localEp?.serverToolCalling !== undefined
+            : localShared?.serverToolCalling !== undefined,
+        );
+
+  const shard =
+    providerPresets.status === "ready"
+      ? providerPresets.shardsByOffering.get(offeringPresetKey(providerId, offeringId))
+      : undefined;
+
+  const tools: ResolvedServerToolEntry[] = effectiveConfig.tools.map(tool => {
+    const presetTool = shard?.toolsByName.get(tool.name);
+    const pendingTool = findPendingVerificationTool(providerId, offeringId, tool.name);
+    const resolvedSource: ServerToolSource =
+      presetTool || pendingTool ? "preset" : (tool.source ?? "manual");
+    const label = presetTool?.label ?? pendingTool?.label;
+    const description = tool.description ?? label;
+    const activation: ResolvedServerToolEntry["activation"] = presetTool
+      ? presetTool.activation
+      : pendingTool
+        ? pendingTool.activation
+        : resolvedSource === "preset"
+          ? "unknown"
+          : "automatic";
+
+    const base = {
+      name: tool.name,
+      ...(description !== undefined ? { description } : {}),
+      ...(tool.standardName !== undefined ? { standardName: tool.standardName } : {}),
+      ...(label !== undefined ? { label } : {}),
+      protocols: [...tool.protocols],
+      source: resolvedSource,
+      activation,
+    };
+
+    if (effectiveModelType !== "text-llm") {
+      return {
+        ...base,
+        matched: false,
+        activeProtocols: [],
+        exclusionCode: "non-chat-model",
+        exclusionReason: "当前模型类型不支持服务端工具调用",
+      };
+    }
+    if (!effectiveConfig.enabled) {
+      return {
+        ...base,
+        matched: false,
+        activeProtocols: [],
+        exclusionCode: "disabled",
+        exclusionReason: "服务端工具调用开关已关闭",
+      };
+    }
+    if (resolvedSource === "preset" && providerPresets.status === "unavailable") {
+      return {
+        ...base,
+        matched: false,
+        activeProtocols: [],
+        exclusionCode: "preset-unavailable",
+        exclusionReason: "供应商预置清单暂不可用，依赖该预置的工具暂停生效",
+      };
+    }
+    if (pendingTool) {
+      return {
+        ...base,
+        matched: false,
+        activeProtocols: [],
+        exclusionCode: "pending-verification",
+        exclusionReason: pendingTool.unverifiedReason,
+      };
+    }
+    if (resolvedSource === "preset" && !presetTool) {
+      return {
+        ...base,
+        matched: false,
+        activeProtocols: [],
+        exclusionCode: "preset-removed",
+        exclusionReason: "原供应商预置已下架，待核实",
+      };
+    }
+    let presetAllowed: readonly NativeChatProtocol[];
+    if (presetTool) {
+      const evaluated = evaluatePresetToolForContext(presetTool, {
+        modelId,
+        regionId,
+        offeringAllowedProtocols,
+      });
+      if (evaluated.status === "model-mismatch") {
+        return {
+          ...base,
+          matched: false,
+          activeProtocols: [],
+          exclusionCode: "model-mismatch",
+          exclusionReason: evaluated.reason,
+        };
+      }
+      if (evaluated.status === "region-mismatch") {
+        return {
+          ...base,
+          matched: false,
+          activeProtocols: [],
+          exclusionCode: "region-mismatch",
+          exclusionReason: evaluated.reason,
+        };
+      }
+      presetAllowed = evaluated.protocols;
+    } else {
+      presetAllowed = offeringAllowedProtocols
+        ? tool.protocols.filter(p => offeringAllowedProtocols.includes(p))
+        : [...tool.protocols];
+    }
+
+    if (targetProtocol) {
+      if (!isNativeChatProtocol(targetProtocol)) {
+        return {
+          ...base,
+          matched: false,
+          activeProtocols: [],
+          exclusionCode: "protocol-mismatch",
+          exclusionReason: "当前端点不支持服务端工具调用",
+        };
+      }
+      if (!tool.protocols.includes(targetProtocol)) {
+        const labels = tool.protocols
+          .map(p => modelEndpointDescriptor(p).label)
+          .join("、");
+        return {
+          ...base,
+          matched: false,
+          activeProtocols: [],
+          exclusionCode: "protocol-mismatch",
+          exclusionReason: `仅适用于 ${labels}，不适用于当前协议`,
+        };
+      }
+      if (!presetAllowed.includes(targetProtocol)) {
+        return {
+          ...base,
+          matched: false,
+          activeProtocols: [],
+          exclusionCode: "protocol-mismatch",
+          exclusionReason: "当前协议不在预置或接入点允许范围内",
+        };
+      }
+      if (enabledProtocols && !enabledProtocols.has(targetProtocol)) {
+        return {
+          ...base,
+          matched: false,
+          activeProtocols: [],
+          exclusionCode: "protocol-disabled",
+          exclusionReason: "当前协议端点已停用",
+        };
+      }
+      return {
+        ...base,
+        matched: true,
+        activeProtocols: [targetProtocol],
+      };
+    }
+
+    const allowedSelected = tool.protocols.filter(p => presetAllowed.includes(p));
+    const active = enabledProtocols
+      ? allowedSelected.filter(p => enabledProtocols.has(p))
+      : allowedSelected;
+    if (active.length === 0) {
+      if (allowedSelected.length > 0 && enabledProtocols) {
+        return {
+          ...base,
+          matched: false,
+          activeProtocols: [],
+          exclusionCode: "protocol-disabled",
+          exclusionReason: "所选适用协议端点当前均已停用",
+        };
+      }
+      return {
+        ...base,
+        matched: false,
+        activeProtocols: [],
+        exclusionCode: "protocol-mismatch",
+        exclusionReason: "所选适用协议不在当前接入点允许范围内",
+      };
+    }
+    return {
+      ...base,
+      matched: true,
+      activeProtocols: active,
+    };
+  });
+
+  return {
+    enabled: effectiveConfig.enabled,
+    tools,
+    source,
+    effectiveLayer,
+    hasOwnOverride,
+    availableProtocols,
+    presetsStatus: candidates.status,
+    ...(candidates.unavailableReason !== undefined
+      ? { presetsUnavailableReason: candidates.unavailableReason }
+      : {}),
+    ...(candidates.revision !== undefined
+      ? { presetsRevision: candidates.revision }
+      : {}),
+    presets: [...candidates.verified, ...candidates.pendingVerification],
   };
 }
 
@@ -318,6 +711,11 @@ export function projectEntry(
   options?: {
     target?: "shared" | EndpointProtocol;
     forcedModelType?: ModelType;
+    scope?: "account" | "offering";
+    regionId?: string;
+    providerPresets?: ProviderPresetsRegistry;
+    compatibleProtocols?: readonly EndpointProtocol[];
+    enabledProtocols?: ReadonlySet<EndpointProtocol>;
   },
 ): ModelEntryView {
   const target = options?.target ?? ep.protocol;
@@ -784,6 +1182,25 @@ export function projectEntry(
     if (basic && !Object.hasOwn(rateCards, key)) rateCards[key] = basic;
   }
   const rateCard = Object.hasOwn(rateCards, ratePlanKey) ? rateCards[ratePlanKey]! : null;
+  const serverToolCalling = resolveServerToolCallingView({
+    providerId: selection.providerId,
+    offeringId,
+    modelId: selection.modelId,
+    regionId: options?.regionId,
+    effectiveModelType,
+    targetProtocol,
+    scope: options?.scope ?? (local !== undefined ? "account" : "offering"),
+    localShared,
+    localEp,
+    commonShared,
+    commonEp,
+    providerPresets: options?.providerPresets ?? bundledProviderPresets(),
+    offeringAllowedProtocols:
+      policy?.routeConfig?.allowedProtocols ??
+      offeringDescriptor?.routeConfig?.allowedProtocols,
+    compatibleProtocols: options?.compatibleProtocols,
+    enabledProtocols: options?.enabledProtocols,
+  });
   return {
     selection,
     displayName:
@@ -800,6 +1217,7 @@ export function projectEntry(
       : {}),
     ...(snapshot ? { presetDisplayName: snapshot.preset.displayName } : {}),
     ...effective,
+    serverToolCalling,
     modelType: effectiveModelType,
     modelTypes: evidence.modelTypes,
     typeSource: evidence.typeSource,

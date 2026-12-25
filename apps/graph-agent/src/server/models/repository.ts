@@ -143,6 +143,7 @@ export function isLayerEmpty(layer?: StoredOverrideLayer): boolean {
   if (Object.keys(layer.facts ?? {}).length > 0) return false;
   if ((layer.prices ?? []).length > 0) return false;
   if (Object.keys(layer.parameters ?? {}).length > 0) return false;
+  if (layer.serverToolCalling !== undefined) return false;
   if (layer.presetKey) return false;
   if (layer.presetOverRemote !== undefined) return false;
   if (layer.ratePlanKey && layer.ratePlanKey !== "default") return false;

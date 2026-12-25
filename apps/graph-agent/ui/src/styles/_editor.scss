@@ -614,3 +614,241 @@ fieldset.endpoint-choices,
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* ── 服务端工具调用配置与预览 ───────────────────────────────────────────── */
+.server-tool-editor {
+  display: grid;
+  gap: 10px;
+}
+
+.server-tool-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.server-tool-panel {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid $border-subtle;
+  border-radius: var(--radius-sm, 6px);
+  background: $surface-muted;
+}
+
+.server-tool-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.server-tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.server-tool-empty,
+.server-tool-warning {
+  margin: 0;
+}
+
+.server-tool-table-wrap {
+  border: 1px solid $border-subtle;
+  border-radius: var(--radius-sm, 6px);
+  overflow-x: auto;
+  background: $surface;
+}
+
+.server-tool-table {
+  width: 100%;
+
+  th,
+  td {
+    padding: 6px 8px;
+    vertical-align: middle;
+  }
+
+  th:nth-child(1) {
+    min-width: 150px;
+  }
+
+  th:nth-child(2) {
+    min-width: 140px;
+  }
+
+  th:nth-child(3) {
+    min-width: 170px;
+  }
+
+  th:nth-child(4) {
+    min-width: 150px;
+    white-space: nowrap;
+  }
+
+  .server-tool-cell-input {
+    width: 100%;
+    min-width: 0;
+    height: var(--control-h-sm, 28px);
+    padding: 0 8px;
+    border: 1px solid $border-input !important;
+    border-radius: var(--radius-xs, 4px);
+    background: $surface;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 400;
+
+    &:focus {
+      @include focus-ring;
+      border-color: var(--brand-accent) !important;
+    }
+
+    &:disabled {
+      opacity: 0.65;
+    }
+  }
+}
+
+.server-tool-std-select {
+  width: 100%;
+
+  .rich-select-trigger {
+    border-color: $border-input !important;
+  }
+
+  &.is-open .rich-select-trigger {
+    border-color: var(--brand-accent) !important;
+  }
+}
+
+.server-tool-protocol-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.server-tool-note-row td {
+  padding: 4px 8px 7px;
+  border-top: 0;
+  font-size: 11.5px;
+  color: var(--status-warning-fg, var(--text-muted));
+  background: $surface-muted;
+}
+
+.server-tool-protocol-dialog {
+  display: grid;
+  gap: 10px;
+  padding: 4px 0 8px;
+}
+
+.server-tool-protocol-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  &.is-disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  small {
+    margin-left: auto;
+  }
+}
+
+.server-tool-picker {
+  display: grid;
+  gap: 10px;
+}
+
+.server-tool-picker-list,
+.server-tool-picker-pending {
+  display: grid;
+  gap: 8px;
+
+  h4 {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    color: $text-secondary;
+  }
+}
+
+.server-tool-picker-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid $border-subtle;
+  border-radius: var(--radius-sm, 6px);
+  background: $surface-muted;
+
+  &.is-existing,
+  &.is-pending {
+    opacity: 0.72;
+  }
+}
+
+.server-tool-picker-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+
+  small {
+    width: 100%;
+  }
+}
+
+.server-tool-preview-card {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid $border-subtle;
+  border-radius: var(--radius-md, 8px);
+  background: $surface-muted;
+}
+
+.server-tool-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.server-tool-preview-group {
+  display: grid;
+  gap: 4px;
+}
+
+.server-tool-preview-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: $text-secondary;
+}
+
+.server-tool-preview-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}

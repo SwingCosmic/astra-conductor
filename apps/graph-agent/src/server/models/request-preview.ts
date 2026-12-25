@@ -1,5 +1,6 @@
 import {
   type ModelRequestPreview,
+  type ModelRequestPreviewServerTools,
   type PreviewModelRequest,
 } from "@astra-conductor/contract/graph-agent";
 import {
@@ -126,6 +127,50 @@ export class ModelRequestPreviewService {
       { facts, policy, catalogModels },
     );
 
+    const resolvedServerTools = entry.serverToolCalling;
+    const serverTools: ModelRequestPreviewServerTools | undefined = resolvedServerTools
+      ? {
+          enabled: resolvedServerTools.enabled,
+          protocol: input.selection.protocol,
+          matched: resolvedServerTools.tools
+            .filter(
+              (
+                tool,
+              ): tool is typeof tool & {
+                matched: true;
+                activation: "automatic" | "declaration";
+              } => tool.matched && tool.activation !== "unknown",
+            )
+            .map(tool => ({
+              name: tool.name,
+              ...(tool.description !== undefined
+                ? { description: tool.description }
+                : {}),
+              ...(tool.standardName !== undefined
+                ? { standardName: tool.standardName }
+                : {}),
+              ...(tool.label !== undefined ? { label: tool.label } : {}),
+              source: tool.source,
+              activation: tool.activation,
+            })),
+          excluded: resolvedServerTools.tools
+            .filter(tool => !tool.matched)
+            .map(tool => ({
+              name: tool.name,
+              ...(tool.description !== undefined
+                ? { description: tool.description }
+                : {}),
+              ...(tool.standardName !== undefined
+                ? { standardName: tool.standardName }
+                : {}),
+              ...(tool.label !== undefined ? { label: tool.label } : {}),
+              source: tool.source,
+              code: tool.exclusionCode ?? "disabled",
+              reason: tool.exclusionReason ?? "当前协议下未生效",
+            })),
+        }
+      : undefined;
+
     return {
       instanceId: input.instanceId,
       contextId: input.contextId,
@@ -142,6 +187,7 @@ export class ModelRequestPreviewService {
       headers: compiled.headers,
       body: compiled.body,
       warnings: compiled.warnings,
+      ...(serverTools ? { serverTools } : {}),
     };
   }
 }

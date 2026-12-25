@@ -3,39 +3,81 @@
   "offeringId": "aliyun-token-plan",
   "referenceUrls": [
     "https://platform.qianwenai.com/docs/token-plan/personal/token-plan-personal-overview",
-    "https://platform.qianwenai.com/docs/token-plan/team/token-plan-team-overview"
+    "https://platform.qianwenai.com/docs/token-plan/team/token-plan-team-overview",
+    "https://platform.qianwenai.com/docs/token-plan/token-plan-faq",
+    "https://platform.qianwenai.com/docs/developer-guides/getting-started/regions"
   ],
   "tools": [
     {
       "name": "web_search",
       "label": "联网搜索",
       "protocols": ["openai-responses"],
-      "activation": "automatic"
+      "activation": "automatic",
+      "rules": [
+        {
+          "excludeModelIds": ["decision-model"],
+          "regions": ["cn-beijing"],
+          "protocols": ["openai-responses"],
+          "notes": "Token Plan 仅支持华北 2（北京），通过 Responses API 自动触发并按 Credits 抵扣"
+        }
+      ]
     },
     {
       "name": "web_search_image",
       "label": "文搜图",
       "protocols": ["openai-responses"],
-      "activation": "automatic"
+      "activation": "automatic",
+      "rules": [
+        {
+          "excludeModelIds": ["decision-model"],
+          "regions": ["cn-beijing"],
+          "protocols": ["openai-responses"],
+          "notes": "Token Plan 仅支持华北 2（北京），通过 Responses API 自动触发并按 Credits 抵扣"
+        }
+      ]
     },
     {
       "name": "image_search",
       "label": "图搜图",
       "protocols": ["openai-responses"],
-      "activation": "automatic"
+      "activation": "automatic",
+      "rules": [
+        {
+          "excludeModelIds": ["decision-model"],
+          "regions": ["cn-beijing"],
+          "protocols": ["openai-responses"],
+          "notes": "Token Plan 仅支持华北 2（北京），通过 Responses API 自动触发并按 Credits 抵扣"
+        }
+      ]
     },
     {
       "name": "web_extractor",
       "standardName": "web_extract",
       "label": "网页抓取",
       "protocols": ["openai-responses"],
-      "activation": "automatic"
+      "activation": "automatic",
+      "rules": [
+        {
+          "excludeModelIds": ["decision-model"],
+          "regions": ["cn-beijing"],
+          "protocols": ["openai-responses"],
+          "notes": "Token Plan 仅支持华北 2（北京），通过 Responses API 自动触发并按 Credits 抵扣"
+        }
+      ]
     },
     {
       "name": "code_interpreter",
       "label": "代码解释器",
       "protocols": ["openai-responses"],
-      "activation": "automatic"
+      "activation": "automatic",
+      "rules": [
+        {
+          "excludeModelIds": ["decision-model"],
+          "regions": ["cn-beijing"],
+          "protocols": ["openai-responses"],
+          "notes": "Token Plan 仅支持华北 2（北京），通过 Responses API 自动触发并按 Credits 抵扣"
+        }
+      ]
     }
   ]
 }

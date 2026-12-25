@@ -31,6 +31,7 @@ const props = withDefaults(
     searchPlaceholder?: string;
     emptyText?: string;
     searchable?: boolean;
+    allowCustom?: boolean;
     disabled?: boolean;
     size?: "sm" | "md";
   }>(),
@@ -39,6 +40,7 @@ const props = withDefaults(
     searchPlaceholder: "搜索…",
     emptyText: "没有匹配项",
     searchable: false,
+    allowCustom: false,
     disabled: false,
     size: "md",
   },
@@ -112,19 +114,39 @@ function isControlDisabled() {
   return props.disabled || Boolean(trigger.value?.disabled);
 }
 
-const selected = computed(() =>
-  props.options.find(item => item.value === props.modelValue),
-);
-const filtered = computed(() => {
-  const term = query.value.trim().toLowerCase();
-  if (!term) return props.options;
-  return props.options.filter(
-    item =>
-      item.label.toLowerCase().includes(term) ||
-      item.subtitle?.toLowerCase().includes(term) ||
-      item.searchText?.toLowerCase().includes(term) ||
-      item.tag?.toLowerCase().includes(term),
-  );
+const selected = computed<RichSelectOption | undefined>(() => {
+  const found = props.options.find(item => item.value === props.modelValue);
+  if (found) return found;
+  if (props.allowCustom && props.modelValue) {
+    return { value: props.modelValue, label: props.modelValue };
+  }
+  return undefined;
+});
+const filtered = computed<readonly RichSelectOption[]>(() => {
+  const raw = query.value.trim();
+  const term = raw.toLowerCase();
+  const matched = !term
+    ? props.options
+    : props.options.filter(
+        item =>
+          item.label.toLowerCase().includes(term) ||
+          item.value.toLowerCase().includes(term) ||
+          item.subtitle?.toLowerCase().includes(term) ||
+          item.searchText?.toLowerCase().includes(term) ||
+          item.tag?.toLowerCase().includes(term),
+      );
+  if (props.allowCustom && raw && !props.options.some(item => item.value === raw)) {
+    return [
+      ...matched,
+      {
+        value: raw,
+        label: raw,
+        tag: "自定义",
+        tagTone: "neutral",
+      },
+    ];
+  }
+  return matched;
 });
 
 function attachPositionListeners() {

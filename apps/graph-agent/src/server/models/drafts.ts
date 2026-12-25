@@ -15,10 +15,17 @@ import {
   type ModelType,
   type SaveModelDraftRequest,
   type SelectPresetRequest,
+  type ServerToolConfig,
+  type ServerToolSource,
 } from "@astra-conductor/contract/graph-agent";
 import { AppError, parseRateCard, type Account } from "@astra-conductor/core/internal";
 import { recordImport } from "./matching.js";
 import { fetchPack, validateModelPack, type ValidatedPack } from "./pack.js";
+import {
+  findPendingVerificationTool,
+  intersectChatProtocols,
+  offeringPresetKey,
+} from "./provider-presets.js";
 import {
   isLayerEmpty,
   settingsConflict,
@@ -116,6 +123,16 @@ function validateDraftChanges(
   for (const change of input.priceChanges)
     if (activeType !== "text-llm" && change.key.kind.startsWith("cache-"))
       throw new ContractValidationError("当前模型类型不适用缓存报价", "priceChanges");
+  if (
+    input.serverToolCalling !== undefined &&
+    input.serverToolCalling !== null &&
+    activeType !== "text-llm"
+  ) {
+    throw new ContractValidationError(
+      "仅文本生成模型支持配置服务端工具调用",
+      "serverToolCalling",
+    );
+  }
   return activeOperation;
 }
 export class ModelDrafts {
@@ -302,6 +319,88 @@ export class ModelDrafts {
       }
       if (layer.parameters.thinkingEnabled === false) layer.parameters.effort = null;
       delete (layer.parameters as { returnFullReasoning?: boolean }).returnFullReasoning;
+
+      if (input.serverToolCalling !== undefined) {
+        if (input.serverToolCalling === null) {
+          delete layer.serverToolCalling;
+          mark("serverToolCalling", "clear");
+        } else {
+          const providerPresets = this.bindings.getProviderPresets();
+          const offeringAllowed = this.bindings.getPolicy(
+            account.provider,
+            account.offeringId,
+          )?.routeConfig?.allowedProtocols;
+          const shard =
+            providerPresets.status === "ready"
+              ? providerPresets.shardsByOffering.get(
+                  offeringPresetKey(account.provider, account.offeringId),
+                )
+              : undefined;
+          const prevByName = new Map(
+            (layer.serverToolCalling?.tools ?? []).map(item => [item.name, item]),
+          );
+          const normalizedTools: ServerToolConfig[] = input.serverToolCalling.tools.map(
+            (tool, index) => {
+              const presetTool = shard?.toolsByName.get(tool.name);
+              const pendingTool = findPendingVerificationTool(
+                account.provider,
+                account.offeringId,
+                tool.name,
+              );
+              let source: ServerToolSource;
+              if (presetTool) {
+                const allowed = intersectChatProtocols(
+                  presetTool.protocols,
+                  offeringAllowed,
+                );
+                for (const p of tool.protocols) {
+                  if (!allowed.includes(p)) {
+                    throw new ContractValidationError(
+                      `已知工具 ${tool.name} 的适用协议超出预置范围：${p}`,
+                      `serverToolCalling.tools[${index}].protocols`,
+                    );
+                  }
+                }
+                source = "preset";
+              } else if (pendingTool) {
+                const allowed = intersectChatProtocols(
+                  pendingTool.protocols,
+                  offeringAllowed,
+                );
+                for (const p of tool.protocols) {
+                  if (!allowed.includes(p)) {
+                    throw new ContractValidationError(
+                      `待核实工具 ${tool.name} 的适用协议超出候选范围：${p}`,
+                      `serverToolCalling.tools[${index}].protocols`,
+                    );
+                  }
+                }
+                source = "preset";
+              } else if (prevByName.get(tool.name)?.source === "preset") {
+                source = "preset";
+              } else {
+                source = "manual";
+              }
+              return {
+                name: tool.name,
+                ...(tool.description !== undefined
+                  ? { description: tool.description }
+                  : {}),
+                ...(tool.standardName !== undefined
+                  ? { standardName: tool.standardName }
+                  : {}),
+                protocols: [...tool.protocols],
+                source,
+              };
+            },
+          );
+          layer.serverToolCalling = {
+            enabled: input.serverToolCalling.enabled,
+            tools: normalizedTools,
+          };
+          mark("serverToolCalling", "set");
+        }
+      }
 
       this.updatePresetOverrides(input, account, before, targetProtocol, layer);
       this.updateDraftPrices(

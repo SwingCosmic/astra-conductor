@@ -6,6 +6,7 @@ defineProps<{
   source?: string;
   tone?: "local" | "preset" | "neutral";
   unknownable?: boolean;
+  hideUnknown?: boolean;
   disabled?: boolean;
   details?: string;
   hint?: string;
@@ -41,10 +42,14 @@ const emit = defineEmits<{ reset: []; unknown: [] }>();
         :title="details"
         :trigger-label="source"
         :aria-label="label + '来源：' + source"
-        :items="[
-          { id: 'unknown', label: '设为未知', disabled: disabled || !unknownable },
-          { id: 'reset', label: '重置', disabled: !resettable },
-        ]"
+        :items="
+          hideUnknown
+            ? [{ id: 'reset', label: '重置', disabled: !resettable }]
+            : [
+                { id: 'unknown', label: '设为未知', disabled: disabled || !unknownable },
+                { id: 'reset', label: '重置', disabled: !resettable },
+              ]
+        "
         @select="$event === 'reset' ? emit('reset') : emit('unknown')" />
     </div>
     <small v-if="hint" class="config-field-hint">{{ hint }}</small>

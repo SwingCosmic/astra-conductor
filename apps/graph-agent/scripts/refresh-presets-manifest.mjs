@@ -64,7 +64,7 @@ function providerShard(raw, path) {
     const field = `${path}.tools[${index}]`;
     checkKeys(
       tool,
-      ["name", "standardName", "label", "protocols", "modelIds", "activation"],
+      ["name", "standardName", "label", "protocols", "modelIds", "activation", "rules"],
       field,
     );
     ensure(
@@ -90,6 +90,59 @@ function providerShard(raw, path) {
         field + ".modelIds",
         id => id.length && id.trim() === id,
       );
+    }
+    if (tool.rules !== undefined) {
+      ensure(
+        Array.isArray(tool.rules) && tool.rules.length > 0 && tool.rules.length <= 64,
+        field + ".rules",
+      );
+      const toolProtocols = new Set(tool.protocols);
+      for (const [ruleIndex, rule] of tool.rules.entries()) {
+        const ruleField = `${field}.rules[${ruleIndex}]`;
+        checkKeys(
+          rule,
+          [
+            "modelIds",
+            "modelPatterns",
+            "excludeModelIds",
+            "excludeModelPatterns",
+            "regions",
+            "protocols",
+            "notes",
+          ],
+          ruleField,
+        );
+        uniqueStrings(rule.protocols, ruleField + ".protocols", p =>
+          toolProtocols.has(p),
+        );
+        for (const listKey of [
+          "modelIds",
+          "modelPatterns",
+          "excludeModelIds",
+          "excludeModelPatterns",
+        ]) {
+          if (rule[listKey] !== undefined) {
+            uniqueStrings(
+              rule[listKey],
+              `${ruleField}.${listKey}`,
+              v => v.length > 0 && v.trim() === v,
+            );
+          }
+        }
+        if (rule.regions !== undefined) {
+          uniqueStrings(rule.regions, ruleField + ".regions", r =>
+            /^[a-z0-9][a-z0-9-]{0,63}$/.test(r),
+          );
+        }
+        if (rule.notes !== undefined) {
+          ensure(
+            typeof rule.notes === "string" &&
+              rule.notes.trim().length > 0 &&
+              rule.notes.length <= 256,
+            ruleField + ".notes",
+          );
+        }
+      }
     }
   }
   return raw;

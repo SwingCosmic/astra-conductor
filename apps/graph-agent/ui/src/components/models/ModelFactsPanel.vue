@@ -26,24 +26,27 @@ import {
   type IconAssetMeta,
   type RichSelectOption,
 } from "@astra-conductor/shared-ui";
-import type {
-  AccountCatalogSummary,
-  GraphModelSnapshot,
-  ModelDetailView,
-  ModelDraftTarget,
-  ModelEntryView,
-  ModelFacts,
-  ModelFieldChange,
-  ModelParameterChange,
-  ModelParameters,
-  ModelPriceChange,
-  ModelPriceKey,
-  ModelRequestPreview,
-  OpenRouterCandidate,
-  OpenRouterSkippedField,
-  PublicError,
-  RateCard,
-  SaveModelDraftRequest,
+import {
+  isNativeChatProtocol,
+  type AccountCatalogSummary,
+  type GraphModelSnapshot,
+  type ModelDetailView,
+  type ModelDraftTarget,
+  type ModelEntryView,
+  type ModelFacts,
+  type ModelFieldChange,
+  type ModelParameterChange,
+  type ModelParameters,
+  type ModelPriceChange,
+  type ModelPriceKey,
+  type ModelRequestPreview,
+  type NativeChatProtocol,
+  type OpenRouterCandidate,
+  type OpenRouterSkippedField,
+  type PublicError,
+  type RateCard,
+  type SaveModelDraftRequest,
+  type ServerToolCallingInput,
 } from "@astra-conductor/contract/graph-agent";
 import { graphServiceKey } from "../../services/graph-agent-service";
 import {
@@ -68,6 +71,7 @@ import {
 } from "./catalog-labels";
 import CatalogEvidence from "./CatalogEvidence.vue";
 import RateCardEditor from "./RateCardEditor.vue";
+import ServerToolCallingEditor from "./ServerToolCallingEditor.vue";
 
 const props = defineProps<{
   snapshot: GraphModelSnapshot;
@@ -237,6 +241,7 @@ const tabs = [
 const edits = ref<Partial<Record<keyof ModelFacts, ModelFieldChange>>>({}),
   params = ref<Partial<Record<keyof ModelParameters, ModelParameterChange>>>({}),
   prices = ref<Record<string, ModelPriceChange>>({});
+const serverToolDraft = ref<ServerToolCallingInput | null | undefined>();
 const card = ref<RateCard | null | undefined>(),
   familyDraft = ref<string | null | undefined>(),
   preset = ref<string | null | undefined>(),
@@ -264,6 +269,7 @@ const factsDirtyCount = computed(
   () =>
     Number(!!props.typeDraft) +
     Object.keys(edits.value).length +
+    (serverToolDraft.value !== undefined ? 1 : 0) +
     (familyDraft.value !== undefined ? 1 : 0) +
     (preset.value !== undefined ? 1 : 0) +
     (overRemote.value !== undefined
@@ -625,7 +631,8 @@ const typeSource = computed(() => {
 function tone(source: string) {
   if (source === "用户覆盖" || source === "端点覆盖" || source === "手工确认")
     return "local";
-  if (["型号预置", "系列参考", "型号建议", "预置报价"].includes(source)) return "preset";
+  if (["型号预置", "供应商预置", "系列参考", "型号建议", "预置报价"].includes(source))
+    return "preset";
   return "neutral";
 }
 
@@ -780,6 +787,56 @@ function reset(k: keyof ModelFacts) {
   }
 }
 
+const serverToolView = computed(() =>
+  serverToolDraft.value === null
+    ? (inherited.value?.serverToolCalling ?? defaults.value.serverToolCalling)
+    : defaults.value.serverToolCalling,
+);
+
+const availableChatProtocols = computed<NativeChatProtocol[]>(() => {
+  const fromView = serverToolView.value?.availableProtocols;
+  if (fromView && fromView.length > 0) return [...fromView];
+  const fromCompat = compatibleEndpoints.value
+    .map(ep => ep.protocol)
+    .filter((p): p is NativeChatProtocol => isNativeChatProtocol(p));
+  if (fromCompat.length > 0) return [...new Set(fromCompat)];
+  const fromCatalog = props.accountCatalog.endpoints
+    .map(ep => ep.protocol)
+    .filter((p): p is NativeChatProtocol => isNativeChatProtocol(p));
+  return [...new Set(fromCatalog)];
+});
+
+const serverToolSource = computed(() => {
+  if (serverToolDraft.value !== undefined && serverToolDraft.value !== null) {
+    return editTarget.value === "shared" ? "用户覆盖" : "端点覆盖";
+  }
+  const src = serverToolView.value?.source;
+  if (src?.scope === "account" || src?.scope === "offering") {
+    return overrideSource(src.scope);
+  }
+  if (src?.kind === "preset") {
+    return "供应商预置";
+  }
+  return factSourceLabels.default;
+});
+
+const serverToolResettable = computed(
+  () =>
+    !locked.value &&
+    !busy.value &&
+    (serverToolDraft.value !== undefined ||
+      Boolean(defaults.value.serverToolCalling?.hasOwnOverride)),
+);
+
+function resetServerToolCalling() {
+  if (serverToolDraft.value !== undefined) {
+    serverToolDraft.value = undefined;
+  } else if (defaults.value.serverToolCalling?.hasOwnOverride) {
+    serverToolDraft.value = null;
+    void previewInheritance();
+  }
+}
+
 async function previewInheritance(nextPreset?: string | null) {
   if (busy.value || locked.value) return;
   const switchingPreset = nextPreset !== undefined;
@@ -793,17 +850,20 @@ async function previewInheritance(nextPreset?: string | null) {
       changes: [],
       parameterChanges: [],
       priceChanges: [],
+      serverToolCalling: undefined,
       rateCard: undefined,
     };
     const clears = {
       changes: request.changes.filter(c => c.operation === "clear"),
       parameterChanges: request.parameterChanges.filter(c => c.operation === "clear"),
       priceChanges: request.priceChanges.filter(c => c.operation === "clear"),
+      ...(serverToolDraft.value === null ? { serverToolCalling: null } : {}),
     };
     const hasClears =
       clears.changes.length +
         clears.parameterChanges.length +
-        clears.priceChanges.length >
+        clears.priceChanges.length +
+        Number(serverToolDraft.value === null) >
       0;
     const matched = switchingPreset ? await service.previewModelDraft(base) : undefined;
     if (!alive || locked.value) return;
@@ -1162,6 +1222,7 @@ watch(
     edits,
     params,
     prices,
+    serverToolDraft,
     card,
     familyDraft,
     preset,
@@ -1304,6 +1365,7 @@ function discard() {
   edits.value = {};
   params.value = {};
   prices.value = {};
+  serverToolDraft.value = undefined;
   card.value = undefined;
   familyDraft.value = undefined;
   planKey.value = undefined;
@@ -1326,7 +1388,17 @@ watch(locked, v => {
   if (v) discard();
 });
 watch(
-  [edits, params, prices, card, familyDraft, preset, planKey, overRemote],
+  [
+    edits,
+    params,
+    prices,
+    serverToolDraft,
+    card,
+    familyDraft,
+    preset,
+    planKey,
+    overRemote,
+  ],
   () => {
     preview.value = null;
     message.value = "";
@@ -1374,6 +1446,9 @@ function draft(): SaveModelDraftRequest {
     changes: Object.values(edits.value),
     parameterChanges: Object.values(params.value),
     priceChanges: Object.values(prices.value),
+    ...(serverToolDraft.value !== undefined
+      ? { serverToolCalling: serverToolDraft.value }
+      : {}),
     ...(planKey.value !== undefined ? { ratePlanKey: planKey.value } : {}),
     ...(card.value !== undefined ? { rateCard: boundRateCard() } : {}),
     ...(activeTarget.value === "shared"
@@ -1391,6 +1466,7 @@ function report(e: PublicError) {
   else if (path.includes("parameter") || Object.hasOwn(params.value, path))
     tab.value = "parameters";
   else if (
+    path.startsWith("serverToolCalling") ||
     Object.hasOwn(edits.value, path) ||
     path.includes("changes") ||
     path.includes("preset") ||
@@ -1398,17 +1474,20 @@ function report(e: PublicError) {
   )
     tab.value = "facts";
   void nextTick(() => {
+    const allFields = Array.from(
+      form.value?.querySelectorAll<HTMLElement>("[data-field]") ?? [],
+    );
+    const exactMatch = path ? allFields.find(el => el.dataset.field === path) : undefined;
     const index = Number(path.match(/(?:changes|Changes)\[?\.?([0-9]+)/)?.[1]);
-    const key = path.includes("parameter")
-      ? (Object.values(params.value)[index]?.field ?? path.split(".").at(-1))
-      : path.includes("price")
-        ? Object.values(prices.value)[index]?.key.kind
-        : (Object.values(edits.value)[index]?.field ?? path.split(".").at(-1));
-    const targetEl = key
-      ? Array.from(form.value?.querySelectorAll<HTMLElement>("[data-field]") ?? []).find(
-          el => el.dataset.field === key,
-        )
-      : undefined;
+    const key = path.startsWith("serverToolCalling")
+      ? "serverToolCalling"
+      : path.includes("parameter")
+        ? (Object.values(params.value)[index]?.field ?? path.split(".").at(-1))
+        : path.includes("price")
+          ? Object.values(prices.value)[index]?.key.kind
+          : (Object.values(edits.value)[index]?.field ?? path.split(".").at(-1));
+    const targetEl =
+      exactMatch ?? (key ? allFields.find(el => el.dataset.field === key) : undefined);
     if (targetEl) {
       let ancestor = targetEl.parentElement?.closest<HTMLElement>("[data-collapsible]");
       while (ancestor) {
@@ -1908,99 +1987,114 @@ async function previewDraft() {
                 data-field="primaryOutput">
                 <input disabled :value="modalityLabels[primary.primaryOutput]" />
               </ConfigField>
-              <div
-                v-for="k in group.keys"
-                :key="k"
-                :data-field="k"
-                :class="{
-                  'editor-wide': [
-                    'effortLevels',
-                    'unsupportedParameters',
-                    'operations',
-                  ].includes(k),
-                }">
-                <ConfigField
-                  :label="factLabels[k]"
-                  :required="modalityFields.includes(k)"
-                  :group="
-                    modalityFields.includes(k) ||
-                    k === 'effortLevels' ||
-                    k === 'unsupportedParameters'
-                  "
-                  :source="fieldSource(k)"
-                  :tone="tone(fieldSource(k))"
-                  :details="factDetails(k)"
-                  :dirty="
-                    pending(k) ||
-                    (k === 'vision' && pending('inputModalities')) ||
-                    (k === 'operations' && typeDraft)
-                  "
-                  :disabled="disabled(k)"
-                  :unknownable="canUnknown(k)"
-                  :resettable="resettable(k)"
-                  :hint="
-                    k === 'operations'
-                      ? Object.hasOwn(own.facts, k)
-                        ? '旧版本在此保存过「支持的操作」，可重置。'
-                        : '支持的操作跟随模型类型，不能直接修改。'
-                      : undefined
-                  "
-                  @unknown="setFact(k, unknownValue(k))"
-                  @reset="reset(k)">
-                  <ModalityIcons
-                    v-if="k === 'inputModalities' || k === 'outputModalities'"
-                    :inputs="inputs"
-                    :outputs="outputs"
-                    :side="k === 'inputModalities' ? 'input' : 'output'"
-                    editable
-                    :disabled="disabled(k)"
-                    @toggle="toggleModality" />
-                  <template v-else-if="supportFields.includes(k)">
-                    <input
-                      type="checkbox"
-                      :checked="fact(k) === 'supported'"
-                      :indeterminate="fact(k) == null || fact(k) === 'unknown'"
-                      :disabled="disabled(k)"
-                      @change="
-                        setFact(
-                          k,
-                          ($event.target as HTMLInputElement).checked
-                            ? 'supported'
-                            : 'unsupported',
-                        )
-                      " />
-                    <span>{{ formatFact(k, fact(k)) }}</span>
-                  </template>
-                  <input
-                    v-else-if="readonlyFact(k)"
-                    class="readonly-value"
-                    disabled
-                    :value="formatFact(k, fact(k))" />
-                  <input
-                    v-else-if="capacity.includes(k)"
-                    type="number"
-                    min="1"
-                    step="1"
-                    :disabled="disabled(k)"
-                    :value="fact(k) ?? ''"
-                    placeholder="未知"
-                    @input="setFact(k, val($event) ? Number(val($event)) : null)" />
-                  <TagToggleGroup
-                    v-else-if="k === 'effortLevels' || k === 'unsupportedParameters'"
-                    :values="listValue(k)"
-                    :options="listOptions(k)"
-                    :disabled="disabled(k)"
-                    @toggle="pickList(k, $event)" />
-                  <RichSelect
-                    v-else
-                    :model-value="String(fact(k) ?? '')"
-                    :options="
-                      k === 'defaultEffort' ? defaultEffortOptions : factChoiceOptions(k)
+              <template v-for="k in group.keys" :key="k">
+                <div
+                  :data-field="k"
+                  :class="{
+                    'editor-wide': [
+                      'effortLevels',
+                      'unsupportedParameters',
+                      'operations',
+                    ].includes(k),
+                  }">
+                  <ConfigField
+                    :label="factLabels[k]"
+                    :required="modalityFields.includes(k)"
+                    :group="
+                      modalityFields.includes(k) ||
+                      k === 'effortLevels' ||
+                      k === 'unsupportedParameters'
+                    "
+                    :source="fieldSource(k)"
+                    :tone="tone(fieldSource(k))"
+                    :details="factDetails(k)"
+                    :dirty="
+                      pending(k) ||
+                      (k === 'vision' && pending('inputModalities')) ||
+                      (k === 'operations' && typeDraft)
                     "
                     :disabled="disabled(k)"
-                    @select="setFact(k, $event || null)" />
-                </ConfigField>
-              </div>
+                    :unknownable="canUnknown(k)"
+                    :resettable="resettable(k)"
+                    :hint="
+                      k === 'operations'
+                        ? Object.hasOwn(own.facts, k)
+                          ? '旧版本在此保存过「支持的操作」，可重置。'
+                          : '支持的操作跟随模型类型，不能直接修改。'
+                        : undefined
+                    "
+                    @unknown="setFact(k, unknownValue(k))"
+                    @reset="reset(k)">
+                    <ModalityIcons
+                      v-if="k === 'inputModalities' || k === 'outputModalities'"
+                      :inputs="inputs"
+                      :outputs="outputs"
+                      :side="k === 'inputModalities' ? 'input' : 'output'"
+                      editable
+                      :disabled="disabled(k)"
+                      @toggle="toggleModality" />
+                    <template v-else-if="supportFields.includes(k)">
+                      <input
+                        type="checkbox"
+                        :checked="fact(k) === 'supported'"
+                        :indeterminate="fact(k) == null || fact(k) === 'unknown'"
+                        :disabled="disabled(k)"
+                        @change="
+                          setFact(
+                            k,
+                            ($event.target as HTMLInputElement).checked
+                              ? 'supported'
+                              : 'unsupported',
+                          )
+                        " />
+                      <span>{{ formatFact(k, fact(k)) }}</span>
+                    </template>
+                    <input
+                      v-else-if="readonlyFact(k)"
+                      class="readonly-value"
+                      disabled
+                      :value="formatFact(k, fact(k))" />
+                    <input
+                      v-else-if="capacity.includes(k)"
+                      type="number"
+                      min="1"
+                      step="1"
+                      :disabled="disabled(k)"
+                      :value="fact(k) ?? ''"
+                      placeholder="未知"
+                      @input="setFact(k, val($event) ? Number(val($event)) : null)" />
+                    <TagToggleGroup
+                      v-else-if="k === 'effortLevels' || k === 'unsupportedParameters'"
+                      :values="listValue(k)"
+                      :options="listOptions(k)"
+                      :disabled="disabled(k)"
+                      @toggle="pickList(k, $event)" />
+                    <RichSelect
+                      v-else
+                      :model-value="String(fact(k) ?? '')"
+                      :options="
+                        k === 'defaultEffort'
+                          ? defaultEffortOptions
+                          : factChoiceOptions(k)
+                      "
+                      :disabled="disabled(k)"
+                      @select="setFact(k, $event || null)" />
+                  </ConfigField>
+                </div>
+                <ServerToolCallingEditor
+                  v-if="k === 'toolCalling' && modelType === 'text-llm'"
+                  :view="serverToolView"
+                  :draft="serverToolDraft"
+                  :edit-target="editTarget"
+                  :available-protocols="availableChatProtocols"
+                  :disabled="locked || busy"
+                  :source="serverToolSource"
+                  :tone="tone(serverToolSource)"
+                  :dirty="serverToolDraft !== undefined"
+                  :resettable="serverToolResettable"
+                  @update:draft="serverToolDraft = $event"
+                  @reset="resetServerToolCalling" />
+              </template>
             </div>
           </component>
 
@@ -2257,6 +2351,60 @@ async function previewDraft() {
           : "当前范围只读"
       }}
     </p>
+
+    <section
+      v-if="preview?.serverTools"
+      class="server-tool-preview-card"
+      aria-label="服务端工具支持预览">
+      <div class="server-tool-preview-head">
+        <strong>
+          服务端工具支持信息 · {{ endpointLabel(preview.serverTools.protocol) }}
+        </strong>
+        <span class="subtle-tag">配置支持信息（非已执行调用）</span>
+      </div>
+      <p class="setting-hint">
+        以下说明仅反映当前协议下服务端工具的支持配置，与上游请求体分开展示，不代表已执行工具调用。
+      </p>
+      <p v-if="!preview.serverTools.enabled" class="setting-hint">
+        服务端工具调用已关闭，当前协议无匹配工具。
+      </p>
+      <template v-else>
+        <div class="server-tool-preview-group">
+          <span class="server-tool-preview-label">当前协议匹配</span>
+          <ul v-if="preview.serverTools.matched.length" class="server-tool-preview-list">
+            <li v-for="item in preview.serverTools.matched" :key="item.name">
+              <span>
+                {{
+                  item.description || item.label
+                    ? `${item.description || item.label} `
+                    : ""
+                }}<code>{{ item.name }}</code
+                >{{ item.standardName ? ` 对应本地 ${item.standardName}` : "" }}
+              </span>
+              <span class="subtle-tag">
+                {{ item.activation === "automatic" ? "自动提供" : "需原生声明" }}
+              </span>
+            </li>
+          </ul>
+          <p v-else class="setting-hint">当前协议无匹配的服务端工具。</p>
+        </div>
+        <div v-if="preview.serverTools.excluded.length" class="server-tool-preview-group">
+          <span class="server-tool-preview-label">已排除项</span>
+          <ul class="server-tool-preview-list is-excluded">
+            <li v-for="item in preview.serverTools.excluded" :key="item.name">
+              <span>
+                {{
+                  item.description || item.label
+                    ? `${item.description || item.label} `
+                    : ""
+                }}<code>{{ item.name }}</code>
+              </span>
+              <span class="setting-hint">{{ item.reason }}</span>
+            </li>
+          </ul>
+        </div>
+      </template>
+    </section>
 
     <pre v-if="preview" class="request-preview-box">{{
       JSON.stringify(preview, null, 2)
