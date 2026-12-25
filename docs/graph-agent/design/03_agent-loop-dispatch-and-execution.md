@@ -259,6 +259,16 @@ TaskAttempt 的 UNKNOWN 效果表现为 BLOCKED 的原因，不新增一个可�
 
 首版本机闭环不要求实现跨设备调度；该能力属于阶段 3.3。
 
+### 3.8 Swarm 集群派发优化
+
+当任务按需开启 `Swarm` 附加子模式（`submodes` 包含 `"swarm"`，开关条件、与其他子模式叠加规则及前置依赖见[07 §3.3](./07_modes-and-environment.md#33-work-工作模式与可叠加附加子模式)）时，调度器与派发协议在既有 `Goal / TaskRevision / Assignment / AgentInstance` 模型上叠加集群派发优化，完整契约与状态机由[Swarm 集群派发优化设计](./swarm-dispatch-optimization.md)统一维护：
+
+- **批量与分片派发（`dispatch_group`）**：支持在单次 `expectedGraphRevision` 原子事务中按 `count`（均质多副本 `<name>-1..N`）或 `shards[]`（共享 Brief + 分片载荷）扇出建图与派单，统一绑定 `groupId` 与组级并发泳道（`SwarmGroupLane`，默认控制单组并发、单批子任务数与组累计上限，排队期间不占用模型执行槽）。
+- **双上下文起点（`fresh` / `fork`）**：默认 `fresh` 共享模板稳定前缀；需要复用协调者或上游成员已完成的调研理解时可显式 `fork` 其最近已结算安全边界的只读对话视图，按子权限交集脱敏且不复制未闭合工具调用或上游原生签名，反亲和验证任务禁止 `fork`。
+- **工作区隔离与写入范围（`workspaceMode` + `writeScopes`）**：按任务显式区分 `inherit`（只读调研、评审与监控）、`worktree`（并行写作者每人独占共享对象库的独立 Git Worktree）与 `clone`；任务声明相对路径写入前缀 `writeScopes`，调度器自动检测并行重叠并生成 `writeScopeWarnings`，写作者实例释放前强制受 `Land-before-Release` 落盘门禁保护。
+- **临时群聊沟通、Kanban 任务池与无轮询汇聚**：成员沟通直接复用[02](./02_conversation-and-messaging.md) 的临时工作群聊（支持按子任务/工作流派生临时子群）；非消息的任务卡片与公告聚合到 Kanban 视图并支持基于 `expectedRevision` 的 CAS 自主认领（就绪不隐式唤醒空闲模型）；父级通过 `dispatch_wait(targetIds, waitMode: "all" | "any" | "settled")` 让出执行槽并事件驱动唤醒，可选 `outputSchema` 强制子任务交付结构化校验结果。
+- **停滞检测与监控角色**：以真实进展事件（模型请求/响应、工具启动/结算、审批解决）维护绑定 `executionEpoch` 的活动快照，排除终端周期心跳、流式分片及审批/依赖等待时间，按指数退避上报停滞并支持可选只读 `@monitor` 在临时群聊中打破僵局。集群中的批量模型热切直接复用 §6.6 通用原地模型热切能力。
+
 ## 4. Agent Loop
 
 ### 4.1 正常执行路径
@@ -615,6 +625,45 @@ Goal 可以只设置其中几项上限，但派生工作的每项有效限制不
 
 `fail / degrade / queue / request-approval` 均受模板最低契约约束。`degrade` 只减少可选质量或可选工作，不删除必需权限和数据限制。
 
+### 6.6 原地模型热切（In-Place Model Hot-Swap）
+
+GraphAgent 支持在不销毁会话或重建员工实例的前提下，对任意活跃或等待中的执行上下文按需原地切换模型与账号绑定，适用于**单 Agent `Work` 任务、多轮 `Chat` 对话、单点 Subagent 以及 `Work + Swarm` 集群批量成员**：
+
+1. **触发场景与目标粒度**：
+   - 用户手动按需切换（如复杂推理环节升级至旗舰模型，常规整理环节切回性价比工作模型），或因账号/模型配额耗尽、上游限流、通道故障触发受控回退或协调者批量申请。
+   - 命令目标支持单个 `executionContextId` / `instanceId`，以及 `Work + Swarm` 场景下的分片组 `groupId` 或整个 `goalId` 内的存活成员。
+2. **安全生效边界**：
+   - 仅在目标处于 `IDLE`、`WAITING`、`PAUSED` 或到达当前 Loop 的**安全步骤边界**（无在途模型流与未结算工具调用）时提交新绑定；**严禁静默改绑正在传输中的模型流**（与 §6.2 一致）。
+   - 用户在模型流输出中途发起即时热切时，先显式中止当前流并结算已知用量，再在安全边界完成切换并开启新调用。
+3. **硬约束校验**：
+   - 目标模型与账号必须同时通过模板 `ModelPolicy`（或当前模式能力要求，如工具调用、结构化输出、图像输入与最小上下文窗口）、Workspace 授权与剩余预算校验；不满足最低契约时拒绝切换并返回缺失维度。
+4. **上下文与原生状态处理**：
+   - **同协议且兼容视图**：保留规范化对话历史、当前 `TaskRevision`、打开的工作目录/Worktree 与已结算工具收据，按新 `(providerId, modelId, protocol)` 重建并冻结稳定系统前缀（见[08 §2.2](./08_prompt-system.md#22-kv-缓存优先装配与编译管线)），清除旧上游原生会话游标。
+   - **跨协议或不可移植状态**：遵循 §6.2 跨协议交接规则，丢弃旧通道的思考签名与原生 `response_id` 链，将历史整理为可移植事实摘要、未完成清单与产物引用，并在对话尾部追加一次模型切换增量通知，使执行沿新模型平滑续跑。
+5. **契约与审计**：
+
+```typescript
+interface ModelHotSwapCommand {
+  commandId: string;
+  workspaceId: string;
+  target:
+    | { kind: "execution-context"; executionContextId: string }
+    | { kind: "instance"; instanceId: string }
+    | { kind: "group"; goalId: string; groupId: string }
+    | { kind: "goal-all-live"; goalId: string };
+  targetModelSelection: {
+    providerId: string;
+    offeringId: string;
+    accountId: string;
+    modelId: string;
+    effort?: "low" | "medium" | "high";
+  };
+  reason: "user-requested" | "quota-exhausted" | "rate-limited" | "capacity" | "upstream-error";
+}
+```
+
+每次热切写入 Ledger 事件（记录旧/新 `ModelLeaseSummary`、触发原因、操作主体与 `executionEpoch` 递增），历史调用账单与 `PromptSnapshot` 仍保留原模型归因。
+
 ## 7. 验收场景
 
 - 一个入口分成两个独立工作，再合流与评审；任一失败可重试，不重做另一已验收分支。
@@ -632,3 +681,4 @@ Goal 可以只设置其中几项上限，但派生工作的每项有效限制不
 - 三个并发子任务加审查活动不能超售同一余额；取消后只释放未消耗部分。
 - route 不支持工具/结构化输出时被过滤，目录刷新不改变在途流。
 - 跨协议切换不复用 reasoning signature，旧工具效果不重做。
+- 普通单 Agent `Work`、多轮 `Chat` 与 `Work + Swarm` 均可在安全边界执行原地模型热切，不改绑在途流、校验 `ModelPolicy` 与预算，保留既有上下文与历史模型归因。

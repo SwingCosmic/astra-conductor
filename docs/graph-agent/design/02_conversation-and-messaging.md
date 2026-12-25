@@ -85,6 +85,14 @@ sequenceDiagram
 
 未屏蔽 `@` 到达而员工尚未启动会话时，按 route 按需启动新 session，以该消息为首输入；来源为群时仍在原群/线程回复。并发启动通过员工邮箱去重。普通通知不逐条启动模型。已释放的临时员工不能复活旧 ID。
 
+### 2.2 临时工作群聊与子群拆分
+
+`ConversationRecord` 支持将群聊标记为临时性工作群（`kind: "group"`、`purpose: "work"`、`ephemeral: true`），作为 `Work + Swarm` 子模式及多智能体任务分组协作的直接沟通基础设施（详见[Swarm 集群派发优化设计 §4](./swarm-dispatch-optimization.md#4-临时群聊沟通与-kanban-视图任务卡片--公告栏)）：
+
+- **复用既有路由与休眠机制**：临时工作群默认采用 `idleActivation.mode = "mentions-only"`（关闭空闲自动接话），成员在群内直接 `@mention` 同行对齐接口契约或求助，未提及的休眠成员仅收到无正文 `notice`（零 Token 消耗），彻底避免广播唤醒风暴。
+- **自动支持拆分子任务群**：协调者、子任务负责人或用户可针对具体子任务或工作流创建关联的临时子群（绑定同一 `goalId`、`workstreamId` 与 `parentConversationId`，仅拉入相关参与成员），天然隔离不同分支的讨论噪音。
+- **职责分离与只读归档**：临时群聊只承载动态对话沟通；与消息无关的任务卡片状态与置顶公告独立归属 Kanban 视图。关联子任务或 Goal 进入终态后，临时群聊自动置 `archivedAt` 转为只读归档，保留消息历史但不污染常规长期群聊列表。
+
 ## 3. 空闲群聊接话
 
 群配置提供 `mentions-only`（仅被 `@` 时响应）和 `idle-batched`（空闲员工批量接话），默认采用后者的保守预设。没有获准预算时只保留通知，不隐式消耗 Goal 预算。
@@ -162,6 +170,12 @@ interface ConversationRecord {
   memberRefs: ConversationActorRef[];
   purpose: "work" | "discussion" | "temporary" | "recap" | "dream" | "review";
   goalId?: string;
+  /** 临时工作群聊标记（如 Work + Swarm 主群及子任务群）；Goal 终态后自动归档为只读 */
+  ephemeral?: boolean;
+  /** 子任务群所属的上级群聊与工作流标识 */
+  parentConversationId?: string;
+  workstreamId?: string;
+  archivedAt?: string;
   revision: string;
   idleActivation?: GroupIdleActivationPolicy;
 }

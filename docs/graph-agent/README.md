@@ -7,6 +7,7 @@ GraphAgent 是以自由执行图（Execution Graph）为核心的多智能体协
 - [概念设计](./concept-design.md)：产品整体构想、核心特色与范围界定（首页 2.5D 办公室仅作概念宣传，不进入实施排期）。
 - [功能模块设计总览](./design/README.md)：领域对象、核心模块结构、模式与环境边界、提示词系统、运行主路径、跨模块不变量及工具/跨设备入口。
 - [跨设备任务派发设计](./design/cross-device-dispatch-design.md)：多设备自主 Worker 注册、独立授权、资源绑定、租约与跨设备产物交付。
+- [Swarm 集群派发优化设计](./design/swarm-dispatch-optimization.md)：`Work + Swarm` 按需子模式的批量分片、`fresh`/`fork`、并发泳道、Worktree 隔离与写入范围治理、临时群聊沟通与子群拆分、Kanban 任务卡片与公告视图、无轮询汇聚与停滞检测。
 - [启动与验收计划](./plan.md)：从模板实例、聊天、Agent Loop、工具与记忆到跨设备、A2A 与外部 Coding Agent 集成的分阶段路线图。
 - [参考源码映射](./reference-code-map.md)：上游研究项目入口与采用边界。
 

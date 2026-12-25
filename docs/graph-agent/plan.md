@@ -134,8 +134,8 @@ flowchart LR
 **交付**：
 
 - Goal、Task、TaskAttempt、Assignment 的最小结构；
-- 协调 Agent 可以创建子 Task 并派发给其他实例；
-- 接受、拒绝、排队的最小协议；
+- 协调 Agent 可以创建子 Task 并派发给其他实例，支持单次批量/分片扇出（`dispatch_group`）与 `writeScopes` 写入范围冲突预警；
+- 接受、拒绝、排队的最小协议，及协调者零轮询汇聚（`dispatch_wait` + 可选 `outputSchema`）；
 - 子 Agent 可以继续派发 subagent，层级不固定，但受最大深度和实例容量保护；
 - 任务终态与交付物最小验收；
 - 邮箱顺序处理邀请，长任务让出邮箱；
@@ -150,7 +150,7 @@ flowchart LR
 - 预算只做占位或简单上限，不做完整预留、软限额和亲和；
 - 不要求跨设备，所有实例在本机运行。
 
-**关联文档**：[03_Agent Loop、派发与任务执行](./design/03_agent-loop-dispatch-and-execution.md)。
+**关联文档**：[03_Agent Loop、派发与任务执行](./design/03_agent-loop-dispatch-and-execution.md)、[Swarm 集群派发优化设计](./design/swarm-dispatch-optimization.md)。
 
 ## 4. 阶段 3：强化
 
@@ -206,8 +206,9 @@ flowchart LR
 
 - 控制面与执行面分离，多设备 Worker 注册、心跳、能力和容量；
 - 设备位置、资源、trustZone、provider 和反亲和约束；
-- 完整 Goal → Task → Assignment 预算树、原子预留、结算和软限额收尾；
-- `ModelPolicy` 交集、共享模型目录过滤、`ProviderRouteSelection` 和 `ModelLease`；
+- 完整 Goal → Task → Assignment 预算树、原子预留、结算、软限额收尾与组级并发泳道（`SwarmGroupLane`）；
+- `ModelPolicy` 交集、共享模型目录过滤、`ProviderRouteSelection`、`ModelLease` 与通用安全边界原地模型热切（覆盖单 Agent `Work`、多轮 `Chat`、单点 Subagent 与集群批量切换）；
+- 写作者 `worktree` / `clone` 隔离与 `Land-before-Release` 落盘门禁、基于真实进展的活动停滞检测；
 - 跨模型/协议交接的可移植摘要和效果核对；
 - 多客户端同时连接时的单写入者、epoch 和 fencing；
 - 独立的设备注册、DeviceGrant、资源绑定、固定放置与本地 Gate；
@@ -228,7 +229,7 @@ flowchart LR
 
 **实施切分**：按[跨设备专项设计](./design/cross-device-dispatch-design.md)依次完成 3.3a 身份与注册、3.3b 放置与执行、3.3c 产物与恢复、3.3d 工作台与加固；保留本节预算、模型和亲和交付，与各子阶段共同验收。不依赖阶段 4.4 厂商适配来实现自主 Worker。
 
-**关联文档**：[03_Agent Loop、派发与任务执行](./design/03_agent-loop-dispatch-and-execution.md)、[跨设备任务派发设计](./design/cross-device-dispatch-design.md)、[dots 设备连接实测报告](../common/exploration/dots.md)、[共享 Provider Platform](../common/core/provider/design.md)。
+**关联文档**：[03_Agent Loop、派发与任务执行](./design/03_agent-loop-dispatch-and-execution.md)、[跨设备任务派发设计](./design/cross-device-dispatch-design.md)、[Swarm 集群派发优化设计](./design/swarm-dispatch-optimization.md)、[dots 设备连接实测报告](../common/exploration/dots.md)、[共享 Provider Platform](../common/core/provider/design.md)。
 
 ### 步骤 3.4 剩余工具
 
@@ -287,13 +288,13 @@ flowchart LR
 
 **交付**：
 
-- 群聊中从讨论发起正式委托，生成 DelegationRequest/Task；
+- 群聊中从讨论发起正式委托，生成 DelegationRequest/Task；`Work + Swarm` 子模式开关与前置依赖校验、基于临时群聊的主群/子群沟通、Kanban 任务卡片与公告栏（CAS 自主认领）及可选只读 `@monitor`；
 - 任务转包、责任链、授权交集和预算来源展示；
-- 挂起并临时聊天、恢复和资源处理；
+- 挂起并临时聊天、恢复和资源处理；`contextMode: "fork"` 受控上下文分叉；
 - interrupt/queue/steer 的接收目标与生效位置可视化；
 - 分叉合流、返工轮次、共享消费者、独占后继和未知效果核对；
 - 候选竞争、独立评审、批量并行尝试和跨 Goal 产物复用；
-- 工作台中的完整任务图监控与干预入口。
+- 工作台中的完整任务图监控、集群多视图（Overview / Kanban / Chats / Members / Graph）与只读时间轴回放及干预入口。
 
 **退出条件**：
 
@@ -302,7 +303,7 @@ flowchart LR
 - 临时会话不自动恢复原工作，原资源和工具结果正确配对；
 - 高级工作流不破坏单一交付责任人、版本化输入和预算归因。
 
-**关联文档**：[02_消息聊天](./design/02_conversation-and-messaging.md)、[03_Agent Loop、派发与任务执行](./design/03_agent-loop-dispatch-and-execution.md)、[06_工作台与外部对接](./design/06_workspace-and-integrations.md)。
+**关联文档**：[02_消息聊天](./design/02_conversation-and-messaging.md)、[03_Agent Loop、派发与任务执行](./design/03_agent-loop-dispatch-and-execution.md)、[06_工作台与外部对接](./design/06_workspace-and-integrations.md)、[Swarm 集群派发优化设计](./design/swarm-dispatch-optimization.md)。
 
 ### 步骤 4.2 定时任务、Recap、做梦与记忆整理
 

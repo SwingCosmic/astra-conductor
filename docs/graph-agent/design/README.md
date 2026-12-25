@@ -19,7 +19,7 @@ GraphAgent 是以自由执行图为核心的多智能体协作产品。用户提
 | 对象 | 职责与所有者 | 关键区别 |
 | --- | --- | --- |
 | Project / Workspace | 用户面向的项目容器与底层运行工作区、资源绑定和访问范围 | 每个 Project 映射一个 `purpose=project` 的 Workspace（未指定项目时落入默认项目）；Chat 使用独立对话空间与专属 temp 目录 |
-| SafetyPolicy / WorkMode | Work 四档安全策略（含分级审批与黑名单）、Chat 固定隐藏受限策略及 Chat/Work（+ Plan/Spec/Goal）工作形态 | 正交组合并取权限交集；安全研究策略需管理员/`root` 特权启动 |
+| SafetyPolicy / WorkMode | Work 四档安全策略（含分级审批与黑名单）、Chat 固定隐藏受限策略及 Chat/Work（+ 可叠加 Plan/Spec/Goal/Swarm）工作形态 | 正交组合并取权限交集；安全研究策略需管理员/`root` 特权启动；仅 `Plan` 与 `Spec` 互斥，`Swarm` 按需开启并须通过前置依赖门禁，开放型叠加限制型/审核策略时触发警告 |
 | Goal | 用户希望实现的结果、验收条件、总预算 | 聊天消息是输入，目标是持续工作的依据 |
 | Task / TaskRevision | 可交付的逻辑工作及不可变要求版本 | 一个任务可以依赖多个来源，不等同于一个员工 |
 | TaskAttempt | 对某个要求版本的一次执行 | 重试和交接后的新执行保留旧尝试 |
@@ -54,6 +54,7 @@ GraphAgent 是以自由执行图为核心的多智能体协作产品。用户提
 专项补充：
 
 - [跨设备任务派发设计](./cross-device-dispatch-design.md)：细化第 3 层调度与第 6 层设备连接，复用既有任务与员工模型。
+- [Swarm 集群派发优化设计](./swarm-dispatch-optimization.md)：`Work + Swarm` 按需子模式的批量分片派发、`fresh`/`fork`、组级并发泳道、Worktree 写入隔离、基于临时群聊的主/子群沟通、Kanban 任务卡片与公告视图、无轮询汇聚、停滞检测与五视图回放工作台（原地模型热切已上移至[03 §6.6](./03_agent-loop-dispatch-and-execution.md#66-原地模型热切in-place-model-hot-swap)作为通用能力）。
 - [原生协议透明代理设计](./native-proxy.md)：定义各协议独立的原生聊天代理、模型目录的归属与转发安全边界（原 `test-chat-streaming.md` 服务端部分）。
 - [正式 Chat 模式升级与输入区选型](../test-chat-selection/design.md)：定义试聊升级为正式 Chat 模式、输入区选型、提示词/环境准备与全局测试绑定退役。
 - [前端服务契约](./frontend-contract.md)与[业务表结构](./business-database.md)：定义当前模型配置页契约与 profile 业务库边界。

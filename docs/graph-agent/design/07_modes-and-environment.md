@@ -12,13 +12,13 @@
 本模块定义 GraphAgent 运行时的三个正交运行边界，统一收口权限控制、工作流形态与工作区环境：
 
 1. **安全策略（Safety Policy）**：控制命令、文件、网络与扩展工具的执行授权强度、自动审批机制、黑名单底线与分级审批路由；面向 `Work` 模式提供四档可选策略，面向 `Chat` 模式绑定单独的固定受限策略并在界面隐藏。
-2. **工作模式（Work Mode）**：决定单轮交互或任务的组织形态，分为顶层的 `Chat` 与 `Work`，并在 `Work` 下挂载 `Plan`、`Spec`、`Goal` 三种附加子模式。
+2. **工作模式（Work Mode）**：决定单轮交互或任务的组织形态，分为顶层的 `Chat` 与 `Work`，并在 `Work` 下按需**叠加挂载** `Plan`、`Spec`、`Goal`、`Swarm` 四种附加子模式（`Plan` 与 `Spec` 互斥不得叠加，其余子模式可自由组合）。
 3. **项目与环境（Project & Environment）**：为 `Work` 模式提供独立的目录/远程环境、Git 隔离、配置与数据命名空间，为 `Chat` 模式提供受限附件与临时目录。
 
 ```mermaid
 flowchart LR
     ENV["项目与环境<br/>Project / 默认项目 / Chat Temp"] --> EFF["运行时有效执行策略<br/>EffectiveExecutionPolicy"]
-    WM["工作模式<br/>Chat / Work (+ Plan / Spec / Goal)"] --> EFF
+    WM["工作模式<br/>Chat / Work (+ Plan / Spec / Goal / Swarm)"] --> EFF
     SM["安全策略<br/>Work: confirm / auto-approve / full-access / security-research<br/>Chat: chat-restricted（固定隐藏）"] --> EFF
     TPL["模板 / Goal / Assignment 策略"] --> EFF
     EFF --> TOOL["04 工具目录与参数校验"]
@@ -27,7 +27,7 @@ flowchart LR
     EFF --> APPR["分级审批路由<br/>Subagent -> 父 Agent -> 主 Agent -> 用户"]
 ```
 
-**有效权限取交集原则**：任意一次工具调用或委托的最终允许范围，恒等于 `系统硬约束 ∩ 项目/环境边界 ∩ 工作模式边界 ∩ 安全策略 ∩ 模板/Goal/Assignment 授权`。放宽安全策略不能突破当前工作模式的硬限制（例如 `Plan` 阶段禁止改写业务代码、`Chat` 模式禁止使用终端和 Subagent）；切换工作模式也不自动放宽安全策略。
+**有效权限取交集原则**：任意一次工具调用或委托的最终允许范围，恒等于 `系统硬约束 ∩ 项目/环境边界 ∩ 工作模式与已选全部子模式边界 ∩ 安全策略 ∩ 模板/Goal/Assignment 授权`。放宽安全策略不能突破当前工作模式或任一已叠加子模式的硬限制（例如 `Plan` 阶段禁止改写业务代码、`Chat` 模式禁止使用终端和 Subagent）；切换或叠加工作子模式也不自动放宽安全策略。
 
 **无默认额外沙箱原则**：GraphAgent 默认**不提供额外的 OS 安全沙箱**（不内置容器、微虚拟机或拦截型虚拟文件系统）。受允许的命令与脚本直接在当前宿主机 OS 用户权限下执行，安全边界由**路径/参数规范化校验、黑名单硬拦截、确定性规则拦截器、决策模型风险评估、分级审批链与审计账本**共同保证。外部隔离环境（如用户显式绑定的 Docker/WSL/远程主机）作为环境目标（Execution Target）接入。
 
@@ -290,7 +290,7 @@ interface ApprovalRequestRecord {
 
 ### 3.1 模式层级结构
 
-GraphAgent 的工作模式分为两级：**基础模式（Base Work Mode）**决定会话是否绑定项目及核心工具/多智能体能力；**附加子模式（Work Submode）**挂载在 `Work` 模式之下，定义执行前约束与任务生命周期驱动方式。
+GraphAgent 的工作模式分为两级：**基础模式（Base Work Mode）**决定会话是否绑定项目及核心工具/多智能体能力；**附加子模式（Work Submodes）**作为可叠加集合挂载在 `Work` 模式之下（空集合即标准 `Work`）。除 `Plan` 与 `Spec` 因功能冲突硬互斥外，其余子模式可任意叠加（如 `Goal + Swarm`、`Plan + Swarm`、`Spec + Goal + Swarm`）。
 
 ```mermaid
 flowchart TD
@@ -299,12 +299,12 @@ flowchart TD
     BASE -->|"Work（工作模式）"| PROJ{"是否指定 Project？"}
     PROJ -->|"已指定"| P_SEL["绑定目标 Project"]
     PROJ -->|"未指定"| P_DEF["绑定默认项目<br/>Default Project"]
-    P_SEL --> SUB{"附加子模式"}
+    P_SEL --> SUB["附加子模式集合（可叠加，空集=标准 Work）"]
     P_DEF --> SUB
-    SUB -->|"standard（无附加）"| W_STD["标准 Work<br/>完整工具与自由执行图"]
-    SUB -->|"plan（计划模式）"| W_PLAN["Work + Plan<br/>只读探索 -> 输出 Plan -> 确认后转执行"]
-    SUB -->|"spec（规范模式）"| W_SPEC["Work + Spec<br/>OpenSpec 规范编制 -> SDD 开发 -> 逐条验收与归档"]
-    SUB -->|"goal（长期目标）"| W_GOAL["Work + Goal<br/>持续目标 -> 多轮迭代 -> Verifier 验收与预算守护"]
+    SUB --> RESTR["限制 / 门禁型（二选一，硬互斥）<br/>Plan（只读规划） ⊗ Spec（OpenSpec + SDD）"]
+    SUB --> OPEN["开放 / 自治型（可自由叠加）<br/>Goal（长期多轮迭代） + Swarm（集群并行协作）"]
+    RESTR -.->|"与开放型或 confirm 策略叠加时<br/>允许执行并提示阻碍警告"| WARN["组合阻碍警告<br/>ModeCombinationWarning"]
+    OPEN -.-> WARN
 ```
 
 ### 3.2 Chat 聊天模式
@@ -327,11 +327,11 @@ flowchart TD
    - 保持无项目绑定、`chat-restricted` 固定生效且 UI 隐藏安全策略选择器；
    - 由服务端权威生成 `Chat` 模式系统提示词（身份、受限安全边界及显式声明当前阶段未挂载任何工具/文件/终端/联网能力）与脱敏宿主环境快照（本地日期时间与时区、OS 与宿主形态、当前模式、所选模型与端点摘要），直接编码至所选协议原生系统指令槽位后经各自原生透明代理发送。
 
-### 3.3 Work 工作模式与三大附加子模式
+### 3.3 Work 工作模式与可叠加附加子模式
 
 `Work` 是 GraphAgent 的标准工程与多智能体协作模式，开放完整工具目录、Subagent 执行图、项目记忆/技能、MCP 与四档安全策略控制。进入 `Work` 模式必须关联 `projectId`；未指定时自动绑定系统托管的**默认项目（Default Project）**。
 
-`Work` 下默认处于标准工作态（`submode: "standard"`），并支持挂载以下三种附加子模式：
+`Work` 下默认不挂载任何附加子模式（`submodes: []`，即标准工作态），并支持按需**叠加挂载**以下四种附加子模式：
 
 #### 1. Plan（计划模式）
 
@@ -385,6 +385,40 @@ stateDiagram-v2
     - 接近软预算限额、触达硬预算、连续无进展或遇到需要人工拍板的阻塞：暂停自动推进（状态转为 `PAUSED` 或 `BLOCKED`），生成结构化阶段进展总结与交接清单通知用户。
   - 长期目标自动关联 Recap 与记忆沉淀，确保跨轮次与跨重启后保留事实进度而不依赖无限拉长单段上下文。
 
+#### 4. Swarm（集群协作模式，按需开启）
+
+- **核心规则**：仅在需要多角色并行协作、批量分片改造、独立多视角评审或跨模块实时对齐时由用户显式开启（或在 `Plan` 批准转执行 / `Spec` 冻结进入开发时显式选择以 `Work + Swarm` 承接）；常规 `Work (standard)` 默认不开启 Swarm 集群协议，避免简单任务承担额外建群、看板与监控开销。
+- **开启前置依赖门禁（Activation Prerequisites）**：切换到或创建 `Work + Swarm` 任务前，宿主必须执行以下依赖校验；任一必需依赖不满足时拒绝开启并返回缺口与修复入口：
+  1. **工作模式与项目绑定（必需）**：仅允许在 `Work` 模式下开启（`Chat` 模式禁止 Subagent，不可开启），且已绑定有效 `Project`（含默认项目）。
+  2. **委托与多实例配额（必需）**：当前有效权限交集中 `DelegationPolicy.mayDelegate === true`，Workspace/Goal 并发实例上限 `maxInstances > 1`，且至少存在 1 个活跃可派发职位模板（`AgentTemplateRevision`）或内置协调者预设。
+  3. **临时群聊会话能力（必需）**：依赖[02 消息聊天](./02_conversation-and-messaging.md)的临时工作群聊创建、成员管理与 `@mention` 路由服务；任务启动时自动为当前 Goal 创建临时主工作群（支持后续按子任务/工作流派生临时子群）。
+  4. **预算与并发泳道护栏（必需）**：已确定 Goal 级总预算上限与组级并发泳道限额（`SwarmGroupLane.maxConcurrent`，默认 `6`），防止扇出失控。
+  5. **可选能力依赖（按功能声明、运行时校验）**：
+     - **Git 仓库能力**：仅当派发 `workspaceMode: "worktree" | "clone"` 时要求绑定目录为有效 Git 仓库；非 Git 目录仍可开启 Swarm，但强制回落至 `inherit` 模式并启用 `writeScopes` 并发冲突门禁；
+     - **批量/轻量辅助模型**：仅当勾选启用可选只读 `@monitor` 停滞监控角色时需要可用辅助模型路由；未配置时降级为仅运行宿主确定性停滞检测器，不阻塞 Swarm 开启。
+- **能力激活与隔离边界**：
+  - 仅在 `Work + Swarm` 处于开启状态时，向协调者与获准成员的工具目录注入集群派发工具（`dispatch_group`、`dispatch_wait`、`submit_structured_result`、`kanban_*`）并挂载 `modes/work-swarm.md` 增量提示词（[08 提示词系统](./08_prompt-system.md)）；工作台同步启用 Kanban（任务卡片 + 公告栏）与临时群聊切换视图。
+  - 完整派发协议、并发泳道、Worktree 落盘门禁、临时群聊与 Kanban 分工、无轮询汇聚与停滞检测详见[Swarm 集群派发优化设计](./swarm-dispatch-optimization.md)。
+
+#### 5. 子模式叠加规则、互斥门禁与阻碍警告
+
+四种附加子模式按能力倾向分为两类：**限制/门禁型**（`plan`、`spec`）与**开放/自治型**（`goal`、`swarm`）。叠加遵循三条规则：
+
+1. **唯一硬互斥（`plan` ⊗ `spec`）**：
+   - `plan` 与 `spec` 均承担“执行前只读约束、方案/规范产出与人工审批冻结”职责，两者在制品规范（`PlanArtifact` vs `OpenSpec` 增量规范与 SDD 验收生命周期）上直接功能冲突，**严禁同时叠加**。
+   - 后端校验发现 `submodes` 同时包含 `"plan"` 与 `"spec"` 时直接拒绝并返回 `SUBMODE_CONFLICT_PLAN_SPEC`；UI 子模式控件将两者处理为互斥选项（选中其一自动取消或禁用另一项）。
+2. **其余组合自由叠加（权限与阶段门禁取交集）**：
+   - `goal + swarm`：长期目标的多轮迭代推进与集群并发协作自然叠加——每轮迭代可由协调者按需扇出 Swarm 分片并在收敛后交由 Goal Verifier 核验，统一受 Goal 总预算与泳道限额约束。
+   - `plan + swarm` / `spec + swarm`：在 `planning` 或 `SPEC_AUTHORING` 门禁阶段，权限取交集，集群仅允许派发只读调研/评审 Worker（`spec` 编制阶段允许写入规范目录），待用户批准计划或冻结 Spec 转入实施阶段后自动释放写作者与 Worktree 能力。
+   - `plan + goal` / `spec + goal`（及三者叠加）：在 `Plan` 批准或 `Spec` 冻结前，Goal Verifier 自动迭代循环处于门禁等待态，不越过规划/规范审批擅自改写源码。
+3. **开放型叠加限制型或审核策略的阻碍警告（允许执行，选择时必须提示）**：
+   - 当用户同时选择任意**开放/自治型子模式（`goal` 或 `swarm`）**，且叠加了任意**限制/审批阻碍项（`plan` / `spec` 子模式，或 `confirm` 需要确认安全策略）**时，系统允许执行，但必须在配置/启动前向用户展示明确的**非阻断警告（`ModeCombinationWarning`）**：
+
+| 组合触发条件 | 警告代码 | 可能遭遇的阻碍说明 | 界面给出的建议 |
+| --- | --- | --- | --- |
+| `goal` 或 `swarm` + `plan` / `spec` | `OPEN_SUBMODE_WITH_GATED_SUBMODE` | `Plan` / `Spec` 前置门禁阶段会限制代码修改与写作者并行执行，直到用户人工审批放行后才能进入实施，可能打断 `Goal` 自动推进或降低前期 `Swarm` 并行度 | 确认先完成规划/规范审批，或直接以 `Goal + Swarm` 启动 |
+| `goal` 或 `swarm` + `confirm` 安全策略 | `OPEN_SUBMODE_WITH_CONFIRM_POLICY` | `confirm`（需要确认）策略会对常规写文件与非白名单命令触发审批（开启 `autoWriteInProject` 仍会拦截命令与外部操作）；在 `Goal` 持续多轮迭代或 `Swarm` 高并发场景下，容易造成频繁人工打断、父级审批排队或 5 分钟顶层审批超时阻断 | 建议切换至 `auto-approve`（自动审批）并配合明确预算上限，或按需勾选 `autoWriteInProject` 并补全项目白名单 |
+
 ### 3.4 安全策略 × 工作模式正交矩阵
 
 | 工作模式 / 阶段 | 允许绑定的安全策略 | 文件访问边界 | 命令与脚本能力 | Subagent 派发 | 审批路由 |
@@ -395,17 +429,55 @@ stateDiagram-v2
 | `Work + Spec（编制阶段）` | 继承 Work 安全策略，但受 Spec 门禁交集裁剪 | 项目源码只读；仅允许写 `openspec/changes/<id>/` | 仅允许只读与 OpenSpec 校验命令 | 仅只读调研/规范评审 Subagent | 冻结规范切入开发须用户明确批准 |
 | `Work + Spec（开发/验收阶段）` | 完整生效所选 4 档安全策略 | 按项目与安全策略边界 | 完整受控 | 允许（验证阶段启用反亲和独立验收） | 同标准 Work |
 | `Work + Goal` | 4 档均可（推荐 `auto-approve` + 预算上限） | 按项目与安全策略边界 | 完整受控 | 允许（受 Goal 总预算与轮次约束） | 同标准 Work；达软限额/阻塞通知用户 |
+| `Work + Swarm` | 4 档均可（推荐 `auto-approve` + 预算与并发泳道上限） | 按项目与安全策略边界；支持分片 `inherit / worktree / clone` 与 `writeScopes` 约束 | 完整受控 | 允许集群批量/分片派发、临时群聊对齐与 Kanban 自主认领（需通过前置依赖校验） | 同标准 Work（Subagent 经父 Agent，仅主协调者上报用户）；黑名单保持底线 |
+| `Work + 多子模式叠加`（如 `Goal + Swarm`、`Plan/Spec + Swarm`） | 同上；`Goal`/`Swarm` 叠加 `confirm` 或 `Plan`/`Spec` 时触发阻碍警告 | 取全部已选子模式与当前阶段的权限交集（如 `Plan`/`Spec` 门禁阶段禁写业务源码） | 取交集（门禁阶段限只读/校验命令） | 取交集（`Plan`/`Spec` 门禁阶段仅只读调研/评审 Worker，放行后开放完整 Swarm 写能力） | 同上；受所有已选子模式的前置审批门禁约束 |
 
 ### 3.5 工作模式契约
 
 ```typescript
 type BaseWorkMode = "chat" | "work";
-type WorkSubmode = "standard" | "plan" | "spec" | "goal";
+/** Work 可叠加附加子模式；空数组表示标准 Work；"plan" 与 "spec" 互斥不得共存 */
+type WorkSubmode = "plan" | "spec" | "goal" | "swarm";
+
+interface ModeCombinationWarning {
+  code: "OPEN_SUBMODE_WITH_GATED_SUBMODE" | "OPEN_SUBMODE_WITH_CONFIRM_POLICY";
+  severity: "warning";
+  involvedSubmodes: WorkSubmode[];
+  safetyPolicy: SafetyPolicyLevel;
+  message: string;
+  recommendation: string;
+}
+
+interface ModeValidationResult {
+  valid: boolean;
+  errors: Array<
+    | { code: "SUBMODE_CONFLICT_PLAN_SPEC"; message: string }
+    | { code: "CHAT_DISALLOWS_SUBMODES"; message: string }
+    | { code: "SWARM_PREREQUISITES_MISSING"; missing: SwarmPrerequisiteCheck["missingRequired"] }
+  >;
+  warnings: ModeCombinationWarning[];
+}
+
+interface SwarmPrerequisiteCheck {
+  ready: boolean;
+  missingRequired: Array<
+    | "WORK_MODE_REQUIRED"
+    | "DELEGATION_DISABLED"
+    | "INSUFFICIENT_INSTANCE_CAPACITY"
+    | "NO_ACTIVE_TEMPLATE"
+    | "EPHEMERAL_GROUP_CHAT_UNAVAILABLE"
+    | "BUDGET_GUARD_MISSING"
+  >;
+  optionalCapabilities: {
+    gitWorktreeAvailable: boolean;
+    monitorModelAvailable: boolean;
+  };
+}
 
 interface WorkModeConfig {
   baseMode: BaseWorkMode;
-  /** baseMode === "work" 时必填；缺省为 "standard" */
-  submode?: WorkSubmode;
+  /** baseMode === "work" 时生效；可多选叠加，缺省为 []（标准 Work）；严禁同时包含 "plan" 与 "spec" */
+  submodes?: WorkSubmode[];
   /** baseMode === "work" 时必填；未指定时由宿主解析为默认项目 ID */
   projectId?: string;
   /** Chat 模式专属边界 */
@@ -435,6 +507,17 @@ interface WorkModeConfig {
     maxConsecutiveNoProgress: number;
     softBudgetWarnRatio: number;
     iterationCount: number;
+  };
+  /** Swarm 子模式专属配置（按需开启） */
+  swarmConfig?: {
+    enabled: boolean;
+    defaultWorkspaceMode: "inherit" | "worktree";
+    maxConcurrentPerGroup: number;
+    maxChildrenPerGroup: number;
+    maxTotalPerGroup: number;
+    writeScopeEnforcement: "advisory" | "strict";
+    enableStallMonitorWorker: boolean;
+    rootGroupConversationId?: string;
   };
 }
 ```
@@ -556,7 +639,8 @@ interface ProjectRecord {
   defaults: {
     safetyPolicy: WorkSafetyPolicyLevel;
     autoWriteInProject: boolean;
-    workSubmode: WorkSubmode;
+    /** 默认叠加的 Work 子模式集合，空数组为标准 Work；不可同时包含 plan 与 spec */
+    workSubmodes: WorkSubmode[];
     defaultModelPolicyRef?: string;
     defaultBudgetPresetId?: string;
   };
@@ -593,7 +677,7 @@ interface AssignmentTargetBinding {
 2. **输入区模式与环境条**：
    - 明确切换 `Chat` / `Work`；
    - `Chat` 模式下**隐藏安全策略选择器**（自动绑定固定受限策略 `chat-restricted`），仅展示附件上传入口与模型选择；
-   - `Work` 模式下提供 Project 选择器（默认显示当前项目或“默认项目”）、多目录/Target 摘要入口（可增删目录、指定各 Target 主目录与只读/读写权限）、子模式切换（`标准` / `Plan` / `Spec` / `Goal`）、按目录粒度的分支或 `Worktree` 开关，以及**安全策略选择器**（`需要确认` + 项目内自动写入勾选 / `自动审批` / `完全访问` / `安全研究`）。
+   - `Work` 模式下提供 Project 选择器（默认显示当前项目或“默认项目”）、多目录/Target 摘要入口（可增删目录、指定各 Target 主目录与只读/读写权限）、**可多选叠加的子模式开关**（`Plan`、`Spec`、`Goal`、`Swarm`；全不选为标准 `Work`；`Plan` 与 `Spec` 互斥不可同时勾选；勾选 `Swarm` 时实时展示前置依赖检查状态与并发上限；当 `Goal`/`Swarm` 叠加了 `Plan`/`Spec` 或 `confirm` 安全策略时，在输入区就地展示非阻断黄色阻碍警告与优化建议）、按目录粒度的分支或 `Worktree` 开关，以及**安全策略选择器**（`需要确认` + 项目内自动写入勾选 / `自动审批` / `完全访问` / `安全研究`）。
 3. **高危与状态反馈**：
    - 非管理员/非 `root` 点击 `安全研究` 时，弹窗给出明确特权校验失败原因与以管理员/root 重启指引，保持原安全策略不变；
    - 成功启用 `安全研究` 策略后，窗口顶部常驻醒目警示条（标注“特权安全研究策略已启用：已允许越狱技能加载与黑名单人工审批”），并提供一键退出；
@@ -612,7 +696,8 @@ interface AssignmentTargetBinding {
 | [04 工具调用](./04_tool-execution.md) | 工具目录按 `Chat` / `Work` 及子模式裁剪；`confirm` 模式的 `autoWriteInProject` 仅放行当前绑定 `targetId` 内已授权可写目录的受管文件写工具；跨 Target 目录引用直接拒绝 `CROSS_TARGET_ACCESS_DENIED`；无默认 OS 沙箱约束与 [终端与脚本](./tools/terminal-and-scripts.md)一致。 |
 | [05 拦截器、记忆、整理与技能](./05_interception-memory-and-skills.md) | 黑名单硬拦截、确定性风险拦截器与 `auto-approve` 决策模型接入 `tool-call-before` 管线；安全研究策略开放越狱类 Skill/插件加载策略；记忆按 `projectId` 命名空间隔离。 |
 | [06 工作台与外部对接](./06_workspace-and-integrations.md) | 侧栏采用 Chat + Projects 分组结构，输入区提供模式、多目录/Target、安全档位与 Worktree 控件，待处理区仅展示主 Agent 上报审批与安全研究黑名单单次审批。 |
-| [08 提示词系统](./08_prompt-system.md) | 承接各工作模式（Chat / Work / Plan / Spec / Goal）英文默认提示词、精简环境快照与分类能力发现、`AGENTS.md`（及兼容与递归开关）/ 项目 Skill / 项目 MCP 加载，以及模型定向纠偏与专用命令模板。 |
+| [08 提示词系统](./08_prompt-system.md) | 承接各工作模式（Chat / Work / Plan / Spec / Goal / Swarm）英文默认提示词、精简环境快照与分类能力发现、`AGENTS.md`（及兼容与递归开关）/ 项目 Skill / 项目 MCP 加载，以及模型定向纠偏与专用命令模板。 |
+| [Swarm 集群派发优化设计](./swarm-dispatch-optimization.md) | 细化 `Work + Swarm` 子模式的批量分片、并发泳道、Worktree 隔离与写入范围、临时群聊与 Kanban 视图、无轮询汇聚与停滞监控。 |
 | [跨设备任务派发设计](./cross-device-dispatch-design.md) | 跨设备项目目录映射为 `ResourceBinding`，多 Target 协作通过按 `targetId` 拆分子任务并经 `ArtifactRevision` 显式交付实现。 |
 
 ### 5.2 待决事项
@@ -644,6 +729,8 @@ interface AssignmentTargetBinding {
 - [ ] `Work + Plan` 在用户显式批准计划前禁止修改项目源码或执行写命令；批准切换后进入标准执行并保留计划血缘。
 - [ ] `Work + Spec` 在规范编制阶段仅允许编辑变更规范目录，OpenSpec 格式校验不通过时无法提交评审；审批冻结后进入 SDD 开发，验收阶段逐条核对 OpenSpec Requirements 与 Scenarios，全部通过后归档回主规范。
 - [ ] `Work + Goal` 在单轮 Turn 结束后按 Verifier 结果自动推进下一轮迭代，并在达标、预算达软/硬限额或连续无进展时正确暂停/汇报，不失控无限空转。
+- [ ] `Work + Swarm` 默认关闭，仅在用户按需开启且通过全部必需前置依赖校验（`Work` 模式、委托与多实例配额、临时群聊服务、预算与并发泳道护栏）后激活集群工具与提示词；缺失必需依赖时明确拒绝并提示修复项，非 Git 目录自动回落 `inherit` 而不阻断开启。
+- [ ] `Work` 附加子模式支持多选叠加（如 `Goal + Swarm`、`Plan + Swarm`、`Spec + Goal + Swarm`），权限与门禁严格取已选子模式交集；同时选择 `Plan` 与 `Spec` 时前后端均硬拒绝（`SUBMODE_CONFLICT_PLAN_SPEC`）；向 `Goal` / `Swarm` 叠加 `Plan` / `Spec` 或 `confirm`（需要确认）安全策略时允许执行并在选择时展示明确的阻碍警告与建议。
 
 ### 6.3 项目与环境验收
 
