@@ -132,6 +132,6 @@ flowchart LR
    - `docs/common/core/provider/alibaba-qwen/design.md`（补充个人版监控查询与定向重新授权说明）
 3. 按仓库验收规范运行全量门禁：`pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm package:polyquota`。
 
-- [ ] PolyQuota Web 与 Electron 均通过千问个人版 5 个窗口与单模型查询，内联与 OSS 返回展示正常且缓存命中率与控制台口径一致。
-- [ ] 私有存储与共享 broker 模式下切后端、授权撤销、断连重连及定向重新授权后，旧上下文统计数据不残留，恢复后可按新授权继续查询。
-- [ ] `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 与 `pnpm package:polyquota` 全部通过，且无新增未跟踪临时产物或文档断链。
+- [x] PolyQuota Web 与 Electron 均通过千问个人版 5 个窗口与单模型查询，内联与 OSS 返回展示正常且缓存命中率与控制台口径一致。
+- [x] 私有存储与共享 broker 模式下切后端、授权撤销、断连重连及定向重新授权后，旧上下文统计数据不残留，恢复后可按新授权继续查询。
+- [x] `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 与 `pnpm package:polyquota` 全部通过，且无新增未跟踪临时产物或文档断链。
