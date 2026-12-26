@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import {
   ActionButton,
   RichSelect,
   SegmentedControl,
   TagToggleGroup,
+  resolveAccountDisplay,
   type RichSelectOption,
   type SegmentOption,
   type TagOption,
 } from "@astra-conductor/shared-ui";
 import QuotaCard from "../components/QuotaCard.vue";
+import UsageAnalyticsView from "../components/UsageAnalyticsView.vue";
 import UsageScoreRings from "../components/UsageScoreRings.vue";
 import type {
+  AnalyticsEntry,
   PublicAccount,
   PublicCompositeRemaining,
   PublicProviderDescriptor,
@@ -35,6 +38,7 @@ import {
 const props = defineProps<{
   accounts: PublicAccount[];
   usage: Record<string, PublicUsage | null>;
+  analyticsByAccountId?: Record<string, AnalyticsEntry>;
   busy: boolean;
   providers?: readonly PublicProviderDescriptor[];
   remaining?: PublicCompositeRemaining | null;
@@ -43,12 +47,62 @@ defineEmits<{
   refresh: [account: PublicAccount];
   toggle: [account: PublicAccount];
   redeem: [account: PublicAccount, redemption: ResetCreditRedemption];
+  reauthorize: [account: PublicAccount];
+  "sync-snapshot": [];
   refreshAll: [];
 }>();
 /** 筛选状态由页面外层持有时可跨页面切换保留；未绑定时退化为本地状态。 */
 const filter = defineModel<UsageFilterState>("filter", { default: defaultUsageFilter });
 
 const ALL_PROVIDERS = "__all__";
+const listSectionRef = ref<HTMLElement | null>(null);
+const activeAnalyticsAccountId = ref<string | null>(null);
+let savedScrollY = 0;
+let analyticsTrigger: HTMLButtonElement | null = null;
+
+const activeAnalytics = computed(() => {
+  const id = activeAnalyticsAccountId.value;
+  if (!id) return null;
+  const account = props.accounts.find(item => item.id === id);
+  const entry = props.analyticsByAccountId?.[id];
+  if (!account || !entry) return null;
+  const display = resolveAccountDisplay(account, false);
+  const accountLabel = display.secondary
+    ? `${display.primary} · ${display.secondary}`
+    : display.primary;
+  return { account, entry, accountLabel };
+});
+
+function openAnalytics(account: PublicAccount, trigger: HTMLButtonElement | null): void {
+  const entry = props.analyticsByAccountId?.[account.id];
+  if (!entry || entry.availability.state === "disabled") return;
+  savedScrollY = typeof window !== "undefined" ? window.scrollY : 0;
+  analyticsTrigger = trigger;
+  activeAnalyticsAccountId.value = account.id;
+  if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+    window.scrollTo({ top: 0 });
+  }
+}
+
+function closeAnalytics(): void {
+  activeAnalyticsAccountId.value = null;
+  const target = analyticsTrigger;
+  analyticsTrigger = null;
+  void nextTick(() => {
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo({ top: savedScrollY });
+    }
+    const focusTarget = target?.isConnected ? target : listSectionRef.value;
+    focusTarget?.focus({ preventScroll: true });
+  });
+}
+
+// 账号移除、断连或失去分析权限时自动退出详情并返回列表
+watch(activeAnalytics, current => {
+  if (activeAnalyticsAccountId.value && !current) {
+    closeAnalytics();
+  }
+});
 
 const counts = computed(() => statusCounts(props.accounts));
 const attention = computed(() => attentionCount(props.accounts, props.usage));
@@ -112,7 +166,21 @@ function clearFilters(): void {
 </script>
 
 <template>
-  <section class="content-page content-page--wide usage-page" tabindex="-1">
+  <UsageAnalyticsView
+    v-if="activeAnalytics"
+    :account="activeAnalytics.account"
+    :entry="activeAnalytics.entry"
+    :account-label="activeAnalytics.accountLabel"
+    @close="closeAnalytics"
+    @reauthorize="$emit('reauthorize', $event)"
+    @sync-snapshot="$emit('sync-snapshot')" />
+
+  <section
+    v-show="!activeAnalytics"
+    ref="listSectionRef"
+    :hidden="Boolean(activeAnalytics)"
+    class="content-page content-page--wide usage-page"
+    tabindex="-1">
     <header class="content-header">
       <div class="content-header-copy">
         <h1>用量概览</h1>
@@ -193,11 +261,14 @@ function clearFilters(): void {
           :key="account.id"
           :account="account"
           :usage="usage[account.id] ?? null"
+          :analytics-entry="analyticsByAccountId?.[account.id] ?? null"
           :busy="busy"
           :providers="providers"
           @refresh="$emit('refresh', account)"
           @toggle="$emit('toggle', account)"
-          @redeem="$emit('redeem', account, $event)" />
+          @redeem="$emit('redeem', account, $event)"
+          @reauthorize="$emit('reauthorize', account)"
+          @open-analytics="openAnalytics(account, $event)" />
       </div>
       <div v-else class="empty-state usage-filter-empty">
         <h2>没有符合条件的账号</h2>

@@ -1,6 +1,7 @@
 import type { PublicAccount } from "../../common/dto/account.js";
 import type { PublicProviderDescriptor } from "../../common/dto/auth.js";
 import type { PublicUsage } from "../../common/dto/usage.js";
+import type { AnalyticsEntry } from "./analytics.js";
 import type { Settings } from "./settings.js";
 import type { PublicOperationState, PublicRefreshSchedulerState } from "./operations.js";
 import type {
@@ -44,6 +45,7 @@ export interface PolyQuotaSnapshot {
   providers: PublicProviderDescriptor[];
   accounts: PublicAccount[];
   usageByAccountId: Record<string, PublicUsage | null>;
+  analyticsByAccountId: Record<string, AnalyticsEntry>;
   compositeRemaining: PublicCompositeRemaining;
   operations: PublicOperationState[];
   settings: Settings;

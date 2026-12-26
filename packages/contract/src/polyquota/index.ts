@@ -1,5 +1,6 @@
 export * from "../common/index.js";
 export * from "./vocabularies.js";
+export * from "./dto/analytics.js";
 export * from "./dto/settings.js";
 export * from "./dto/operations.js";
 export * from "./dto/snapshot.js";

@@ -189,7 +189,13 @@ export function createProviderRoutes(
   route("POST", "/api/v1/auth/sessions/start", async c =>
     service.startAuth(
       parseStartAuthRequest(
-        await command(c, options, ["offeringId", "method", "apiKey", "options"]),
+        await command(c, options, [
+          "offeringId",
+          "method",
+          "apiKey",
+          "options",
+          "target",
+        ]),
       ),
     ),
   );

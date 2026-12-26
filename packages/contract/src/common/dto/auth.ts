@@ -55,6 +55,11 @@ export interface PublicProviderDescriptor {
   offerings: PublicOfferingDescriptor[];
 }
 
+export interface StartAuthTarget {
+  accountId: string;
+  expectedRecordRevision: string;
+}
+
 /**
  * 认证请求以接入点为稳定入口：`offeringId` 从注册表交叉验证并决定 provider、
  * 端点与实现；`method` 必须是该接入点声明的认证方式（主进程交叉查目录）。
@@ -67,6 +72,8 @@ export interface StartAuthRequest {
   apiKey?: string;
   /** 认证方式声明的授权选项绑定值；未声明的键由主进程按目录拒绝。 */
   options?: Record<string, boolean>;
+  /** 绑定已有账号的定向重新授权目标；省略时执行普通新增流程。 */
+  target?: StartAuthTarget;
 }
 
 export type AuthStartResult =

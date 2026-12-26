@@ -1,3 +1,6 @@
+import type { AnalyticsData } from "@astra-conductor/contract/common";
+import type { ResolvedAnalyticsQuery } from "./analytics/types.js";
+import { guardAnalyticsData } from "./analytics/validation.js";
 import { AppError, toPublicError, type PublicErrorDto } from "./errors.js";
 import type {
   Account,
@@ -78,12 +81,38 @@ function matchesResetSelection(
   );
 }
 
+export interface UsageAnalyticsQueryOptions {
+  accountId: string;
+  queryKey: string;
+  query: ResolvedAnalyticsQuery;
+  signal?: AbortSignal;
+  /** Verified before coalescing and again inside the account serial queue. */
+  isAuthorized?: () => boolean;
+}
+
+interface AnalyticsInFlightEntry {
+  accountId: string;
+  controller: AbortController;
+  waiters: number;
+  promise: Promise<AnalyticsData>;
+}
+
+function createAbortError(reason?: unknown): Error {
+  if (reason instanceof Error) return reason;
+  const error = new Error(
+    typeof reason === "string" ? reason : "The operation was aborted",
+  );
+  error.name = "AbortError";
+  return error;
+}
+
 export class RefreshCoordinator {
   private readonly inFlight = new Map<string, Promise<RefreshOutcome>>();
   private readonly credentialRefreshes = new Map<
     string,
     Promise<CredentialRefreshOutcome>
   >();
+  private readonly analyticsInFlight = new Map<string, AnalyticsInFlightEntry>();
   private readonly operationTails = new Map<string, Promise<void>>();
 
   constructor(
@@ -118,6 +147,143 @@ export class RefreshCoordinator {
   /** Account edits share the provider queue so a late refresh cannot restore a deleted account. */
   runAccountOperation<T>(accountId: string, operation: () => T | Promise<T>): Promise<T> {
     return this.serialize(accountId, async () => operation());
+  }
+
+  /**
+   * Dedicated read-only usage analytics query:
+   * - Reuses the per-account serial queue and `withCurrentCredential` path.
+   * - Coalesces concurrent identical queries by `queryKey`.
+   * - Propagates `AbortSignal` upstream only when every waiter has cancelled.
+   * - Never writes `UsageSnapshot` or triggers `refreshAccount`.
+   */
+  queryUsageAnalytics(options: UsageAnalyticsQueryOptions): Promise<AnalyticsData> {
+    if (options.signal?.aborted) {
+      return Promise.reject(createAbortError(options.signal.reason));
+    }
+    if (options.isAuthorized && !options.isAuthorized()) {
+      return Promise.reject(new AppError("permission", "当前账号无法访问用量分析"));
+    }
+
+    let entry = this.analyticsInFlight.get(options.queryKey);
+    if (!entry) {
+      const controller = new AbortController();
+      const created: AnalyticsInFlightEntry = {
+        accountId: options.accountId,
+        controller,
+        waiters: 0,
+        promise: Promise.resolve({} as AnalyticsData),
+      };
+      this.analyticsInFlight.set(options.queryKey, created);
+      created.promise = this.serialize(options.accountId, () =>
+        this.runUsageAnalytics(
+          options.accountId,
+          options.query,
+          controller.signal,
+          options.isAuthorized,
+        ),
+      ).finally(() => {
+        if (this.analyticsInFlight.get(options.queryKey) === created) {
+          this.analyticsInFlight.delete(options.queryKey);
+        }
+      });
+      void created.promise.catch(() => undefined);
+      entry = created;
+    }
+
+    const activeEntry = entry;
+    activeEntry.waiters += 1;
+    return new Promise<AnalyticsData>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        if (options.signal) {
+          options.signal.removeEventListener("abort", onAbort);
+        }
+      };
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        activeEntry.waiters -= 1;
+        if (activeEntry.waiters <= 0) {
+          if (this.analyticsInFlight.get(options.queryKey) === activeEntry) {
+            this.analyticsInFlight.delete(options.queryKey);
+          }
+          if (!activeEntry.controller.signal.aborted) {
+            activeEntry.controller.abort(options.signal?.reason);
+          }
+        }
+        reject(createAbortError(options.signal?.reason));
+      };
+      if (options.signal) {
+        options.signal.addEventListener("abort", onAbort, { once: true });
+      }
+      activeEntry.promise.then(
+        data => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          activeEntry.waiters -= 1;
+          resolve(structuredClone(data));
+        },
+        error => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          activeEntry.waiters -= 1;
+          reject(error);
+        },
+      );
+    });
+  }
+
+  /** Aborts in-flight analytics queries for a specific account or for all accounts. */
+  abortUsageAnalytics(accountId?: string): void {
+    for (const [key, entry] of this.analyticsInFlight.entries()) {
+      if (accountId !== undefined && entry.accountId !== accountId) continue;
+      this.analyticsInFlight.delete(key);
+      if (!entry.controller.signal.aborted) {
+        entry.controller.abort(new AppError("stale-binding", "分析查询上下文已失效"));
+      }
+    }
+  }
+
+  private async runUsageAnalytics(
+    accountId: string,
+    query: ResolvedAnalyticsQuery,
+    signal: AbortSignal,
+    isAuthorized?: () => boolean,
+  ): Promise<AnalyticsData> {
+    if (signal.aborted) throw createAbortError(signal.reason);
+    if (isAuthorized && !isAuthorized()) {
+      throw new AppError("permission", "当前账号无法访问用量分析");
+    }
+    const account = this.storage.accounts.get(accountId);
+    if (!account) {
+      throw new AppError("not-found", "账号不存在");
+    }
+    if (!account.enabled) {
+      throw new AppError("permission", "该账号已停用");
+    }
+    if (!supportsSubscriptionUsage(account, this.registry)) {
+      throw new AppError("permission", "此账号没有可用的订阅用量能力");
+    }
+    const usage = this.registry.requireUsage(account.provider);
+    const analytics = usage.analytics;
+    if (!analytics) {
+      throw new AppError("capability-unavailable", "该供应商暂不支持用量分析");
+    }
+    return this.withCurrentCredential(
+      account,
+      async envelope => {
+        if (signal.aborted) throw createAbortError(signal.reason);
+        const data = await analytics.query(account, envelope, query, signal);
+        if (signal.aborted) throw createAbortError(signal.reason);
+        return guardAnalyticsData(data);
+      },
+      false,
+      undefined,
+      { retryOn: () => !signal.aborted },
+    );
   }
 
   /** Serialize the check and write with account edits. Never replay a consumption on auth failure. */

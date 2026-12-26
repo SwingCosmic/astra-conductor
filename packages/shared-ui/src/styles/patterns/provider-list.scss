@@ -200,8 +200,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 
+  &.warning {
+    color: var(--status-warning-fg);
+    font-weight: 500;
+  }
+
   &.expired {
     color: var(--status-danger-fg);
+    font-weight: 600;
   }
 }
 

@@ -8,40 +8,83 @@ import type {
   PublicAccount,
   StartAuthRequest,
 } from "@astra-conductor/contract/common";
-import type { ProviderPresentation } from "../presentation";
+import { resolveAccountDisplay, type ProviderPresentation } from "../presentation";
 import { useProviderService, useProviderUiOptions } from "../ports/services";
 import "../styles/patterns/dialog.scss";
 
-const props = defineProps<{ provider: ProviderPresentation; context?: CommandContext }>();
-const emit = defineEmits<{ close: []; connected: [account: PublicAccount] }>();
-const selected = ref<string>(props.provider.authMethods[0]!.id);
+export interface ReauthorizeTarget {
+  account: PublicAccount;
+  expectedRecordRevision: string;
+}
+
+const props = defineProps<{
+  provider: ProviderPresentation;
+  context?: CommandContext;
+  reauthorizeTarget?: ReauthorizeTarget;
+}>();
+const emit = defineEmits<{
+  close: [];
+  connected: [account: PublicAccount];
+  "stale-binding": [];
+}>();
+const isReauthorize = computed(() => Boolean(props.reauthorizeTarget));
+const targetAccountDisplay = computed(() =>
+  props.reauthorizeTarget
+    ? resolveAccountDisplay(props.reauthorizeTarget.account, false)
+    : null,
+);
+const availableMethods = computed(() => {
+  if (!props.reauthorizeTarget) return props.provider.authMethods;
+  const matched = props.provider.authMethods.filter(
+    method => method.id === props.reauthorizeTarget!.account.authMethod,
+  );
+  return matched.length > 0 ? matched : props.provider.authMethods;
+});
+const selected = ref<string>(
+  props.reauthorizeTarget?.account.authMethod ?? props.provider.authMethods[0]!.id,
+);
 const pending = ref<Extract<AuthStartResult, { status: "pending" }> | null>(null);
+const deviceExpiresAt = ref<string | null>(null);
 const busy = ref(false);
 const message = ref("");
 const apiKey = ref("");
-const selectedMethod = computed(() =>
-  props.provider.authMethods.find(method => method.id === selected.value),
+const selectedMethod = computed(
+  () =>
+    availableMethods.value.find(method => method.id === selected.value) ??
+    props.provider.authMethods.find(method => method.id === selected.value),
 );
 // 目录声明的授权选项：这里只按 type 准备控件与初值，不解释任何选项语义。
+// 定向重新授权时从目标账号公开元数据回填已保存的布尔选项，供用户确认。
 const methodOptions = computed(() => selectedMethod.value?.options ?? []);
 const booleanOptions = computed(() =>
   methodOptions.value.filter(option => option.type === "boolean"),
 );
 const optionValues = ref<Record<string, boolean>>({});
+const touchedOptions = ref(new Set<string>());
 const secretForm = computed(() => selectedMethod.value?.interaction === "secret-form");
 const cliImportSourceLabel = computed(
   () =>
     props.provider.authMethods.find(method => method.id === "cli-import")?.label ?? "CLI",
 );
+function markOptionTouched(key: string): void {
+  touchedOptions.value.add(key);
+}
 function resetOptions(): void {
+  const savedMeta = props.reauthorizeTarget?.account.publicMetadata;
+  touchedOptions.value = new Set();
   optionValues.value = Object.fromEntries(
-    methodOptions.value.map(option => [option.key, option.default === true]),
+    methodOptions.value.map(option => {
+      const saved = savedMeta?.[option.key];
+      return [option.key, typeof saved === "boolean" ? saved : option.default === true];
+    }),
   );
 }
 resetOptions();
 const service = useProviderService();
 const commandContext = props.context;
-const sessionKey = `${useProviderUiOptions().sessionPrefix}.auth.${props.provider.id}`;
+const sessionKey = props.reauthorizeTarget
+  ? `${useProviderUiOptions().sessionPrefix}.reauth.${props.provider.id}.${props.reauthorizeTarget.account.id}`
+  : `${useProviderUiOptions().sessionPrefix}.auth.${props.provider.id}`;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let disposed = false;
 let dismissed = false;
@@ -96,11 +139,14 @@ async function restoreSession(): Promise<void> {
     }
     if (["failed", "cancelled", "expired"].includes(state.status)) {
       message.value = state.error?.message ?? "授权已结束";
+      if (state.error?.code === "stale-binding") emit("stale-binding");
       pending.value = null;
+      deviceExpiresAt.value = null;
       sessionStorage.removeItem(sessionKey);
       busy.value = false;
       return;
     }
+    deviceExpiresAt.value = state.expiresAt ?? null;
     pending.value =
       state.interaction === "device-code"
         ? {
@@ -129,9 +175,29 @@ onMounted(() => {
 });
 
 function unwrap<T>(result: ServiceResult<T>): T {
-  if (!result.ok) throw new Error(result.error.message);
+  if (!result.ok) {
+    if (result.error.code === "stale-binding") {
+      emit("stale-binding");
+      throw new Error(
+        result.error.message || "账号状态已变更，请刷新账号信息后重新尝试授权",
+      );
+    }
+    throw new Error(result.error.message);
+  }
   return result.value;
 }
+
+const deviceExpiryLabel = computed(() => {
+  if (!deviceExpiresAt.value) return null;
+  const ts = Date.parse(deviceExpiresAt.value);
+  if (!Number.isFinite(ts)) return null;
+  return new Intl.DateTimeFormat("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(ts);
+});
 
 async function finish(sessionId: string): Promise<void> {
   try {
@@ -157,18 +223,25 @@ async function begin(): Promise<void> {
     // 接入点与认证方式由目录声明；主进程对 offeringId 交叉验证，secret-form
     // 输入由供应商实现再次校验，UI 不维护按供应商的白名单分支。授权选项
     // 同样只回传目录声明字段的绑定值，未声明的键由主进程拒绝。
+    const optionEntries = methodOptions.value
+      .filter(option => {
+        if (!props.reauthorizeTarget) return true;
+        const saved = props.reauthorizeTarget.account.publicMetadata[option.key];
+        return typeof saved === "boolean" || touchedOptions.value.has(option.key);
+      })
+      .map(option => [option.key, optionValues.value[option.key] === true] as const);
+
     const request: StartAuthRequest = {
       offeringId: props.provider.id,
       method: selected.value,
       ...(secretForm.value ? { apiKey: apiKey.value } : {}),
-      ...(methodOptions.value.length
+      ...(optionEntries.length ? { options: Object.fromEntries(optionEntries) } : {}),
+      ...(props.reauthorizeTarget
         ? {
-            options: Object.fromEntries(
-              methodOptions.value.map(option => [
-                option.key,
-                optionValues.value[option.key] === true,
-              ]),
-            ),
+            target: {
+              accountId: props.reauthorizeTarget.account.id,
+              expectedRecordRevision: props.reauthorizeTarget.expectedRecordRevision,
+            },
           }
         : {}),
     };
@@ -245,11 +318,19 @@ onBeforeUnmount(() => {
       @keydown="trapFocus"
       role="dialog"
       aria-modal="true"
-      :aria-label="`添加 ${provider.name}`">
+      :aria-label="isReauthorize ? `重新授权 ${provider.name}` : `添加 ${provider.name}`">
       <header>
         <div>
-          <h2>添加 {{ provider.name }}</h2>
-          <p>选择接入方式并按步骤完成验证</p>
+          <h2>
+            {{ isReauthorize ? `重新授权 ${provider.name}` : `添加 ${provider.name}` }}
+          </h2>
+          <p v-if="isReauthorize && targetAccountDisplay">
+            更新已有账号凭据：{{ targetAccountDisplay.primary
+            }}{{
+              targetAccountDisplay.secondary ? ` · ${targetAccountDisplay.secondary}` : ""
+            }}
+          </p>
+          <p v-else>选择接入方式并按步骤完成验证</p>
         </div>
         <button
           class="icon-button"
@@ -259,12 +340,15 @@ onBeforeUnmount(() => {
           <AppIcon name="close" :size="16" />
         </button>
       </header>
-      <div class="auth-tabs" role="tablist">
+      <div
+        v-if="!isReauthorize || availableMethods.length > 1"
+        class="auth-tabs"
+        role="tablist">
         <button
-          v-for="method in provider.authMethods"
+          v-for="method in availableMethods"
           :key="method.id"
           :class="{ active: selected === method.id }"
-          :disabled="busy"
+          :disabled="busy || isReauthorize"
           @click="select(method.id)">
           {{ method.label }}
         </button>
@@ -324,6 +408,9 @@ onBeforeUnmount(() => {
             rel="noreferrer"
             >打开设备验证页面</a
           >
+          <p v-if="deviceExpiryLabel" class="verification-uri">
+            验证链接有效至 {{ deviceExpiryLabel }}
+          </p>
         </template>
         <div class="auth-step">
           <span>2</span>
@@ -365,7 +452,8 @@ onBeforeUnmount(() => {
           <input
             v-model="optionValues[option.key]"
             type="checkbox"
-            :disabled="busy || Boolean(pending)" />
+            :disabled="busy || Boolean(pending)"
+            @change="markOptionTouched(option.key)" />
           <span>
             <strong>{{ option.label }}</strong>
             <small v-if="option.description">{{ option.description }}</small>

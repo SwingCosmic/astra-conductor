@@ -14,6 +14,7 @@ import {
   parseSessionId,
   parseRedeemResetCreditRequest,
   parseSettings,
+  parseUsageAnalyticsQueryBody,
 } from "@astra-conductor/contract/polyquota";
 import type { PolyQuotaRuntime } from "../runtime/start-runtime.js";
 import { eventStream } from "./event-stream.js";
@@ -148,6 +149,22 @@ export function createHonoApp(runtime: PolyQuotaRuntime): Hono {
     const accountId = parseAccountId(c.req.param("accountId"));
     return service.getUsagePlanDetail(accountId);
   });
+  route(
+    "POST",
+    "/api/v1/polyquota/accounts/:accountId/usage-analytics/query",
+    async c => {
+      const accountId = parseAccountId(c.req.param("accountId"));
+      const payload = parseUsageAnalyticsQueryBody(await body(c));
+      return service.queryUsageAnalytics(
+        {
+          accountId,
+          binding: payload.binding,
+          selection: payload.selection,
+        },
+        c.req.raw.signal,
+      );
+    },
+  );
   route("POST", "/api/v1/polyquota/reset-credits/redeem", async c => {
     const request = parseRedeemResetCreditRequest(await body(c));
     return service.redeemResetCredit(request.accountId, request.redemption);

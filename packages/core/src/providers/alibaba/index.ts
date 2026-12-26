@@ -1,5 +1,5 @@
 export { alibabaDescriptor } from "./descriptor.js";
-export { createAlibabaProvider } from "./bundle.js";
+export { ALIBABA_EXPIRY_WARNING_LEAD_MS, createAlibabaProvider } from "./bundle.js";
 export {
   aliyunApiKeyModelPolicy,
   aliyunApiKeyRouteConfig,
@@ -62,9 +62,43 @@ export {
   ALIBABA_CLIENT_USER_AGENT,
   AliyunTokenPlanAdapter,
   AliyunTokenPlanProvisioner,
+  hasVerifiedAliyunStableIdentity,
   type AliyunDeviceAuthorization,
   type AliyunTokenPlanProvisioning,
 } from "./adapter.js";
+export {
+  QIANWEN_ANALYTICS_MAX_BYTES,
+  QIANWEN_ANALYTICS_TIMEOUT_MS,
+  QIANWEN_MONITOR_API,
+  downloadQianwenMonitorOssJson,
+  fetchQianwenMonitorSeries,
+  loadQianwenPersonalModelOptions,
+  unwrapQianwenMonitorEnvelope,
+  validateQianwenOssUrl,
+  type QianwenMonitorPayload,
+  type QianwenMonitorRequest,
+} from "./analytics-api.js";
+export {
+  QIANWEN_ANALYTICS_TIME_ZONE,
+  QIANWEN_ANALYTICS_WINDOWS,
+  QIANWEN_CACHE_HIT_RATE_UNIT,
+  QIANWEN_DEFAULT_WINDOW_ID,
+  QIANWEN_TOKEN_UNIT,
+  QIANWEN_TOOL_UNIT,
+  getQianwenWindowSpec,
+  mapQianwenMonitorData,
+  resolveQianwenWindowRange,
+  shanghaiDayStartMs,
+  type MapQianwenMonitorOptions,
+  type QianwenAnalyticsGrain,
+  type QianwenAnalyticsWindowId,
+  type QianwenWindowSpec,
+} from "./analytics-mapper.js";
+export {
+  QIANWEN_ANALYTICS_DEFINITION_VERSION,
+  createQianwenUsageAnalytics,
+  type QianwenUsageAnalyticsDeps,
+} from "./analytics.js";
 export { createAliyunTokenPlanAuthFlow } from "./auth-flow.js";
 export {
   aliyunAddressIconKey,

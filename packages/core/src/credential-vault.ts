@@ -67,6 +67,9 @@ function parseEnvelope(plaintext: string): CredentialEnvelope {
 }
 
 export class CredentialVault implements CredentialService {
+  private readonly lastDeletedMs = new Map<string, number>();
+  private readonly expiries = new Map<string, string | null>();
+
   constructor(
     private readonly storage: StoragePort,
     private readonly cipher: CredentialCipherPort,
@@ -74,9 +77,56 @@ export class CredentialVault implements CredentialService {
     private readonly mutations?: CredentialMutationGate,
   ) {}
 
+  recordRevision(accountId: string): string | undefined {
+    const encrypted = this.storage.credentials.get(accountId);
+    if (!encrypted) return undefined;
+    return `private:${encrypted.updatedAt}`;
+  }
+
+  knownExpiry(accountId: string): string | null {
+    const account = this.storage.accounts.get(accountId);
+    if (
+      !account ||
+      account.credentialState !== "available" ||
+      !this.storage.credentials.get(accountId)
+    ) {
+      this.expiries.delete(accountId);
+      return null;
+    }
+    return this.expiries.get(accountId) ?? null;
+  }
+
+  invalidate(accountId: string): void {
+    this.expiries.delete(accountId);
+    const existing = this.storage.credentials.get(accountId);
+    const existingMs = existing ? Date.parse(existing.updatedAt) : Number.NaN;
+    const prevDeleted = this.lastDeletedMs.get(accountId) ?? Number.NEGATIVE_INFINITY;
+    const floorMs = Math.max(
+      this.now().getTime(),
+      Number.isFinite(existingMs) ? existingMs : Number.NEGATIVE_INFINITY,
+      prevDeleted,
+    );
+    this.lastDeletedMs.set(accountId, floorMs);
+  }
+
+  private nextCredentialTimestamp(accountId: string): string {
+    const existing = this.storage.credentials.get(accountId);
+    const existingMs = existing ? Date.parse(existing.updatedAt) : Number.NaN;
+    const deletedMs = this.lastDeletedMs.get(accountId);
+    let nextMs = this.now().getTime();
+    if (Number.isFinite(existingMs) && nextMs <= existingMs) {
+      nextMs = existingMs + 1;
+    }
+    if (deletedMs !== undefined && nextMs <= deletedMs) {
+      nextMs = deletedMs + 1;
+    }
+    return new Date(nextMs).toISOString();
+  }
+
   async seal(
     account: Account,
     envelope: CredentialEnvelope,
+    options?: { preserveUpdatedAt?: string },
   ): Promise<EncryptedCredential> {
     this.mutations?.assertWritable();
     validateEnvelope(account, envelope);
@@ -100,7 +150,7 @@ export class CredentialVault implements CredentialService {
         accountId: account.id,
         encryptionVersion: 1,
         ciphertext: await this.cipher.encrypt(JSON.stringify(normalized)),
-        updatedAt: this.now().toISOString(),
+        updatedAt: options?.preserveUpdatedAt ?? this.nextCredentialTimestamp(account.id),
       };
     } catch (error) {
       if (error instanceof AppError) throw error;
@@ -114,24 +164,42 @@ export class CredentialVault implements CredentialService {
     const encrypted = await this.seal(account, envelope);
     this.mutations?.assertWritable();
     this.storage.credentials.save(encrypted);
+    this.expiries.set(account.id, envelope.expiresAt);
   }
 
-  async saveAccount(account: Account, envelope: CredentialEnvelope): Promise<void> {
+  async saveAccount(
+    account: Account,
+    envelope: CredentialEnvelope,
+    expectedRevision?: string,
+  ): Promise<void> {
     const encrypted = await this.seal(account, envelope);
     this.mutations?.assertWritable();
+    if (expectedRevision !== undefined) {
+      const currentRevision = this.recordRevision(account.id);
+      if (expectedRevision === "new") {
+        if (currentRevision !== undefined) {
+          throw new AppError("conflict", "账号凭据记录已存在");
+        }
+      } else if (currentRevision !== expectedRevision) {
+        throw new AppError("stale-binding", "凭据记录已变更，请重新读取后再试");
+      }
+    }
     this.storage.transaction(() => {
       this.storage.accounts.save(account);
       this.storage.credentials.save(encrypted);
     });
+    this.expiries.set(account.id, envelope.expiresAt);
   }
 
   async load(accountId: string): Promise<CredentialEnvelope> {
     const account = this.storage.accounts.get(accountId);
     const encrypted = this.storage.credentials.get(accountId);
     if (!account || !encrypted) {
+      this.expiries.delete(accountId);
       throw new AppError("secure-storage", "Credential record is missing");
     }
     if (!(await this.cipher.isAvailable())) {
+      this.expiries.delete(accountId);
       throw new AppError(
         "secure-storage",
         this.cipher.unavailableReason ?? "System credential protection is unavailable",
@@ -156,11 +224,15 @@ export class CredentialVault implements CredentialService {
           }
         : envelope;
       if ((decrypted.shouldReEncrypt || needsUpgrade) && !this.mutations?.isFrozen) {
-        const replacement = await this.seal(account, resultEnvelope);
+        const replacement = await this.seal(account, resultEnvelope, {
+          preserveUpdatedAt: encrypted.updatedAt,
+        });
         if (!this.mutations?.isFrozen) this.storage.credentials.save(replacement);
       }
+      this.expiries.set(accountId, resultEnvelope.expiresAt);
       return resultEnvelope;
     } catch (error) {
+      this.expiries.delete(accountId);
       if (error instanceof AppError) throw error;
       throw new AppError("secure-storage", "Credential decryption failed", false, {
         cause: error,

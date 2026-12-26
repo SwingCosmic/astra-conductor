@@ -209,6 +209,7 @@ export function registerCommonServices(registry: ServiceRegistry): void {
         Services.polling,
         Services.auth,
         Services.providers,
+        Services.refresh,
         Services.proxyStatus,
         Services.mutations,
         Services.events,
@@ -224,8 +225,10 @@ export function registerCommonServices(registry: ServiceRegistry): void {
           services.get(Services.auth),
           {
             registry: services.get(Services.providers),
+            refresh: services.get(Services.refresh),
             mutations: services.get(Services.mutations),
             isShared: () => sharing.isSharedSelected(),
+            backendContextId: () => sharing.getBackendContext().contextId,
             visibleAccountIds: () => sharing.visibleUsageAccountIds(),
             detectProxyStatus: services.get(Services.proxyStatus),
             publishChanged: event => events.publish({ type: "changed", data: event }),

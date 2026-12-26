@@ -42,6 +42,8 @@ export interface QianwenFlatApiRequest {
   params?: QianwenFlatParams;
   /** 省略或为空表示匿名调用。 */
   accessToken?: string | null;
+  /** 可选响应体流式字节上限；超出时立即中止读取并返回 upstream 错误。 */
+  maxBytes?: number;
 }
 
 /**
@@ -89,6 +91,78 @@ function envelopeError(code: string, label: string): AppError {
   return new AppError("upstream", `${label}返回错误（${safeCode(code)}）`);
 }
 
+async function readResponseJson(
+  response: Response,
+  label: string,
+  maxBytes?: number,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  if (maxBytes === undefined) {
+    try {
+      return await response.json();
+    } catch (error) {
+      if (signal?.aborted) throw new AppError("upstream", `${label}响应超时`, true);
+      throw new AppError("upstream", `${label}返回了无法解析的内容`, true, {
+        cause: error,
+      });
+    }
+  }
+  const declaredLength = response.headers.get("content-length");
+  if (declaredLength !== null && /^\d+$/u.test(declaredLength.trim())) {
+    if (Number(declaredLength.trim()) > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new AppError("upstream", `${label}返回数据超出大小限制`, false);
+    }
+  }
+  let text: string;
+  try {
+    const body = response.body;
+    if (!body) {
+      const buffer = await response.arrayBuffer();
+      if (buffer.byteLength > maxBytes) {
+        throw new AppError("upstream", `${label}返回数据超出大小限制`, false);
+      }
+      text = new TextDecoder("utf-8").decode(buffer);
+    } else {
+      const reader = body.getReader();
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            totalBytes += value.byteLength;
+            if (totalBytes > maxBytes) {
+              await reader.cancel().catch(() => undefined);
+              throw new AppError("upstream", `${label}返回数据超出大小限制`, false);
+            }
+            chunks.push(value);
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      const merged = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        merged.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      text = new TextDecoder("utf-8").decode(merged);
+    }
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (signal?.aborted) throw new AppError("upstream", `${label}响应超时`, true);
+    throw new AppError("upstream", `${label}返回了无法读取的内容`, true);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new AppError("upstream", `${label}返回了无法解析的内容`, true);
+  }
+}
+
 async function postForJson(
   url: string,
   headers: Record<string, string>,
@@ -97,6 +171,7 @@ async function postForJson(
   presentation: QianwenClientPresentation,
   label: string,
   signal?: AbortSignal,
+  maxBytes?: number,
 ): Promise<unknown> {
   let response: Response;
   try {
@@ -115,13 +190,7 @@ async function postForJson(
     await response.body?.cancel().catch(() => undefined);
     throw httpError(response.status, label);
   }
-  try {
-    return await response.json();
-  } catch (error) {
-    throw new AppError("upstream", `${label}返回了无法解析的内容`, true, {
-      cause: error,
-    });
-  }
+  return readResponseJson(response, label, maxBytes, signal);
 }
 
 function stringifyParams(params: QianwenFlatParams | undefined): Record<string, string> {
@@ -158,6 +227,7 @@ export async function callQianwenFlatApi(
     presentation,
     "千问管理接口",
     signal,
+    request.maxBytes,
   );
   const envelope = record(payload);
   if (!envelope || typeof envelope.code !== "string") {

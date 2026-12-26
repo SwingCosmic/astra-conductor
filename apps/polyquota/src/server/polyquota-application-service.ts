@@ -1,13 +1,19 @@
-import type { PublicAuthSession } from "@astra-conductor/contract/polyquota";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   POLYQUOTA_SCHEMA_VERSION,
+  type AnalyticsEntry,
+  type AnalyticsFilterSelection,
+  type AnalyticsSelection,
+  type AnalyticsWindow,
   type AuthStartResult,
+  type Choice,
   type CredentialRefreshOutcomeDto,
+  type Dimension,
   type PolyQuotaChangedEvent,
   type PolyQuotaChangeReason,
   type PolyQuotaSnapshot,
   type PublicAccount,
+  type PublicAuthSession,
   type PublicCompositeRemaining,
   type PublicOperationKind,
   type PublicOperationState,
@@ -20,25 +26,36 @@ import {
   type ResetCreditRedemption,
   type Settings,
   type StartAuthRequest,
+  type UsageAnalyticsRequest,
+  type UsageAnalyticsResult,
 } from "@astra-conductor/contract/polyquota";
 import {
   AppError,
   ResetCreditRedemptionError,
-  type CredentialService,
-  type CredentialMutationGate,
   computeCompositeRemaining,
+  computeTokenExpiryWarningAt,
   matchOfferingPlan,
   planMultiplier,
   supportsSubscriptionUsage,
   toPublicAccount,
   toPublicProviderDescriptor,
   toPublicUsage,
+  validateAnalyticsDefinition,
+  validateAnalyticsQueryRange,
+  validateResolvedAnalyticsDimensionOptions,
   type Account,
+  type AnalyticsDefinition,
   type AuthCoordinator,
+  type CredentialMutationGate,
   type CredentialRefreshOutcome,
+  type CredentialService,
   type ProviderRegistry,
+  type RefreshCoordinator,
   type RefreshOutcome,
+  type ResolvedAnalyticsQuery,
+  type ResolvedAnalyticsWindow,
   type StoragePort,
+  type UsageAnalyticsQueryOptions,
   type UsageSnapshot,
 } from "@astra-conductor/core/internal";
 import type { PollingService } from "./polling-service.js";
@@ -49,8 +66,10 @@ export interface PolyQuotaApplicationServiceOptions {
   detectProxyStatus: () => Promise<PublicSystemStatus>;
   /** 唯一的供应商注册表：目录投影、认证与重置机会分派全部经它解析。 */
   registry: ProviderRegistry;
+  refresh?: RefreshCoordinator;
   mutations?: CredentialMutationGate;
   isShared?(): boolean;
+  backendContextId?(): string;
   visibleAccountIds?(): ReadonlySet<string> | null;
   now?: () => Date;
   instanceId?: string;
@@ -89,6 +108,7 @@ export class PolyQuotaApplicationService {
   >();
   private readonly pendingReasons = new Set<PolyQuotaChangeReason>();
   private publishQueued = false;
+  private lastBackendContextId: string | null = null;
   private scheduler: RefreshScheduler | null = null;
   private readonly now: () => Date;
 
@@ -101,6 +121,7 @@ export class PolyQuotaApplicationService {
   ) {
     this.instanceId = options.instanceId ?? randomUUID();
     this.now = options.now ?? (() => new Date());
+    this.lastBackendContextId = this.getBackendContextId();
   }
 
   private get pendingCredits() {
@@ -120,6 +141,7 @@ export class PolyQuotaApplicationService {
 
   dispose(): void {
     this.disposed = true;
+    this.abortUsageAnalytics();
     this.pendingReasons.clear();
   }
 
@@ -127,7 +149,25 @@ export class PolyQuotaApplicationService {
     return this.revision;
   }
   sharedAccountsChanged(): void {
+    const nextContextId = this.getBackendContextId();
+    if (this.lastBackendContextId !== nextContextId) {
+      this.lastBackendContextId = nextContextId;
+      this.abortUsageAnalytics();
+    }
     this.commit(["accounts"]);
+  }
+  private getBackendContextId(): string {
+    return (
+      this.options.backendContextId?.() ??
+      (this.options.isShared?.() ? "shared" : "private")
+    );
+  }
+  private abortUsageAnalytics(accountId?: string): void {
+    if (this.options.refresh) {
+      this.options.refresh.abortUsageAnalytics(accountId);
+    } else if (typeof this.polling.abortUsageAnalytics === "function") {
+      this.polling.abortUsageAnalytics(accountId);
+    }
   }
   private assertPrivate(): void {
     if (this.options.isShared?.())
@@ -141,14 +181,33 @@ export class PolyQuotaApplicationService {
     const state = this.auth.getSession(sessionId);
     if (["completed", "failed", "cancelled", "expired"].includes(state.status))
       this.operations.delete(sessionId);
+    if (state.status === "completed" && state.target) {
+      this.abortUsageAnalytics(state.target.accountId);
+    }
     this.commit(["accounts", "operations"]);
+    if (
+      state.status === "completed" &&
+      state.target &&
+      state.account &&
+      state.account.enabled &&
+      !this.disposed &&
+      this.options.visibleAccountIds?.()?.has(state.account.id) !== false &&
+      supportsSubscriptionUsage(state.account, this.options.registry)
+    ) {
+      // 定向重新授权成功后触发一次去重额度刷新；刷新失败不回滚已提交的授权。
+      void this.refreshAccount(state.account.id).catch(() => undefined);
+    }
   }
 
   async getAuthSession(sessionId: string): Promise<PublicAuthSession> {
-    const { account, ...state } = this.auth.getSession(sessionId);
+    const {
+      account,
+      target: _internalTarget,
+      ...state
+    } = this.auth.getSession(sessionId);
     return {
       ...state,
-      ...(account ? { account: await this.toPublicAccount(account) } : {}),
+      ...(account ? { account: this.projectPublicAccount(account) } : {}),
     };
   }
 
@@ -178,12 +237,31 @@ export class PolyQuotaApplicationService {
             left.createdAt.localeCompare(right.createdAt) ||
             left.id.localeCompare(right.id),
         );
+      const contextId = this.getBackendContextId();
+      const nowMs = this.now().getTime();
+      const snapshotsByAccountId = new Map<string, UsageSnapshot | null>(
+        accounts.map(account => [account.id, this.storage.snapshots.get(account.id)]),
+      );
       const usageByAccountId = Object.fromEntries(
         accounts.map(account => {
-          const snapshot = this.storage.snapshots.get(account.id);
+          const snapshot = snapshotsByAccountId.get(account.id) ?? null;
           return [account.id, snapshot ? this.publicUsage(snapshot, account) : null];
         }),
       );
+      const publicAccounts = accounts.map(account => this.projectPublicAccount(account));
+      const analyticsByAccountId: Record<string, AnalyticsEntry> = {};
+      for (let index = 0; index < accounts.length; index++) {
+        const account = accounts[index]!;
+        const publicAccount = publicAccounts[index]!;
+        const entry = this.projectAnalyticsEntry(
+          account,
+          snapshotsByAccountId.get(account.id) ?? null,
+          publicAccount.tokenExpiresAt,
+          contextId,
+          nowMs,
+        );
+        if (entry) analyticsByAccountId[account.id] = entry;
+      }
       const settings = this.getSettings();
       const operations = [...this.operations.values()].sort(
         (left, right) =>
@@ -191,9 +269,6 @@ export class PolyQuotaApplicationService {
           left.id.localeCompare(right.id),
       );
       const scheduler = this.requireScheduler().getState();
-      const publicAccounts = await Promise.all(
-        accounts.map(account => this.toPublicAccount(account)),
-      );
       if (revision !== this.revision) continue;
       // 套餐解析点上移：目录匹配只在这里经 core 的唯一实现完成，解析结果
       // （planKey / planLabel）随快照固化下发；match 键是 core 内部数据层
@@ -219,6 +294,7 @@ export class PolyQuotaApplicationService {
           ),
         accounts: publicAccounts,
         usageByAccountId,
+        analyticsByAccountId,
         compositeRemaining: this.compositeRemaining(publicAccounts, usageByAccountId),
         operations,
         settings,
@@ -244,6 +320,8 @@ export class PolyQuotaApplicationService {
       throw new AppError("validation", "Account does not exist");
     }
     this.storage.transaction(() => this.storage.accounts.delete(accountId));
+    this.vault.invalidate?.(accountId);
+    this.abortUsageAnalytics(accountId);
     this.pendingCredits.delete(accountId);
     for (const [id, operation] of this.operations) {
       if (operation.accountId === accountId) this.operations.delete(id);
@@ -279,6 +357,478 @@ export class PolyQuotaApplicationService {
     const snapshot = this.storage.snapshots.get(accountId);
     if (!snapshot) return null;
     return resolvePlanDetail(account, snapshot);
+  }
+
+  /** 按需查询账号的历史用量分析数据（只读，不写入 UsageSnapshot，不触发额度刷新）。 */
+  async queryUsageAnalytics(
+    request: UsageAnalyticsRequest,
+    signal?: AbortSignal,
+  ): Promise<UsageAnalyticsResult> {
+    return this.executeAnalyticsAttempt(request, signal, 0);
+  }
+
+  private async executeAnalyticsAttempt(
+    request: UsageAnalyticsRequest,
+    signal: AbortSignal | undefined,
+    attempt: number,
+  ): Promise<UsageAnalyticsResult> {
+    if (signal?.aborted) {
+      throw createAbortError(signal.reason);
+    }
+    const { account, definition, contextId } = this.requireAnalyticsTarget(
+      request.accountId,
+    );
+    const expectedBinding = this.computeAnalyticsBinding(
+      account,
+      definition.version,
+      contextId,
+    );
+    if (request.binding !== expectedBinding) {
+      throw new AppError("stale-binding", "用量分析上下文已变更，请重新打开");
+    }
+
+    const nowMs = this.now().getTime();
+    const resolved = await this.resolveAnalyticsSelection(
+      definition,
+      request.selection,
+      nowMs,
+      signal,
+    );
+
+    const queryKey = JSON.stringify([
+      contextId,
+      account.id,
+      expectedBinding,
+      resolved.query.viewId ?? null,
+      resolved.query.window.windowId,
+      resolved.query.window.grain,
+      resolved.query.window.startMs,
+      resolved.query.window.endMs,
+      resolved.query.sectionWindows
+        ? Object.entries(resolved.query.sectionWindows)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([sid, w]) => [sid, w.windowId, w.grain, w.startMs, w.endMs])
+        : null,
+      resolved.query.filters.map(f => [f.dimensionId, f.optionId]),
+    ]);
+
+    const queryOptions: UsageAnalyticsQueryOptions = {
+      accountId: account.id,
+      queryKey,
+      query: resolved.query,
+      signal,
+      isAuthorized: () =>
+        !this.disposed &&
+        this.getBackendContextId() === contextId &&
+        this.options.visibleAccountIds?.()?.has(account.id) !== false,
+    };
+
+    const data = this.options.refresh
+      ? await this.options.refresh.queryUsageAnalytics(queryOptions)
+      : await this.polling.queryUsageAnalytics(queryOptions);
+
+    if (signal?.aborted) {
+      throw createAbortError(signal.reason);
+    }
+
+    // 返回前复核上下文、可见性、能力与绑定；若仅因凭据轮换引起 binding 变化，最多自动重查一次。
+    const postContextId = this.getBackendContextId();
+    if (postContextId !== contextId) {
+      throw new AppError("stale-context", "账号存储上下文已变更，请重新打开");
+    }
+    if (this.options.visibleAccountIds?.()?.has(account.id) === false) {
+      throw new AppError("access-denied", "当前账号已失去访问权限");
+    }
+    const postAccount = this.storage.accounts.get(account.id);
+    if (
+      !postAccount ||
+      !postAccount.enabled ||
+      !supportsSubscriptionUsage(postAccount, this.options.registry)
+    ) {
+      throw new AppError("stale-binding", "账号状态已变更，请重新打开");
+    }
+    const postAnalytics = this.options.registry.getUsage(postAccount.provider)?.analytics;
+    const postDefinition = postAnalytics?.describe(
+      postAccount,
+      this.storage.snapshots.get(postAccount.id),
+    );
+    if (!postDefinition) {
+      throw new AppError("capability-unavailable", "当前账号已不再支持用量分析");
+    }
+    validateAnalyticsDefinition(postDefinition);
+    const postBinding = this.computeAnalyticsBinding(
+      postAccount,
+      postDefinition.version,
+      postContextId,
+    );
+    if (postBinding !== expectedBinding) {
+      if (attempt === 0 && postDefinition.version === definition.version) {
+        return this.executeAnalyticsAttempt(
+          { ...request, binding: postBinding },
+          signal,
+          1,
+        );
+      }
+      throw new AppError("stale-binding", "凭据或分析上下文已变更，请重新打开");
+    }
+
+    return {
+      ...data,
+      accountId: postAccount.id,
+      binding: postBinding,
+      fetchedAt: this.now().toISOString(),
+      timeZone: definition.timeZone,
+      selection: resolved.selection,
+      ...(definition.views?.length
+        ? { views: definition.views.map(({ id, label }) => ({ id, label })) }
+        : {}),
+      windows: resolved.windows,
+      dimensions: resolved.dimensions,
+    };
+  }
+
+  private computeAnalyticsBinding(
+    account: Account,
+    definitionVersion: string,
+    contextId: string,
+  ): string {
+    const recordRevision = this.vault.recordRevision?.(account.id) ?? account.updatedAt;
+    const digest = createHash("sha256")
+      .update(
+        JSON.stringify([
+          this.instanceId,
+          contextId,
+          account.id,
+          recordRevision,
+          definitionVersion,
+        ]),
+      )
+      .digest("base64url")
+      .slice(0, 32);
+    return `ua1:${digest}`;
+  }
+
+  private projectAnalyticsEntry(
+    account: Account,
+    snapshot: UsageSnapshot | null,
+    tokenExpiresAt: string | null,
+    contextId: string,
+    nowMs: number,
+  ): AnalyticsEntry | null {
+    const analytics = this.options.registry.getUsage(account.provider)?.analytics;
+    if (!analytics) return null;
+    const definition = analytics.describe(account, snapshot);
+    if (!definition) return null;
+    try {
+      validateAnalyticsDefinition(definition);
+    } catch {
+      return null;
+    }
+    const binding = this.computeAnalyticsBinding(account, definition.version, contextId);
+    if (!account.enabled) {
+      return {
+        binding,
+        availability: {
+          state: "disabled",
+          reason: "账号已停用，请先启用后再查看用量详情",
+        },
+      };
+    }
+    if (account.credentialState === "locked") {
+      return {
+        binding,
+        availability: {
+          state: "disabled",
+          reason: "账号凭据已锁定，请先恢复凭据访问",
+        },
+      };
+    }
+    if (account.credentialState === "missing") {
+      return {
+        binding,
+        availability: {
+          state: "disabled",
+          reason: "账号凭据缺失，请重新授权",
+        },
+      };
+    }
+    if (tokenExpiresAt !== null) {
+      const expiresMs = Date.parse(tokenExpiresAt);
+      if (Number.isFinite(expiresMs) && expiresMs <= nowMs) {
+        return {
+          binding,
+          availability: {
+            state: "disabled",
+            reason: "管理登录已过期，请先重新授权",
+          },
+        };
+      }
+    }
+    return { binding, availability: { state: "enabled" } };
+  }
+
+  private requireAnalyticsTarget(accountId: string): {
+    account: Account;
+    definition: AnalyticsDefinition;
+    contextId: string;
+  } {
+    const contextId = this.getBackendContextId();
+    if (this.options.visibleAccountIds?.()?.has(accountId) === false) {
+      throw new AppError("access-denied", "当前账号不可访问");
+    }
+    const account = this.storage.accounts.get(accountId);
+    if (!account) {
+      throw new AppError("not-found", "账号不存在");
+    }
+    if (!supportsSubscriptionUsage(account, this.options.registry)) {
+      throw new AppError("capability-unavailable", "此账号没有可用的订阅用量分析能力");
+    }
+    const analytics = this.options.registry.getUsage(account.provider)?.analytics;
+    if (!analytics) {
+      throw new AppError("capability-unavailable", "该供应商暂不支持用量分析");
+    }
+    const definition = analytics.describe(account, this.storage.snapshots.get(accountId));
+    if (!definition) {
+      throw new AppError("capability-unavailable", "当前账号暂无可用的用量分析能力");
+    }
+    validateAnalyticsDefinition(definition);
+    if (!account.enabled) {
+      throw new AppError("permission", "账号已停用，请先启用后再查看用量详情");
+    }
+    if (account.credentialState === "locked") {
+      throw new AppError("secure-storage", "账号凭据已锁定，请先恢复凭据访问");
+    }
+    if (account.credentialState === "missing") {
+      throw new AppError("authentication", "账号凭据缺失，请重新授权");
+    }
+    const tokenExpiresAt = this.vault.knownExpiry?.(account.id) ?? null;
+    if (tokenExpiresAt !== null) {
+      const expiresMs = Date.parse(tokenExpiresAt);
+      if (Number.isFinite(expiresMs) && expiresMs <= this.now().getTime()) {
+        throw new AppError("authentication", "管理登录已过期，请先重新授权");
+      }
+    }
+    return { account, definition, contextId };
+  }
+
+  private async resolveAnalyticsSelection(
+    definition: AnalyticsDefinition,
+    submitted: AnalyticsSelection | null,
+    nowMs: number,
+    signal?: AbortSignal,
+  ): Promise<{
+    query: ResolvedAnalyticsQuery;
+    selection: AnalyticsSelection;
+    windows: AnalyticsWindow[];
+    dimensions: Dimension[];
+  }> {
+    let viewId: string | undefined;
+    if (definition.views?.length) {
+      if (submitted === null) {
+        viewId = definition.defaultViewId;
+      } else {
+        if (!submitted.viewId || !definition.views.some(v => v.id === submitted.viewId)) {
+          throw new AppError("validation", "所选分析视角已失效或不存在");
+        }
+        viewId = submitted.viewId;
+      }
+    } else if (submitted?.viewId !== undefined) {
+      throw new AppError("validation", "当前分析不支持视角切换");
+    }
+
+    const inView = (item: { viewIds?: string[] }) =>
+      !item.viewIds || (viewId !== undefined && item.viewIds.includes(viewId));
+    const activeWindows = definition.windows.filter(inView);
+    const activeDimensions = definition.dimensions.filter(inView);
+    const activeWindowById = new Map(activeWindows.map(win => [win.id, win] as const));
+
+    let mainWindow: AnalyticsWindow | undefined;
+    if (submitted === null) {
+      const preferred = activeWindowById.get(definition.defaultWindowId);
+      mainWindow =
+        preferred && preferred.sectionId === undefined
+          ? preferred
+          : activeWindows.find(win => win.sectionId === undefined);
+    } else {
+      const candidate = activeWindowById.get(submitted.windowId);
+      if (!candidate || candidate.sectionId !== undefined) {
+        throw new AppError("validation", "所选时间窗口不可用或已失效");
+      }
+      mainWindow = candidate;
+    }
+    if (!mainWindow) {
+      throw new AppError("upstream", "分析定义缺少可用的主时间窗口");
+    }
+
+    const sectionWindowsBySection = new Map<string, AnalyticsWindow[]>();
+    for (const win of activeWindows) {
+      if (win.sectionId === undefined) continue;
+      const list = sectionWindowsBySection.get(win.sectionId) ?? [];
+      list.push(win);
+      sectionWindowsBySection.set(win.sectionId, list);
+    }
+
+    const selectedSectionWindowIds: Record<string, string> = {};
+    if (submitted !== null && submitted.sectionWindowIds) {
+      for (const [secId, secWinId] of Object.entries(submitted.sectionWindowIds)) {
+        const candidate = activeWindowById.get(secWinId);
+        if (!candidate || candidate.sectionId !== secId) {
+          throw new AppError("validation", "所选分区时间窗口不可用或已失效");
+        }
+        selectedSectionWindowIds[secId] = secWinId;
+      }
+    }
+    for (const [secId, secWindows] of sectionWindowsBySection.entries()) {
+      if (selectedSectionWindowIds[secId] !== undefined) continue;
+      const defaultId = definition.defaultSectionWindowIds?.[secId];
+      const matched = defaultId
+        ? secWindows.find(win => win.id === defaultId)
+        : undefined;
+      selectedSectionWindowIds[secId] = matched?.id ?? secWindows[0]!.id;
+    }
+
+    const allowedDimensionIds = new Set<string>(mainWindow.dimensionIds);
+    for (const secWinId of Object.values(selectedSectionWindowIds)) {
+      const secWin = activeWindowById.get(secWinId);
+      if (secWin) {
+        for (const dimId of secWin.dimensionIds) allowedDimensionIds.add(dimId);
+      }
+    }
+
+    const submittedFilterByDim = new Map<string, string>();
+    if (submitted !== null) {
+      for (const filter of submitted.filters) {
+        if (!allowedDimensionIds.has(filter.dimensionId)) {
+          throw new AppError("validation", "当前时间窗口不支持所选筛选维度");
+        }
+        submittedFilterByDim.set(filter.dimensionId, filter.optionId);
+      }
+    }
+
+    const resolvedDimensions: Dimension[] = [];
+    const optionsByDimensionId = new Map<string, Choice[]>();
+    const loadSignal = signal ?? new AbortController().signal;
+    for (const dim of activeDimensions) {
+      const hasSubmittedFilter = submittedFilterByDim.has(dim.id);
+      const isRequired = dim.allowAll === false && allowedDimensionIds.has(dim.id);
+      let options: Choice[];
+      if (Array.isArray(dim.options)) {
+        options = dim.options.map(({ id, label }) => ({ id, label }));
+      } else {
+        try {
+          const loaded = await dim.options(
+            { ...(viewId !== undefined ? { viewId } : {}) },
+            loadSignal,
+          );
+          options = validateResolvedAnalyticsDimensionOptions(loaded);
+        } catch (error) {
+          if (signal?.aborted) throw createAbortError(signal.reason);
+          if (hasSubmittedFilter || isRequired) {
+            throw new AppError(
+              "validation",
+              "筛选选项目录暂不可用，请重新选择或清空筛选",
+            );
+          }
+          options = [];
+        }
+      }
+      optionsByDimensionId.set(dim.id, options);
+      resolvedDimensions.push({
+        id: dim.id,
+        label: dim.label,
+        options,
+        ...(dim.allowAll !== undefined ? { allowAll: dim.allowAll } : {}),
+        ...(dim.defaultOptionId !== undefined
+          ? { defaultOptionId: dim.defaultOptionId }
+          : {}),
+        ...(dim.sectionId !== undefined ? { sectionId: dim.sectionId } : {}),
+        ...(dim.viewIds !== undefined ? { viewIds: [...dim.viewIds] } : {}),
+      });
+    }
+
+    const resolvedFilters: AnalyticsFilterSelection[] = [];
+    for (const dim of activeDimensions) {
+      if (!allowedDimensionIds.has(dim.id)) continue;
+      const options = optionsByDimensionId.get(dim.id) ?? [];
+      if (submitted === null) {
+        if (dim.allowAll === false) {
+          if (
+            !dim.defaultOptionId ||
+            !options.some(opt => opt.id === dim.defaultOptionId)
+          ) {
+            throw new AppError("upstream", "必选分析维度的默认选项不可用");
+          }
+          resolvedFilters.push({
+            dimensionId: dim.id,
+            optionId: dim.defaultOptionId,
+          });
+        }
+      } else {
+        const optionId = submittedFilterByDim.get(dim.id);
+        if (optionId === undefined) {
+          if (dim.allowAll === false) {
+            throw new AppError("validation", `缺少必选筛选维度：${dim.label}`);
+          }
+        } else {
+          if (!options.some(opt => opt.id === optionId)) {
+            throw new AppError("validation", "所选筛选项已失效，请重新选择");
+          }
+          resolvedFilters.push({ dimensionId: dim.id, optionId });
+        }
+      }
+    }
+    resolvedFilters.sort((a, b) => a.dimensionId.localeCompare(b.dimensionId));
+
+    const mainRange = definition.resolveRange(mainWindow.id, nowMs, viewId);
+    validateAnalyticsQueryRange(mainRange, mainWindow.grain);
+    const resolvedMainWindow: ResolvedAnalyticsWindow = {
+      windowId: mainWindow.id,
+      grain: mainWindow.grain,
+      startMs: mainRange.startMs,
+      endMs: mainRange.endMs,
+    };
+
+    const resolvedSectionWindows: Record<string, ResolvedAnalyticsWindow> = {};
+    for (const [secId, secWinId] of Object.entries(selectedSectionWindowIds)) {
+      const secWin = activeWindowById.get(secWinId)!;
+      const range = definition.resolveRange(secWin.id, nowMs, viewId);
+      validateAnalyticsQueryRange(range, secWin.grain);
+      resolvedSectionWindows[secId] = {
+        windowId: secWin.id,
+        grain: secWin.grain,
+        startMs: range.startMs,
+        endMs: range.endMs,
+      };
+    }
+
+    const hasSectionWindows = Object.keys(selectedSectionWindowIds).length > 0;
+    const selection: AnalyticsSelection = {
+      ...(viewId !== undefined ? { viewId } : {}),
+      windowId: mainWindow.id,
+      ...(hasSectionWindows ? { sectionWindowIds: selectedSectionWindowIds } : {}),
+      filters: resolvedFilters,
+    };
+    const query: ResolvedAnalyticsQuery = {
+      ...(viewId !== undefined ? { viewId } : {}),
+      window: resolvedMainWindow,
+      ...(hasSectionWindows ? { sectionWindows: resolvedSectionWindows } : {}),
+      timeZone: definition.timeZone,
+      filters: resolvedFilters,
+    };
+
+    return {
+      query,
+      selection,
+      windows: activeWindows.map(win => ({
+        id: win.id,
+        label: win.label,
+        grain: win.grain,
+        dimensionIds: [...win.dimensionIds],
+        ...(win.sectionId !== undefined ? { sectionId: win.sectionId } : {}),
+        ...(win.viewIds !== undefined ? { viewIds: [...win.viewIds] } : {}),
+      })),
+      dimensions: resolvedDimensions,
+    };
   }
 
   refreshAll(source: RefreshSource = "manual"): Promise<RefreshBatchOutcomeDto> {
@@ -418,7 +968,7 @@ export class PolyQuotaApplicationService {
       const result = await this.auth.start(request.offeringId, request.method, options);
       this.operations.delete(operationId);
       if (result.status === "completed") {
-        const account = await this.toPublicAccount(result.account);
+        const account = this.projectPublicAccount(result.account);
         this.commit(["accounts", "operations"]);
         return { status: "completed", account };
       }
@@ -451,7 +1001,7 @@ export class PolyQuotaApplicationService {
     }
     try {
       const account = await this.auth.finish(sessionId);
-      return await this.toPublicAccount(account);
+      return this.projectPublicAccount(account);
     } finally {
       this.operations.delete(sessionId);
       this.commit(["accounts", "operations"]);
@@ -551,16 +1101,16 @@ export class PolyQuotaApplicationService {
     }
   }
 
-  private async toPublicAccount(account: Account): Promise<PublicAccount> {
-    const expiry = this.vault.knownExpiry?.(account.id);
-    if (expiry !== undefined || this.options.isShared?.())
-      return toPublicAccount(account, expiry);
-    try {
-      const credentials = await this.vault.load(account.id);
-      return toPublicAccount(account, credentials.expiresAt);
-    } catch {
-      return toPublicAccount(account);
-    }
+  private projectPublicAccount(account: Account): PublicAccount {
+    const tokenExpiresAt = this.vault.knownExpiry?.(account.id) ?? null;
+    const accountCapability = this.options.registry.getAccount(account.provider);
+    const tokenExpiryWarningAt = computeTokenExpiryWarningAt(
+      tokenExpiresAt,
+      accountCapability?.expiryWarningLeadMs,
+    );
+    return toPublicAccount(account, tokenExpiresAt, {
+      tokenExpiryWarningAt,
+    });
   }
 
   private publicUsage(snapshot: UsageSnapshot, account: Account | null): PublicUsage {
@@ -699,4 +1249,13 @@ function toCredentialRefreshOutcome(
   outcome: CredentialRefreshOutcome,
 ): CredentialRefreshOutcomeDto {
   return outcome;
+}
+
+function createAbortError(reason?: unknown): Error {
+  if (reason instanceof Error) return reason;
+  const error = new Error(
+    typeof reason === "string" ? reason : "The operation was aborted",
+  );
+  error.name = "AbortError";
+  return error;
 }

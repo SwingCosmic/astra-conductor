@@ -26,6 +26,8 @@ export interface CredentialService {
   recordRevision?(accountId: string): string | undefined;
   /** Expiry from an already observed credential for display; never initiates a read. */
   knownExpiry?(accountId: string): string | null | undefined;
+  /** Clears cached metadata (and advances private revision) on deletion or lock. */
+  invalidate?(accountId: string): void;
   removeShared?(accountId: string, expectedRevision?: string): Promise<void>;
   /** Synchronizes a non-secret account display name into shared broker metadata. */
   setSharedDisplayName?(
@@ -89,13 +91,18 @@ export class SwitchingCredentialService implements CredentialService {
     return this.active.loadCurrent?.(accountId) ?? this.active.load(accountId);
   }
   recordRevision(accountId: string): string | undefined {
-    return this.shared?.recordRevision?.(accountId);
+    return this.shared
+      ? this.shared.recordRevision?.(accountId)
+      : this.privateService.recordRevision?.(accountId);
   }
   knownExpiry(accountId: string): string | null | undefined {
     // A shared route is already active during migration readback, before the selection commits.
     return this.shared
       ? (this.shared.knownExpiry?.(accountId) ?? null)
       : this.privateService.knownExpiry?.(accountId);
+  }
+  invalidate(accountId: string): void {
+    this.active.invalidate?.(accountId);
   }
   async removeShared(accountId: string, expectedRevision?: string): Promise<void> {
     if (!this.shared?.removeShared)

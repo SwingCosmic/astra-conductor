@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from "vue";
 import {
   ActionButton,
   AppIcon,
@@ -9,6 +17,7 @@ import {
   resolveAccountDisplay,
 } from "@astra-conductor/shared-ui";
 import type {
+  AnalyticsEntry,
   PublicAccount,
   PublicProviderDescriptor,
   PublicUsage,
@@ -39,6 +48,7 @@ import {
 const props = defineProps<{
   account: PublicAccount;
   usage: PublicUsage | null;
+  analyticsEntry?: AnalyticsEntry | null;
   busy: boolean;
   providers?: readonly PublicProviderDescriptor[];
 }>();
@@ -46,6 +56,8 @@ const emit = defineEmits<{
   refresh: [];
   toggle: [];
   redeem: [redemption: ResetCreditRedemption];
+  reauthorize: [];
+  "open-analytics": [trigger: HTMLButtonElement | null];
 }>();
 
 const collapsed = reactive(new Set<string>());
@@ -54,6 +66,64 @@ const card = ref<HTMLElement>();
 const dialog = ref<HTMLDialogElement>();
 const selected = ref<string | null>(null);
 let trigger: HTMLButtonElement | null = null;
+
+// 管理登录到期状态与边界校准定时器（第 6.1 节）
+const nowMs = ref(Date.now());
+let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function recalibrateExpiry(): void {
+  nowMs.value = Date.now();
+  if (expiryTimer) {
+    clearTimeout(expiryTimer);
+    expiryTimer = null;
+  }
+  const boundaries = [props.account.tokenExpiryWarningAt, props.account.tokenExpiresAt]
+    .map(raw => (raw ? Date.parse(raw) : NaN))
+    .filter(ts => Number.isFinite(ts) && ts > nowMs.value);
+  if (boundaries.length === 0) return;
+  const nextTs = Math.min(...boundaries);
+  const delay = Math.min(2_147_483_647, Math.max(50, nextTs - nowMs.value + 50));
+  expiryTimer = setTimeout(recalibrateExpiry, delay);
+}
+
+const loginExpiryStatus = computed<"none" | "warning" | "expired">(() => {
+  const expiresRaw = props.account.tokenExpiresAt;
+  if (!expiresRaw) return "none";
+  const expiresAt = Date.parse(expiresRaw);
+  if (!Number.isFinite(expiresAt)) return "none";
+  if (nowMs.value >= expiresAt) return "expired";
+  const warningRaw = props.account.tokenExpiryWarningAt;
+  if (warningRaw) {
+    const warningAt = Date.parse(warningRaw);
+    if (Number.isFinite(warningAt) && nowMs.value >= warningAt) return "warning";
+  }
+  return "none";
+});
+
+const loginExpiresLabel = computed(() =>
+  props.account.tokenExpiresAt ? shortTimeLabel(props.account.tokenExpiresAt) : null,
+);
+
+const analyticsDisabledReason = computed(() =>
+  props.analyticsEntry?.availability.state === "disabled"
+    ? props.analyticsEntry.availability.reason
+    : undefined,
+);
+
+watch(
+  () => [props.account.tokenExpiresAt, props.account.tokenExpiryWarningAt],
+  () => recalibrateExpiry(),
+  { immediate: true },
+);
+
+onMounted(() => {
+  if (typeof window !== "undefined") {
+    window.addEventListener("focus", recalibrateExpiry);
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", recalibrateExpiry);
+  }
+});
 
 // 首次收到用量时只展开第一组，后续刷新保留用户选择。
 watch(
@@ -153,6 +223,13 @@ function closeDetail() {
   );
 }
 
+function openAnalytics(event: MouseEvent): void {
+  if (!props.analyticsEntry || props.analyticsEntry.availability.state === "disabled") {
+    return;
+  }
+  emit("open-analytics", event.currentTarget as HTMLButtonElement | null);
+}
+
 watch(detail, current => {
   if (selected.value && !current) closeDetail();
 });
@@ -163,6 +240,13 @@ watch(
   },
 );
 onBeforeUnmount(() => {
+  if (expiryTimer) clearTimeout(expiryTimer);
+  if (typeof window !== "undefined") {
+    window.removeEventListener("focus", recalibrateExpiry);
+  }
+  if (typeof document !== "undefined") {
+    document.removeEventListener("visibilitychange", recalibrateExpiry);
+  }
   if (!selected.value) return;
   const list = card.value?.closest<HTMLElement>(".usage-page");
   void nextTick(() => list?.focus({ preventScroll: true }));
@@ -298,8 +382,81 @@ function redeem(row: DetailRow) {
           </span>
         </button>
       </div>
+
+      <div v-if="analyticsEntry" class="extra-list extra-list--analytics">
+        <button
+          class="extra-button"
+          type="button"
+          data-action="open-analytics"
+          aria-haspopup="dialog"
+          :disabled="analyticsEntry.availability.state === 'disabled'"
+          :title="analyticsDisabledReason ?? '查看历史用量图表'"
+          @click="openAnalytics($event)">
+          <AppIcon name="usage" :size="14" />
+          <span class="extra-label">
+            用量详情
+            <span v-if="analyticsDisabledReason" class="extra-value">
+              · {{ analyticsDisabledReason }}
+            </span>
+          </span>
+          <span class="extra-detail inline-icon-label">
+            查看图表 <AppIcon name="chevron-right" :size="13" />
+          </span>
+        </button>
+      </div>
     </div>
-    <p v-else class="empty-usage">尚无用量数据</p>
+    <template v-else>
+      <p class="empty-usage">尚无用量数据</p>
+      <div
+        v-if="analyticsEntry"
+        class="extra-list extra-list--analytics"
+        style="margin: 0 16px 4px">
+        <button
+          class="extra-button"
+          type="button"
+          data-action="open-analytics"
+          aria-haspopup="dialog"
+          :disabled="analyticsEntry.availability.state === 'disabled'"
+          :title="analyticsDisabledReason ?? '查看历史用量图表'"
+          @click="openAnalytics($event)">
+          <AppIcon name="usage" :size="14" />
+          <span class="extra-label">
+            用量详情
+            <span v-if="analyticsDisabledReason" class="extra-value">
+              · {{ analyticsDisabledReason }}
+            </span>
+          </span>
+          <span class="extra-detail inline-icon-label">
+            查看图表 <AppIcon name="chevron-right" :size="13" />
+          </span>
+        </button>
+      </div>
+    </template>
+
+    <div
+      v-if="loginExpiryStatus !== 'none'"
+      class="auth-expiry-banner"
+      :class="`is-${loginExpiryStatus}`"
+      role="status"
+      data-role="login-expiry-banner">
+      <span class="auth-expiry-copy">
+        <AppIcon name="info" :size="14" />
+        <span v-if="loginExpiryStatus === 'expired'">
+          登录已过期，需重新授权{{ loginExpiresLabel ? `（${loginExpiresLabel}）` : "" }}
+        </span>
+        <span v-else>
+          登录临近到期{{ loginExpiresLabel ? `（${loginExpiresLabel}）` : "" }}
+        </span>
+      </span>
+      <ActionButton
+        variant="outline"
+        size="sm"
+        data-action="card-reauthorize"
+        :disabled="busy"
+        @click="$emit('reauthorize')">
+        重新授权
+      </ActionButton>
+    </div>
 
     <p v-if="!account.enabled" class="disabled-note">
       <AppIcon name="info" :size="14" /> 停用后不再自动刷新和通知
@@ -312,7 +469,8 @@ function redeem(row: DetailRow) {
         size="sm"
         icon="refresh"
         :icon-size="13"
-        :disabled="busy || !account.enabled"
+        :disabled="busy || !account.enabled || loginExpiryStatus === 'expired'"
+        :title="loginExpiryStatus === 'expired' ? '登录已过期，请先重新授权' : undefined"
         @click="$emit('refresh')">
         刷新
       </ActionButton>

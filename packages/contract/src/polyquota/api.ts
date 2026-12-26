@@ -1,6 +1,7 @@
-import { apiOperation, type EventChannel } from "../common/index.js";
+import { apiOperation, parseAccountId, type EventChannel } from "../common/index.js";
 import { validateSnapshotProviderIconKeys } from "../common/validation/request.js";
 import { POLYQUOTA_SCHEMA_VERSION } from "./vocabularies.js";
+import type { UsageAnalyticsRequest, UsageAnalyticsResult } from "./dto/analytics.js";
 import type { PolyQuotaChangedEvent, PolyQuotaSnapshot } from "./dto/snapshot.js";
 import type { Settings } from "./dto/settings.js";
 import type {
@@ -37,6 +38,17 @@ export const polyQuotaOperations = {
   getUsagePlanDetail: apiOperation<{ accountId: string }, PublicUsagePlanDetail | null>(
     "GET",
     input => `${prefix}/accounts/${encodeURIComponent(input.accountId)}/plan-detail`,
+  ),
+  queryUsageAnalytics: apiOperation<UsageAnalyticsRequest, UsageAnalyticsResult>(
+    "POST",
+    input =>
+      `${prefix}/accounts/${encodeURIComponent(parseAccountId(input.accountId))}/usage-analytics/query`,
+    {
+      body: input => ({
+        binding: input.binding,
+        selection: input.selection,
+      }),
+    },
   ),
   redeemResetCredit: apiOperation<RedeemResetCreditRequest, RedeemResetCreditOutcomeDto>(
     "POST",

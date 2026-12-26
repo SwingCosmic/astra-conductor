@@ -347,3 +347,57 @@ Token Plan 的模型信息来自匿名站点接口。订阅查询另走登录后
 - `@qianwenai/qianwen-cli@1.15.0`：`dist/bin/qianwen.js`（文本取证，未执行；npm 包 `qianwen-cli-1.15.0.tgz`，sha256 `9f153e29779f4fff3084a06ee9b2c5962f0c59b3c064a88ca420664f8acde7ec`）
 - `references/omniroute`：`src/shared/constants/alibabaProviderRegions.ts`、`open-sse/services/bailianQuotaFetcher.ts`、`open-sse/services/qwenTokenPlanQuotaFetcher.ts`、`open-sse/services/usage/qoder.ts`、`open-sse/services/qoderCli.ts`、`open-sse/executors/qoder.ts`
 - `steipete/CodexBar` 的 `docs/alibaba-coding-plan.md`、`docs/alibaba-token-plan.md`、`docs/qwen-cloud.md`、`docs/qoder.md`
+
+## 12. 千问 Token Plan 个人版的用量明细与授权时效（2026-12-26）
+
+第 5.4 节的订阅查询回答「套餐还剩多少 Credits」。个人版控制台的「用量详情」另有按时间聚合的监控接口，能回答「哪个时段用了多少 Token、调用了哪些工具」。两条通道共用设备授权。以下结论适用于千问AI平台个人版，团队版和其他购买入口的覆盖范围仍待核对。
+
+### 12.1 历史用量走管理接口
+
+协议依据为第 11 节列出的 `@qianwenai/qianwen-cli@1.15.0` 构建产物中个人版用量查询、网关封装和指标名称映射。CLI 的汇总展示只消费部分字段，工具统计要从监控响应的原始序列提取。使用默认客户端身份和订阅账号的管理令牌即可访问，无需浏览器 Cookie、控制台表单中的 `sec_token`、推理 Key 或控制台二级令牌。
+
+| 层次 | 个人版请求 |
+| --- | --- |
+| 传输 | 第 5.4 节的 Flat API，`POST https://cli.qianwenai.com/data/v2/api.json`，管理令牌 Bearer 鉴权 |
+| 外层 JSON | `product = sfm_bailian`，`action = BroadScopeAspnGateway`，`region = cn-beijing` |
+| `params` | `Api = zeldaEasy.bailian-telemetry.platform-model.getModelMonitorDataWithOss`，`V = "1.0"`，`Data` 为下列对象序列化一次所得的 JSON **字符串** |
+| `Data.cornerstoneParam` | `domain = cli.qianwenai.com`、`consoleSite = QIANWENAI`、`console = ONE_CONSOLE`、`xsp_lang = zh-CN`、`protocol = V2`、`productCode = p_efm` |
+| `Data.reqDTO` | `productMode = TokenPlanPersonal`，`startTime`、`endTime` 为 epoch 毫秒，`step` 为秒，`metricFilters = [{ "aggMethod": "sum", "metricName": "model_usage" }]` |
+| 模型 | 省略 `reqDTO.models` 取得全部模型合计，传模型 ID 数组取得所选集合的合计。单个模型用单元素数组 |
+
+复用 [`callQianwenFlatApi`](../../../packages/core/src/providers/alibaba/qianwen-management-api.ts) 时由调用方序列化 `Data`。该函数已检查外层 `code` 并取出 `data`。继续核对网关成功标志、`DataV2.ret[0]` 的 `SUCCESS::` 前缀和 `DataV2.data.success`，再读取 `DataV2.data.data`。此处的业务信封与第 5.4 节的订阅状态接口不同。
+
+| 业务数据字段 | 返回内容 | 观察到的查询形态 |
+| --- | --- | --- |
+| `originData` | 内联序列数组，成功的空数组表示所选范围没有可返回的序列 | 近 7 天、近 30 天按天，当天按小时，单模型和多模型筛选 |
+| `dataDownloadUrl` | 短期 OSS 下载地址，单独获取后解析 JSON 数组，结构与内联序列相同 | 近 30 天按小时、当天按分钟 |
+
+两种返回方式都能取得完整指标。上游未声明固定切换阈值，解析时以字段为准。OSS 请求无需携带管理凭据，下载地址仅供后端本次请求使用。CLI 对查询跨度的本地限制与接口可接受的跨度有差异，个人版管理接口支持 30 天按天查询。
+
+### 12.2 指标与统计口径
+
+序列携带 `metricName`、`aggMethod`、`step`、`labels` 和 `points[]`。`labels.usage_type` 标识指标，`labels.unit` 区分 `tokens` 与「工具调用次数」。点由毫秒时间戳 `timestamp` 和数值 `value` 组成。`legend` 是展示模板，`expr` 是上游表达式，二者均无需在客户端求值。
+
+| `usage_type` | 统计含义 | 用于展示的规则 |
+| --- | --- | --- |
+| `input_tokens`、`cached_tokens` | 输入量与其中的缓存命中量 | 非缓存输入取两者之差，缓存单列 |
+| `output_tokens`、`total_tokens` | 输出量与总量 | 校验总量等于输入加输出，总量不再参与堆叠 |
+| `code_interpreter_count` | 代码解释器调用次数 | 独立工具分项 |
+| `web_extractor_count`、`web_search_count` | 网页抓取、网页搜索次数 | 两项分别计数 |
+| `i2i_search_count`、`t2i_search_count` | 图搜图、文搜图次数 | 来自 CLI 指标映射。控制台显示为零时，原始响应可以省略对应序列，非零返回仍待核对 |
+
+按北京时间对齐自然日，查询区间按左闭右开处理。点标记的是**时段终点**。`timestamp - step × 1000` 得到起点，例如 12 月 27 日零时结束的日柱归入 12 月 26 日。当天小时序列可含尚未结束的时段，分钟序列也可能落后于查询时间。未到达的时段应与已上报的零值区分。
+
+按时段相加后，日、小时和分钟数据在相同覆盖范围内一致，工具分项之和与控制台的总调用次数一致。单模型逐日合计能对齐全部模型的七条有效序列。默认响应没有逐模型标签，多选模型同样只返回合计。需要查看某个模型时再使用筛选参数，模型候选可取个人版公开目录。
+
+这组响应提供 Token 和工具次数，未提供模型请求次数、分项 Credits 或可将工具次数换算成 Credits 的计价明细。工具次数也无法反推出触发它们的模型请求数。按[官方额度规则](https://platform.qianwenai.com/docs/token-plan/token-plan-usage-quota)，套餐进度继续读取订阅窗口的已用比例。两种统计单位分别展示在详情中。
+
+### 12.3 管理登录与重新授权
+
+补充第 10 节第 6 项。个人版新完成的设备授权有约 **48 小时**有效期的实例。有效期来自 `Data.Credentials.ExpireTime`，按账号保存的到期时间判断。多次读取用量、查询订阅和重签控制台二级令牌后，已保存的管理登录到期时间没有顺延。该观察不足以设定统一的两天或三天期限。
+
+- [官方 CLI 的登录状态](https://platform.qianwenai.com/docs/api-reference/preparation/cli)能区分凭据过期。1.15.0 的登录与存储路径未见管理令牌静默续期协议。`GenerateCLIAccessToken` 只签发二级令牌，依赖有效的管理登录。
+- [千问适配器](../../../packages/core/src/providers/alibaba/adapter.ts)在到期时直接返回鉴权错误。[供应商管理服务](../../../packages/core/src/provider-application-service.ts)当前将账号到期时间投影为 `null`，并对没有主动刷新协议的账号隐藏「刷新令牌」。这使用户很难发现管理登录何时到期和如何恢复。
+- 现有「添加账号」流程可用原账号重新完成设备授权。稳定身份匹配时复用账号，只有令牌指纹可用时存在新建重复记录的可能。针对已有账号的重新授权需要在保存之前核对目标账号、身份和记录修订。
+
+[PolyQuota 通用用量分析专项设计](../../polyquota/usage-analytics/design.md)定义卡片入口、跨供应商统计契约、千问指标映射和授权恢复流程。

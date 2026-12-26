@@ -8,6 +8,7 @@ import {
   type UsageQuota,
   type UsageQuotaGroup,
 } from "../models";
+import { createDemoAnalyticsEntries } from "./demo-analytics";
 
 /**
  * 浏览器预览（无 Electron 后端）的综合演示数据：覆盖每个供应商接入点与
@@ -739,6 +740,7 @@ export function createDemoSnapshot(): PolyQuotaSnapshot {
     providers,
     accounts: accountSpecs.map((spec, index) => demoAccount(spec, index)),
     usageByAccountId: demoUsage(),
+    analyticsByAccountId: createDemoAnalyticsEntries(),
     // 聚合剩余度取演示数据中具有代表性的读数，不在此复算 core 的加权逻辑。
     compositeRemaining: {
       status: "complete",

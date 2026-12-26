@@ -93,6 +93,17 @@ export class AuthCoordinator {
     if (!found.offering.authMethods.some(item => item.method === method)) {
       throw new AppError("validation", `接入点 ${offeringId} 不支持认证方式：${method}`);
     }
+    if (options.target) {
+      if (!account.supportsTargetedReauthorize) {
+        throw new AppError("capability-unavailable", "该供应商不支持定向重新授权");
+      }
+      if (options.target.offeringId !== offeringId || options.target.method !== method) {
+        throw new AppError(
+          "validation",
+          "定向重新授权的接入点或认证方式与目标账号不一致",
+        );
+      }
+    }
     // 授权选项是目录声明的动态字段：这里只交叉校验“键已声明”，取值语义
     // 留给供应商实现。
     const declaredOptions =
@@ -138,6 +149,16 @@ export class AuthCoordinator {
           ? { authorizationUrl: result.authorizationUrl }
           : {}
         : { userCode: result.userCode, verificationUri: result.verificationUri }),
+      ...(options.target
+        ? {
+            target: {
+              accountId: options.target.accountId,
+              expectedRecordRevision: options.target.expectedRecordRevision,
+              contextId: options.target.contextId,
+              stableIdentity: options.target.stableIdentity,
+            },
+          }
+        : {}),
     };
     const entry: SessionEntry = { state, finish: result.finish, cancel: result.cancel };
     this.sessions.set(sessionId, entry);
@@ -229,6 +250,24 @@ export class AuthCoordinator {
     if (!entry || !["pending", "finishing"].includes(entry.state.status)) return;
     this.release(entry);
     this.settle(entry, "cancelled", new AppError("authentication", "授权已取消"));
+  }
+
+  /** Cancels any active sessions bound to a backend context other than `activeContextId`. */
+  cancelSessionsNotMatchingContext(activeContextId: string): void {
+    for (const [sessionId, entry] of this.sessions.entries()) {
+      if (
+        entry.state.target &&
+        entry.state.target.contextId !== activeContextId &&
+        ["pending", "finishing"].includes(entry.state.status)
+      ) {
+        this.release(entry);
+        this.settle(
+          entry,
+          "cancelled",
+          new AppError("stale-context", "凭据存储上下文已变更，授权会话已取消"),
+        );
+      }
+    }
   }
 
   hasActiveSessions(): boolean {

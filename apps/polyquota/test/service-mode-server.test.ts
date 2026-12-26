@@ -65,6 +65,7 @@ describe("service mode backend", () => {
         "POST /api/v1/accounts/:accountId/delete",
         "POST /api/v1/accounts/:accountId/refresh-credentials",
         "POST /api/v1/polyquota/accounts/:accountId/refresh",
+        "POST /api/v1/polyquota/accounts/:accountId/usage-analytics/query",
         "POST /api/v1/polyquota/accounts/refresh-all",
         "POST /api/v1/polyquota/reset-credits/redeem",
         "POST /api/v1/auth/sessions/start",

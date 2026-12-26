@@ -14,8 +14,14 @@ import {
   type PolyQuotaChangedEvent,
   type PolyQuotaSnapshot,
   type ServiceResult,
+  type UsageAnalyticsRequest,
+  type UsageAnalyticsResult,
 } from "@astra-conductor/contract/polyquota";
 import { consumeDemoResetCredit, createDemoSnapshot } from "../fixtures/demo-snapshot";
+import {
+  buildQwenDemoAnalytics,
+  buildZCodeDemoAnalytics,
+} from "../fixtures/demo-analytics";
 
 export type { IPolyQuotaService } from "@astra-conductor/contract/polyquota";
 
@@ -222,6 +228,64 @@ export class EmptyPolyQuotaService implements IPolyQuotaService {
 
   refreshAll(): ReturnType<IPolyQuotaService["refreshAll"]> {
     return Promise.resolve({ ok: true, value: { source: "manual", outcomes: [] } });
+  }
+
+  /** 演示数据按账号夹具返回千问与 ZCode 两种形态的分析结果。 */
+  queryUsageAnalytics(
+    request: UsageAnalyticsRequest,
+    signal?: AbortSignal,
+  ): Promise<ServiceResult<UsageAnalyticsResult>> {
+    if (signal?.aborted) {
+      return Promise.resolve({
+        ok: false,
+        error: { code: "aborted", message: "请求已取消", retryable: false },
+      });
+    }
+    const entry = this.snapshot.analyticsByAccountId[request.accountId];
+    if (!entry) {
+      return Promise.resolve({
+        ok: false,
+        error: {
+          code: "capability-unavailable",
+          message: "该账号不支持用量分析",
+          retryable: false,
+        },
+      });
+    }
+    if (entry.availability.state === "disabled") {
+      return Promise.resolve({
+        ok: false,
+        error: {
+          code: "validation",
+          message: entry.availability.reason,
+          retryable: false,
+        },
+      });
+    }
+    if (entry.binding !== request.binding) {
+      return Promise.resolve({
+        ok: false,
+        error: {
+          code: "stale-binding",
+          message: "分析入口已更新，请重新拉取",
+          retryable: true,
+        },
+      });
+    }
+    if (request.accountId === "demo-qwen") {
+      return Promise.resolve({ ok: true, value: buildQwenDemoAnalytics(request) });
+    }
+    if (request.accountId === "demo-bigmodel-pro") {
+      return Promise.resolve({ ok: true, value: buildZCodeDemoAnalytics(request) });
+    }
+    return Promise.resolve({
+      ok: false,
+      error: {
+        code: "capability-unavailable",
+        message: "该账号暂无演示分析数据",
+        retryable: false,
+      },
+    });
   }
 
   /** 演示数据没有目录：倍率无法计算落 `null`，其余字段从演示快照直接投影。 */

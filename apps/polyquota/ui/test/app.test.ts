@@ -260,6 +260,7 @@ function snapshot(
     providers: providerCatalogFixture,
     accounts,
     usageByAccountId,
+    analyticsByAccountId: {},
     compositeRemaining: emptyCompositeRemaining(),
     operations: [],
     settings: {

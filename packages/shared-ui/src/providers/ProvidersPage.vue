@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, useSlots } from "vue";
-import AuthDialog from "./AuthDialog.vue";
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onBeforeUnmount,
+  ref,
+  useSlots,
+  watch,
+} from "vue";
+import AuthDialog, { type ReauthorizeTarget } from "./AuthDialog.vue";
 import ConnectionDialog from "./ConnectionDialog.vue";
 import ActionButton from "../components/ActionButton.vue";
 import ConfigField from "../components/ConfigField.vue";
@@ -112,6 +120,7 @@ function reload(): Promise<void> {
           snapshot.value.backend.contextId !== next.backend.contextId
         ) {
           modalProvider.value = null;
+          reauthorizeDialog.value = null;
           connectionDialog.value = null;
           renameDialog.value = null;
         }
@@ -191,10 +200,54 @@ function refreshCredentials(account: PublicAccount): void {
 }
 function connected(account: PublicAccount): void {
   modalProvider.value = null;
+  reauthorizeDialog.value = null;
   emit("connected", account);
   void refreshSnapshot();
 }
+
+// 定时校准登录到期与提前提醒边界，窗口唤醒或切回前台时立即重算。
+const nowMs = ref(Date.now());
+let expiryBoundaryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function recalibrateExpiryClock(): void {
+  nowMs.value = Date.now();
+  scheduleNextExpiryBoundary();
+}
+
+function scheduleNextExpiryBoundary(): void {
+  if (expiryBoundaryTimer) {
+    clearTimeout(expiryBoundaryTimer);
+    expiryBoundaryTimer = null;
+  }
+  const current = nowMs.value;
+  let nextBoundary = Infinity;
+  for (const account of accounts.value) {
+    for (const raw of [account.tokenExpiryWarningAt, account.tokenExpiresAt]) {
+      if (!raw) continue;
+      const ts = Date.parse(raw);
+      if (Number.isFinite(ts) && ts > current && ts < nextBoundary) {
+        nextBoundary = ts;
+      }
+    }
+  }
+  if (!Number.isFinite(nextBoundary)) return;
+  const delay = Math.min(2_147_483_647, Math.max(50, nextBoundary - current + 50));
+  expiryBoundaryTimer = setTimeout(() => {
+    if (!disposed) recalibrateExpiryClock();
+  }, delay);
+}
+
+watch(accounts, () => {
+  recalibrateExpiryClock();
+});
+
 onMounted(() => {
+  if (typeof window !== "undefined") {
+    window.addEventListener("focus", recalibrateExpiryClock);
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", recalibrateExpiryClock);
+  }
   unsubscribe = service.subscribe(event => {
     if (observedInstance !== event.instanceId) {
       observedInstance = event.instanceId;
@@ -202,6 +255,7 @@ onMounted(() => {
       desiredRevision = 0;
       snapshot.value = null;
       modalProvider.value = null;
+      reauthorizeDialog.value = null;
       connectionDialog.value = null;
       renameDialog.value = null;
     }
@@ -218,8 +272,19 @@ onBeforeUnmount(() => {
   disposed = true;
   generation += 1;
   unsubscribe?.();
+  if (expiryBoundaryTimer) clearTimeout(expiryBoundaryTimer);
+  if (typeof window !== "undefined") {
+    window.removeEventListener("focus", recalibrateExpiryClock);
+  }
+  if (typeof document !== "undefined") {
+    document.removeEventListener("visibilitychange", recalibrateExpiryClock);
+  }
 });
 const modalProvider = ref<ProviderPresentation | null>(null);
+const reauthorizeDialog = ref<{
+  provider: ProviderPresentation;
+  target: ReauthorizeTarget;
+} | null>(null);
 const connectionDialog = ref<{
   context: CommandContext;
   accountId?: string;
@@ -359,6 +424,7 @@ function usesOverflowMenu(
   if (canEditConnection(provider, account) || canRenameAccount(provider, account))
     count += 1;
   if (hasRefreshableToken(account)) count += 1;
+  if (hasReauthorizeAction(account)) count += 1;
   if (action("setAccountEnabled", account).state !== "hidden") count += 1;
   if (action("deleteAccount", account).state !== "hidden") count += 1;
   return count > 4;
@@ -408,6 +474,39 @@ function hasRefreshableToken(account: PublicAccount): boolean {
   return action("refreshCredentials", account).state !== "hidden";
 }
 
+function hasReauthorizeAction(account: PublicAccount): boolean {
+  const availability = connectionOf(account)?.actions.reauthorize;
+  return Boolean(availability && availability.state !== "hidden");
+}
+
+function reauthorizeAction(account: PublicAccount): ActionAvailability {
+  return (
+    connectionOf(account)?.actions.reauthorize ?? {
+      state: "hidden",
+    }
+  );
+}
+
+function reauthorizeReason(account: PublicAccount): string | undefined {
+  const availability = reauthorizeAction(account);
+  return availability.state === "disabled" ? availability.reason : undefined;
+}
+
+function openReauthorize(provider: ProviderPresentation, account: PublicAccount): void {
+  const expectedRecordRevision = connectionOf(account)?.recordRevision;
+  if (!expectedRecordRevision) return;
+  message.value = "";
+  reauthorizeDialog.value = {
+    provider,
+    target: { account, expectedRecordRevision },
+  };
+}
+
+function handleReauthorizeStaleBinding(): void {
+  message.value = "账号状态已变更，正在同步最新状态，请确认后重试重新授权";
+  void refreshSnapshot();
+}
+
 function tokenExpiryLabel(value: string | null): string {
   if (!value) return "未提供";
   const timestamp = Date.parse(value);
@@ -421,7 +520,15 @@ function tokenExpiryLabel(value: string | null): string {
 function isTokenExpired(value: string | null): boolean {
   if (!value) return false;
   const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && timestamp <= Date.now();
+  return Number.isFinite(timestamp) && timestamp <= nowMs.value;
+}
+
+function isTokenExpiringSoon(account: PublicAccount): boolean {
+  if (!account.tokenExpiresAt || !account.tokenExpiryWarningAt) return false;
+  const expiresAt = Date.parse(account.tokenExpiresAt);
+  const warningAt = Date.parse(account.tokenExpiryWarningAt);
+  if (!Number.isFinite(expiresAt) || !Number.isFinite(warningAt)) return false;
+  return nowMs.value >= warningAt && nowMs.value < expiresAt;
 }
 
 const connectedCount = computed(
@@ -537,9 +644,18 @@ const connectedCount = computed(
                     <span
                       v-if="account.tokenExpiresAt"
                       class="token-expiry"
-                      :class="{ expired: isTokenExpired(account.tokenExpiresAt) }">
+                      :class="{
+                        expired: isTokenExpired(account.tokenExpiresAt),
+                        warning: isTokenExpiringSoon(account),
+                      }">
                       令牌到期：{{ tokenExpiryLabel(account.tokenExpiresAt)
-                      }}{{ isTokenExpired(account.tokenExpiresAt) ? "（已过期）" : "" }}
+                      }}{{
+                        isTokenExpired(account.tokenExpiresAt)
+                          ? "（已过期）"
+                          : isTokenExpiringSoon(account)
+                            ? "（临近到期）"
+                            : ""
+                      }}
                     </span>
                   </div>
                 </div>
@@ -561,6 +677,19 @@ const connectedCount = computed(
                   :provider="provider"
                   :connection="connectionOf(account)"
                   :deleting="accountPending(account.id) === 'delete'" />
+                <ActionButton
+                  v-if="hasReauthorizeAction(account)"
+                  variant="outline"
+                  size="sm"
+                  data-action="reauthorize"
+                  :disabled="
+                    isAccountBusy(account.id) ||
+                    reauthorizeAction(account).state !== 'enabled'
+                  "
+                  :title="reauthorizeReason(account) ?? '重新授权此账号'"
+                  @click="openReauthorize(provider, account)">
+                  重新授权
+                </ActionButton>
                 <ActionButton
                   v-if="hasRefreshableToken(account)"
                   variant="icon"
@@ -646,6 +775,14 @@ const connectedCount = computed(
       :provider="modalProvider"
       :context="context()"
       @close="modalProvider = null"
+      @connected="connected" />
+    <AuthDialog
+      v-if="reauthorizeDialog"
+      :provider="reauthorizeDialog.provider"
+      :context="context()"
+      :reauthorize-target="reauthorizeDialog.target"
+      @close="reauthorizeDialog = null"
+      @stale-binding="handleReauthorizeStaleBinding"
       @connected="connected" />
     <ConnectionDialog
       v-if="connectionDialog"

@@ -3,7 +3,7 @@
  * 枚举留守在这里。随业务数据扩张的集合（供应商 id、认证方式 id）已去契约化
  */
 
-export const POLYQUOTA_SCHEMA_VERSION = 7 as const;
+export const POLYQUOTA_SCHEMA_VERSION = 8 as const;
 
 export const remainingStatuses = ["empty", "complete", "incomplete"] as const;
 export type RemainingStatus = (typeof remainingStatuses)[number];

@@ -136,7 +136,7 @@ Core 按服务地址和地域生成[公开路由预设](../../../contract/common
 - **Device Flow**：设备码与令牌端点都是 POST，参数在查询串、请求体为空。`POST https://t.qianwenai.com/cli/device/code` 带 `client_id`、`code_challenge`（S256），返回 `Data.{Token, VerificationUrl, ExpiresIn, Interval}`；`POST https://t.qianwenai.com/cli/device/token` 带 `client_id`、`token`、`code_verifier`。等待态是 HTTP 200 加 `Data.Status`（`authorization_pending`、`slow_down`），拒绝、过期与降速也可能是 HTTP 4xx 加错误文本；成功态 `Data.Status = "complete"`，凭据在 `Data.Credentials.{AccessToken, ExpireTime, User}`。
 - **设备标识**：`client_id` 是本机随机设备标识，无需登记应用。首次生成后存产品设置库（`provider.alibaba.deviceId`），之后的授权复用同一标识，并作为 `deviceId` 进入共享凭据声明。
 - **验证方式**：授权结果只有验证链接，没有手工输入的用户码。对话框在没有用户码时不显示验证码框，`AuthStartResult.userCode` 因此改为可选。
-- **管理令牌**：设备码换到的 `AccessToken` 进私有凭据库（`secrets.accessToken` 加 `expiresAt`）。协议没有刷新令牌，账号不提供刷新能力，也不进刷新提前量表；到期后直接判定为登录过期并引导重新接入，上次快照保留。有效期取上游 `ExpireTime`，支持毫秒时间戳或可解析的日期字符串。
+- **管理令牌与定向重新授权**：设备码换到的 `AccessToken` 进私有凭据库（`secrets.accessToken` 加 `expiresAt`）。协议没有刷新令牌，账号不提供刷新能力，也不进刷新提前量表；供应商账号能力声明 `expiryWarningLeadMs = 14_400_000`（到期前 4 小时提醒）与 `supportsTargetedReauthorize = true`。到期或临近到期时可发起绑定原账号的定向重新授权：换票完成后在目标账号串行队列内核验上下文、可见性、写权限、记录修订，且要求新旧双方均具备非令牌指纹的已核实稳定身份并完全一致，通过后保留原 `id`、`createdAt`、自定义名称与启停状态并清空内存 `consoleToken` 缓存；身份不符、缺少稳定身份或修订冲突均拒绝写入并保留原账号不变。有效期取上游 `ExpireTime`，支持毫秒时间戳或可解析的日期字符串。
 - **客户端身份**默认如实（`User-Agent: astra-conductor`），Device Flow 不冒用官方客户端。`device-code` 上的声明式选项「兼容模式：以千问 CLI 客户端身份请求」仅在用户显式开启后，让授权与订阅查询携带官方 CLI 的 `User-Agent`（`qianwen-cli/1.15.0`），并在账号公开元数据记录 `clientIdentity`（Kimi 先例）。本地真实账号已使用默认身份完成授权和用量查询。
 - **稳定身份**：订阅账号的 `stableIdentity` 为 `aliyun-token-plan:<阿里云账号标识>`，取自凭据里的 `User.aliyunId`，缺失时依次退回 `User.id`、访问令牌里的账号声明、访问令牌指纹。同一账号多次登录复用原账号记录。邮箱只用于脱敏展示，不进入公开元数据。
 - **订阅归属**阿里云账号，用量查询与推理地址无关。未登录 / 未授权时订阅账号显示发起 Device Flow 的引导，不判为推理密钥无效；查询失败保留上次快照并显示原因。
@@ -190,6 +190,15 @@ flowchart LR
 - 私有接口的响应结构由解析用例覆盖。发布后上游调整档位标识或额度时，按[档位变动日志](../../tier-drift-log/README.md)记录影响与处置。
 
 [个人版档位声明](../../../../../packages/core/src/providers/alibaba/descriptor.ts)按 `specCode` 同名匹配 `lite`、`essential`、`standard`、`pro`，均标注 `source: "published"` 和 `verifiedAt: "2026-12-22"`。根据[千问个人版概览](https://platform.qianwenai.com/docs/token-plan/personal/token-plan-personal-overview)和[定价页](https://platform.qianwenai.com/pricing/token-plan)，四档月度 Credits 分别为 20,000、45,000、80,000 和 200,000。相对 Lite 的倍率 1、2.25、4 和 10 仅用于综合评分。卡片总量读取 `quota-config`，缺失时回退到百分比刻度。价格与接入前的额度调整见[套餐与额度](../../../exploration/alibaba-qwen-platforms.md#4-套餐与额度)。
+
+### 6.2.1 个人版历史用量监控与安全 OSS 下载
+
+千问 Token Plan 个人版注册了 Core 的 `usage.analytics` 能力（仅对 `aliyun-token-plan-subscription` 且已有非空个人版快照 `snapshot.plan` 的 `device-code` 账号启用），通过 Flat API `sfm_bailian` / `BroadScopeAspnGateway` 调用 `zeldaEasy.bailian-telemetry.platform-model.getModelMonitorDataWithOss` 按需查询历史明细（与下载共享 35 秒超时预算，沿用账号已保存的 `clientIdentity`）：
+
+- **时间窗口与模型筛选**：固定 `Asia/Shanghai` 时区，提供 5 个左闭右开窗口：`last-30-days`（默认，按天）、`last-7-days`（按天）、`today-hourly`（按小时）、`last-30-days-hourly`（按小时）与 `today-minute`（按分钟）。两个按天窗口支持按 `model` 单选筛选，候选目录动态取自[千问公开目录](../../../../../packages/core/src/protocols/qianwen/catalog.ts)中 `edition === "PERSONAL" || edition === "BOTH"` 的模型（目录拉取失败时仍允许查询全部模型，禁止对已有单选筛选静默放宽）。
+- **网关三层信封**：外层 `code === "200"` 后依次核验网关成功标记（同时兼容小写布尔 `success` 与上游实际返回的 PascalCase `Success: "true" | "false" | boolean`，并检查 `HttpStatus` 与 `ErrorCode`/`errorCode`）、`DataV2.ret[0]` 以 `"SUCCESS::"` 开头以及 `DataV2.data.success === true`，再读取业务对象中的内联 `originData` 或 `dataDownloadUrl`。
+- **受控 OSS 下载**：下载器独立于管理 API，仅接受 `https:`、默认端口和公开阿里云 OSS 主机（`oss-*.aliyuncs.com`，拒绝 `-internal`、IP/回环/私网、URL 用户信息与重定向 `redirect: "error"`），不携带 `Authorization`、`Cookie` 或千问客户端头，流式计字节并强制 16 MiB 上限。OSS 403/404/超时均归类为可重试 `upstream`，不误判为 `authentication`；签名地址与原始报文不进入日志或公开错误。
+- **面板与口径映射**：单分区 `qwen-usage`（`tabs`）输出「模型用量（`tokens`：`uncached-input`、`cached-input`、`output` 及逐桶与区间加权 `cache-hit-rate` 附注）」与「工具用量（`tools`：5 种工具计数）」，按 `bucketStart = timestamp - step * 1000` 对齐桶并落地稀疏省略规则与单面板矛盾隔离，详见[PolyQuota 通用用量分析设计](../../../../polyquota/usage-analytics/design.md#5-首个适配器--千问-token-plan-个人版)。
 
 ### 6.3 展示与刷新
 

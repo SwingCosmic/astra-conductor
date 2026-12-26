@@ -1,6 +1,7 @@
 export { hasAsciiControl, hasC0Control } from "./validation/control-characters.js";
 export * from "./vocabularies.js";
 export * from "./dto/account.js";
+export * from "./dto/analytics.js";
 export * from "./dto/appearance.js";
 export * from "./dto/auth.js";
 export * from "./dto/connection.js";

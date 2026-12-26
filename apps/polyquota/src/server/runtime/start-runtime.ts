@@ -70,7 +70,10 @@ export async function startRuntime(
       await credentialSharing.stop();
     };
     application.attachScheduler(scheduler);
-    credentialSharing.setChangedHandler(() => providers.changed());
+    credentialSharing.setChangedHandler(() => {
+      providers.cancelStaleSessions();
+      providers.changed();
+    });
     await credentialSharing.start();
     detachAuth = events.subscribe(event => {
       if (event.type === "auth") {

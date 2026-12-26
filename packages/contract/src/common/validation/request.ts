@@ -102,9 +102,31 @@ function parseAuthOptions(value: unknown): Record<string, boolean> {
   return options;
 }
 
+const recordRevisionPattern = /^[\w.:+-]{1,128}$/;
+
+function parseStartAuthTarget(value: unknown): {
+  accountId: string;
+  expectedRecordRevision: string;
+} {
+  const record = object(value, "authRequest.target");
+  exact(record, ["accountId", "expectedRecordRevision"], "authRequest.target");
+  const accountId = string(record.accountId, "authRequest.target.accountId");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(accountId)) {
+    return fail("authRequest.target.accountId");
+  }
+  const expectedRecordRevision = string(
+    record.expectedRecordRevision,
+    "authRequest.target.expectedRecordRevision",
+  );
+  if (!recordRevisionPattern.test(expectedRecordRevision)) {
+    return fail("authRequest.target.expectedRecordRevision");
+  }
+  return { accountId, expectedRecordRevision };
+}
+
 export function parseStartAuthRequest(value: unknown): StartAuthRequest {
   const record = object(value, "authRequest");
-  exact(record, ["offeringId", "method", "apiKey", "options"], "authRequest");
+  exact(record, ["offeringId", "method", "apiKey", "options", "target"], "authRequest");
   const offeringId = string(record.offeringId, "authRequest.offeringId");
   if (!slugPattern.test(offeringId)) return fail("authRequest.offeringId");
   const method = string(record.method, "authRequest.method");
@@ -117,6 +139,9 @@ export function parseStartAuthRequest(value: unknown): StartAuthRequest {
   }
   if (record.options !== undefined) {
     request.options = parseAuthOptions(record.options);
+  }
+  if (record.target !== undefined) {
+    request.target = parseStartAuthTarget(record.target);
   }
   return request;
 }

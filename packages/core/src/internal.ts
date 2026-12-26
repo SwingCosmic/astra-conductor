@@ -1,3 +1,5 @@
+export * from "./analytics/types.js";
+export * from "./analytics/validation.js";
 export * from "./errors.js";
 export * from "./appearance-service.js";
 export * from "./services/registry.js";

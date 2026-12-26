@@ -3,6 +3,7 @@ export type { AppBrand, NavigationItem } from "./shell/AppShell.vue";
 export { default as ConnectionDialog } from "./providers/ConnectionDialog.vue";
 export { default as ProvidersPage } from "./providers/ProvidersPage.vue";
 export { default as AuthDialog } from "./providers/AuthDialog.vue";
+export type { ReauthorizeTarget } from "./providers/AuthDialog.vue";
 export { default as CredentialsPage } from "./credentials/CredentialsPage.vue";
 export { default as ChevronIcon } from "./components/ChevronIcon.vue";
 export { default as AppIcon } from "./components/AppIcon.vue";

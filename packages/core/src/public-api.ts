@@ -9,10 +9,31 @@ import type { Account, UsageSnapshot } from "./models.js";
 import { matchOfferingPlan, resolveAuthMethodLabel } from "./providers/catalog.js";
 import { isCustomProviderId } from "./providers/model-policy.js";
 
+export function computeTokenExpiryWarningAt(
+  tokenExpiresAt: string | null,
+  expiryWarningLeadMs?: number,
+): string | null {
+  if (
+    !tokenExpiresAt ||
+    typeof expiryWarningLeadMs !== "number" ||
+    !Number.isFinite(expiryWarningLeadMs) ||
+    expiryWarningLeadMs <= 0
+  ) {
+    return null;
+  }
+  const expiresMs = Date.parse(tokenExpiresAt);
+  if (!Number.isFinite(expiresMs)) return null;
+  return new Date(expiresMs - expiryWarningLeadMs).toISOString();
+}
+
 export function toPublicAccount(
   account: Account,
   tokenExpiresAt: string | null = null,
-  options?: { isCustom?: boolean; authMethodLabel?: string },
+  options?: {
+    isCustom?: boolean;
+    authMethodLabel?: string;
+    tokenExpiryWarningAt?: string | null;
+  },
 ): PublicAccount {
   return {
     id: account.id,
@@ -26,6 +47,9 @@ export function toPublicAccount(
     enabled: account.enabled,
     credentialState: account.credentialState,
     tokenExpiresAt,
+    ...(options?.tokenExpiryWarningAt !== undefined
+      ? { tokenExpiryWarningAt: options.tokenExpiryWarningAt }
+      : {}),
     publicMetadata: { ...account.publicMetadata },
     createdAt: account.createdAt,
     updatedAt: account.updatedAt,

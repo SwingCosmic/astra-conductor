@@ -6,6 +6,7 @@ PolyQuota 是本地桌面 LLM 订阅用量聚合产品，正式交付 Electron�
 - [Windows 桌面安装与共享凭据组件下载](../../README.md#windows-x64-桌面安装)
 - [前端服务契约与公开投影](./frontend-contract.md)
 - 额外额度与重置机会 · [专项设计](./usage-credits/design.md) · [实施方案](./usage-credits/implementation-plan.md)
+- 通用用量分析与订阅重新授权 · [专项设计](./usage-analytics/design.md) · [实施方案](./usage-analytics/implementation-plan.md)，覆盖卡片详情、跨供应商多图表契约与千问个人版首批接入
 - [实施计划](./plan.md)
 - [运行流程与通信机制现状报告](./runtime-and-communication-review.md)
 - [认证服务抽取设计](./auth-service-extraction-design.md)

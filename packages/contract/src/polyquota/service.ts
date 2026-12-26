@@ -3,6 +3,7 @@ import type {
   ServiceResult,
   ResetCreditRedemption,
 } from "../common/index.js";
+import type { UsageAnalyticsRequest, UsageAnalyticsResult } from "./dto/analytics.js";
 import type { Settings } from "./dto/settings.js";
 import type {
   PublicSystemStatus,
@@ -22,6 +23,11 @@ export interface IPolyQuotaProductService {
   getUsagePlanDetail(
     accountId: string,
   ): Promise<ServiceResult<PublicUsagePlanDetail | null>>;
+  /** 按需查询账号的历史用量分析数据（只读，不修改额度快照）。 */
+  queryUsageAnalytics(
+    request: UsageAnalyticsRequest,
+    signal?: AbortSignal,
+  ): Promise<ServiceResult<UsageAnalyticsResult>>;
   redeemResetCredit(
     accountId: string,
     redemption: ResetCreditRedemption,

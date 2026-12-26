@@ -3,14 +3,18 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   ActionButton,
   AppShell,
+  AuthDialog,
   CredentialsPage,
   ProvidersPage,
   StartupGate,
+  catalogPresentations,
   hydrateTheme,
   provideProviderService,
   provideCredentialService,
   useStartupUpgradeService,
   type NavigationItem,
+  type ProviderPresentation,
+  type ReauthorizeTarget,
 } from "@astra-conductor/shared-ui";
 import polyquotaIcon from "./assets/icon/polyquota.svg";
 const appVersion = import.meta.env.VITE_APP_VERSION;
@@ -38,6 +42,7 @@ function navigate(id: string): void {
   if (navigation.value.some(item => item.id === id)) page.value = id as PageId;
 }
 import type {
+  CommandContext,
   IpcResult,
   PolyQuotaSnapshot,
   PublicAccount,
@@ -56,6 +61,12 @@ const usageFilter = ref(defaultUsageFilter());
 const snapshot = ref<PolyQuotaSnapshot | null>(null);
 const accounts = computed(() => snapshot.value?.accounts ?? []);
 const usage = computed(() => snapshot.value?.usageByAccountId ?? {});
+const analyticsByAccountId = computed(() => snapshot.value?.analyticsByAccountId ?? {});
+const reauthorizeModal = ref<{
+  provider: ProviderPresentation;
+  context: CommandContext;
+  target: ReauthorizeTarget;
+} | null>(null);
 const busy = ref<string | null>(null);
 const message = ref("");
 const messageTone = ref<"info" | "success" | "error">("info");
@@ -217,6 +228,67 @@ function toggle(account: PublicAccount): void {
   });
 }
 
+function openReauthorize(account: PublicAccount): void {
+  void run(`reauthorize:${account.id}`, async () => {
+    const management = unwrap(await service.providers.getSnapshot());
+    const connection = management.connections.find(item => item.accountId === account.id);
+    const availability = connection?.actions.reauthorize;
+    if (!connection || !availability || availability.state === "hidden") {
+      throw new Error("当前账号不支持定向重新授权，请前往供应商页面管理");
+    }
+    if (availability.state === "disabled") {
+      throw new Error(availability.reason);
+    }
+    const presentation = catalogPresentations(management.providers).find(
+      item => item.provider === account.provider && item.id === account.offeringId,
+    );
+    if (!presentation) {
+      throw new Error("找不到该账号对应的供应商接入配置");
+    }
+    reauthorizeModal.value = {
+      provider: presentation,
+      context: {
+        instanceId: management.instanceId,
+        contextId: management.backend.contextId,
+      },
+      target: {
+        account,
+        expectedRecordRevision: connection.recordRevision,
+      },
+    };
+  });
+}
+
+function handleReauthorized(account: PublicAccount): void {
+  reauthorizeModal.value = null;
+  void run(`reauthorized:${account.id}`, async () => {
+    await reloadSnapshot();
+    if (!account.enabled) {
+      messageTone.value = "success";
+      message.value = "账号重新授权成功";
+      return;
+    }
+    const outcome = unwrap(await service.refreshAccount(account.id)) as {
+      status?: string;
+      error?: { message: string };
+    };
+    await reloadSnapshot();
+    if (outcome.status === "failed") {
+      messageTone.value = "info";
+      message.value = `重新授权已生效，但额度刷新失败：${outcome.error?.message ?? "未知错误"}`;
+    } else {
+      messageTone.value = "success";
+      message.value = "重新授权成功并已刷新用量";
+    }
+  });
+}
+
+function handleReauthorizeStaleBinding(): void {
+  messageTone.value = "info";
+  message.value = "账号状态已变更，正在同步最新快照，请确认后重试重新授权";
+  void reloadSnapshot();
+}
+
 async function initializeRuntime(withThemeHydration: boolean): Promise<void> {
   if (withThemeHydration && host) {
     await hydrateTheme(service.appearance);
@@ -236,6 +308,7 @@ async function initializeRuntime(withThemeHydration: boolean): Promise<void> {
         highestObservedRevision = 0;
         generation += 1;
         snapshot.value = null;
+        reauthorizeModal.value = null;
       }
       if (!event.resync && event.revision <= (snapshot.value?.revision ?? -1)) return;
       void reloadSnapshot(event.revision).catch((error: unknown) => {
@@ -325,19 +398,30 @@ onBeforeUnmount(() => {
         v-model:filter="usageFilter"
         :accounts="accounts"
         :usage="usage"
+        :analytics-by-account-id="analyticsByAccountId"
         :busy="busy !== null"
         :providers="snapshot?.providers ?? []"
         :remaining="snapshot?.compositeRemaining"
         @refresh="refresh"
         @refresh-all="refreshAll"
         @redeem="useResetCredit"
-        @toggle="toggle" />
+        @toggle="toggle"
+        @reauthorize="openReauthorize"
+        @sync-snapshot="reloadSnapshot()" />
       <ProvidersPage v-else-if="page === 'providers'" @connected="connected" />
       <CredentialsPage v-else-if="page === 'credentials'" />
       <SettingsView
         v-else-if="snapshot"
         :settings="snapshot.settings"
         :scheduler="snapshot.scheduler" />
+      <AuthDialog
+        v-if="reauthorizeModal"
+        :provider="reauthorizeModal.provider"
+        :context="reauthorizeModal.context"
+        :reauthorize-target="reauthorizeModal.target"
+        @close="reauthorizeModal = null"
+        @stale-binding="handleReauthorizeStaleBinding"
+        @connected="handleReauthorized" />
     </AppShell>
   </StartupGate>
 </template>

@@ -1,3 +1,4 @@
+import type { AnalyticsData } from "@astra-conductor/contract/common";
 import { AppError, resolveAccountDisplay } from "@astra-conductor/core/internal";
 import type {
   CredentialRefreshOutcome,
@@ -6,6 +7,7 @@ import type {
   ResetCreditRedemption,
   RefreshOutcome,
   StoragePort,
+  UsageAnalyticsQueryOptions,
 } from "@astra-conductor/core/internal";
 
 export interface SystemNotificationOptions {
@@ -43,9 +45,20 @@ export class PollingService {
 
   async stopAndDrain(): Promise<void> {
     this.accepting = false;
+    this.coordinator.abortUsageAnalytics?.();
     while (this.activeOperations.size) {
       await Promise.allSettled([...this.activeOperations]);
     }
+  }
+
+  queryUsageAnalytics(options: UsageAnalyticsQueryOptions): Promise<AnalyticsData> {
+    if (!this.accepting)
+      return Promise.reject(new AppError("service-unavailable", "轮询已停止"));
+    return this.track(this.coordinator.queryUsageAnalytics(options));
+  }
+
+  abortUsageAnalytics(accountId?: string): void {
+    this.coordinator.abortUsageAnalytics?.(accountId);
   }
 
   refresh(accountId: string): Promise<RefreshOutcome> {

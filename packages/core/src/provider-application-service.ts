@@ -19,6 +19,7 @@ import {
   type StartAuthRequest,
 } from "@astra-conductor/contract/common";
 import type { AuthCoordinator } from "./auth/coordinator.js";
+import type { AuthTargetContext } from "./auth/types.js";
 import type { CredentialMutationGate } from "./credential-mutation-gate.js";
 import type { CredentialService } from "./credential-service.js";
 import { BrokerError } from "@astra-conductor/credentials";
@@ -47,7 +48,7 @@ import type {
   ProviderDescriptor,
   ProviderOfferingDescriptor,
 } from "./providers/types.js";
-import { toPublicAccount } from "./public-api.js";
+import { computeTokenExpiryWarningAt, toPublicAccount } from "./public-api.js";
 import { RefreshCoordinator } from "./refresh-coordinator.js";
 
 export interface CommonProviderApplicationOptions {
@@ -190,12 +191,51 @@ export class CommonProviderApplicationService {
   }
 
   private projectAccount(account: Account): PublicAccount {
-    return toPublicAccount(account, null, {
+    const tokenExpiresAt = this.options.credentials.knownExpiry?.(account.id) ?? null;
+    const accountCapability = this.options.registry.getAccount(account.provider);
+    const tokenExpiryWarningAt = computeTokenExpiryWarningAt(
+      tokenExpiresAt,
+      accountCapability?.expiryWarningLeadMs,
+    );
+    return toPublicAccount(account, tokenExpiresAt, {
       isCustom: isCustomProviderId(account.provider),
       authMethodLabel: resolveAuthMethodLabel(account, id =>
         this.options.registry.findOffering(id),
       ),
+      tokenExpiryWarningAt,
     });
+  }
+
+  private supportsTargetedReauthorize(
+    account: Pick<Account, "provider" | "offeringId" | "authMethod">,
+  ): boolean {
+    if (isCustomProviderId(account.provider)) return false;
+    const entry = this.options.registry.findOffering(account.offeringId);
+    if (
+      !entry ||
+      entry.provider !== account.provider ||
+      entry.offering.connectionKind ||
+      !entry.offering.authMethods.some(method => method.method === account.authMethod)
+    ) {
+      return false;
+    }
+    const capability = this.options.registry.getAccount(account.provider);
+    return Boolean(
+      capability?.supportsTargetedReauthorize &&
+        capability.supportedMethods.includes(account.authMethod),
+    );
+  }
+
+  /** Cancels any pending/finishing auth sessions bound to a stale backend context. */
+  cancelStaleSessions(): void {
+    const activeContextId = this.getBackend().contextId;
+    for (const [sessionId, boundContextId] of this.sessions.entries()) {
+      if (boundContextId !== activeContextId) {
+        this.options.auth.cancel(sessionId);
+        this.sessions.delete(sessionId);
+      }
+    }
+    this.options.auth.cancelSessionsNotMatchingContext(activeContextId);
   }
 
   private resolveAccountPolicy(account: Pick<Account, "provider" | "offeringId">) {
@@ -246,6 +286,7 @@ export class CommonProviderApplicationService {
   }
 
   async getSnapshot(): Promise<ProviderManagementSnapshot> {
+    this.cancelStaleSessions();
     const backend = this.getBackend();
     let mutationAvailable = true;
     try {
@@ -331,6 +372,11 @@ export class CommonProviderApplicationService {
             refreshCredentials: this.options.registry.getRefreshAccount(account)
               ?.refreshCredentials
               ? mutable
+                ? enabled
+                : disabled
+              : { state: "hidden" },
+            reauthorize: this.supportsTargetedReauthorize(account)
+              ? writable
                 ? enabled
                 : disabled
               : { state: "hidden" },
@@ -781,11 +827,26 @@ export class CommonProviderApplicationService {
   }
 
   async getAuthSession(sessionId: string): Promise<PublicAuthSession> {
-    const { account, ...state } = this.options.auth.getSession(sessionId);
+    const {
+      account,
+      target: _internalTarget,
+      ...state
+    } = this.options.auth.getSession(sessionId);
     return { ...state, ...(account ? { account: this.projectAccount(account) } : {}) };
   }
 
+  private matchesTargetRevision(
+    account: Account,
+    expectedRecordRevision: string,
+  ): boolean {
+    const connRevision = this.connectionRevision(account);
+    if (expectedRecordRevision === connRevision) return true;
+    const credRevision = this.options.credentials.recordRevision?.(account.id);
+    return credRevision !== undefined && expectedRecordRevision === credRevision;
+  }
+
   async startAuth(request: StartAuthRequest) {
+    this.cancelStaleSessions();
     if (this.options.offeringFilter) {
       const found = this.options.registry.findOffering(request.offeringId);
       if (!found || !this.isOfferingAllowed(found.provider, found.offering.id)) {
@@ -794,9 +855,72 @@ export class CommonProviderApplicationService {
     }
     this.writable();
     const contextId = this.getBackend().contextId;
+    let targetContext: AuthTargetContext | undefined;
+    if (request.target) {
+      const targetAccount = this.account(request.target.accountId);
+      if (
+        targetAccount.offeringId !== request.offeringId ||
+        targetAccount.authMethod !== request.method
+      ) {
+        throw new AppError(
+          "validation",
+          "定向重新授权的接入点或认证方式与目标账号不一致",
+        );
+      }
+      if (!this.supportsTargetedReauthorize(targetAccount)) {
+        throw new AppError("capability-unavailable", "该账号不支持定向重新授权");
+      }
+      if (
+        !this.matchesTargetRevision(targetAccount, request.target.expectedRecordRevision)
+      ) {
+        throw new AppError("stale-binding", "账号记录已变更，请重新读取后再试");
+      }
+      const expectedRecordRevision = request.target.expectedRecordRevision;
+      const baseline = { instanceId: this.instanceId, contextId };
+      targetContext = {
+        accountId: targetAccount.id,
+        expectedRecordRevision,
+        contextId,
+        stableIdentity: targetAccount.stableIdentity,
+        offeringId: targetAccount.offeringId,
+        method: targetAccount.authMethod,
+        commitInQueue: commit =>
+          this.refresh.runAccountOperation(targetAccount.id, async () => {
+            this.assertContext(baseline);
+            this.writable();
+            const current = this.account(targetAccount.id);
+            if (
+              current.offeringId !== targetAccount.offeringId ||
+              current.authMethod !== targetAccount.authMethod
+            ) {
+              throw new AppError("stale-binding", "目标账号接入点已变更");
+            }
+            if (!this.supportsTargetedReauthorize(current)) {
+              throw new AppError("capability-unavailable", "该账号不支持定向重新授权");
+            }
+            if (!this.matchesTargetRevision(current, expectedRecordRevision)) {
+              throw new AppError("stale-binding", "账号记录已变更，请重新读取后再试");
+            }
+            const expectedCredentialRevision =
+              this.options.credentials.recordRevision?.(current.id) ??
+              expectedRecordRevision;
+            try {
+              const committed = await commit(current, expectedCredentialRevision);
+              this.refresh.abortUsageAnalytics(current.id);
+              return committed;
+            } catch (error) {
+              if (error instanceof BrokerError && error.code === "stale-revision") {
+                throw new AppError("stale-binding", "账号记录已变更，请重新读取后再试");
+              }
+              throw error;
+            }
+          }),
+      };
+    }
     const result = await this.options.auth.start(request.offeringId, request.method, {
       ...(request.apiKey === undefined ? {} : { apiKey: request.apiKey }),
       ...(request.options ? { options: request.options } : {}),
+      ...(targetContext ? { target: targetContext } : {}),
     });
     if (result.status === "pending") this.sessions.set(result.sessionId, contextId);
     this.changed();
@@ -818,11 +942,14 @@ export class CommonProviderApplicationService {
   cancelAuth(sessionId: string): void {
     this.assertSession(sessionId);
     this.options.auth.cancel(sessionId);
+    this.sessions.delete(sessionId);
     this.changed();
   }
 
   private assertSession(sessionId: string): void {
     if (this.sessions.get(sessionId) !== this.getBackend().contextId) {
+      this.options.auth.cancel(sessionId);
+      this.sessions.delete(sessionId);
       throw new AppError("stale-context", "授权会话属于旧的凭据存储上下文");
     }
   }
@@ -953,7 +1080,7 @@ export class CommonProviderApplicationService {
         );
       } else if (
         expectedRecordRevision !== undefined &&
-        expectedRecordRevision !== account.updatedAt
+        this.connectionRevision(account) !== expectedRecordRevision
       ) {
         throw new AppError("conflict", "账号记录已变更，请重新读取后确认删除");
       }
@@ -963,6 +1090,10 @@ export class CommonProviderApplicationService {
         this.clearAccountRoutes(accountId, deletedAt);
         this.options.accountDeleted?.(accountId);
       });
+      if (this.getBackend().active !== "shared") {
+        this.options.credentials.invalidate?.(accountId);
+      }
+      this.refresh.abortUsageAnalytics(accountId);
       this.changed();
     });
   }

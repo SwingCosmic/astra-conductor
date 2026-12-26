@@ -8,6 +8,14 @@ import type {
   SettingValue,
   UsageSnapshot,
 } from "./models.js";
+import type { UsageAnalyticsCapability } from "./analytics/types.js";
+export type {
+  AnalyticsDefinition,
+  AnalyticsDimensionDefinition,
+  ResolvedAnalyticsQuery,
+  ResolvedAnalyticsWindow,
+  UsageAnalyticsCapability,
+} from "./analytics/types.js";
 
 export interface AccountRepository {
   list(): Account[];
@@ -80,6 +88,7 @@ export interface UsageProviderAdapter {
     envelope: CredentialEnvelope,
     request: ResetCreditRedemption,
   ): Promise<void>;
+  readonly analytics?: UsageAnalyticsCapability;
 }
 
 export interface DecryptionResult {

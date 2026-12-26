@@ -12,6 +12,8 @@ import type {
   UsageSnapshot,
 } from "../../models.js";
 import type { ClockPort, StoragePort, UsageProviderAdapter } from "../../ports.js";
+import type { AuthTargetContext } from "../../auth/types.js";
+import type { UsageAnalyticsCapability } from "../../analytics/types.js";
 import type { CredentialService } from "../../credential-service.js";
 import { includedQuotas } from "../quota-inclusion.js";
 import { maskSegment } from "@omniroute/src/shared/utils/formatting.ts";
@@ -40,6 +42,7 @@ import {
   type QianwenManagementClient,
 } from "./token-plan-status.js";
 import { ALIYUN_TOKEN_PLAN_SUBSCRIPTION_DISPLAY_NAME } from "./subscription.js";
+import { createQianwenUsageAnalytics } from "./analytics.js";
 
 /**
  * 本应用的真实客户端身份。默认的授权与订阅查询都用它；只有用户显式开启兼容选项
@@ -78,10 +81,28 @@ export interface AliyunTokenPlanProvisioning {
   authMethod: "device-code";
   offeringId: string;
   stableIdentity: string;
+  /** true 表示身份来自真实阿里云/千问账号标识；false 表示退回了访问令牌指纹，不可用于定向重新授权。 */
+  hasStableIdentity: boolean;
   displayName: string;
   maskedIdentifier: string;
   publicMetadata: PublicMetadata;
   credentials: Omit<CredentialEnvelope, "accountId">;
+}
+
+const FINGERPRINT_FALLBACK_MASKED_IDENTIFIER = "千问账号";
+
+/**
+ * 判定已有千问订阅账号是否持有真实稳定账号身份（而非访问令牌指纹降级形态）。
+ * 降级账号在首次保存时 `maskedIdentifier` 固定为 `"千问账号"`，不可仅凭指纹或展示名做定向覆盖。
+ */
+export function hasVerifiedAliyunStableIdentity(
+  account: Pick<Account, "stableIdentity" | "maskedIdentifier">,
+): boolean {
+  if (!account.stableIdentity.startsWith("aliyun-token-plan:")) return false;
+  const key = account.stableIdentity.slice("aliyun-token-plan:".length).trim();
+  if (!key) return false;
+  if (account.maskedIdentifier === FINGERPRINT_FALLBACK_MASKED_IDENTIFIER) return false;
+  return true;
 }
 
 function fingerprint(value: string): string {
@@ -201,6 +222,7 @@ export class AliyunTokenPlanAdapter implements UsageProviderAdapter {
     account: Account,
     envelope: CredentialEnvelope,
   ) => boolean;
+  readonly analytics: UsageAnalyticsCapability;
 
   private readonly fetchImpl: typeof fetch;
   private readonly clock: ClockPort;
@@ -217,6 +239,17 @@ export class AliyunTokenPlanAdapter implements UsageProviderAdapter {
     this.canUseCurrentCredentials = (_account, envelope) =>
       envelope.expiresAt !== null &&
       Date.parse(envelope.expiresAt) > this.clock.now().getTime();
+    this.analytics = createQianwenUsageAnalytics({
+      fetchImpl: this.fetchImpl,
+      clock: this.clock,
+      defaultUserAgent: ALIBABA_CLIENT_USER_AGENT,
+      validateAccessToken: envelope => this.usableAccessToken(envelope),
+    });
+  }
+
+  /** 清空内存缓存的控制台二级令牌（定向重新授权或凭据替换后调用）。 */
+  clearConsoleToken(): void {
+    this.consoleToken = undefined;
   }
 
   /** 稳定设备标识：首次生成并保存在本机设置，之后的授权复用同一标识。 */
@@ -316,8 +349,11 @@ export class AliyunTokenPlanAdapter implements UsageProviderAdapter {
       authMethod: "device-code",
       offeringId: session.offeringId,
       stableIdentity: `aliyun-token-plan:${identityKey}`,
+      hasStableIdentity: Boolean(subject),
       displayName: ALIYUN_TOKEN_PLAN_SUBSCRIPTION_DISPLAY_NAME,
-      maskedIdentifier: subject ? maskSegment(subject, 2, 2) : "千问账号",
+      maskedIdentifier: subject
+        ? maskSegment(subject, 2, 2)
+        : FINGERPRINT_FALLBACK_MASKED_IDENTIFIER,
       publicMetadata,
       credentials: {
         version: 1,
@@ -330,7 +366,7 @@ export class AliyunTokenPlanAdapter implements UsageProviderAdapter {
   }
 
   /** 管理令牌缺失或已过期时直接判定，不带着失效令牌联网。 */
-  private usableAccessToken(envelope: CredentialEnvelope): string {
+  usableAccessToken(envelope: CredentialEnvelope): string {
     const accessToken = envelope.secrets.accessToken;
     if (!accessToken)
       throw new AppError("authentication", "千问登录凭据不可用，请重新接入");
@@ -475,5 +511,96 @@ export class AliyunTokenPlanProvisioner {
       accountId: account.id,
     });
     return account;
+  }
+
+  /**
+   * 定向重新授权写前核验与提交：
+   * - 进入目标账号串行队列（若协调层注入 `commitInQueue`，复用上下文/可见性/写权限/修订复核）；
+   * - 要求目标账号与新凭据双方都具备真实稳定身份（拒绝令牌指纹降级）且完全一致；
+   * - 保留原 `id`、`createdAt`、`customDisplayName` 与 `enabled` 状态，按预期记录修订提交凭据。
+   */
+  async saveTargetedReauthorize(
+    input: AliyunTokenPlanProvisioning,
+    target: AuthTargetContext,
+  ): Promise<Account> {
+    const commitAccount = async (
+      currentAccount: Account,
+      expectedCredentialRevision: string,
+    ): Promise<Account> => {
+      if (
+        currentAccount.id !== target.accountId ||
+        currentAccount.provider !== "alibaba" ||
+        currentAccount.offeringId !== input.offeringId ||
+        currentAccount.authMethod !== input.authMethod
+      ) {
+        throw new AppError("stale-binding", "目标账号信息已变更，请重新读取后再试");
+      }
+      if (!hasVerifiedAliyunStableIdentity(currentAccount)) {
+        throw new AppError(
+          "validation",
+          "目标账号缺少可核验的稳定身份标识，无法定向重新授权，请移除后重新接入",
+        );
+      }
+      if (!input.hasStableIdentity) {
+        throw new AppError(
+          "validation",
+          "本次授权未返回可核验的稳定账号身份，已保留原账号不变",
+        );
+      }
+      if (currentAccount.stableIdentity !== target.stableIdentity) {
+        throw new AppError("stale-binding", "目标账号身份已变更，请重新读取后再试");
+      }
+      if (input.stableIdentity !== currentAccount.stableIdentity) {
+        throw new AppError(
+          "validation",
+          "本次登录的千问账号与目标账号不一致，已保留原账号不变",
+        );
+      }
+
+      const timestamp = this.now().toISOString();
+      const preserved = preserveCustomDisplayName(
+        currentAccount,
+        input.displayName,
+        input.publicMetadata,
+      );
+      const updated: Account = {
+        id: currentAccount.id,
+        provider: "alibaba",
+        offeringId: currentAccount.offeringId,
+        authMethod: currentAccount.authMethod,
+        stableIdentity: currentAccount.stableIdentity,
+        displayName: preserved.displayName,
+        maskedIdentifier: input.maskedIdentifier,
+        enabled: currentAccount.enabled,
+        credentialState: "available",
+        publicMetadata: preserved.publicMetadata,
+        createdAt: currentAccount.createdAt,
+        updatedAt: timestamp,
+      };
+      await this.vault.saveAccount(
+        updated,
+        {
+          ...input.credentials,
+          accountId: updated.id,
+        },
+        expectedCredentialRevision,
+      );
+      return updated;
+    };
+
+    if (target.commitInQueue) {
+      return target.commitInQueue(commitAccount);
+    }
+
+    // 直接调用 auth-flow/provisioner（未经过应用服务队列）时同样执行存在性与修订复核。
+    const current = this.storage.accounts.get(target.accountId);
+    if (!current) {
+      throw new AppError("not-found", "目标账号不存在或不可访问");
+    }
+    const currentRevision = this.vault.recordRevision?.(current.id) ?? current.updatedAt;
+    if (currentRevision !== target.expectedRecordRevision) {
+      throw new AppError("stale-binding", "账号记录已变更，请重新读取后再试");
+    }
+    return commitAccount(current, target.expectedRecordRevision);
   }
 }

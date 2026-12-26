@@ -15,6 +15,7 @@ export interface PublicAccount {
   enabled: boolean;
   credentialState: CredentialState;
   tokenExpiresAt: string | null;
+  tokenExpiryWarningAt?: string | null;
   publicMetadata: PublicMetadata;
   createdAt: string;
   updatedAt: string;

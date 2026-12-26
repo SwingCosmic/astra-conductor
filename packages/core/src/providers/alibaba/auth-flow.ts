@@ -1,15 +1,13 @@
 import { AppError } from "../../errors.js";
 import type { AuthMethod } from "../../models.js";
+import type { AuthStartOptions, ProviderAuthFlow } from "../../auth/types.js";
+import type { StoragePort } from "../../ports.js";
 import type {
-  AuthFlowStart,
-  AuthStartOptions,
-  ProviderAuthFlow,
-} from "../../auth/types.js";
-import type {
+  AliyunDeviceAuthorization,
   AliyunTokenPlanAdapter,
   AliyunTokenPlanProvisioner,
-  AliyunDeviceAuthorization,
 } from "./adapter.js";
+import { QIANWEN_CLI_IDENTITY } from "./qianwen-device-flow.js";
 import {
   ALIYUN_QIANWEN_CLI_IDENTITY_OPTION_KEY,
   ALIYUN_TOKEN_PLAN_SUBSCRIPTION_OFFERING_ID,
@@ -18,9 +16,10 @@ import {
 interface AliyunTokenPlanAuthFlowDeps {
   adapter: Pick<
     AliyunTokenPlanAdapter,
-    "requestDeviceAuthorization" | "finishDeviceAuthorization"
+    "requestDeviceAuthorization" | "finishDeviceAuthorization" | "clearConsoleToken"
   >;
-  provisioner: Pick<AliyunTokenPlanProvisioner, "save">;
+  provisioner: Pick<AliyunTokenPlanProvisioner, "save" | "saveTargetedReauthorize">;
+  storage?: Pick<StoragePort, "accounts">;
 }
 
 const SUPPORTED_METHODS: readonly AuthMethod[] = ["device-code"];
@@ -39,8 +38,16 @@ export function createAliyunTokenPlanAuthFlow(
         throw new AppError("validation", `Token Plan 订阅不支持接入方式：${method}`);
       }
       const controller = new AbortController();
-      const cliIdentity =
-        options.options?.[ALIYUN_QIANWEN_CLI_IDENTITY_OPTION_KEY] === true;
+      const target = options.target;
+      const hasExplicitCliIdentity =
+        options.options !== undefined &&
+        Object.hasOwn(options.options, ALIYUN_QIANWEN_CLI_IDENTITY_OPTION_KEY);
+      const cliIdentity = hasExplicitCliIdentity
+        ? options.options?.[ALIYUN_QIANWEN_CLI_IDENTITY_OPTION_KEY] === true
+        : target
+          ? deps.storage?.accounts.get(target.accountId)?.publicMetadata
+              .clientIdentity === QIANWEN_CLI_IDENTITY
+          : false;
       const authorization: AliyunDeviceAuthorization =
         await deps.adapter.requestDeviceAuthorization(offeringId, cliIdentity);
       return {
@@ -52,9 +59,13 @@ export function createAliyunTokenPlanAuthFlow(
         finish: () =>
           deps.adapter
             .finishDeviceAuthorization(authorization, controller.signal)
-            .then(provisioning => {
+            .then(async provisioning => {
               controller.signal.throwIfAborted();
-              return deps.provisioner.save(provisioning);
+              const saved = target
+                ? await deps.provisioner.saveTargetedReauthorize(provisioning, target)
+                : await deps.provisioner.save(provisioning);
+              deps.adapter.clearConsoleToken();
+              return saved;
             }),
         cancel: () => controller.abort(),
       };

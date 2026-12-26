@@ -8,6 +8,7 @@ import type {
   UsageSnapshot,
 } from "../models.js";
 import type { CredentialRefreshResult } from "../ports.js";
+import type { UsageAnalyticsCapability } from "../analytics/types.js";
 import type { AuthFlowStart, AuthStartOptions } from "../auth/types.js";
 import type { ProviderDescriptor, ProviderOfferingDescriptor } from "./types.js";
 import { validateProviderCatalog } from "./catalog.js";
@@ -27,6 +28,10 @@ export interface ProviderAccountCapability {
   readonly providerId: ProviderId;
   /** Validated against the descriptor catalog at construction time. */
   readonly supportedMethods: readonly AuthMethod[];
+  /** Optional lead time in milliseconds before tokenExpiresAt to show expiry warnings. */
+  readonly expiryWarningLeadMs?: number;
+  /** True when startAuth accepts a targeted reauthorization bound to an existing account. */
+  readonly supportsTargetedReauthorize?: boolean;
   startAuth(
     offeringId: string,
     method: AuthMethod,
@@ -53,6 +58,7 @@ export interface ProviderUsageCapability {
     envelope: CredentialEnvelope,
     request: ResetCreditRedemption,
   ): Promise<void>;
+  readonly analytics?: UsageAnalyticsCapability;
 }
 
 /** Descriptor, account/usage facets, and offering model policies registered together per provider. */
@@ -124,9 +130,36 @@ export class ProviderRegistry {
           `Account facet of ${account.providerId} is bound to contribution ${provider}`,
         );
       }
+      if (
+        account?.expiryWarningLeadMs !== undefined &&
+        (typeof account.expiryWarningLeadMs !== "number" ||
+          !Number.isFinite(account.expiryWarningLeadMs) ||
+          account.expiryWarningLeadMs <= 0)
+      ) {
+        throw new Error(
+          `Account facet of ${provider} declares invalid expiryWarningLeadMs`,
+        );
+      }
+      if (
+        account?.supportsTargetedReauthorize !== undefined &&
+        typeof account.supportsTargetedReauthorize !== "boolean"
+      ) {
+        throw new Error(
+          `Account facet of ${provider} declares invalid supportsTargetedReauthorize`,
+        );
+      }
       if (usage && usage.providerId !== provider) {
         throw new Error(
           `Usage facet of ${usage.providerId} is bound to contribution ${provider}`,
+        );
+      }
+      if (
+        usage?.analytics !== undefined &&
+        (typeof usage.analytics.describe !== "function" ||
+          typeof usage.analytics.query !== "function")
+      ) {
+        throw new Error(
+          `Usage facet of ${provider} declares invalid analytics capability`,
         );
       }
       for (const capability of descriptor.capabilities) {

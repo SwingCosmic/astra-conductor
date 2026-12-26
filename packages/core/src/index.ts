@@ -1,7 +1,11 @@
 /** Business logic runs on Node and must not import Electron. */
 export const coreRuntime = "node" as const;
 
-export { toPublicAccount, toPublicUsage } from "./public-api.js";
+export {
+  computeTokenExpiryWarningAt,
+  toPublicAccount,
+  toPublicUsage,
+} from "./public-api.js";
 export {
   AppError,
   toPublicError,

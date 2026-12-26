@@ -49,6 +49,8 @@
 
 `device-code` 等待态的 `userCode` 为可选：验证链接自带授权信息、不需要手工输入用户码的供应商（千问 Token Plan 订阅）省略它，界面不显示验证码框，只给出可打开的验证链接。
 
+定向重新授权：`StartAuthRequest` 支持可选 `target?: { accountId: string; expectedRecordRevision: string }`，沿用 `POST /api/v1/auth/sessions/start` 与现有会话轮询端点。省略 `target` 执行普通新增；携带 `target` 时服务端核验写权限、上下文、目标账号匹配、记录修订与供应商 `supportsTargetedReauthorize` 能力，在会话内绑定目标与后端上下文，并在写盘前进入账号串行队列核对稳定身份与修订（冲突返回 `stale-binding`）。对应入口在 `PublicConnectionSummary.actions.reauthorize` 投影：支持定向重授权且后端可写时为 `enabled`，只读或共享受限时为 `disabled`，其余账号为 `hidden`。
+
 现有连接与管理 DTO 的节选如下。代码块使用的 `PublicProviderDescriptor`、`PublicAccount`、`ServiceResult` 为 `contract/common` 的既有类型。
 
 下表是固定协议族与明细协议枚举的映射关系。命名约定：`xxxId` 仅用于数据库主键、运行时动态业务标识或上游动态条目编号（如 `accountId`、`providerId`、`offeringId`、`modelId`）；固定代码枚举不以 `Id` 结尾，统一使用 `ProtocolFamily`（字段 `protocolFamily`）、`EndpointProtocol`（字段 `protocol`）与 `ProviderOperation`（字段 `operation`）。
@@ -166,7 +168,7 @@ interface EditConnectionRequest {
 
 ### 1.1 账号共同投影
 
-`PublicAccount` 保留当前稳定共同字段与已实现的 `offeringId`。后续目标扩展包括：
+`PublicAccount` 保留当前稳定共同字段与已实现的 `offeringId`，并包含可选的 `tokenExpiryWarningAt?: string | null`：当服务端已观察到 `tokenExpiresAt`（经 `CredentialService.knownExpiry`，列表投影不触发批量解密）且供应商账号能力声明了 `expiryWarningLeadMs` 时，返回 `expiresAt - leadMs` 的 UTC ISO 时间，用于两产品统一展示登录临近到期提醒。后续目标扩展包括：
 
 - `availability` 与稳定原因码；
 - `extensions: PublicExtension[]`；
@@ -479,3 +481,10 @@ type ResetCreditRedemption =
 - 聚合形态按类型分桶，多桶时消耗必须指定有效 `type`，单桶可省略；逐项形态仅将所属供应商的不透明 `itemId` 交回兑换协议，执行前重新校验是否仍可使用。
 - 消耗后的事实由刷新对账，不将客户端猜测当成真实计数。协议实现与调用入口见 [Core 用量能力](../core/provider/core-design.md#34-供应商能力接口)。
 - `extras` 出现无法由稳定共同字段表达的结构时，使用明确判别联合或版本化扩展，不叠加无关可选字段。供应商个别协议与历史问题由 Core 维护。
+
+## 7. 通用用量分析契约
+
+[通用分析 DTO 与校验器](../../../packages/contract/src/common/dto/analytics.ts)归属 `contract/common`，供 Core 能力校验与产品展示引擎复用，不包含供应商或指标枚举：
+
+- **核心结构**：`Choice`、`AnalyticsGrain`（`minute | hour | day | week | month`）、`UnitKind`（含 `tokens | count | credits | currency | duration-ms | duration-sec | days | percent | rate | custom`）、`Unit`、`AnalyticsWindow`、`Dimension`、`SummaryScope`（`lifetime | billing-cycle`）、`SummaryMetric`（含可选 `delta`）、`Bucket`、`AnalyticsTimeAxis`、`Series`（`time-breakdown` 支持最多一层可加 `segments`）、`PanelAnnotation`、`CategoryItem`、`ChartType`（`bar | line | pie | calendar-heatmap`）、`Panel` 判别联合（`time-breakdown`、`time-trend`、`category-breakdown`、`category-metric`、`empty`、`unavailable`）、`AnalyticsSection`（`tabs | stack | grid`，含可选分区级 `summaries`）、`AnalyticsData` 与 `AnalyticsSelection`。
+- **强约束与安全上限**：所有短标识符合 `/^[a-zA-Z0-9._:-]{1,64}$/` 且同级唯一；顶层 `summaries` 非空时必填 `summaryScope`；时间轴桶严格递增不重叠且按粒度设上限（`minute` ≤ 1,500、`hour` ≤ 1,000、`day` ≤ 400、`week` ≤ 160、`month` ≤ 60）；`missing` 桶值全为 `null`；可加构成值非负且 `segments` 之和等于系列值（容差 `1e-6`）；图表互切强制时间面板成对包含 `bar`/`line`、`calendar-heatmap` 仅限日粒度且同时具备 `bar`/`line`、`category-breakdown` 成对包含 `pie`/`bar`、`time-trend` 禁用 `pie`。完整交互与四类图表渲染规则见[PolyQuota 通用用量分析设计](../../polyquota/usage-analytics/design.md)。
