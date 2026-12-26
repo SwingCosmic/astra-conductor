@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "graph-agent/prompt-recipe/v1",
+  "recipeId": "chat",
+  "loopProfile": "chat",
+  "slots": [
+    { "slotId": "policy", "segment": "stable", "unitIds": ["host-safety"] },
+    { "slotId": "mode", "segment": "stable", "unitIds": ["chat"] },
+    {
+      "slotId": "tools",
+      "segment": "stable",
+      "unitIds": ["server-tools", "web-search"]
+    },
+    { "slotId": "environment", "segment": "dynamic", "unitIds": ["env-core"] }
+  ]
+}

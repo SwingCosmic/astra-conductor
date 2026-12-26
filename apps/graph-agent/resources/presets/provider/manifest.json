@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "3",
+  "revision": "4",
   "files": [
     {
       "path": "alibaba/aliyun-api-key.json",
@@ -8,7 +8,7 @@
     },
     {
       "path": "alibaba/aliyun-token-plan.json",
-      "sha256": "585300c457197f610ce3a11c55ef93ef64ef20f336d9a8b28652738c1a372563"
+      "sha256": "67312739654d60e27ce0891163363a55fc3b506a4141588ea60f392c5297b67f"
     },
     {
       "path": "deepseek/deepseek-api-key.json",

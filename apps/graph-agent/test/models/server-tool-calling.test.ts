@@ -134,7 +134,7 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
     const expectedPresetRev =
       bundledPresets.status === "ready" ? bundledPresets.revision : "";
 
-    // Qwen Token Plan automatically enables & fills its 5 verified presets on shared and openai-responses,
+    // Qwen Token Plan enables the verified presets for this model on shared and openai-responses,
     // exposes only its 3 offering-supported chat protocols (no Gemini), and keeps openai-chat default-disabled.
     const initial = await readDetail(first);
     expect(initial.sharedEntry?.serverToolCalling).toMatchObject({
@@ -146,8 +146,6 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
     });
     expect(initial.sharedEntry?.serverToolCalling?.tools.map(t => t.name)).toEqual([
       "web_search",
-      "web_search_image",
-      "image_search",
       "web_extractor",
       "code_interpreter",
     ]);
@@ -197,7 +195,7 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
     ]);
 
     // Save ONLY an explicit disabled override on account shared (plus a separate fact to verify reset leaves other config intact).
-    snap = await runModelCmd(first, "draft/save", {
+    await runModelCmd(first, "draft/save", {
       selection: {
         accountId: conn.accountId,
         providerId: "alibaba",
@@ -252,7 +250,7 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
     const dir = await temporaryDirectory();
     const protection = cipher();
     const graph = await fixture(dir, protection, {
-      http: { fetch: async () => Response.json({ data: [{ id: "qwen3.7-max" }] }) },
+      http: { fetch: async () => Response.json({ data: [{ id: "qwen4-max" }] }) },
     });
 
     const accA = await createAliyunTokenPlanAccount(graph, "Account A", "acc-a");
@@ -274,7 +272,7 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
       } | null,
     ) => {
       snap = await runModelCmd(graph, "draft/save", {
-        selection: { accountId, providerId: "alibaba", modelId: "qwen3.7-max" },
+        selection: { accountId, providerId: "alibaba", modelId: "qwen4-max" },
         expectedSettingsRevision: snap.settingsRevision,
         target,
         scope,
@@ -321,7 +319,7 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
           offeringId: "aliyun-token-plan",
           accountId,
           scope: "account",
-          modelId: "qwen3.7-max",
+          modelId: "qwen4-max",
         })
       ).endpointEntries["openai-responses"]!.serverToolCalling!;
 
@@ -386,7 +384,7 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
       selection: {
         accountId: customConn.accountId,
         providerId: customConn.providerId,
-        modelId: "qwen3.7-max",
+        modelId: "qwen4-max",
       },
       expectedSettingsRevision: snap.settingsRevision,
       target: "shared",
@@ -476,7 +474,7 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
           standardName: "web_extract",
           label: "网页抓取",
           source: "preset",
-          activation: "automatic",
+          activation: "declaration",
         },
       ],
       excluded: [
@@ -793,7 +791,7 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
     snap = await runModelCmd(graph, "catalogs/refresh", {
       accountId: glmAccountId,
     });
-    snap = await runModelCmd(graph, "draft/save", {
+    await runModelCmd(graph, "draft/save", {
       selection: {
         accountId: glmAccountId,
         providerId: "zai",
@@ -833,7 +831,7 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
     snap = await runModelCmd(graph, "catalogs/refresh", {
       accountId: qwenConn.accountId,
     });
-    snap = await runModelCmd(graph, "draft/save", {
+    await runModelCmd(graph, "draft/save", {
       selection: {
         accountId: qwenConn.accountId,
         providerId: "alibaba",
@@ -1066,7 +1064,7 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
     let snap: GraphModelSnapshot = await runModelCmd(graph, "catalogs/refresh", {
       accountId: conn.accountId,
     });
-    snap = await runModelCmd(graph, "draft/save", {
+    await runModelCmd(graph, "draft/save", {
       selection: {
         accountId: conn.accountId,
         providerId: "alibaba",
@@ -1176,15 +1174,9 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
       afterRollback.sharedEntry?.serverToolCalling?.presets
         .filter(p => p.verificationStatus === "verified")
         .map(p => p.name),
-    ).toEqual([
-      "web_search",
-      "web_search_image",
-      "image_search",
-      "web_extractor",
-      "code_interpreter",
-    ]);
+    ).toEqual(["web_search", "web_extractor", "code_interpreter"]);
 
-    // 4. Existing Chat prepare keeps its original behavior (no tools injected into chat prepare body).
+    // 4. Only the extractor was saved, so Chat cannot declare it without search.
     const responsesRoute = conn.routes.find(r => r.protocol === "openai-responses")!;
     const chatRes = await graph.command("/api/v1/graph-agent/chat/prepare", {
       selection: {
@@ -1200,6 +1192,11 @@ describe("Stage 2: serverToolCalling persistence, inheritance, preview, and filt
     const chatBody = await chatRes.json();
     expect(chatBody.ok, JSON.stringify(chatBody.error)).toBe(true);
     expect(chatBody.value.body).not.toHaveProperty("tools");
+    expect(chatBody.value.serverTools.matched).toEqual([]);
+    expect(chatBody.value.serverTools.excluded).toMatchObject([
+      { name: "web_extractor", code: "adapter-unavailable" },
+    ]);
+    expect(chatBody.value.systemPrompt).not.toContain("web_extractor");
   });
 
   it("resolves Alibaba API account region from route host to apply region-specific matrix rules", async () => {

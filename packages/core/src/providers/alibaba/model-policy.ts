@@ -5,6 +5,7 @@ import {
 import { AppError } from "../../errors.js";
 import { tokenPlanOverrides } from "../../protocols/qianwen/model-facts.js";
 import type {
+  EncodedServerTools,
   ProviderOfferingModelPolicy,
   RequestPlan,
   ProtocolRequestDraft,
@@ -23,6 +24,29 @@ import {
 } from "./static-catalog.js";
 
 const CODING_PLAN_MODEL_IDS = new Set(ALIYUN_CODING_PLAN_MODELS.map(m => m.modelId));
+
+function encodeResponsesTools(
+  requested: ReadonlySet<string>,
+  plan: RequestPlan,
+  offering: "aliyun-api-key" | "aliyun-token-plan",
+): EncodedServerTools | undefined {
+  if (plan.localModelId !== plan.upstreamModelId) return;
+  const normalPlan = offering === "aliyun-token-plan" && !plan.chat?.thinkingActive;
+  const needsThinking = /^qwen(4|3\.8)-max/.test(plan.upstreamModelId);
+  const names = [...requested].filter(name => {
+    if (normalPlan && (name === "code_interpreter" || name === "web_extractor"))
+      return false;
+    if (name === "web_extractor")
+      return requested.has("web_search") && (!needsThinking || plan.chat?.thinkingActive);
+    return [
+      "web_search",
+      "web_search_image",
+      "image_search",
+      "code_interpreter",
+    ].includes(name);
+  });
+  if (names.length) return { names, fields: { tools: names.map(type => ({ type })) } };
+}
 
 function isAutoRoutingModel(modelId: string, facts: Partial<ModelFacts>): boolean {
   if (modelId === "auto" || modelId.endsWith("/auto")) return true;
@@ -282,11 +306,66 @@ export function createAliyunModelPolicies(
     routeConfig: routeConfigs.aliyunApiKeyRouteConfig,
     discovery: { kind: "publisher", skipCatalogFamilies: ["anthropic"] },
 
+    encodeServerTools(
+      requested,
+      { route, protocol, plan },
+    ): EncodedServerTools | undefined {
+      if (plan.localModelId !== plan.upstreamModelId) return;
+      const search = requested.has("web_search");
+      if (protocol === "openai-chat") {
+        const names: string[] = [];
+        const fields: EncodedServerTools["fields"] = {};
+        if (search) {
+          const { region } = resolveAliyunRouteMatch(config, "aliyun-api-key", [route]);
+          names.push("web_search");
+          fields.enable_search = true;
+          if (
+            region.id !== "cn-beijing" ||
+            /^qwen3\.(5|8)-omni-/.test(plan.upstreamModelId)
+          ) {
+            fields.search_options = { search_strategy: "agent" };
+          }
+        }
+        if (
+          requested.has("code_interpreter") &&
+          plan.chat?.thinkingActive &&
+          ["qwen3.5-plus", "qwen3-max"].includes(plan.upstreamModelId)
+        ) {
+          names.push("code_interpreter");
+          fields.enable_code_interpreter = true;
+          fields.stream = true;
+        }
+        return { names, fields };
+      }
+      if (protocol === "openai-responses")
+        return encodeResponsesTools(requested, plan, "aliyun-api-key");
+      if (protocol === "anthropic-messages" && search) {
+        const names = ["web_search"];
+        if (requested.has("web_fetch")) names.push("web_fetch");
+        const tools = names.map(name => ({
+          name,
+          type: name === "web_search" ? "web_search_20250305" : "web_fetch_20250910",
+        }));
+        return {
+          names,
+          fields(draft) {
+            // DashScope requires the entrypoint marker before the composed prompt.
+            const system = [
+              { type: "text", text: "x-anthropic-billing-header: cc_entrypoint=cli;" },
+            ];
+            if (typeof draft.body.system === "string")
+              system.push({ type: "text", text: draft.body.system });
+            return { tools, system };
+          },
+        };
+      }
+    },
+
     validateConnectionRoutes({ routes, previousRoutes, apiKeyChanged, mode }) {
       const next = resolveAliyunRouteMatch(config, "aliyun-api-key", routes);
       if (mode === "edit" && previousRoutes?.length) {
-        let prevHost: string | null = null;
-        let prevPresetKey: string | null = null;
+        let prevHost: string | null;
+        let prevPresetKey: string | null;
         try {
           const prev = resolveAliyunRouteMatch(config, "aliyun-api-key", previousRoutes, {
             allowDisabled: true,
@@ -344,6 +423,11 @@ export function createAliyunModelPolicies(
       kind: "relay",
       publicCatalog: "qianwen-token-plan",
       skipCatalogFamilies: ["anthropic"],
+    },
+
+    encodeServerTools(requested, { protocol, plan }) {
+      if (protocol === "openai-responses")
+        return encodeResponsesTools(requested, plan, "aliyun-token-plan");
     },
 
     validateConnectionRoutes({ routes }) {

@@ -2,13 +2,13 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 状态 | 目标设计（待实施） |
+| 状态 | Chat 资源包、组合框架和单轮适配已实现。Loop 逐步组合、Work 和扩展能力为目标设计 |
 | 层级 | 横切组装层：配置驱动提示词体系、KV 缓存优先装配、模式指导、精简环境、项目指令与模型定向纠偏 |
 | 依赖 | [01 模板与实例](./01_agent-template-and-instance.md)、[03 执行层](./03_agent-loop-dispatch-and-execution.md)、[04 工具调用](./04_tool-execution.md)、[05 拦截与记忆](./05_interception-memory-and-skills.md)、[07 模式与环境](./07_modes-and-environment.md) |
 | 参考与共享边界 | 型号身份（`vendor` / `family` / `series` / `modelId`）与服务端工具配置复用[模型结构](../../common/core/provider/model-structure.md)与[供应商平台设计](../../common/core/provider/design.md)；参考仓库核对与取舍见[参考源码映射](../reference-code-map.md#提示词系统参考核对) |
 
 > [!NOTE]
-> 本文是待实施的目标设计，文中的英文提示词片段是编写方向示例。目录结构、工具与配置项名称，以及 Token 与字节预算、触发步数、阈值、比例和超时等数值均为初始方案，在阶段 2.1 提示词引擎实施时结合离线评测与运行数据确定；确定或调整后同步更新本文。
+> [提示词实施方案](../prompt-system/implementation-plan.md)记录交付范围。Chat 使用[内置英文模板](../../../apps/graph-agent/resources/prompts/templates/)，文中的提示词片段用于说明编写方向。待实施能力的目录、工具名称、预算与阈值按初始方案描述。
 
 ## 1. 总览与设计原则
 
@@ -58,6 +58,7 @@ apps/graph-agent/resources/prompts/
     │   └── work-swarm.md                 # Work + Swarm 集群协作按需增量（英语）
     ├── environment/
     │   ├── env-core.md                   # 通用核心环境（日期/时区、语言、OS/架构、模型）
+    │   ├── server-tools.md               # 本轮已知的上游工具原名
     │   ├── env-terminal.md               # 默认终端、编码与可用终端清单（Work 条件注入）
     │   ├── env-workspace.md              # 单 Target 多目录清单或 Chat 附件/Temp 边界
     │   └── capability-index.md           # 非常用工具、Skill 与 MCP 分类索引与查找引导
@@ -81,9 +82,13 @@ apps/graph-agent/resources/prompts/
         └── decision-model.md
 ```
 
-当前实现：正式 Chat 的单轮切片由 `apps/graph-agent/src/server/chat/context.ts` 在代码内拼接系统提示词与环境快照。本设计落地后，Chat 与 Work 统一经 `PromptLoader → PromptComposer → PromptCompiler` 组合提示词，该文件中的提示词正文迁入资源包。
+当前 Chat 使用[注册表](../../../apps/graph-agent/resources/prompts/registry.json)和 [Chat 配方](../../../apps/graph-agent/resources/prompts/recipes/chat.json)。稳定前缀依次包含宿主规则、Chat 模式、已知上游工具和搜索指导，后两项按条件注入。动态环境区块在末尾。Web 与 Electron 共用[资源加载器](../../../apps/graph-agent/src/server/prompts/loader.ts)和[组合、编译逻辑](../../../apps/graph-agent/src/server/prompts/composer.ts)。
+
+修改资源时更新单元修订与[清单](../../../apps/graph-agent/resources/prompts/manifest.json)的资源包修订，编译服务端后用 [refresh-prompts-manifest.mjs](../../../apps/graph-agent/scripts/refresh-prompts-manifest.mjs)刷新清单。逐文件摘要覆盖换行统一为 LF 的 UTF-8 文本。构建检查文件覆盖、摘要、注册表、配方与模板声明。运行时按清单读取并冻结整个版本，失败时仅记录错误类别，Chat 准备返回 `service-unavailable`，其余服务保持可用。
 
 ### 2.2 KV 缓存优先装配与编译管线
+
+当前单轮调用在 Core 确定计划参数和上游工具原名后组合一次提示词。组合结果保留区块来源、修订和省略原因，编译器将正文交回 Core 写入原生槽位。当前读取内置版本，`priority` 和 `maxTokens` 登记为元数据。下图中的用户覆盖、跨步冻结、尾部增量、上下文裁剪和快照归档随对应功能接入。
 
 ```mermaid
 flowchart TD
@@ -111,17 +116,19 @@ flowchart TD
    - 会话中途发生模式切换（如 `Plan` 切 `Work`）、技能目录变动、延迟工具挂载或子目录指令文件触发时，头部系统提示保持不变，在对话尾部追加增量通知：支持对话中段系统消息的协议路由使用受控 `system` 消息，其余路由使用 `user` 侧的 `<system-reminder>` 块。新增工具按顺序追加到已下发的工具清单之后。
    - `/compact` 或自动压缩完成后重建头部前缀。
 3. **结构化分段**：`PromptComposer` 向 `PromptCompiler` 传递结构化的分段对象，缓存断点的位置由代码根据分段确定，不在正文中用注释标记表示缓存边界，项目文件内容也就无法伪造边界。分段沿用 [03 §5.2](./03_agent-loop-dispatch-and-execution.md#52-组合结构)的区块结构：本节的模板单元组成 `stable`、`task`、`dynamic` 三段，知识与对话视图区块按 03 组合。
-4. **按工具目录裁剪指导段落**：每个依赖特定工具的指导单元在 `registry.json` 中声明 `requiresTools`；工具不在当前有效工具目录中时，省略对应指导段落，使提示词不引用模型当前无法调用的工具。服务端工具调用按[模型结构](../../common/core/provider/model-structure.md#请求组装与同名优先级)的设计接入后，被同名优先规则移除的本地工具同样不注入对应指导。
+4. **按工具目录裁剪指导段落。** 使用 `requiresTools` 筛选本地工具指导，被[同名优先规则](../../common/core/provider/model-structure.md#请求组装与同名优先级)移除的本地工具省略对应指导。服务端工具不受模式工具集约束。仅对已知能力注入具体指导，不根据本地清单断言上游缺少某项能力。
 5. **单遍模板与数据隔离**：
    - 模板引擎只提供 `{{var}}`、`{{#if key}}`、`{{#each list}}` 三种语法，不执行表达式或脚本；模板引用的变量在构建时对照 `requiredVars` / `optionalVars` 声明校验；渲染为单遍替换，不对代入的值再次求值。
    - 标记为 `interpolate: false` 的数据块不参与模板替换；写入 `<system-reminder>` 前转义数据中出现的闭合标签。进入提示词的 MCP 诊断信息先清除控制字符并做凭据脱敏。
 6. **协议原生槽位映射**：
    - `openai-chat`：`messages` 首条 `system`（对要求 `developer` 角色的型号按协议能力标志映射为 `developer`）；
    - `openai-responses`：顶层 `instructions`；
-   - `anthropic-messages`：顶层 `system` 数组（对 `stableBlocks` 挂载 `cache_control` 断点）；
+   - `anthropic-messages`：当前为顶层 `system` 字符串。千问 API Key 启用搜索时，首个文本块保留接入点要求的标识，第二个文本块承载完整正文。分段缓存接入后再按能力挂载 `cache_control` 断点；
    - `gemini-generate-content`：顶层 `systemInstruction.parts[]`。
 
 ### 2.3 核心配置与条件契约
+
+Chat 当前支持的[条件字段与操作](../../../apps/graph-agent/src/server/prompts/condition.ts)和[模板变量](../../../apps/graph-agent/src/server/prompts/template.ts)按宿主事实显式登记。`{{#each serverToolNames}}` 内以 `{{this}}` 引用当前原名。`requiresTools` 只检查同名过滤后的本地工具，`capabilities.hasServerTools` 与 `capabilities.hasServerManagedSearch` 直接取本次生效的上游清单。下列契约也包含待接入的模式与任务字段。
 
 注入条件用纯数据表达式声明，条件求值器只实现下列比较与组合操作：
 
@@ -212,6 +219,7 @@ interface PromptEvaluationContext {
   };
   capabilities: {
     hasAnyTools: boolean;
+    hasServerTools: boolean;
     hasTerminal: boolean;
     hasWebSearch: boolean;
     hasWebCrawl: boolean;
@@ -233,6 +241,8 @@ interface PromptEvaluationContext {
     providerId: string;
     offeringId: string;
     protocol: string;
+    contextWindow?: number | null;
+    maxOutputTokens?: number | null;
     reasoningMode?: string;
   };
   runtime: {
@@ -252,9 +262,11 @@ interface PromptEvaluationContext {
 
 ### 3.1 模式提示词定位、预算与编写要点
 
+当前 Chat 的 `supportsMultiMessage: false` 只控制是否提示模型主动拆分消息。宿主一次请求内允许上游执行多个工具并返回多段回复，[响应读取器](./02_conversation-and-messaging.md#原生响应流解析与-omnichat-呈现)持续读取至传输结束。
+
 | 模式 / 阶段 | 模板文件 | 初始 Token 预算 | 场景定位与编写要点 |
 | --- | --- | --- | --- |
-| `Chat` | `modes/chat.md` | 280 | **日常轻交流**：短回复优先；通道支持时优先分多条短消息自然表达，避免大段长文；默认纯文本自然段，克制 Markdown（仅代码、对比或用户要求时使用）；身份温和、平易近人，去公文腔与说教感；按条件声明 `chat-restricted` 的能力边界（无工具切片说明不能编造工具结果，正式 Chat 限只读附件、`agentTempDir` 与联网搜索）。 |
+| `Chat` | `modes/chat.md` | 280 | **日常轻交流**：短回复优先；通道支持时优先分多条短消息自然表达，避免大段长文；默认纯文本自然段，克制 Markdown（仅代码、对比或用户要求时使用）；身份温和、平易近人，去公文腔与说教感；按条件声明 `chat-restricted` 的能力边界（宿主工具限只读附件、`agentTempDir` 与联网搜索，上游工具由模型服务提供）。 |
 | `Work (standard)` | `modes/work-standard.md` | 380 | **端到端任务交付**：先查证后行动；结果导向，汇报聚焦改动、验证与阻塞；优先使用结构化工具，相互独立的只读检查并行执行；遵守单 `boundTargetId` 边界与数据/指令隔离；完成以真实交付物与收据为准，不把纯文本自报当作验收通过。 |
 | `Work + Plan` | `modes/work-plan.md` | 200（增量） | **只读规划**：业务源码与写命令只读（规划期间不频繁增删已下发的工具，靠门禁策略与增量通知约束，以保持前缀稳定）；先调研，再经 `ask_user` 集中澄清关键歧义；只向受管 `PlanArtifact` 写入可审阅的计划，等待用户显式批准后切换；长规划中采用"首次完整规则 + 后续单行提醒"的稀疏提醒节奏。 |
 | `Work + Spec (authoring)` | `modes/work-spec-authoring.md` | 240（增量） | **OpenSpec 编制**：源码只读，只写 `openspec/changes/<change-id>/`；遵守 `ADDED/MODIFIED/REMOVED` 增量结构、`Requirement`（`SHALL`/`MUST`）与可测 `Scenario`（`WHEN`/`THEN`）门禁，校验通过后提交冻结审批。 |
@@ -273,8 +285,8 @@ interface PromptEvaluationContext {
   Default to plain prose; minimize Markdown unless showing code, structured comparisons, or explicitly requested.
 
   # Capability Boundary (chat-restricted)
-  No project repo, terminal, Git, or subagents.
-  {{#if hasAnyTools}}Access only user-attached files (read-only), isolated temp dir, and web search.{{else}}No tools attached this turn; never fabricate file reads or external lookups.{{/if}}
+  The host grants no project, terminal, Git or subagent access.
+  Host tools are limited to authorized attachments, isolated temporary files and web search when available. The model service may supply its own tools. Never fabricate tool results.
   ```
 - **`modes/work-standard.md` 关键段落参考**：
   ```markdown
@@ -289,6 +301,8 @@ interface PromptEvaluationContext {
 ## 4. 精简环境注入与能力分类发现机制
 
 ### 4.1 环境事实与缓存策略
+
+单轮 Chat 在[准备请求时](../../../apps/graph-agent/src/server/chat/context.ts)读取一次宿主时间和时区，从同一份 `environment` 渲染环境区块。除时间、平台、架构、宿主形态、模式与安全策略外，还包含供应商、接入点、模型和协议。窗口与输出上限优先采用生效参数，其次取模型声明，未知项在快照中为 `null`，在正文中省略。当前按用户输入语言回复。
 
 环境信息采用会话基线加动态快照的方式：稳定字段进入会话基线，高频变动字段放在 `dynamic` 区块或 `<system-reminder>` 中，按值比对后只输出变化项。各模式默认注入的环境事实如下：
 
@@ -335,7 +349,7 @@ flowchart LR
 3. **发现、挂载与去重**（发现入口与技能加载工具暂定名为 `capability_discover`、`skill_load`，见 [9.2 待决事项](#92-待决事项)）：
    - `capability_discover({ kind: "tool" | "skill" | "mcp" | "all", category?, query?, activate? })` 返回匹配的候选；`activate: true` 时（单次默认最多 8 项）把目标工具的 Schema 按顺序追加到已下发的工具清单之后，会话内不因远端 MCP 修改 Schema 而改写已下发的定义。
    - `skill_load({ skillId })` 加载 `SKILL.md` 正文与包内附件索引；会话内按版本记录已加载的 Skill，重复加载未变更的 Skill 时只返回简短的"未变更"提示（压缩后清空记录）。
-   - 索引与发现结果按 `EffectiveExecutionPolicy` 过滤；发现结果中的工具和技能仍须经 `04`/`05` 的授权与 Policy Gate 才能调用。服务端工具调用接入后，同名优先规则同样作用于索引。
+   - 本地索引与发现结果按 `EffectiveExecutionPolicy` 过滤；发现结果中的工具和技能仍须经 `04`/`05` 的授权与 Policy Gate 才能调用。同名优先规则同样作用于索引。
 
 索引块参考格式（`templates/environment/capability-index.md`）：
 
@@ -628,6 +642,8 @@ Never invent paths or test outcomes, and do not attribute assistant-quoted text 
 
 条件注入：`capabilities.hasWebSearch === true || capabilities.hasServerManagedSearch === true`。
 
+当前 Chat 只列出匹配本轮协议、由接入点自动提供或成功声明的上游原名。识别到搜索时要求优先利用上游结果、按当前日期判断时效、引用真实来源并避免重复检索。网页读取可用时才提示用相应原名核对全文。关闭工具配置或未命中协议时省略具体指导，仍允许模型服务通过自身提示词提供工具。
+
 编写要点（`commands/web-search-guidance.md`）：
 
 - **两阶段检索**：先用 `web_search` 定位候选页面，再对选中的 URL 调用 `web_extract` 读取正文，不把搜索摘要当作全文；只有需要多页资料时才在明确的域名、路径和深度范围内使用 `web_crawl`。
@@ -659,8 +675,8 @@ Recap 运行在独立的整理上下文中（见 [05 §3.1](./05_interception-me
 | [04 工具调用](./04_tool-execution.md#41-注入) | Tier 1/Tier 2 工具分级与按需发现基于 04 的工具目录及其 revision；工具使用指导与 04 §4.1 的默认指导一致；发现入口与技能加载工具（暂定 `capability_discover`、`skill_load`）在 04 工具目录中登记 |
 | [05 拦截器、记忆、整理与技能](./05_interception-memory-and-skills.md) | `recap` / `dream` 模板、压缩前的记忆 flush、项目 Skill 的发现与加载；技能的依赖检查、信任与脚本授权规则沿用 05 §3.4 |
 | [07 模式与环境](./07_modes-and-environment.md) | 落实 `Chat` / `Work` / `Plan` / `Spec` / `Goal` / `Swarm` 的模式提示、环境事实、多目录指令文件（含兼容与递归开关）的配额，以及 `security-research` 策略下的技能过滤 |
-| [模型结构](../../common/core/provider/model-structure.md#服务端工具调用) | 服务端工具调用（待实施）接入后，同名优先规则同样作用于工具指导与能力索引 |
-| [正式 Chat 模式升级](../test-chat-selection/design.md) | 当前单轮切片由 `apps/graph-agent/src/server/chat/context.ts` 在代码内拼接提示词；Chat 部分的迁移随[服务端工具调用实施方案](../server-tool-calling/implementation-plan.md)的 Chat 接入进行，先建立资源包中 Chat 使用的子集 |
+| [模型结构](../../common/core/provider/model-structure.md#服务端工具调用) | [Chat 单轮接入](../server-tool-calling/implementation-plan.md#chat-单轮接入)提供本轮生效的工具清单，同名优先规则同样作用于工具指导与能力索引 |
+| [正式 Chat 模式升级](../test-chat-selection/design.md) | 当前单轮切片已使用内置资源包，环境快照与上下文组合见[提示词系统实施方案](../prompt-system/implementation-plan.md)，混合工具与暂停续写见 [Agent Loop 实施方案](../agent-loop/implementation-plan.md) |
 | [参考源码映射](../reference-code-map.md#提示词系统参考核对) | 记录对 `deepseek-harness`、`hermes-agent`、`openclaw`、`zcode` 四个参考仓库提示词实现的核对与取舍 |
 
 ### 9.2 待决事项

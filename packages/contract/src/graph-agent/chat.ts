@@ -11,6 +11,7 @@ import {
   type ModelSelection,
 } from "../common/index.js";
 import { apiOperation } from "../common/api.js";
+import type { ModelRequestPreviewServerTools } from "./models.js";
 import type { ServiceResult } from "../common/dto/errors.js";
 import type { CommandContext } from "../common/service.js";
 import {
@@ -132,6 +133,8 @@ export interface PrepareChatResult {
   };
   systemPrompt: string;
   environment: ChatEnvironmentSnapshot;
+  /** 本轮已知的自动工具和已编码的声明，不限制上游另行提供的能力。 */
+  serverTools?: ModelRequestPreviewServerTools;
   headers: Record<string, string>;
   body: Record<string, JsonValue>;
   warnings: { code: string; message: string }[];

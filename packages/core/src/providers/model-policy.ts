@@ -112,10 +112,20 @@ export interface ModelChatUsage {
   reasoningTokens?: number;
 }
 
+export interface EncodedServerTools {
+  names: string[];
+  /** A provider can wrap the final system slot after tool-aware prompt composition. */
+  fields:
+    | Record<string, JsonValue>
+    | ((draft: ProtocolRequestDraft) => Record<string, JsonValue>);
+}
+
 export interface ChatPlanExtension {
   readonly thinkingActive: boolean;
   readonly suppressEffortField?: boolean;
   readonly suppressSummaryRequest?: boolean;
+  /** Present only for host-managed requests. Automatic tools require no native fields. */
+  readonly serverTools?: readonly string[];
 }
 
 export interface RequestPlanConstraints {
@@ -281,6 +291,11 @@ export interface ProviderOfferingModelPolicy {
   >;
 
   /** 3. Request plan and encoded protocol draft */
+  /** Encode supported declarations only. Automatic tools never enter this hook. */
+  encodeServerTools?: (
+    names: ReadonlySet<string>,
+    context: ProtocolRequestContext,
+  ) => EncodedServerTools | undefined;
   transformRequestPlan?: PolicyTransform<RequestPlan, RequestPlanContext>;
   transformProtocolRequest?: PolicyTransform<
     ProtocolRequestDraft,

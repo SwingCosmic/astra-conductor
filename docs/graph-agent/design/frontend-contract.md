@@ -267,7 +267,7 @@ interface ModelParameters {
 | `POST /api/v1/graph-agent/models/selection/save`   | `SaveModelSelectionRequest` → `GraphModelSnapshot` |
 | `POST /api/v1/graph-agent/models/request-preview`  | `PreviewModelRequest` → `ModelRequestPreview`      |
 
-**服务端工具调用（待实施）。** 按[配置与继承](../../common/core/provider/model-structure.md#配置与继承)扩展现有 DTO，沿用草稿和请求预览路由。
+**服务端工具调用。** 按[配置与继承](../../common/core/provider/model-structure.md#配置与继承)扩展现有 DTO，沿用草稿和请求预览路由。
 
 - `SaveModelDraftRequest.serverToolCalling` 省略时保持原值，传完整对象时替换目标层，传 `null` 时删除该层覆盖。对象中的 `enabled: false` 表示显式关闭。工具行包含 `name`、`standardName?: string` 和 `protocols`，替换对象时省略标准名即清空该映射。允许只修改这一项，校验错误定位到 `serverToolCalling.tools[i]` 的具体字段。
 - `ModelEntryView` 通过现有两层 `ModelOverrides` 返回各自保存的对象，另以 `serverToolCalling` 返回解析值、来源和可选预置。客户端不能通过保存命令修改预置或声明适配器。
@@ -375,7 +375,8 @@ interface ModelRequestPreview {
 ### 正式 Chat 单轮准备与原生透明代理
 
 - **候选读取**：`GET /api/v1/graph-agent/models/chat-candidates` 直接从各可见账号已保存的聚合目录与有效手工登记读取可执行文本端点，不自动发起远端目录刷新。
-- **准备与上下文初始化**：`POST /api/v1/graph-agent/chat/prepare` 接收当前上下文、`selection`、绑定/配置修订及可选临时思考覆写 `thinking`（以及可选 `previewOnly`），服务端按 `Admit → Compose → Prepare` 组合权威 Chat 模式提示词与宿主环境快照、编译原生请求体模板，非预览模式下签发短生命周期、单次消费的 `prepareId`。
+- **准备与上下文初始化**　`POST /api/v1/graph-agent/chat/prepare` 接收当前上下文、`selection`、绑定与配置修订、可选的临时思考覆写 `thinking` 和 `previewOnly`。服务端按本次计划参数和生效工具[组合提示词](./08_prompt-system.md#22-kv-缓存优先装配与编译管线)，`systemPrompt` 中的环境区块与 `environment` 取自同一份宿主快照。资源不可用时返回 `service-unavailable`。非预览模式下成功准备后签发短生命周期、单次消费的 `prepareId`。
+- `PrepareChatResult.serverTools` 复用模型预览结构。`matched` 包含本轮已知的自动工具和成功编码的声明，`excluded` 给出未采用的配置与原因。清单之外的上游活动仍可展示。`previewOnly` 与实际发送共用同一编译路径，客户端提交的 `tools` 和选择约束必须与准备结果一致。
 - **单状态头原生透明代理**：聊天代理路径位于 `/api/v1/graph-agent/proxy/openai/v1/chat/completions`、`/proxy/openai/v1/responses`、`/proxy/anthropic/v1/messages` 与 `/proxy/gemini/v1beta/models/<model>:<action>`，仅携带唯一本地控制头 `X-GraphAgent-Prepare-Id` 与纯原生协议请求体，出站前剥离该控制头并透传原生 JSON 或 SSE（本轮不做旁路 `usage` 解析或费用结算）。Gemini 在路径中命名模型并以动作选择流式，`NativeChatRequest` 用 `model` 与 `stream` 给出这两项，请求体不含 `model` 与 `stream`。目录不设代理入口，三族原生目录只由管理发现读取。[原生协议透明代理](./native-proxy.md)
 - **单轮 JSON 兼容入口**：`POST /api/v1/graph-agent/chat` 接收当前上下文、`selection`、绑定和配置修订、可选 `thinking` 及 `prompt`，走同一套 Chat 上下文与准备管线并返回 `{ text }`，问题和回答均不写入业务库。[聊天契约](../../../packages/contract/src/graph-agent/chat.ts)
 

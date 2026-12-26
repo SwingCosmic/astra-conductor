@@ -135,6 +135,8 @@ for (const [protocol, path] of nativeChatEntries(nativeChatPaths)) {
 
 `PreparedChatContext` 以 `prepareId` 为键，保存 `instanceId`、`contextId`、过期时间、定时器、调用绑定和 Core 的 `PreparedNativePlan`。仅返回公开模板与关联信息。失效、过期或已消费的 ID 返回 409，消费后协议不符同样返回 409。原生入口格式错误返回 400 且不消耗 ID。型号或强度偏离已消费的上下文时返回 400，重发须重新准备。
 
+[单轮 Chat](./04_tool-execution.md#chat-中的服务端工具)将本轮已知服务端工具和原生声明约束绑定到准备计划。[提示词组合器](./08_prompt-system.md#22-kv-缓存优先装配与编译管线)接收生效的原名与参数，预览和发送共用原生系统槽位。客户端不得增加、删除或修改工具声明、选择约束和供应商工具开关，偏离计划时返回 400。重新配置该模型的工具后旧准备失效，须重新准备。代理不限制上游模型提示词提供的工具，原生流持续转发至结束或取消，允许上游多次调用工具并返回多条消息。
+
 `NativeDispatch` 保存协议族、绑定标识、端点、上游型号、流式意图、相对目标、查询、非秘密头和最终字节。准备时核验设置修订，读流期间只跟踪本次授权和绑定，其他模型的设置变动或无关目录刷新不影响在途流。
 
 例如本地别名 `demo` 映射为 `team/flash`，准备档位为 `high`。客户端提交 `demo:streamGenerateContent?alt=sse` 和含 `thinkingLevel: "HIGH"` 的原生 Body。Core 核对后请求绑定根下的 `models/team%2Fflash:streamGenerateContent?alt=sse`，沿用原始 Body。省略档位时仅补入 `HIGH`，改为 `LOW` 则在授权发送前失败。

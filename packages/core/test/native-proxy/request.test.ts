@@ -69,6 +69,46 @@ const baseParams: ModelParameters = {
 };
 
 describe("prepareModelChat and native request preparation", () => {
+  it("pins automatic names without declaring them, leaving independent native proxy requests transparent", async () => {
+    const automatic = { name: "web_search", activation: "automatic" } as const;
+    const managed = prepareModelChat(
+      baseAccount,
+      baseRoute,
+      "demo",
+      baseParams,
+      undefined,
+      {
+        serverTools: [
+          automatic,
+          automatic,
+          { name: "unknown", activation: "declaration" },
+        ],
+      },
+    );
+    expect(managed.plan.plan.chat?.serverTools).toEqual(["web_search"]);
+    expect(managed.preview.body).not.toHaveProperty("tools");
+    const independent = prepareModelChat(baseAccount, baseRoute, "demo", baseParams);
+    const body = JSON.stringify({
+      ...independent.preview.body,
+      tools: [{ type: "function", function: { name: "lookup" } }],
+    });
+    const parsed = await readNativeChat(
+      protocolRegistry.resolveNativeChat("openai-chat"),
+      new Request("http://local/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+      {},
+    );
+    expect(
+      new TextDecoder().decode(
+        prepareNativeChat(parsed, independent.plan, baseRoute).bytes,
+      ),
+    ).toBe(body);
+    expect(() => prepareNativeChat(parsed, managed.plan, baseRoute)).toThrow("tools");
+  });
+
   it("compiles once into an isolated preview and internal plan without placeholder auth headers", () => {
     const compiled = prepareModelChat(
       baseAccount,

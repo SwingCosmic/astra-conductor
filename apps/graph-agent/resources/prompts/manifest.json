@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "revision": "chat-1",
+  "files": [
+    {
+      "path": "recipes/chat.json",
+      "sha256": "12a268c8e127b300419db785af31c957b9eee566bc1b7f9b784b7c318ae48349"
+    },
+    {
+      "path": "registry.json",
+      "sha256": "773c391a041b98b42c5d35defdf27fe78d069d76bb5a9898de003b552615f580"
+    },
+    {
+      "path": "templates/commands/web-search-guidance.md",
+      "sha256": "b4e211e182aab863220c7b49e7a4bf1334606f670c828d1390379ad3939a47f8"
+    },
+    {
+      "path": "templates/core/host-safety-baseline.md",
+      "sha256": "5ed11d47faa4444f8d6813db1f9814d714a16896748678f6df439436e77ff56b"
+    },
+    {
+      "path": "templates/environment/env-core.md",
+      "sha256": "f5428d6e82b74cea231f27c68ed4fd6f2635d72462736a58e17417b6a3ea3fb5"
+    },
+    {
+      "path": "templates/environment/server-tools.md",
+      "sha256": "5c0fcb4c2945089d206a74745f6be83a663820e9cf07f2e254ebd654c1c8485b"
+    },
+    {
+      "path": "templates/modes/chat.md",
+      "sha256": "2cd16922903def2e4aef572bb1c4d738f009dda728b08037219d0c305d873262"
+    }
+  ]
+}

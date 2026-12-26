@@ -10,10 +10,16 @@
 
 ```ts
 /** 协议编码前的请求意图计划：生成路径与原生只读校验共用同一份 constraints */
+export interface EncodedServerTools {
+  names: string[];
+  fields: Record<string, JsonValue>;
+}
+
 export interface ChatPlanExtension {
   readonly thinkingActive: boolean;
   readonly suppressEffortField?: boolean;
   readonly suppressSummaryRequest?: boolean;
+  readonly serverTools?: readonly string[];
 }
 
 export interface RequestPlan {
@@ -76,6 +82,10 @@ export interface ProviderOfferingModelPolicy {
   transformCatalogCandidates?: AsyncPolicyTransform<DiscoveredModel[], CatalogCandidatesContext>;
 
   /** 3. 请求计划（参数/思考强度/上游模型名映射/约束）与协议请求草稿 */
+  encodeServerTools?: (
+    names: ReadonlySet<string>,
+    context: ProtocolRequestContext,
+  ) => EncodedServerTools | undefined;
   transformRequestPlan?: PolicyTransform<RequestPlan, RequestPlanContext>;
   transformProtocolRequest?: PolicyTransform<ProtocolRequestDraft, ProtocolRequestContext>;
 
@@ -161,7 +171,7 @@ flowchart TD
 | --- | --- | --- |
 | 1. 基础计划 | 本地型号、事实、参数 → 初始 `RequestPlan` | `buildBaseRequestPlan` 在明确关闭思考或型号为 `reasoningMode: "none"` 时置 `chat.thinkingActive = false`，清空强度，后续默认值不能重新开启。 |
 | 2. 计划变换 | 初始计划 → 最终计划 | `applyUserRuleDefaults` → 适用型号策略 → 接入点或模板的 `transformRequestPlan` → `applyUserAliasesAndTemplate`。固定上游型号、有效参数、已消费参数、输出字段、抑制标志和约束。 |
-| 3. 协议编码与草稿变换 | 最终计划、消息、可选系统提示词 → `ProtocolRequestDraft` | `encodeProtocolDraft` 按端点编码，执行同序的 `transformProtocolRequest` 链，最后执行 `applyUserExtensions` 并校验草稿。 |
+| 3. 协议编码与草稿变换 | 最终计划、消息、可选系统提示词 → `ProtocolRequestDraft` | 按计划解析生效工具，取得系统提示词。`encodeProtocolDraft` 按端点编码，执行同序的 `transformProtocolRequest` 链与 `applyUserExtensions`，绑定工具字段后校验草稿。 |
 | 4. 出口分流 | 草稿或原生输入 → 预览或调用结果 | 配置预览代入示例消息并脱敏。宿主生成以实际消息编码后授权发送。原生准备返回模板并保留计划，消费时按第 6 节还原与校验，跳过第 1–3 步。 |
 
 ## 5. 声明式请求规则
@@ -188,7 +198,11 @@ Body 按族 → 端点 → 型号合并，普通对象递归合并，数组整�
 2. 计划启用思考、未抑制、未被模板消费且存在有效档位时，缺失则补齐，匹配则保留，不同则拒绝。缺失父对象可创建，已有父值类型错误则拒绝，禁止覆盖原生兄弟字段。
 3. 关闭、未设档位、抑制或模板消费时不补强度。模板已消费时拒绝重复强度。策略在 `requiredFields` 声明的关闭值必须存在且值相同，见 [DeepSeek 策略](./core-design.md#46-deepseek-内置-api-key-绑定)。其余未授权的强度拒绝。策略同时要求和禁止同一路径时在准备阶段报错。
 4. `validateNativeBody` 检查禁用路径、必需值深比较、非空字符串和数组必含项，再调用端点的 `validate` 核对 Body 型号与标准思考字段。端点校验细节见[协议字段规则](./protocol-design.md#7-原生字段编码与校验)。生成的草稿与还原后的请求共用该校验器，校验器本身不写字段。
-5. `restore` 未修改时返回原对象，沿用原字节和空白。需要还原时仅复制沿途对象，整包编码一次并复核大小。未知扩展、签名、工具、消息与采样值按原结构保留。仅改变路径、查询或请求头时不重编码 Body。
+5. `restore` 未修改时返回原对象，沿用原字节和空白。需要还原时仅复制沿途对象，整包编码一次并复核大小。未知扩展、签名、已校验的工具、消息与采样值按原结构保留。仅改变路径、查询或请求头时不重编码 Body。
+
+[工具声明约束](../../../../packages/core/src/providers/model-server-tools.ts)仅在宿主传入 `ModelChatOptions.serverTools` 时生效。自动项只登记原名，需声明项由接入点的 `encodeServerTools` 根据最终计划选出。`systemPrompt` 可传正文或组合回调，回调只接收生效原名与计划参数。协议编码和工具约束共用本次选择结果。需要包裹系统槽位的工具声明可延迟到草稿变换完成后生成字段。
+
+生成的字段进入 `requiredFields`，未声明的工具开关和选择字段进入 `forbiddenFields`。空列表禁止客户端额外添加声明，不约束模型服务自行提供的工具。独立调用未传此选项时保留原生透传行为。
 
 ## 7. 调用级与尝试级执行契约
 

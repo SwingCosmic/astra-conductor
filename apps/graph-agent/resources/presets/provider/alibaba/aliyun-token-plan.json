@@ -5,20 +5,25 @@
     "https://platform.qianwenai.com/docs/token-plan/personal/token-plan-personal-overview",
     "https://platform.qianwenai.com/docs/token-plan/team/token-plan-team-overview",
     "https://platform.qianwenai.com/docs/token-plan/token-plan-faq",
-    "https://platform.qianwenai.com/docs/developer-guides/getting-started/regions"
+    "https://platform.qianwenai.com/docs/developer-guides/getting-started/regions",
+    "https://platform.qianwenai.com/docs/developer-guides/tool-calling/web-search",
+    "https://platform.qianwenai.com/docs/developer-guides/tool-calling/web-scraping",
+    "https://platform.qianwenai.com/docs/developer-guides/tool-calling/image-search",
+    "https://platform.qianwenai.com/docs/developer-guides/tool-calling/code-interpreter"
   ],
   "tools": [
     {
       "name": "web_search",
       "label": "联网搜索",
       "protocols": ["openai-responses"],
-      "activation": "automatic",
+      "activation": "declaration",
       "rules": [
         {
-          "excludeModelIds": ["decision-model"],
+          "modelIds": ["auto", "glm-5.2", "glm-5.3", "glm-5.4"],
+          "modelPatterns": ["qwen3.6-*", "qwen3.7-*", "qwen3.8-*", "qwen4-*", "deepseek-v4*"],
           "regions": ["cn-beijing"],
           "protocols": ["openai-responses"],
-          "notes": "Token Plan 仅支持华北 2（北京），通过 Responses API 自动触发并按 Credits 抵扣"
+          "notes": "限华北 2（北京），在 Responses 的 tools 中声明后由模型按需调用，按 Credits 抵扣"
         }
       ]
     },
@@ -26,13 +31,15 @@
       "name": "web_search_image",
       "label": "文搜图",
       "protocols": ["openai-responses"],
-      "activation": "automatic",
+      "activation": "declaration",
       "rules": [
         {
-          "excludeModelIds": ["decision-model"],
+          "modelIds": ["auto"],
+          "excludeModelIds": ["qwen3.7-max", "qwen3.6-27b"],
+          "modelPatterns": ["qwen3.6-*", "qwen3.7-*", "qwen3.8-*", "qwen4-*"],
           "regions": ["cn-beijing"],
           "protocols": ["openai-responses"],
-          "notes": "Token Plan 仅支持华北 2（北京），通过 Responses API 自动触发并按 Credits 抵扣"
+          "notes": "限华北 2（北京），在 Responses 的 tools 中声明后由模型按需调用，按 Credits 抵扣"
         }
       ]
     },
@@ -40,13 +47,15 @@
       "name": "image_search",
       "label": "图搜图",
       "protocols": ["openai-responses"],
-      "activation": "automatic",
+      "activation": "declaration",
       "rules": [
         {
-          "excludeModelIds": ["decision-model"],
+          "modelIds": ["auto"],
+          "excludeModelIds": ["qwen3.7-max", "qwen3.6-27b"],
+          "modelPatterns": ["qwen3.6-*", "qwen3.7-*", "qwen3.8-*", "qwen4-*"],
           "regions": ["cn-beijing"],
           "protocols": ["openai-responses"],
-          "notes": "Token Plan 仅支持华北 2（北京），通过 Responses API 自动触发并按 Credits 抵扣"
+          "notes": "限华北 2（北京），在 Responses 的 tools 中声明后由模型按需调用，按 Credits 抵扣"
         }
       ]
     },
@@ -55,13 +64,14 @@
       "standardName": "web_extract",
       "label": "网页抓取",
       "protocols": ["openai-responses"],
-      "activation": "automatic",
+      "activation": "declaration",
       "rules": [
         {
-          "excludeModelIds": ["decision-model"],
+          "modelIds": ["auto", "glm-5.2"],
+          "modelPatterns": ["qwen3.6-*", "qwen3.7-*", "qwen3.8-*", "qwen4-*", "deepseek-v4*"],
           "regions": ["cn-beijing"],
           "protocols": ["openai-responses"],
-          "notes": "Token Plan 仅支持华北 2（北京），通过 Responses API 自动触发并按 Credits 抵扣"
+          "notes": "限华北 2（北京），在 Responses 的 tools 中声明后由模型按需调用，按 Credits 抵扣"
         }
       ]
     },
@@ -69,13 +79,14 @@
       "name": "code_interpreter",
       "label": "代码解释器",
       "protocols": ["openai-responses"],
-      "activation": "automatic",
+      "activation": "declaration",
       "rules": [
         {
-          "excludeModelIds": ["decision-model"],
+          "modelIds": ["auto", "deepseek-v4-flash-0731", "deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1214"],
+          "modelPatterns": ["qwen3.6-*", "qwen3.7-*", "qwen3.8-*", "qwen4-*"],
           "regions": ["cn-beijing"],
           "protocols": ["openai-responses"],
-          "notes": "Token Plan 仅支持华北 2（北京），通过 Responses API 自动触发并按 Credits 抵扣"
+          "notes": "限华北 2（北京），在 Responses 的 tools 中声明后由模型按需调用，按 Credits 抵扣"
         }
       ]
     }

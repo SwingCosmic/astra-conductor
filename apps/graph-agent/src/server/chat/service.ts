@@ -19,6 +19,9 @@ import {
   type RefreshCoordinator,
 } from "@astra-conductor/core/internal";
 import { composeChatContext } from "./context.js";
+import { projectServerTools } from "../models/server-tool-filter.js";
+import { resolveChatTools } from "./server-tools.js";
+import { PromptLoader } from "../prompts/loader.js";
 import type { GraphModelService } from "../models/service.js";
 
 const PREPARE_TTL_MS = 5 * 60_000;
@@ -44,6 +47,7 @@ export class GraphChatService {
     private readonly credentials: Pick<RefreshCoordinator, "withModelCredential">,
     private readonly http: HttpPort,
     private readonly mutations: CredentialMutationGate,
+    private readonly prompts = new PromptLoader(),
   ) {}
 
   private dropPrepared(prepareId: string) {
@@ -77,16 +81,8 @@ export class GraphChatService {
 
   async prepareChat(input: PrepareChatRequest): Promise<PrepareChatResult> {
     const call = this.models.readChatCall(input);
-    const composed = composeChatContext({
-      providerId: call.account.provider,
-      offeringId: call.account.offeringId,
-      modelId: call.modelId,
-      protocol: call.protocol,
-      contextWindow:
-        call.parameters.contextWindow ?? call.entry.fields.contextWindow.value,
-      maxOutputTokens:
-        call.parameters.maxOutputTokens ?? call.entry.fields.maxOutputTokens.value,
-    });
+    const bundle = this.prompts.load();
+    const configured = projectServerTools(call.entry.serverToolCalling, call.protocol);
 
     let route = call.localRoute;
     if (!route) {
@@ -97,6 +93,8 @@ export class GraphChatService {
       );
     }
 
+    let composed!: ReturnType<typeof composeChatContext>;
+    let serverTools!: typeof configured;
     const compiled = prepareModelChat(
       call.account,
       route,
@@ -107,7 +105,28 @@ export class GraphChatService {
         facts: call.facts,
         policy: call.policy,
         catalogModels: call.catalogModels,
-        systemPrompt: composed.systemPrompt,
+        serverTools: configured.matched,
+        systemPrompt({ serverTools: encoded, parameters }) {
+          // Chat mounts no local dispatchers. The upstream may provide additional tools.
+          const tools = resolveChatTools(configured, encoded, []);
+          serverTools = tools.serverTools;
+          composed = composeChatContext(
+            {
+              providerId: call.account.provider,
+              offeringId: call.account.offeringId,
+              modelId: call.modelId,
+              protocol: call.protocol,
+              contextWindow:
+                parameters.contextWindow ?? call.entry.fields.contextWindow.value,
+              maxOutputTokens:
+                parameters.maxOutputTokens ?? call.entry.fields.maxOutputTokens.value,
+              serverTools: serverTools.matched,
+              localTools: tools.localTools.kept,
+            },
+            bundle,
+          );
+          return composed.systemPrompt;
+        },
       },
     );
     if (route.requestRule) {
@@ -154,6 +173,7 @@ export class GraphChatService {
       },
       systemPrompt: composed.systemPrompt,
       environment: composed.environment,
+      serverTools,
       headers: preview.headers,
       body: preview.body,
       warnings: preview.warnings,

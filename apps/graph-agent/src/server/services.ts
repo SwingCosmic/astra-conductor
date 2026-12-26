@@ -43,6 +43,7 @@ import {
 import { GraphModelService } from "./models/service.js";
 import type { ProviderPresetsRegistry } from "./models/provider-presets.js";
 import { GraphChatService } from "./chat/service.js";
+import type { PromptLoader } from "./prompts/loader.js";
 import { NewApiService } from "./new-api/service.js";
 import { reserveNewApiCreation } from "./new-api/creations.js";
 export interface GraphServicesOptions {
@@ -58,6 +59,7 @@ export interface GraphServicesOptions {
   brokerBinding?: BrokerBinding;
   rememberedBindingError?: string | null;
   providerPresets?: () => ProviderPresetsRegistry;
+  promptLoader?: PromptLoader;
 }
 
 export async function createGraphServices(options: GraphServicesOptions) {
@@ -257,7 +259,13 @@ async function assembleGraphServices(
       for (const listener of listeners) listener(event);
     },
   });
-  const chat = new GraphChatService(models, refresh, options.http, mutations);
+  const chat = new GraphChatService(
+    models,
+    refresh,
+    options.http,
+    mutations,
+    options.promptLoader,
+  );
   const newApi = new NewApiService({
     providers,
     sites: customProviders,

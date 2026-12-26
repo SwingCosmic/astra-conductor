@@ -164,10 +164,7 @@ onBeforeUnmount(() => {
           <h1>对话</h1>
           <span class="chat-mode-badge">Chat 模式</span>
         </div>
-        <p>
-          单轮独立问答（自动附带 Chat
-          模式提示词与宿主环境快照，暂不保留多轮历史与工具调用）。
-        </p>
+        <p>每次提问独立发送，模型服务可在本轮回答中使用内置工具。</p>
       </div>
       <div class="header-actions">
         <button

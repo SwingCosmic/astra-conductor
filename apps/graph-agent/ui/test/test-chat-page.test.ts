@@ -262,6 +262,106 @@ beforeEach(() => {
 });
 
 describe("TestChatPage (formal Chat mode)", () => {
+  it("displays interleaved upstream calls and messages without a second host request", async () => {
+    const { service, nativeChat } = createMockService(makeCandidates());
+    nativeChat.mockResolvedValueOnce(
+      Response.json({
+        status: "completed",
+        output: [
+          { type: "web_search_call", id: "s", status: "completed" },
+          {
+            type: "message",
+            id: "first",
+            content: [{ type: "output_text", text: "查到两个来源" }],
+          },
+          { type: "code_interpreter_call", id: "c", status: "completed", output: "42" },
+          {
+            type: "message",
+            id: "second",
+            content: [{ type: "output_text", text: "计算结果是42" }],
+          },
+        ],
+      }),
+    );
+    const wrapper = mount(TestChatPage, {
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+    await flushPromises();
+    await wrapper.find("textarea").setValue("先查询再计算");
+    await wrapper.find("form.ai-composer-wrap").trigger("submit");
+    await flushPromises();
+    expect(nativeChat).toHaveBeenCalledTimes(1);
+    expect(wrapper.findAll('[data-kind="server-tool"]')).toHaveLength(2);
+    expect(wrapper.text()).toMatch(/联网搜索.*查到两个来源.*代码解释器.*计算结果是42/s);
+    wrapper.unmount();
+  });
+
+  it("shows allowed and excluded tools, one expandable result and upstream usage with no follow-up", async () => {
+    const { service, prepareChat, nativeChat } = createMockService(makeCandidates());
+    const serverTools: NonNullable<PrepareChatResult["serverTools"]> = {
+      enabled: true,
+      protocol: "openai-responses",
+      matched: [
+        {
+          name: "web_search",
+          label: "联网搜索",
+          source: "preset",
+          activation: "declaration",
+        },
+      ],
+      excluded: [
+        {
+          name: "code_interpreter",
+          source: "preset",
+          code: "protocol-mismatch",
+          reason: "仅适用于其他协议",
+        },
+      ],
+    };
+    prepareChat.mockImplementation(async () => ({
+      ok: true,
+      value: makePreviewResult({ serverTools }),
+    }));
+    nativeChat.mockResolvedValueOnce(
+      Response.json({
+        status: "completed",
+        output: [
+          {
+            type: "web_search_call",
+            id: "s1",
+            status: "completed",
+            action: { sources: [{ url: "https://example.org/", title: "Source" }] },
+          },
+        ],
+        usage: { server_tool_use: { tool_search: 1 } },
+      }),
+    );
+    const wrapper = mount(TestChatPage, {
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+    await flushPromises();
+    await wrapper
+      .findAll("button")
+      .find(b => b.text().includes("环境与请求预览"))!
+      .trigger("click");
+    await flushPromises();
+    const drawer = wrapper.get(".preview-drawer");
+    expect(drawer.text()).toContain("随请求声明");
+    expect(drawer.text()).toContain("仅适用于其他协议");
+    await wrapper.find("textarea").setValue("查询");
+    await wrapper.find("form.ai-composer-wrap").trigger("submit");
+    await flushPromises();
+    expect(nativeChat).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain("搜索 1 次");
+    expect(wrapper.findAll('[data-kind="server-tool"]')).toHaveLength(1);
+    await wrapper.get(".ai-activity__summary").trigger("click");
+    expect(wrapper.get(".ai-activity__result a").attributes("href")).toBe(
+      "https://example.org/",
+    );
+    expect(drawer.text()).toContain("自身提示词");
+    wrapper.unmount();
+  });
+
   it("renders formal Chat header without security policy selector, allows provider/model/protocol switching, and hides thinking for none & native-state", async () => {
     const { service, refreshCatalog } = createMockService(makeCandidates());
     const wrapper = mount(TestChatPage, {

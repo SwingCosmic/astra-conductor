@@ -28,6 +28,11 @@ import {
 } from "./model-request-rule.js";
 import { decimalAmount } from "./model-response.js";
 import {
+  bindServerTools,
+  resolveServerTools,
+  type ServerToolIntent,
+} from "./model-server-tools.js";
+import {
   applyModelRouteQuery,
   modelAuthorization,
   type ConnectionProviderSource,
@@ -42,7 +47,14 @@ export interface ModelChatOptions {
   readonly extraPolicies?: readonly ProviderOfferingModelPolicy[];
   readonly catalogModels?: RequestPlanContext["catalogModels"];
   readonly outputMode?: ModelFacts["reasoningOutputMode"];
-  readonly systemPrompt?: string;
+  readonly systemPrompt?:
+    | string
+    | ((context: {
+        serverTools: readonly string[];
+        parameters: Readonly<ModelParameters>;
+      }) => string);
+  /** Omit for a transparent native call. An explicit list pins the tool surface. */
+  readonly serverTools?: readonly ServerToolIntent[];
 }
 
 function normalizeChatOptions(
@@ -109,7 +121,7 @@ function compileChatRequest(
   const facts = options.facts ?? {};
 
   // Step 1 + Step 2: Build base plan and run transformRequestPlan chain
-  const plan = compileModelRequestPlan({
+  let plan = compileModelRequestPlan({
     providerId: account.provider,
     offeringId: account.offeringId,
     route,
@@ -122,7 +134,6 @@ function compileChatRequest(
   });
 
   // Step 3: Encode standard protocol draft and run transformProtocolRequest chain
-  const baseDraft = encodeProtocolDraft(plan, route, prompt, facts, options.systemPrompt);
   const draftContext: ProtocolRequestContext = {
     providerId: account.provider,
     offeringId: account.offeringId,
@@ -133,11 +144,27 @@ function compileChatRequest(
     requestRule: route.requestRule,
     prompt,
   };
-  const draft = applyPolicyChain(baseDraft, draftContext, [
+  // Resolve the effective set exactly once. Both the prompt and the bound fields use it.
+  const tools =
+    options.serverTools === undefined
+      ? undefined
+      : resolveServerTools(options.serverTools, policy, draftContext);
+  const systemPrompt =
+    typeof options.systemPrompt === "function"
+      ? options.systemPrompt({
+          serverTools: tools?.names ?? [],
+          parameters: plan.parameters,
+        })
+      : options.systemPrompt;
+  const baseDraft = encodeProtocolDraft(plan, route, prompt, facts, systemPrompt);
+  let draft = applyPolicyChain(baseDraft, draftContext, [
     ...(options.extraPolicies ?? []).map(p => p.transformProtocolRequest),
     policy?.transformProtocolRequest,
     applyUserExtensions,
   ]);
+  if (tools) {
+    ({ plan, draft } = bindServerTools(tools, plan, draft));
+  }
 
   // Verify the compiled draft satisfies all declared RequestPlan constraints
   validateNativeBody(draft.body, plan, route.protocol);

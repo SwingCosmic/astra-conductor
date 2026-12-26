@@ -15,6 +15,8 @@
 2. **工作模式（Work Mode）**：决定单轮交互或任务的组织形态，分为顶层的 `Chat` 与 `Work`，并在 `Work` 下按需**叠加挂载** `Plan`、`Spec`、`Goal`、`Swarm` 四种附加子模式（`Plan` 与 `Spec` 互斥不得叠加，其余子模式可自由组合）。
 3. **项目与环境（Project & Environment）**：为 `Work` 模式提供独立的目录/远程环境、Git 隔离、配置与数据命名空间，为 `Chat` 模式提供受限附件与临时目录。
 
+本文的工具集、审批和执行范围约束宿主派发的本地工具。由供应商在推理请求内部执行的[服务端工具](./04_tool-execution.md#chat-中的服务端工具)独立于模式工具集，可能由上游模型提示词直接提供。
+
 ```mermaid
 flowchart LR
     ENV["项目与环境<br/>Project / 默认项目 / Chat Temp"] --> EFF["运行时有效执行策略<br/>EffectiveExecutionPolicy"]
@@ -51,7 +53,7 @@ flowchart LR
 
 0. **聊天固定受限（`chat-restricted`，Chat 专属）**：
    - 随 `Chat` 工作模式自动强制绑定，独立于 `Work` 四档策略，且在 UI 输入栏与会话设置中**隐藏不展示**；
-   - 运行时仅开放受限文件读取（用户传入附件）、`agentTempDir` 读写与联网搜索工具，直接拒绝任何命令执行、脚本、Git、Subagent 派发及切换至 `confirm` / `auto-approve` / `full-access` / `security-research` 的请求。
+   - 本地工具仅开放受限文件读取（用户传入附件）、`agentTempDir` 读写与联网搜索工具，宿主拒绝本地命令执行、脚本、Git、Subagent 派发及切换至 `confirm` / `auto-approve` / `full-access` / `security-research` 的请求。
 
 1. **需要确认（`confirm`）**：
    - 自动放行项目根边界内的只读工具（`files_list`、`files_read`、`files_search`、`files_diff`、`git_status`、`git_diff`、`git_log`、`result_read`）以及命中有效白名单的只读/安全命令。
@@ -313,7 +315,7 @@ flowchart TD
 
 1. **无需 Project**：不绑定任何代码仓库或本地项目目录，在侧栏归入独立“对话（Chat）”分组。
 2. **独立固定且隐藏的安全策略**：强制绑定 `chat-restricted` 固定受限安全策略，在界面中隐藏安全策略选择器，不允许切换到 `Work` 模式的四档安全策略（`confirm` / `auto-approve` / `full-access` / `security-research`）。
-3. **工具目录严格裁剪**：
+3. **本地工具目录严格裁剪**。以下限制只作用于宿主派发，供应商执行的[服务端工具](./04_tool-execution.md#chat-中的服务端工具)独立于模式工具集。
    - **仅开放两类工具**：
      - 受限文件工具：`files_read`、`files_list`（仅限 temp 目录内）、`files_search`（仅限传入文件与 temp 目录）、`files_write` / `files_edit`（**仅限 temp 目录**）、`media_view`（仅限用户传入媒体或 temp 目录内生成物）；
      - 联网搜索工具：`web_search`、`web_extract`（读取搜索候选正文）。
@@ -323,9 +325,9 @@ flowchart TD
    - **Agent 临时目录（可读写）**：每个 Chat 会话由宿主在托管数据目录下分配唯一 `agentTempDir`（`<graphAgentDataRoot>/chat-temp/<conversationId>/`），规范化路径根锁定、禁止符号链接逃逸，Agent 可在其中读写草稿、整理笔记或生成导出产物供用户下载。
 5. **禁止 Subagent**：强制 `DelegationPolicy.mayDelegate = false`，不向模型暴露任何用工请求、派单或群聊任务工具，固定由单个 Agent 完成交互。
 6. **向 Work 模式升级**：用户在 Chat 中若需进入代码修改、终端执行或多 Agent 协作，可通过显式动作“转为 Work 任务”选择目标 Project（或默认项目），新建关联的 Work 会话并将必要附件/temp 产物显式复制为输入引用，不原地放宽原 Chat 上下文权限。
-7. **首个单轮正式切片与提示词/环境快照**：在多轮会话持久化、附件、`agentTempDir` 与工具循环落地前，正式 `Chat` 页面先交付单轮纯文本切片（详见[正式 Chat 模式升级与输入区选型](../test-chat-selection/design.md)）：
+7. **当前单轮 Chat** 沿用[正式 Chat 模式升级与输入区选型](../test-chat-selection/design.md)的上下文与单轮输入边界。
    - 保持无项目绑定、`chat-restricted` 固定生效且 UI 隐藏安全策略选择器；
-   - 由服务端权威生成 `Chat` 模式系统提示词（身份、受限安全边界及显式声明当前阶段未挂载任何工具/文件/终端/联网能力）与脱敏宿主环境快照（本地日期时间与时区、OS 与宿主形态、当前模式、所选模型与端点摘要），直接编码至所选协议原生系统指令槽位后经各自原生透明代理发送。
+   - 宿主通过[提示词资源包](./08_prompt-system.md#21-资源包目录结构)组合系统提示词和脱敏环境快照，按所选协议写入原生系统槽位。一次 Chat 请求可包含多次服务端工具调用与多条回复，宿主暂不派发本地工具或自动续写。
 
 ### 3.3 Work 工作模式与可叠加附加子模式
 

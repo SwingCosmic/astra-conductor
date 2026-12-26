@@ -29,7 +29,7 @@ describe("provider server-tool presets loader & candidate filtering", () => {
       registry: presets,
       providerId: "alibaba",
       offeringId: "aliyun-token-plan",
-      modelId: "qwen3.7-max",
+      modelId: "qwen4-max",
       protocol: "openai-responses",
       offeringAllowedProtocols: tokenPlanAllowed,
     });
@@ -46,9 +46,35 @@ describe("provider server-tool presets loader & candidate filtering", () => {
       standardName: "web_extract",
       label: "网页抓取",
       protocols: ["openai-responses"],
-      activation: "automatic",
+      activation: "declaration",
       verificationStatus: "verified",
     });
+    const names = (modelId: string) =>
+      resolveServerToolCandidates({
+        registry: presets,
+        providerId: "alibaba",
+        offeringId: "aliyun-token-plan",
+        modelId,
+        regionId: "cn-beijing",
+        protocol: "openai-responses",
+        offeringAllowedProtocols: tokenPlanAllowed,
+      }).verified.map(tool => tool.name);
+    expect(names("deepseek-v4-pro")).toEqual(["web_search", "web_extractor"]);
+    expect(names("deepseek-v4.1-flash-1214")).toEqual([
+      "web_search",
+      "web_extractor",
+      "code_interpreter",
+    ]);
+    expect(names("glm-5.2")).toEqual(["web_search", "web_extractor"]);
+    expect(names("glm-5.4")).toEqual(["web_search"]);
+    expect(names("auto")).toEqual(names("qwen4-max"));
+    expect(names("qwen3.7-max")).toEqual([
+      "web_search",
+      "web_extractor",
+      "code_interpreter",
+    ]);
+    expect(names("qwen3.7-plus")).toEqual(names("qwen4-max"));
+    expect(names("unrecognized")).toEqual([]);
 
     // Chat Completions and Anthropic Messages on the same offering get no presets.
     for (const protocol of ["openai-chat", "anthropic-messages"] as const) {

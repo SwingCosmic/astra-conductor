@@ -16,6 +16,7 @@ import {
   temporaryDirectory,
 } from "../helpers/graph-server.js";
 import { recordingHttp } from "../helpers/recording-http.js";
+import { buildNativeChatBody } from "../../ui/src/services/native-chat-body.js";
 
 const model = "native/model";
 const protocols = Object.keys(nativeChatPaths) as NativeChatProtocol[];
@@ -139,8 +140,9 @@ async function nativeEntry(http?: HttpPort) {
       })
     ).json()
   ).value as GraphModelSnapshot;
-  const prepare = (protocol: NativeChatProtocol) =>
+  const prepare = (protocol: NativeChatProtocol, previewOnly = false) =>
     prepareChat(graph.command, {
+      previewOnly,
       selection: {
         accountId: account.accountId,
         providerId: provider.providerId,
@@ -193,6 +195,44 @@ async function nativeEntry(http?: HttpPort) {
 }
 
 describe("native proxy entries", () => {
+  it("uses identical Chat instructions in previews and outbound native system slots on a fixed clock", async () => {
+    const { attempts, prepare, post } = await nativeEntry();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-21T16:35:31Z"));
+    try {
+      for (const protocol of protocols) {
+        const preview = await prepare(protocol, true);
+        const prepared = await prepare(protocol);
+        expect(preview.prepareId).toBeUndefined();
+        expect(preview.environment).toEqual(prepared.environment);
+        expect(preview.systemPrompt).toBe(prepared.systemPrompt);
+        expect(preview.body).toEqual(prepared.body);
+        expect(prepared.systemPrompt).toContain(prepared.environment.localTime);
+        expect(prepared.systemPrompt).not.toContain(fictionalSecret);
+        const body = buildNativeChatBody(protocol, prepared.body, "{{modelId}}");
+        const response = await post(protocol, {
+          body,
+          prepareId: prepared.prepareId,
+          stream: true,
+        });
+        expect(response.status).toBe(200);
+        await response.text();
+        const sent = JSON.parse(new TextDecoder().decode(attempts.at(-1)!.bytes!));
+        const slots = {
+          "openai-chat": sent.messages?.[0].content,
+          "openai-responses": sent.instructions,
+          "anthropic-messages": sent.system,
+          "gemini-generate-content": sent.systemInstruction?.parts[0].text,
+        };
+        expect(slots[protocol]).toBe(preview.systemPrompt);
+        expect(JSON.stringify(sent)).toContain("{{modelId}}");
+      }
+      expect(attempts).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("routes the four chat POSTs and answers removed directory GETs with 404 in the family shell", async () => {
     const { attempts, getDirectory, post } = await nativeEntry();
     for (const protocol of protocols) {

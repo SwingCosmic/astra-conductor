@@ -1,7 +1,41 @@
-/**
- * 服务端工具优先于同名本地工具的纯过滤函数。
- * 阶段二仅用于离线校验，不挂接到 Chat 出站路径。
- */
+import type {
+  ModelRequestPreviewServerTools,
+  ServerToolCallingView,
+} from "@astra-conductor/contract/graph-agent";
+import { AppError } from "@astra-conductor/core/internal";
+
+/** 模型草稿和 Chat 共用配置匹配结果，Chat 再按实际绑定检查声明是否可用。 */
+export function projectServerTools(
+  view: ServerToolCallingView | undefined,
+  protocol: ModelRequestPreviewServerTools["protocol"],
+): ModelRequestPreviewServerTools {
+  const result: ModelRequestPreviewServerTools = {
+    enabled: view?.enabled ?? false,
+    protocol,
+    matched: [],
+    excluded: [],
+  };
+  if (!view) return result;
+  for (const tool of view.tools) {
+    const { name, description, standardName, label, source, activation } = tool;
+    const summary = { name, description, standardName, label, source };
+    if (
+      view.enabled &&
+      tool.matched &&
+      activation !== "unknown" &&
+      tool.activeProtocols.some(p => p === protocol)
+    ) {
+      result.matched.push({ ...summary, activation });
+    } else {
+      result.excluded.push({
+        ...summary,
+        code: tool.exclusionCode ?? "disabled",
+        reason: tool.exclusionReason ?? "当前协议下未生效",
+      });
+    }
+  }
+  return result;
+}
 
 export interface EffectiveServerTool {
   /** 供应商公开的原名（区分大小写），协议声明、回执与续写始终保留此名称。 */
@@ -56,6 +90,7 @@ function appendUnique(map: Map<string, string[]>, key: string, value: string): v
 export function filterLocalToolsByServerTools<T extends LocalToolCandidate>(
   serverTools: readonly EffectiveServerTool[],
   localTools: readonly T[],
+  requiredLocalName?: string,
 ): FilterLocalToolsResult<T> {
   const effectiveServerTools: EffectiveServerTool[] = serverTools.map(tool => ({
     name: tool.name,
@@ -129,6 +164,12 @@ export function filterLocalToolsByServerTools<T extends LocalToolCandidate>(
           ? `与服务端工具 ${standardHits.join("、")} 的标准名映射 ${matchedStandardName} 冲突`
           : `同时命中服务端工具原名 ${nativeHits.join("、")} 与标准名映射 ${matchedStandardName}`;
 
+    if (local.name === requiredLocalName) {
+      throw new AppError(
+        "conflict",
+        `强制指定的本地工具 ${local.name} 已被排除，${reason}`,
+      );
+    }
     excluded.push({
       localName: local.name,
       ...(local.standardName !== undefined

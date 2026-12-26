@@ -107,6 +107,35 @@ watch(
         <h3>宿主环境快照</h3>
         <pre>{{ JSON.stringify(previewData.environment, null, 2) }}</pre>
       </section>
+      <section
+        v-if="previewData.serverTools"
+        class="preview-section preview-section-wide">
+        <h3>本轮服务端工具</h3>
+        <div class="setting-hint">
+          这里列出本轮已知工具。模型服务也可能通过自身提示词提供其他工具。
+        </div>
+        <p v-if="!previewData.serverTools.matched.length" class="setting-hint">
+          当前配置没有匹配的工具
+        </p>
+        <div
+          v-for="tool in previewData.serverTools.matched"
+          :key="tool.name"
+          class="tool-row">
+          <strong>{{ tool.label || tool.name }}</strong>
+          <code v-if="tool.label">{{ tool.name }}</code>
+          <span>{{
+            tool.activation === "automatic" ? "上游自动提供" : "随请求声明"
+          }}</span>
+        </div>
+        <details v-if="previewData.serverTools.excluded.length" class="setting-hint">
+          <summary>
+            本轮未采用的配置（{{ previewData.serverTools.excluded.length }}）
+          </summary>
+          <div v-for="tool in previewData.serverTools.excluded" :key="tool.name">
+            {{ tool.name }} · {{ tool.reason }}
+          </div>
+        </details>
+      </section>
       <section class="preview-section preview-section-wide">
         <h3>
           原生请求体模板（{{ previewData.method }} {{ previewData.relativePath }} · 模型
@@ -159,6 +188,21 @@ watch(
 }
 .preview-section-wide {
   grid-column: 1 / -1;
+}
+.tool-row,
+.preview-section details {
+  font-size: 12px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+.tool-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.preview-section summary {
+  cursor: pointer;
 }
 .preview-section h3 {
   margin: 0 0 6px;

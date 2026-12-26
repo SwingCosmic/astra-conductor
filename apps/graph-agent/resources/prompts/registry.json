@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "units": [
+    {
+      "id": "host-safety",
+      "revision": "1",
+      "kind": "host-policy",
+      "segment": "stable",
+      "priority": 100,
+      "required": true,
+      "templatePath": "templates/core/host-safety-baseline.md",
+      "requiredVars": [],
+      "maxTokens": 180,
+      "overridePolicy": "locked"
+    },
+    {
+      "id": "chat",
+      "revision": "1",
+      "kind": "mode-guidance",
+      "segment": "stable",
+      "priority": 100,
+      "required": true,
+      "templatePath": "templates/modes/chat.md",
+      "requiredVars": ["supportsMultiMessage", "noLocalTools"],
+      "maxTokens": 280,
+      "overridePolicy": "locked"
+    },
+    {
+      "id": "server-tools",
+      "revision": "1",
+      "kind": "capability-index",
+      "segment": "stable",
+      "priority": 80,
+      "required": false,
+      "templatePath": "templates/environment/server-tools.md",
+      "injectWhen": { "field": "capabilities.hasServerTools", "op": "eq", "value": true },
+      "requiredVars": ["serverToolNames"],
+      "maxTokens": 1024,
+      "overridePolicy": "locked"
+    },
+    {
+      "id": "web-search",
+      "revision": "1",
+      "kind": "tool-guidance",
+      "segment": "stable",
+      "priority": 60,
+      "required": false,
+      "templatePath": "templates/commands/web-search-guidance.md",
+      "injectWhen": {
+        "any": [
+          { "field": "capabilities.hasServerManagedSearch", "op": "eq", "value": true },
+          { "field": "capabilities.hasWebSearch", "op": "eq", "value": true }
+        ]
+      },
+      "requiredVars": ["hasServerManagedSearch"],
+      "optionalVars": ["webReader"],
+      "maxTokens": 240,
+      "overridePolicy": "locked"
+    },
+    {
+      "id": "env-core",
+      "revision": "1",
+      "kind": "environment",
+      "segment": "dynamic",
+      "priority": 100,
+      "required": true,
+      "templatePath": "templates/environment/env-core.md",
+      "requiredVars": [
+        "localTime",
+        "timeZone",
+        "platform",
+        "arch",
+        "hostRuntime",
+        "mode",
+        "securityPolicy",
+        "providerId",
+        "offeringId",
+        "modelId",
+        "protocol",
+        "endpointLabel"
+      ],
+      "optionalVars": ["contextWindow", "maxOutputTokens"],
+      "maxTokens": 768,
+      "overridePolicy": "locked"
+    }
+  ]
+}

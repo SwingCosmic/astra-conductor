@@ -205,13 +205,25 @@ export function useChatSession(options: ChatSessionOptions) {
               if (request.signal.aborted || generation !== run) return;
               content = appendDelta(content, change);
               messages.value = [user, { ...reply, content }];
-              statusText.value = "正在回复…";
+              statusText.value =
+                change.kind === "server-tool" && change.activity.state === "running"
+                  ? "正在使用服务端工具…"
+                  : "正在回复…";
             },
             request.signal,
           );
           if (request.signal.aborted || generation !== run) return;
           finish("completed");
-          statusText.value = result.notice;
+          const usage = result.toolUsage;
+          statusText.value = [
+            result.notice,
+            usage?.searches ? `搜索 ${usage.searches} 次` : "",
+            usage?.fetches ? `网页读取 ${usage.fetches} 次` : "",
+            usage?.imageSearches ? `图片搜索 ${usage.imageSearches} 次` : "",
+            usage?.codeExecutions ? `代码执行 ${usage.codeExecutions} 次` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
         } catch (reason) {
           if (!request.signal.aborted && generation === run) {
             finish("failed");

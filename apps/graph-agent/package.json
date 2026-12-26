@@ -11,7 +11,7 @@
     "lint:ui": "eslint ui",
     "lint:server": "eslint src/server",
     "icons:generate": "node scripts/run-icon-generator.mjs",
-    "build": "tsc -p tsconfig.build.json && vite build --config ui/vite.config.ts && node scripts/build.mjs",
+    "build": "tsc -p tsconfig.build.json && node scripts/refresh-prompts-manifest.mjs --check && vite build --config ui/vite.config.ts && node scripts/build.mjs",
     "typecheck": "tsc --noEmit && vue-tsc --noEmit -p ui/tsconfig.json",
     "test": "vitest run && pnpm run test:ui",
     "test:ui": "vitest run --config ui/vitest.config.ts",

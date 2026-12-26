@@ -36,13 +36,11 @@ const bodies: Record<
       model: upstreamModel,
       messages: [message],
       reasoning_effort: "high",
-      tools: [{ type: "function", function: { name: "lookup" } }],
       metadata: extensions,
     },
     restored: {
       model: upstreamModel,
       messages: [message],
-      tools: [{ type: "function", function: { name: "lookup" } }],
       metadata: extensions,
     },
   },
@@ -73,14 +71,12 @@ const bodies: Record<
       max_tokens: 1024,
       messages: [message],
       output_config: { effort: "high" },
-      tools: [{ name: "lookup", input_schema: { type: "object" } }],
       metadata: extensions,
     },
     restored: {
       model: upstreamModel,
       max_tokens: 1024,
       messages: [message],
-      tools: [{ name: "lookup", input_schema: { type: "object" } }],
       metadata: extensions,
     },
   },
@@ -88,7 +84,6 @@ const bodies: Record<
     model: geminiModel,
     complete: {
       contents: [message],
-      tools: [{ functionDeclarations: [{ name: "lookup" }] }],
       generationConfig: {
         temperature: 0.5,
         thinkingConfig: { thinkingLevel: "HIGH", includeThoughts: true },
@@ -97,7 +92,6 @@ const bodies: Record<
     },
     restored: {
       contents: [message],
-      tools: [{ functionDeclarations: [{ name: "lookup" }] }],
       generationConfig: { temperature: 0.5, thinkingConfig: { includeThoughts: true } },
       labels: extensions,
     },
@@ -254,7 +248,18 @@ describe("native effort restore", () => {
       // Omitting the effort adds the planned field and leaves everything else as it was.
       expect((await send(protocol, JSON.stringify(restored))).status).toBe(200);
       expect(JSON.parse(decode(attempts[1]!.bytes))).toEqual(complete);
-      // Tools, signatures and extensions keep their values; another effort is refused.
+      // Unrelated metadata remains transparent, but Chat never authorized client tools.
+      for (const extra of [
+        { tools: [{ type: "function", name: "lookup" }] },
+        { tool_choice: "required" },
+        { enable_search: true },
+        { enable_code_interpreter: true },
+        { toolConfig: { functionCallingConfig: { mode: "ANY" } } },
+      ]) {
+        expect(
+          (await send(protocol, JSON.stringify({ ...complete, ...extra }))).status,
+        ).toBe(400);
+      }
       const tampered = await send(
         protocol,
         JSON.stringify({ ...complete, ...tamperedEffort[protocol] }),

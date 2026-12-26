@@ -43,6 +43,17 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
   routeConfig: deepSeekRouteConfig,
   discovery: { kind: "publisher", skipCatalogFamilies: ["anthropic"] },
 
+  encodeServerTools(names, { protocol, plan }) {
+    if (
+      protocol === "openai-responses" &&
+      plan.upstreamModelId === "deepseek-v4-pro" &&
+      names.has("web_search")
+    ) {
+      return { names: ["web_search"], fields: { tools: [{ type: "web_search" }] } };
+    }
+    return undefined;
+  },
+
   transformModelFacts(facts, { operation }) {
     if (operation !== "chat" || facts.reasoningOutputMode) return facts;
     return {

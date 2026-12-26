@@ -40,6 +40,14 @@
 - **项目实现**包括账号保存、凭据生命周期、用量归一化、目录合并和推理策略。标准协议由 [OpenAI](../../../../packages/core/src/protocols/openai/)、[Anthropic](../../../../packages/core/src/protocols/anthropic/) 和 [Gemini](../../../../packages/core/src/protocols/gemini/) 模块实现，见[协议设计](./protocol-design.md)与[请求管道](./request-pipeline.md)。
 - **验证范围**按能力记录。“实测”限于已确认的账号、接口或操作。“离线”表示仓内测试覆盖相应行为，未确认真实服务结果。登录、用量、目录和实际推理分别判断。
 
+### 单轮服务端工具协议依据
+
+[Core 绑定工具声明](../../../../packages/core/src/providers/model-server-tools.ts)和[Chat 原生回执解析](../../../../apps/graph-agent/ui/src/services/native-chat-tools.ts)按以下来源独立实现，覆盖原生 JSON、SSE、请求约束与重复回执的离线用例。
+
+- [New API](https://github.com/QuantumNous/new-api/tree/bd900c868ca578dbb1316288233fa86cacea929d) 的 `relay/channel/ali/web_search.go` 中 `encodeWebSearch` 与 `ensureAnthropicWebSearchEntrypoint` 对应 Chat 搜索开关和 Messages 系统标识块。`relaykit/relayconvert/internal/toolconv/encode.go` 提供搜索工具类型，`relay/channel/deepseek/web_search.go` 的 `responsesToolUsage` 和 `relay/channel/claude/relay-claude.go` 区分响应项与累计用量。`relaykit/dto/gemini.go` 定义网页来源块。
+- OmniRoute `2f42a9ac19d1a247ec9ce5473b790843724b3061` 的 `open-sse/services/webFetchInterception.ts` 中 `WEB_FETCH_TOOL_TYPES` 提供 Messages 抓取类型。GraphAgent 保留上游执行，不引入本地拦截替代。
+- 厂商差异按[千问联网搜索](https://platform.qianwenai.com/docs/developer-guides/tool-calling/web-search)、[网页抓取](https://platform.qianwenai.com/docs/developer-guides/tool-calling/web-scraping)、[图片搜索](https://platform.qianwenai.com/docs/developer-guides/tool-calling/image-search)、[代码解释器](https://platform.qianwenai.com/docs/developer-guides/tool-calling/code-interpreter)及 [DeepSeek Responses](https://api-docs.deepseek.com/zh-cn/guides/responses_api/) 的接口说明核对。次数取上游报告的累计值，不将每条进度事件折算为费用。
+
 ## 逐供应商依据
 
 每节首行列出供应商展示名与 `capabilities`，点击名称可查看声明文件。同一供应商的不同接入点可分别承载用量、模型目录或推理能力。图标查找和回退遵循[展示元数据规则](./core-design.md#25-展示元数据的归属边界)。
@@ -119,6 +127,7 @@
 [DeepSeek](../../../../packages/core/src/providers/deepseek/index.ts) · `multiple-accounts`、`model-catalog`、`inference`
 
 - [内置声明与模型策略](../../../../packages/core/src/providers/deepseek/index.ts)按 `api.deepseek.com` 的 OpenAI 与 Anthropic 兼容接口实现。目录只查 OpenAI 族。思考开关、强度和输出上限按[三协议参数映射](./core-design.md#462-三条协议的参数映射真值表)处理。自定义站点使用同一域名时仍按所选模板执行。
+- `deepseek-v4-pro` 在 Responses 中通过 `tools` 声明一次 `web_search`。工具活动与上游统计见[单轮服务端工具协议依据](#单轮服务端工具协议依据)。
 - **验证范围**：路由和请求转换按[模型策略测试](../../../../packages/core/test/model-policy.test.ts)等离线用例覆盖。DeepSeek Harness 是[架构研究对象](../../exploration/deepseek-harness.md)，供应商代码由本项目维护。
 
 ### OpenRouter
@@ -133,6 +142,10 @@
 [阿里巴巴](../../../../packages/core/src/providers/alibaba/descriptor.ts) · `account`、`usage`、`multiple-accounts`、`model-catalog`、`inference`
 
 三个 API Key 接入点均已支持模型目录与推理。按量 API 和 Token Plan 各自提供百炼与千问两个地址预设，默认千问。按量 API 还可选择地域。个人版与团队版共用 Token Plan 推理入口，旧版 Coding Plan 固定使用百炼。
+
+[千问模型策略](../../../../packages/core/src/providers/alibaba/model-policy.ts)按[按量 API 预置](../../../../apps/graph-agent/resources/presets/provider/alibaba/aliyun-api-key.json)分别适配 Chat 的 `enable_search` 和 `enable_code_interpreter`、Responses 的 `tools`、Messages 的系统标识块与搜索、抓取声明。Chat 代码解释器要求支持的型号、思考模式和流式输出。
+
+[Token Plan 预置](../../../../apps/graph-agent/resources/presets/provider/alibaba/aliyun-token-plan.json)独立按型号选择 Responses 工具。由宿主在 `tools` 中声明，模型决定何时调用，可连续调用多次。声明覆盖[联网搜索](https://platform.qianwenai.com/docs/developer-guides/tool-calling/web-search)、[网页读取](https://platform.qianwenai.com/docs/developer-guides/tool-calling/web-scraping)、[图片搜索](https://platform.qianwenai.com/docs/developer-guides/tool-calling/image-search)与[代码解释器](https://platform.qianwenai.com/docs/developer-guides/tool-calling/code-interpreter)。网页读取需同时声明搜索，关闭思考时省略网页读取和代码解释器。`qwen3.7-max`、DeepSeek 和 GLM 绑定省略两种图片搜索声明。未声明的上游工具仍可返回。
 
 订阅用量通过独立的千问设备码入口查询，当前支持个人版。团队版用量的权限、席位与共享额度见[实施方案第 8 步](./alibaba-qwen/implementation-plan.md#8-token-plan-团队版订阅用量待实施)。推理地址与协议见[地域配置](../../../../packages/core/src/providers/alibaba/regions.json)和[模型策略](../../../../packages/core/src/providers/alibaba/model-policy.ts)。上游协议依据见[阿里系平台探索报告](../../exploration/alibaba-qwen-platforms.md)。
 

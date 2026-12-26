@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { resolveEffectiveThinking, resolveEffortLevels } from "./parameters.js";
 import {
   isNativeChatProtocol,
@@ -283,6 +284,7 @@ export class GraphModelService {
       expectedBindingRevision: input.expectedBindingRevision,
     };
     const accountIdentity = identity(account);
+    let checkedRevision = state.revision;
     const source = this.options.connectionProviders;
     const check = () => {
       const current = this.bindings.boundAccount(routeInput);
@@ -291,6 +293,14 @@ export class GraphModelService {
         identity(current) !== accountIdentity
       )
         settingsConflict();
+      const revision = this.repo.state().revision;
+      if (revision !== checkedRevision) {
+        const latest = this.views.resolveEntryForView(current, sel, "account", protocol);
+        if (!isDeepStrictEqual(latest.serverToolCalling, entry.serverToolCalling)) {
+          settingsConflict();
+        }
+        checkedRevision = revision;
+      }
     };
     return {
       account,
