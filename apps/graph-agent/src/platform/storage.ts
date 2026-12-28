@@ -1,8 +1,6 @@
 import {
-  closeSync,
   existsSync,
   mkdirSync,
-  openSync,
   readFileSync,
   renameSync,
   unlinkSync,
@@ -229,39 +227,4 @@ export class GraphStorage implements StoragePort {
   close(): void {
     this.closed = true;
   }
-}
-
-export class GraphProfileInUse extends Error {
-  constructor(directory: string) {
-    super(
-      `GraphAgent 数据目录正在使用，请先退出使用该目录的桌面版或 Web 服务再切换。目录：${directory}`,
-    );
-  }
-}
-
-/** Both launch modes claim the same profile before opening its business repositories. */
-export function claimGraphProfile(directory: string): () => void {
-  mkdirSync(directory, { recursive: true });
-  const filename = path.join(directory, "graphagent.lock");
-  if (existsSync(filename)) {
-    const pid = Number(readFileSync(filename, "utf8"));
-    if (!Number.isSafeInteger(pid) || pid <= 0)
-      throw new Error("Invalid GraphAgent profile lock");
-    try {
-      process.kill(pid, 0);
-      throw new GraphProfileInUse(directory);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-    }
-    unlinkSync(filename);
-  }
-  const descriptor = openSync(filename, "wx", 0o600);
-  writeFileSync(descriptor, String(process.pid));
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    closeSync(descriptor);
-    unlinkSync(filename);
-  };
 }

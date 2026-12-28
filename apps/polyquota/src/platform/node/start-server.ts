@@ -17,7 +17,7 @@ import {
   type PolyQuotaRuntime,
 } from "../../server/runtime/start-runtime.js";
 import { createPolyQuotaUpgradePlan } from "../../server/startup/polyquota-upgrader.js";
-import { acquireDataOwner } from "./data-owner.js";
+import { acquireProfileLock } from "@astra-conductor/core/host/profile-lock";
 import { NodeHttpService } from "./http-service.js";
 import { registerNodeServices } from "./register-node-services.js";
 
@@ -58,7 +58,7 @@ export async function startServer(options: ServerOptions = {}) {
     throw new Error("Node server cannot open the desktop product data directory");
 
   // Acquire exclusive profile ownership before opening the HTTP socket.
-  const owner = acquireDataOwner(dataDirectory);
+  const releaseProfile = acquireProfileLock(dataDirectory);
   let runtime: PolyQuotaRuntime | null = null;
   let businessApp: Hono | null = null;
   let activeHttp: NodeHttpService | null = null;
@@ -90,7 +90,6 @@ export async function startServer(options: ServerOptions = {}) {
               registry =>
                 registerNodeServices(registry, {
                   dataDirectory,
-                  owner,
                   http,
                   cipher: options.cipher,
                   credentialsAvailable: available,
@@ -144,14 +143,14 @@ export async function startServer(options: ServerOptions = {}) {
     });
   } catch (error) {
     startupGate.dispose();
-    owner.dispose();
+    releaseProfile();
     throw error;
   }
 
   const address = server.address();
   if (!address || typeof address === "string") {
     startupGate.dispose();
-    owner.dispose();
+    releaseProfile();
     throw new Error("No listening address");
   }
 
@@ -189,9 +188,15 @@ export async function startServer(options: ServerOptions = {}) {
             else if (activeHttp) await activeHttp.dispose().catch(() => undefined);
           }
         } finally {
-          if ("closeAllConnections" in server) server.closeAllConnections();
-          await closed;
-          owner.dispose();
+          try {
+            if ("closeAllConnections" in server) server.closeAllConnections();
+            await closed;
+          } finally {
+            // A drain timeout reports failure before the last SQLite operation finishes.
+            const deferred = runtime?.deferredDisposal;
+            if (deferred) void deferred.then(releaseProfile, releaseProfile);
+            else releaseProfile();
+          }
         }
       })();
       return stopping;

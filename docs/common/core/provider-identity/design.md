@@ -223,12 +223,12 @@ sequenceDiagram
 两款产品的桌面与 Web 宿主统一采用**窗口优先（Window-First）+ 可热切换启动门控**架构，避免在窗口加载或端口监听前阻塞执行代理配置、SQLite 迁移、Broker 验签连接或数据升级探测：
 
 1. **出窗前最小同步路径**（Electron 桌面端）：
-   - 仅执行单实例锁、CLI 专用早退模式（PolyQuota 的 `resetData` / smoke）、Profile 目录独占锁（`acquireDataOwner` / `claimGraphProfile`）、CSP 安装与**可热切换协议处理器**注册，随即创建并显示 `BrowserWindow`（`backgroundColor` 跟随系统外观，通过 `ready-to-show` 呈现，防止白屏闪烁）。
+   - 先取得单实例锁和 Core 的 Profile 目录独占锁（`acquireProfileLock`），再处理 CLI 专用早退模式（PolyQuota 的 `resetData` / smoke）、CSP 安装与**可热切换协议处理器**注册，随即创建并显示 `BrowserWindow`（`backgroundColor` 跟随系统外观，通过 `ready-to-show` 呈现，防止白屏闪烁）。
    - **移出出窗前阻塞链路的操作**：
      - **PolyQuota**：`configureSessionProxy()` 移入窗口加载后的异步初始化阶段（仅当存在 `HTTP_PROXY` / `HTTPS_PROXY` 环境变量时调用 `setProxy({ mode: "fixed_servers", ... })`，无代理环境变量时跳过 `setProxy({ mode: "system" })` 以避免阻塞持久分区）；`startRuntime()`（SQLite 打开、服务装配、`credentialSharing.start()` 中的 Broker 组件校验 / `brokerctl.exe` / PowerShell DPAPI 验签）、`ElectronSafeStorageCipher.isAvailable()` 均在异步初始化阶段执行；`createTray()` 与单次 `applyQuotaChrome()` 延后至业务运行时激活后执行，消除窗口显示前后的重复 `getSnapshot()` 与私有密文解密。
      - **GraphAgent**：`createGraphServices()`（`GraphBusinessDatabase` 打开、`safeStorage` 检测与 `migration.start()`）同样移入窗口加载后的异步初始化阶段。
 2. **Node / Web 宿主**：
-   - 先注册可热切换 Hono 路由（初始指向启动门控）并立即开始监听 HTTP 端口，随后在后台执行异步初始化、Phase 0 探测与业务运行时激活，激活完成后原子切换至完整业务 Hono 应用；服务启动函数同时暴露 `ready: Promise<void>` 供自动化测试或调用方按需等待业务就绪。
+   - 取得同一目录独占锁后，注册可热切换 Hono 路由（初始指向启动门控）并立即开始监听 HTTP 端口，随后在后台执行异步初始化、Phase 0 探测与业务运行时激活，激活完成后原子切换至完整业务 Hono 应用。服务启动函数同时暴露 `ready: Promise<void>` 供自动化测试或调用方按需等待业务就绪。
 3. **前端首屏初始化门控**：
    - 窗口加载后立即挂载 `StartupGate` 并呈现统一极简 Splash 画布（应用图标 + indeterminate 进度条动画）。
    - 后端完成初始化与（如有）数据升级、热切换至完整业务路由并推送 `idle` 或 `completed` 后，前端继续保持 Splash 遮罩，在 `prepare` 钩子内执行应用级首屏初始化接口：

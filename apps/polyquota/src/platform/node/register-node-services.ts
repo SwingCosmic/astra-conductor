@@ -6,7 +6,6 @@ import {
   AppError,
   CoreServices,
   SelectedBusinessStorage,
-  serviceId,
   silentLogger,
   type CredentialCipherPort,
   type ServiceRegistry,
@@ -14,10 +13,7 @@ import {
 import { SqliteStorage } from "../common/sqlite-storage.js";
 import { startOAuthCallbackServer } from "../common/auth/callback-server.js";
 import { Services } from "../../server/runtime/register-common-services.js";
-import { acquireDataOwner } from "./data-owner.js";
 import type { NodeHttpService } from "./http-service.js";
-
-const dataOwner = serviceId<ReturnType<typeof acquireDataOwner>>("node.data-owner");
 
 const unavailableCipher: CredentialCipherPort = {
   unavailableReason: "Node credential backend is not configured",
@@ -34,7 +30,6 @@ export function registerNodeServices(
   registry: ServiceRegistry,
   options: {
     dataDirectory: string;
-    owner?: ReturnType<typeof acquireDataOwner>;
     http: NodeHttpService;
     cipher?: CredentialCipherPort;
     credentialsAvailable?: boolean;
@@ -43,22 +38,12 @@ export function registerNodeServices(
   },
 ): void {
   const env = options.env ?? process.env;
-  if (options.owner) {
-    registry.value(dataOwner, options.owner);
-  } else {
-    registry.register(
-      dataOwner,
-      [],
-      () => acquireDataOwner(options.dataDirectory),
-      owner => owner.dispose(),
-    );
-  }
   registry
     .register(
       Services.businessStorage,
-      [dataOwner],
-      services => {
-        const directory = services.get(dataOwner).directory;
+      [],
+      () => {
+        const directory = options.dataDirectory;
         return new SelectedBusinessStorage(
           new SqliteStorage(path.join(directory, "polyquota.db")),
           identity =>

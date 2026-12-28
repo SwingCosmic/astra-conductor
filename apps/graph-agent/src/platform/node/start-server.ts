@@ -12,7 +12,7 @@ import {
 import { createGraphServices, type GraphServices } from "../../server/services.js";
 import { createGraphHonoApp } from "../../server/create-hono-app.js";
 import { createGraphAgentUpgradePlan } from "../../server/startup/graph-agent-upgrader.js";
-import { claimGraphProfile } from "../storage.js";
+import { acquireProfileLock } from "@astra-conductor/core/host/profile-lock";
 import { graphProfileDirectory } from "../profile-directory.js";
 import { resolveWebBrokerBinding } from "../broker-binding.js";
 import { createGraphBrokerHost } from "../broker-host.js";
@@ -38,7 +38,7 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
     options.directory ?? env.GRAPH_AGENT_DATA_DIR,
     env,
   );
-  const release = claimGraphProfile(directory);
+  const release = acquireProfileLock(directory);
   let resolved: ReturnType<typeof resolveWebBrokerBinding>;
   try {
     resolved = resolveWebBrokerBinding(directory, env);
@@ -185,9 +185,12 @@ export async function startGraphServer(options: GraphServerOptions = {}) {
             if (services) await services.stop();
           }
         } finally {
-          if ("closeAllConnections" in server) server.closeAllConnections();
-          await closed;
-          release();
+          try {
+            if ("closeAllConnections" in server) server.closeAllConnections();
+            await closed;
+          } finally {
+            release();
+          }
         }
       })();
       return stopping;

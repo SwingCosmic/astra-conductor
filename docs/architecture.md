@@ -84,6 +84,10 @@ Core 主入口保持无框架依赖；可选子入口 `@astra-conductor/core/htt
 
 GraphAgent 的桌面端与独立 Web 默认共用同一个本机 profile；切换入口前先退出当前进程，并行运行时指定独立 profile。Web 侧共享目录与绑定规则见[Web 共享目录记忆](./graph-agent/design/web-shared-vault.md)。
 
+**数据目录独占。** PolyQuota 与 GraphAgent 的 Electron、Node 宿主统一通过 `@astra-conductor/core/host/profile-lock` 的 `acquireProfileLock(directory)` 取得目录独占权。桌面端保留 Electron 单实例行为。两个产品都在探测、备份、升级或重置数据之前加锁，Node 还要在监听端口之前加锁。宿主跨初始化重试持锁，待业务操作结束、存储关闭后释放。PolyQuota 的独立服务仍禁止打开桌面产品目录。
+
+Core 仅在该宿主子入口使用 `fs-native-extensions`，对同一目录的 `.astra-profile.lock` 取得非阻塞的操作系统独占文件锁。Windows 使用 `LockFileEx`，Linux 使用 `F_OFD_SETLK`，macOS 使用 `flock`。进程被强制结束时系统会释放锁，避免因残留 PID 或 PID 复用而无法启动。锁文件长期保留，运行期间删除或替换文件会破坏互斥。旧版的 `.runtime-owner.json` 和 `graphagent.lock` 不参与判定。升级前应退出旧版桌面和 Web 进程，新旧锁协议不能互相排斥。
+
 **启动门控。** 两款产品的桌面与 Web 宿主采用窗口优先启动。Electron 在出窗前只执行单实例锁、profile 独占锁、CSP 与可热切换的协议处理器注册；Node/Web 先挂载启动门控并监听 HTTP 端口。代理配置、安全存储检测、业务库打开、broker 验签、数据版本探测与升级在窗口显示后异步执行，业务路由在运行时就绪后原子切换。
 
 | 关注点 | 归属 |

@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { app, BrowserWindow, protocol, safeStorage, session } from "electron";
 import { silentLogger, StartupGateController } from "@astra-conductor/core/internal";
+import { acquireProfileLock } from "@astra-conductor/core/host/profile-lock";
 import {
   startRuntime,
   type PolyQuotaRuntime,
@@ -104,6 +105,8 @@ void app.whenReady().then(async () => {
   };
   let adapter!: ElectronProtocolAdapter;
   let gate: StartupGateController | undefined;
+  const releasePrivate = acquireProfileLock(path.join(directory, "private"));
+  const releaseIsolated = acquireProfileLock(path.join(directory, "isolated"));
   const resources = new ElectronDynamicResourceService(
     path.join(root, "assets/icons"),
     new Map([["product-icon", "polyquota.png"]]),
@@ -174,6 +177,8 @@ void app.whenReady().then(async () => {
       if (document.body.innerText.includes(${JSON.stringify(secret)})) throw new Error('secret-rendered');
       button(row,'停用').click(); await wait(()=>row.textContent.includes('已停用'));
       button(document.querySelector('nav'),'用量').click();
+      await wait(()=>document.querySelector('.usage-filter-empty button'));
+      document.querySelector('.usage-filter-empty button').click();
       await wait(()=>document.querySelector('.extra-list--credits button')?.innerText.includes('重置额度 0 次'));
       document.querySelector('.extra-list--credits button').click();
       await wait(()=>document.querySelector('dialog[open]')?.innerText.includes('暂无可用的重置额度'));
@@ -240,6 +245,8 @@ void app.whenReady().then(async () => {
     runtime = undefined;
     await isolated.stop();
     isolated = undefined;
+    releasePrivate();
+    releaseIsolated();
     console.info(
       `POLYQUOTA_PRIVATE_UI_SMOKE_OK ${JSON.stringify({ safeStorage: true, sqlite: true, noBusinessPreload: true, privateAuth: true, masked: true, initialQuotaRefresh: true, isolatedProfiles: true, restartIdentity: true, enablementPersistence: true, uiDeletionPersistence: true, screenshot: path.join(artifacts, "polyquota-providers-private.png") })}`,
     );
@@ -254,6 +261,8 @@ void app.whenReady().then(async () => {
     adapter?.abortRequests();
     await runtime?.stop();
     await isolated?.stop();
+    releasePrivate();
+    releaseIsolated();
     app.exit(1);
   }
 });

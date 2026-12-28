@@ -3,7 +3,10 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { BrokerError } from "@astra-conductor/credentials";
 import { startGraphServer } from "../src/platform/node/start-server.js";
-import { claimGraphProfile } from "../src/platform/storage.js";
+import {
+  acquireProfileLock,
+  ProfileInUseError,
+} from "@astra-conductor/core/host/profile-lock";
 import { createGraphBrokerHost } from "../src/platform/broker-host.js";
 
 import {
@@ -266,6 +269,7 @@ describe("GraphAgent common provider host", () => {
 
   it("serves formal Web with a same-origin boundary and an exclusive business profile", async () => {
     const directory = await temporaryDirectory();
+    await writeFile(path.join(directory, "graphagent.lock"), String(process.pid));
     const server = await startGraphServer({ port: 0, directory, env: {} });
     cleanup.push(() => server.stop());
     await server.ready;
@@ -277,10 +281,13 @@ describe("GraphAgent common provider host", () => {
         })
       ).status,
     ).toBe(403);
-    expect(() => claimGraphProfile(directory)).toThrow("GraphAgent 数据目录正在使用");
+    expect(() => acquireProfileLock(directory)).toThrow(ProfileInUseError);
     await server.stop();
-    const release = claimGraphProfile(directory);
+    const release = acquireProfileLock(directory);
     release();
+    expect(await readFile(path.join(directory, "graphagent.lock"), "utf8")).toBe(
+      String(process.pid),
+    );
   });
 
   it("reads using a restricted Web grant without requiring export, import or events permissions", async () => {

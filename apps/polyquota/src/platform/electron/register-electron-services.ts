@@ -6,7 +6,6 @@ import {
   CoreServices,
   SelectedBusinessStorage,
   createElectronDirectoryPicker,
-  serviceId,
   type LoggerPort,
   type ServiceRegistry,
 } from "@astra-conductor/core/internal";
@@ -15,10 +14,7 @@ import { detectProxyStatus } from "../common/proxy-detection.js";
 import { ElectronSafeStorageCipher } from "./safe-storage-cipher.js";
 import { SqliteStorage } from "../common/sqlite-storage.js";
 import { Services } from "../../server/runtime/register-common-services.js";
-import { acquireDataOwner } from "../node/data-owner.js";
 import { ElectronSystemNotificationPort } from "./notifications.js";
-
-const dataOwner = serviceId<ReturnType<typeof acquireDataOwner>>("electron.data-owner");
 
 export function registerElectronServices(
   registry: ServiceRegistry,
@@ -35,18 +31,11 @@ export function registerElectronServices(
 ): void {
   registry
     .register(
-      dataOwner,
-      [],
-      () => acquireDataOwner(options.dataDirectory),
-      owner => owner.dispose(),
-    )
-    .register(
       Services.businessStorage,
-      [dataOwner],
-      services => {
-        const directory = services.get(dataOwner).directory;
+      [],
+      () => {
         const open = (name: string) =>
-          new SqliteStorage(path.join(directory, name), {
+          new SqliteStorage(path.join(options.dataDirectory, name), {
             nativeBinding: options.nativeBinding,
           });
         return new SelectedBusinessStorage(open("polyquota.db"), identity =>

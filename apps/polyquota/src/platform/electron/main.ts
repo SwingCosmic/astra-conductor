@@ -52,6 +52,10 @@ import {
 } from "./quota-chrome.js";
 import type { RefreshScheduler } from "../../server/refresh-scheduler.js";
 import { ElectronSafeStorageCipher } from "./safe-storage-cipher.js";
+import {
+  acquireProfileLock,
+  ProfileInUseError,
+} from "@astra-conductor/core/host/profile-lock";
 import { runStorageSmoke, verifyStorageSmoke } from "../common/storage-smoke.js";
 
 const devServer = process.env.POLYQUOTA_DEV_SERVER?.trim() || undefined;
@@ -66,6 +70,7 @@ const productUserData = path.join(app.getPath("appData"), "AstraConductor", "Pol
 const databaseName = "polyquota.db";
 const productAppUserModelId = "io.astraconductor.polyquota";
 let runtime: PolyQuotaRuntime | null = null;
+let releaseProfile: (() => void) | undefined;
 let startupGate: StartupGateController | null = null;
 let recoveryHandle: StartupRecoveryHandle | null = null;
 let protocolAdapter: ElectronProtocolAdapter | null = null;
@@ -382,6 +387,7 @@ function requestGracefulQuit(): void {
 
 async function shutdownServices(): Promise<void> {
   startupGate?.dispose();
+  await startupGate?.settled();
   startupGate = null;
   await disposeRecovery();
   detachAppearance?.();
@@ -393,6 +399,8 @@ async function shutdownServices(): Promise<void> {
   tray?.destroy();
   tray = null;
   await runtime?.stop();
+  releaseProfile?.();
+  releaseProfile = undefined;
   if (protocolRegistered) {
     session.fromPartition(appPartition).protocol.unhandle(BUSINESS_SCHEME);
     protocolRegistered = false;
@@ -430,6 +438,7 @@ if (hasSingleInstanceLock) {
     .whenReady()
     .then(async () => {
       const dataDir = app.getPath("userData");
+      releaseProfile = acquireProfileLock(dataDir);
       const databaseFile = path.join(dataDir, databaseName);
       if (resetData) {
         await deleteStoredData(databaseFile);
@@ -498,13 +507,13 @@ if (hasSingleInstanceLock) {
                     }),
                   () => outgoing.abort(),
                 );
+                runtime = started;
                 started.host.capabilities.credentials = await cipher.isAvailable();
                 nativeTheme.themeSource = started.appearance.getPreference().mode;
                 detachAppearance?.();
                 detachAppearance = started.appearance.onChanged(preference => {
                   nativeTheme.themeSource = preference.mode;
                 });
-                runtime = started;
                 polyQuotaService = started.application;
                 refreshScheduler = started.scheduler;
                 polling = started.registry.get(Services.polling);
@@ -573,7 +582,9 @@ if (hasSingleInstanceLock) {
         // showErrorBox blocks until dismissed, including before a window exists.
         dialog.showErrorBox(
           "PolyQuota 启动失败",
-          `发生致命错误，PolyQuota 无法启动。关闭此对话框后应用将退出。\n\n${detail}`,
+          error instanceof ProfileInUseError
+            ? error.message
+            : `发生致命错误，PolyQuota 无法启动。关闭此对话框后应用将退出。\n\n${detail}`,
         );
       } finally {
         await shutdownServices().catch(() => undefined);

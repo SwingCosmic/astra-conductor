@@ -27,7 +27,11 @@ import { createGraphServices, type GraphServices } from "../../server/services.j
 import { createGraphHonoApp } from "../../server/create-hono-app.js";
 import { createGraphAgentUpgradePlan } from "../../server/startup/graph-agent-upgrader.js";
 import { GraphBusinessDatabase } from "../business-database.js";
-import { claimGraphProfile, GraphProfileInUse, GraphStorage } from "../storage.js";
+import {
+  acquireProfileLock,
+  ProfileInUseError,
+} from "@astra-conductor/core/host/profile-lock";
+import { GraphStorage } from "../storage.js";
 import { graphProfileDirectory } from "../profile-directory.js";
 import { createGraphBrokerHost } from "../broker-host.js";
 import { startOAuthCallbackServer } from "../callback-server.js";
@@ -84,7 +88,7 @@ else {
     .whenReady()
     .then(async () => {
       const directory = app.getPath("userData");
-      release = claimGraphProfile(directory);
+      release = acquireProfileLock(directory);
       const nativeBinding = path.join(
         app.isPackaged ? process.resourcesPath : app.getAppPath(),
         "lib",
@@ -242,6 +246,7 @@ else {
     })
     .catch(async (error: unknown) => {
       startupGate?.dispose();
+      await startupGate?.settled();
       await disposeRecovery();
       await services?.stop();
       release?.();
@@ -249,7 +254,7 @@ else {
       dialog.showErrorBox(
         "GraphAgent",
         error instanceof MigrationProfileUpgradeRequired ||
-          error instanceof GraphProfileInUse
+          error instanceof ProfileInUseError
           ? error.message
           : "应用启动失败，请检查本机组件、数据目录与安全存储后重试。",
       );
@@ -263,6 +268,7 @@ else {
     requests.abort();
     void (async () => {
       startupGate?.dispose();
+      await startupGate?.settled();
       await disposeRecovery();
       detachAppearance?.();
       detachAppearance = undefined;

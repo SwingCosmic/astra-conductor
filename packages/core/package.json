@@ -16,6 +16,10 @@
       "types": "./dist/host/node-directory-picker.d.ts",
       "import": "./dist/host/node-directory-picker.js"
     },
+    "./host/profile-lock": {
+      "types": "./dist/host/profile-lock.d.ts",
+      "import": "./dist/host/profile-lock.js"
+    },
     "./http": {
       "types": "./dist/http/index.d.ts",
       "import": "./dist/http/index.js"
@@ -38,6 +42,7 @@
     "@astra-conductor/contract": "workspace:*",
     "@astra-conductor/credentials": "workspace:*",
     "decimal.js": "10.6.0",
+    "fs-native-extensions": "1.6.0",
     "hono": "^4.13.13",
     "zod": "4.5.4"
   }

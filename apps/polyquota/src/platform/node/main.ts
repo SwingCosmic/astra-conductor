@@ -2,9 +2,6 @@ import { startServer } from "./start-server.js";
 
 try {
   const server = await startServer();
-  console.info(
-    `POLYQUOTA_SERVER_READY ${server.url} credentials=${server.runtime.host.capabilities.credentials ? "available" : "unavailable"}`,
-  );
   let stopping = false;
   const stop = (): void => {
     if (stopping) return;
@@ -30,6 +27,15 @@ try {
     )
       stop();
   });
+  // The socket and profile lock are live before the business runtime exists.
+  // Install the stop handlers first, including when startup is blocked.
+  await server.ready.catch(error => {
+    if (!stopping) throw error;
+  });
+  if (!stopping)
+    console.info(
+      `POLYQUOTA_SERVER_READY ${server.url} credentials=${server.runtime.host.capabilities.credentials ? "available" : "unavailable"}`,
+    );
 } catch (error) {
   console.error(
     "POLYQUOTA_SERVER_START_FAILED",

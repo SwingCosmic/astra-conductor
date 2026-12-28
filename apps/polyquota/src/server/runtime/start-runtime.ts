@@ -17,6 +17,7 @@ export async function startRuntime(
   let state: RuntimeState = "starting";
   const operations = new Set<Promise<unknown>>();
   let stopping: Promise<void> | undefined;
+  let deferredDisposal: Promise<void> | undefined;
   let cleanupStarted: (() => Promise<unknown>) | undefined;
   let detachAuth: (() => void) | undefined;
   try {
@@ -97,6 +98,9 @@ export async function startRuntime(
       get state(): RuntimeState {
         return state;
       },
+      get deferredDisposal() {
+        return deferredDisposal;
+      },
       track<T>(operation: () => T | Promise<T>): Promise<T> {
         if (state !== "ready")
           return Promise.reject(new AppError("service-unavailable", "服务正在停止"));
@@ -141,7 +145,7 @@ export async function startRuntime(
             ]);
           } catch (error) {
             // Never close SQLite underneath a late completion.
-            void drained
+            deferredDisposal = drained
               .then(() => registry.dispose())
               .finally(() => {
                 state = "stopped";

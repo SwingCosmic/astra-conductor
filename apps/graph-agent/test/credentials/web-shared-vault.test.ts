@@ -25,7 +25,10 @@ import {
   resolveWebBrokerBinding,
   writeBrokerBinding,
 } from "../../src/platform/broker-binding.js";
-import { claimGraphProfile } from "../../src/platform/storage.js";
+import {
+  acquireProfileLock,
+  ProfileInUseError,
+} from "@astra-conductor/core/host/profile-lock";
 import { startGraphServer } from "../../src/platform/node/start-server.js";
 
 const roots: string[] = [];
@@ -170,10 +173,10 @@ describe("GraphAgent web shared vault", () => {
       const root = await temporaryDirectory();
       const env = { APPDATA: root };
       const desktopDirectory = path.join(root, "GraphAgent");
-      const release = claimGraphProfile(desktopDirectory);
+      const release = acquireProfileLock(desktopDirectory);
       try {
         await expect(startGraphServer({ port: 0, env })).rejects.toThrow(
-          "GraphAgent 数据目录正在使用",
+          ProfileInUseError,
         );
         const isolated = await startGraphServer({
           port: 0,
@@ -187,9 +190,7 @@ describe("GraphAgent web shared vault", () => {
       const web = await startGraphServer({ port: 0, env });
       cleanup.push(() => web.stop());
       expect(web.directory).toBe(desktopDirectory);
-      expect(() => claimGraphProfile(desktopDirectory)).toThrow(
-        "GraphAgent 数据目录正在使用",
-      );
+      expect(() => acquireProfileLock(desktopDirectory)).toThrow(ProfileInUseError);
     },
   );
 
@@ -277,7 +278,7 @@ describe("GraphAgent web shared vault", () => {
     expect(await readFile(path.join(directory, "broker-binding.json"), "utf8")).toBe(
       before,
     );
-    const release = claimGraphProfile(directory);
+    const release = acquireProfileLock(directory);
     release();
 
     const overridden = await startGraphServer({

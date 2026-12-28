@@ -85,7 +85,7 @@ pnpm --filter @astra-conductor/polyquota test:distribution
 ## 5. 数据、凭据与运行差异
 
 - Node 默认目录为用户目录下 `.astra-conductor/polyquota-server-dev`，不自动打开 Electron 产品数据库。两种宿主均持有目录所有者锁；Node 入口也拒绝产品默认路径和显式 `POLYQUOTA_USER_DATA`。正常停止、编译重启和启动失败会释放锁。
-- 异常终止留下的 `.runtime-owner.json` 不会被另一个进程擅自删除。确认原进程退出和目录用途后才能人工清理；正常开发重启使用退出消息完成排空。
+- [数据目录独占](../../../architecture.md#3-产品启动与交付)由操作系统管理。异常终止后可以直接重启，保留 `.astra-profile.lock`。提示目录正在使用时，请先退出占用该目录的进程或指定独立目录。正常开发重启仍通过退出消息排空操作。
 - Electron 保留原 safeStorage cipher、SQLite schema、密文与事务。Node 默认没有兼容凭据后端，capabilities 中 `credentials=false`；目录/设置/状态、文件读取/解析、HTTP/回调监听仍实际运行，但涉及凭据保存/解密的步骤返回 `503/secure-storage`，不会伪造导入成功。
 - `startServer` 允许测试显式提供 `CredentialCipherPort`；生产 Node 凭据后端与跨产品凭据迁移独立实施。
 - Node 出站网络使用自有 Undici dispatcher，支持大小写 HTTP_PROXY、HTTPS_PROXY、NO_PROXY，小写优先，不修改全局 fetch/dispatcher。支持 HTTP/HTTPS 代理；不声称自动使用系统 PAC/SOCKS。Electron 使用同一专用 session 的网络及原环境/系统代理选择。

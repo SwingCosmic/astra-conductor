@@ -20,6 +20,7 @@ for (const filename of [
     "storage-smoke",
     "proxy-detection",
     "quota-chrome",
+    "platform/node/data-owner",
     "server/credential-sharing/service",
   ].flatMap(name => [`${name}.js`, `${name}.js.map`]),
 ]) {

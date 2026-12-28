@@ -8,6 +8,10 @@ import { mkdtemp, rm, readFile, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  acquireProfileLock,
+  ProfileInUseError,
+} from "@astra-conductor/core/host/profile-lock";
 import { startServer } from "../src/platform/node/start-server.js";
 import { rewriteRequest } from "../src/server/http/inbound-adapter.js";
 import { ElectronProtocolAdapter } from "../src/platform/electron/protocol-adapter.js";
@@ -235,6 +239,31 @@ describe("service mode backend", () => {
     expect(rejoin).toHaveBeenCalledWith(migrationKey);
   });
 
+  it("locks before starting, ignores obsolete PID markers and unlocks after a listen failure", async () => {
+    const live = await server();
+    const directory = await mkdtemp(path.join(tmpdir(), "polyquota-lock-test-"));
+    directories.push(directory);
+    const marker = path.join(directory, ".runtime-owner.json");
+    await writeFile(marker, "{");
+    const options = {
+      dataDirectory: directory,
+      env: {},
+      port: Number(new URL(live.url).port),
+    };
+    const release = acquireProfileLock(directory);
+    try {
+      await expect(startServer(options)).rejects.toThrow(ProfileInUseError);
+    } finally {
+      release();
+    }
+    await expect(startServer(options)).rejects.toMatchObject({ code: "EADDRINUSE" });
+    const next = await startServer({ ...options, port: 0 });
+    stops.push(() => next.stop());
+    await next.ready;
+    expect(() => acquireProfileLock(directory)).toThrow(ProfileInUseError);
+    expect(await readFile(marker, "utf8")).toBe("{");
+  });
+
   it("rejects new work while stopping and drains accepted work before releasing SQLite and its owner", async () => {
     const instance = await server();
     let release!: () => void;
@@ -251,7 +280,7 @@ describe("service mode backend", () => {
     await expect(instance.runtime.track(() => undefined)).rejects.toThrow("停止");
     await expect(
       startServer({ port: 0, dataDirectory: instance.dataDirectory, env: {} }),
-    ).rejects.toThrow("owned");
+    ).rejects.toThrow(ProfileInUseError);
     release();
     await operation;
     await stop;
@@ -263,6 +292,31 @@ describe("service mode backend", () => {
     });
     stops.push(() => next.stop());
     await next.ready;
+  });
+
+  it("retains the profile lock after a stop timeout until late operations finish", async () => {
+    const instance = await server();
+    // This stop is expected to reject and is handled here instead of by afterEach.
+    stops.pop();
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => {
+      finish = resolve;
+    });
+    const operation = instance.runtime.track(() => pending);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const timedOut = expect(instance.stop()).rejects.toThrow("Runtime drain exceeded");
+      await vi.advanceTimersByTimeAsync(10_001);
+      await timedOut;
+      expect(() => acquireProfileLock(instance.dataDirectory)).toThrow(ProfileInUseError);
+    } finally {
+      vi.useRealTimers();
+      finish();
+      await operation;
+      await instance.runtime.deferredDisposal;
+    }
+    const release = acquireProfileLock(instance.dataDirectory);
+    release();
   });
 
   it("runs real loopback HTTP, SQLite persistence, SSE and exclusive data ownership without Electron", async () => {
@@ -307,7 +361,7 @@ describe("service mode backend", () => {
     ).toEqual({ desktop: false, notifications: "browser", credentials: false });
     await expect(
       startServer({ port: 0, dataDirectory: instance.dataDirectory, env: {} }),
-    ).rejects.toThrow("owned");
+    ).rejects.toThrow(ProfileInUseError);
     const abort = new AbortController();
     const response = await fetch(`${instance.url}/v1/events`, { signal: abort.signal });
     const reader = response.body!.getReader();

@@ -7,7 +7,8 @@ import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { silentLogger } from "@astra-conductor/core/internal";
+import { silentLogger, StartupGateController } from "@astra-conductor/core/internal";
+import { acquireProfileLock } from "@astra-conductor/core/host/profile-lock";
 import { startRuntime } from "../src/server/runtime/start-runtime.js";
 import { registerElectronServices } from "../src/platform/electron/register-electron-services.js";
 import { ElectronDynamicResourceService } from "../src/platform/electron/dynamic-resources.js";
@@ -36,6 +37,7 @@ protocol.registerSchemesAsPrivileged([
 void app
   .whenReady()
   .then(async () => {
+    const releaseProfile = acquireProfileLock(dataDirectory);
     const partition = session.fromPartition("persist:protocol-smoke");
     await partition.setProxy({ mode: "direct" });
     const outgoing = new AbortController();
@@ -72,8 +74,17 @@ void app
       path.join(root, "assets/icons"),
       new Map([["product-icon", "polyquota.png"]]),
     );
+    const gate = new StartupGateController({
+      execute: async () => ({ kind: "ready", upgraded: false, activated: hono }),
+    });
+    await gate.start();
+    const providerCount = (await runtime.application.getSnapshot()).providers.length;
+    const offeringCount = (await runtime.providers.getSnapshot()).providers.flatMap(
+      provider => provider.offerings,
+    ).length;
+    if (!providerCount || !offeringCount) throw new Error("Empty provider catalog");
     const adapter = new ElectronProtocolAdapter(
-      hono,
+      gate.app,
       resources,
       new Set(["null", new URL(devUrl).origin]),
     );
@@ -150,7 +161,7 @@ void app
         document.querySelector('.settings-page .primary-action').click();
         await wait(() => document.querySelector('.save-message')?.textContent.includes("设置已保存"));
         const saved = await fetch(${JSON.stringify(backendUrl)} + "/v1/polyquota/snapshot").then(response => response.json());
-        if (!saved.ok || saved.value.settings.pollingIntervalMinutes !== 19 || saved.value.accounts.length !== 0 || saved.value.providers.length !== 8) throw new Error("Web UI did not persist real backend settings");
+        if (!saved.ok || saved.value.settings.pollingIntervalMinutes !== 19 || saved.value.accounts.length !== 0 || saved.value.providers.length !== ${providerCount}) throw new Error("Web UI did not persist real backend settings");
       })()`);
           // Use the mounted App bridge, actual SSE and actual HTTP receipt route.
           // The browser API is controlled so OS notification settings cannot make
@@ -182,7 +193,7 @@ void app
           await window.webContents.executeJavaScript(`(async () => {
             [...document.querySelectorAll("nav button")].find(button => button.textContent.includes("供应商")).click();
             const limit = Date.now() + 5000;
-            while (document.querySelectorAll(".provider-row").length !== 8) { if (Date.now() > limit) throw new Error("Shared provider page did not load"); await new Promise(r => setTimeout(r, 20)); }
+            while (document.querySelectorAll(".provider-row").length !== ${offeringCount}) { if (Date.now() > limit) throw new Error("Shared provider page did not load"); await new Promise(r => setTimeout(r, 20)); }
           })()`);
           await window.webContents.capturePage(undefined, {
             stayHidden: true,
@@ -273,7 +284,9 @@ void app
     } finally {
       window?.destroy();
       partition.protocol.unhandle("polyquota-app");
+      gate.dispose();
       await runtime.stop();
+      releaseProfile();
       app.exit(exitCode);
     }
   })
