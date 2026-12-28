@@ -2,7 +2,11 @@ import type { ProviderContribution } from "../registry.js";
 import { CoreServices } from "../../services/contracts.js";
 import type { ServiceResolver } from "../../services/registry.js";
 import { alibabaDescriptor } from "./descriptor.js";
-import { AliyunTokenPlanAdapter, AliyunTokenPlanProvisioner } from "./adapter.js";
+import {
+  AliyunTokenPlanAdapter,
+  AliyunTokenPlanProvisioner,
+  aliyunReauthorizeDisabledReason,
+} from "./adapter.js";
 import { createAliyunTokenPlanAuthFlow } from "./auth-flow.js";
 import {
   aliyunApiKeyModelPolicy,
@@ -21,11 +25,12 @@ export const ALIBABA_EXPIRY_WARNING_LEAD_MS = 14_400_000;
  */
 export function createAlibabaProvider(services: ServiceResolver): ProviderContribution {
   const storage = services.get(CoreServices.storage);
+  const clock = services.get(CoreServices.clock);
   const adapter = new AliyunTokenPlanAdapter(services, storage);
   const provisioner = new AliyunTokenPlanProvisioner(
     storage,
     services.get(CoreServices.vault),
-    () => services.get(CoreServices.clock).now(),
+    () => clock.now(),
   );
   const authFlow = createAliyunTokenPlanAuthFlow({ adapter, provisioner, storage });
   return {
@@ -35,6 +40,7 @@ export function createAlibabaProvider(services: ServiceResolver): ProviderContri
       supportedMethods: authFlow.supportedMethods,
       expiryWarningLeadMs: ALIBABA_EXPIRY_WARNING_LEAD_MS,
       supportsTargetedReauthorize: true,
+      reauthorizeDisabledReason: aliyunReauthorizeDisabledReason,
       startAuth: (offeringId, method, options) =>
         authFlow.start(offeringId, method, options),
       canUseCurrentCredentials: adapter.canUseCurrentCredentials,

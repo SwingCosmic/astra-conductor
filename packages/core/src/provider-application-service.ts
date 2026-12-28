@@ -5,6 +5,7 @@ import {
   parseAccountDisplayName,
   parseConnectionRequest,
   protocolFamilies,
+  type ActionAvailability,
   type BackendContext,
   type CommandContext,
   type CreateConnectionRequest,
@@ -226,6 +227,18 @@ export class CommonProviderApplicationService {
     );
   }
 
+  private reauthorizeAction(
+    account: Account,
+    available: ActionAvailability,
+  ): ActionAvailability {
+    if (!this.supportsTargetedReauthorize(account)) return { state: "hidden" };
+    if (available.state !== "enabled") return available;
+    const reason = this.options.registry
+      .getAccount(account.provider)
+      ?.reauthorizeDisabledReason?.(account);
+    return reason ? { state: "disabled", reason } : available;
+  }
+
   /** Cancels any pending/finishing auth sessions bound to a stale backend context. */
   cancelStaleSessions(): void {
     const activeContextId = this.getBackend().contextId;
@@ -375,11 +388,7 @@ export class CommonProviderApplicationService {
                 ? enabled
                 : disabled
               : { state: "hidden" },
-            reauthorize: this.supportsTargetedReauthorize(account)
-              ? writable
-                ? enabled
-                : disabled
-              : { state: "hidden" },
+            reauthorize: this.reauthorizeAction(stored, writable ? enabled : disabled),
           },
         };
       }),

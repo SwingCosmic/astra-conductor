@@ -34,6 +34,7 @@ export {
   type QianwenDeviceUser,
 } from "./qianwen-device-flow.js";
 export {
+  QIANWEN_ACCOUNT_INFO_URL,
   QIANWEN_CS_DATA_API,
   QIANWEN_CS_DATA_API_URL,
   QIANWEN_FLAT_API_URL,

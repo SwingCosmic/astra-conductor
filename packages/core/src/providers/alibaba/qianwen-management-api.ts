@@ -4,7 +4,11 @@ import {
   QIANWEN_GATEWAY_PATH,
   qianwenGatewayTarget,
 } from "../../protocols/qianwen/gateway.js";
-import type { QianwenClientPresentation } from "./qianwen-device-flow.js";
+import {
+  parseQianwenIdentityJson,
+  qianwenAccountId,
+  type QianwenClientPresentation,
+} from "./qianwen-device-flow.js";
 
 /**
  * 千问AI平台管理接口（`@qianwenai/qianwen-cli@1.15.0` 同款）。均为私有接口，没有兼容性承诺：
@@ -16,6 +20,7 @@ import type { QianwenClientPresentation } from "./qianwen-device-flow.js";
  * 传输由调用方注入；上游正文与错误文案不进入公开错误。
  */
 export const QIANWEN_FLAT_API_URL = "https://cli.qianwenai.com/data/v2/api.json";
+export const QIANWEN_ACCOUNT_INFO_URL = "https://cli.qianwenai.com/api/account/info.json";
 export const QIANWEN_CS_DATA_API_URL = QIANWEN_GATEWAY_ROOT + "/" + QIANWEN_GATEWAY_PATH;
 
 const QIANWEN_REGION = "cn-beijing";
@@ -96,6 +101,7 @@ async function readResponseJson(
   label: string,
   maxBytes?: number,
   signal?: AbortSignal,
+  parse: (text: string) => unknown = JSON.parse,
 ): Promise<unknown> {
   if (maxBytes === undefined) {
     try {
@@ -157,10 +163,63 @@ async function readResponseJson(
     throw new AppError("upstream", `${label}返回了无法读取的内容`, true);
   }
   try {
-    return JSON.parse(text);
+    return parse(text);
   } catch {
     throw new AppError("upstream", `${label}返回了无法解析的内容`, true);
   }
+}
+
+/** Same account lookup as @qianwenai/qianwen-cli 1.15.0 getAuthStatus and login. */
+export async function fetchQianwenAccountId(
+  accessToken: string,
+  fetchImpl: typeof fetch,
+  presentation: QianwenClientPresentation,
+  signal?: AbortSignal,
+): Promise<string> {
+  const timeout = AbortSignal.timeout(5_000);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  let response: Response;
+  try {
+    response = await fetchImpl(QIANWEN_ACCOUNT_INFO_URL, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "User-Agent": presentation.userAgent,
+      },
+      redirect: "error",
+      signal: requestSignal,
+    });
+  } catch {
+    throw new AppError("network", "无法连接千问账号信息服务，请重试", true);
+  }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw httpError(response.status, "千问账号信息查询");
+  }
+  const result = record(
+    await readResponseJson(
+      response,
+      "千问账号信息查询",
+      64 * 1024,
+      requestSignal,
+      parseQianwenIdentityJson,
+    ),
+  );
+  const id = qianwenAccountId(record(result?.data)?.aliyunId);
+  if (
+    !id ||
+    id === accessToken ||
+    result?.success === false ||
+    result?.successResponse === false ||
+    (result?.code !== undefined && !["200", "0", "SUCCESS"].includes(String(result.code)))
+  ) {
+    throw new AppError(
+      "validation",
+      "千问未返回可核验的账号 ID，未保存本次授权，请重试",
+      true,
+    );
+  }
+  return id;
 }
 
 async function postForJson(

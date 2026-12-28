@@ -32,6 +32,8 @@ export interface ProviderAccountCapability {
   readonly expiryWarningLeadMs?: number;
   /** True when startAuth accepts a targeted reauthorization bound to an existing account. */
   readonly supportsTargetedReauthorize?: boolean;
+  /** A local preflight for displaying the action without opening credentials. */
+  reauthorizeDisabledReason?(account: Account): string | undefined;
   startAuth(
     offeringId: string,
     method: AuthMethod,

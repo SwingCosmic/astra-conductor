@@ -21,6 +21,7 @@ import {
   QIANWEN_CLI_IDENTITY,
   QIANWEN_CLI_USER_AGENT,
   pollQianwenDeviceToken,
+  qianwenAccountId,
   readQianwenJwtClaims,
   requestQianwenDeviceCode,
   type QianwenClientPresentation,
@@ -29,6 +30,7 @@ import {
 import {
   callQianwenFlatApi,
   callQianwenCsDataApi,
+  fetchQianwenAccountId,
   issueQianwenCliAccessToken,
   type QianwenBusinessEnvelope,
   type QianwenCsDataApi,
@@ -81,36 +83,28 @@ export interface AliyunTokenPlanProvisioning {
   authMethod: "device-code";
   offeringId: string;
   stableIdentity: string;
-  /** true 表示身份来自真实阿里云/千问账号标识；false 表示退回了访问令牌指纹，不可用于定向重新授权。 */
-  hasStableIdentity: boolean;
   displayName: string;
   maskedIdentifier: string;
   publicMetadata: PublicMetadata;
   credentials: Omit<CredentialEnvelope, "accountId">;
 }
 
-const FINGERPRINT_FALLBACK_MASKED_IDENTIFIER = "千问账号";
+const IDENTITY_PREFIX = "aliyun-token-plan:";
 
-/**
- * 判定已有千问订阅账号是否持有真实稳定账号身份（而非访问令牌指纹降级形态）。
- * 降级账号在首次保存时 `maskedIdentifier` 固定为 `"千问账号"`，不可仅凭指纹或展示名做定向覆盖。
- */
 export function hasVerifiedAliyunStableIdentity(
   account: Pick<Account, "stableIdentity" | "maskedIdentifier">,
 ): boolean {
-  if (!account.stableIdentity.startsWith("aliyun-token-plan:")) return false;
-  const key = account.stableIdentity.slice("aliyun-token-plan:".length).trim();
-  if (!key) return false;
-  if (account.maskedIdentifier === FINGERPRINT_FALLBACK_MASKED_IDENTIFIER) return false;
-  return true;
+  if (!account.stableIdentity.startsWith(IDENTITY_PREFIX)) return false;
+  const key = account.stableIdentity.slice(IDENTITY_PREFIX.length);
+  return (
+    qianwenAccountId(key) === key && account.maskedIdentifier === maskSegment(key, 2, 2)
+  );
 }
 
-function fingerprint(value: string): string {
-  return createHash("sha256").update(value).digest("hex").slice(0, 32);
-}
-
-function textMetadata(value: PublicMetadata[string]): string | undefined {
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+export function aliyunReauthorizeDisabledReason(account: Account): string | undefined {
+  return hasVerifiedAliyunStableIdentity(account)
+    ? undefined
+    : "无法识别此千问账号的身份，请在「供应商」页面删除该账号后重新添加";
 }
 
 function presentation(cliIdentity: boolean): QianwenClientPresentation {
@@ -314,7 +308,7 @@ export class AliyunTokenPlanAdapter implements UsageProviderAdapter {
       }
       failures = 0;
       if (polled.status === "complete") {
-        return this.fromCredentials(polled.credentials, authorization, deviceId);
+        return this.fromCredentials(polled.credentials, authorization, deviceId, signal);
       }
       if (polled.status === "access_denied") {
         throw new AppError("authentication", "千问授权已被拒绝");
@@ -328,19 +322,31 @@ export class AliyunTokenPlanAdapter implements UsageProviderAdapter {
     throw new AppError("authentication", "千问设备授权已超时，请重新发起");
   }
 
-  private fromCredentials(
+  private async fromCredentials(
     credentials: QianwenDeviceCredentials,
     session: AliyunDeviceAuthorization,
     deviceId: string,
-  ): AliyunTokenPlanProvisioning {
-    if (credentials.expiresAtMs === null) {
+    signal?: AbortSignal,
+  ): Promise<AliyunTokenPlanProvisioning> {
+    if (
+      credentials.expiresAtMs === null ||
+      credentials.expiresAtMs <= this.clock.now().getTime()
+    ) {
       throw new AppError("upstream", "千问授权返回的有效期无法识别，请重新接入", true);
     }
     const claims = readQianwenJwtClaims(credentials.accessToken);
-    // 稳定身份取阿里云账号标识；缺失时退回访问令牌指纹（跨重新授权不稳定，属降级形态）。
+    // Some successful device responses contain only an opaque management token.
     const subject =
-      credentials.user.aliyunId ?? credentials.user.id ?? claims?.aliyunId ?? claims?.sub;
-    const identityKey = subject || fingerprint(credentials.accessToken);
+      credentials.user.aliyunId ??
+      credentials.user.id ??
+      claims?.aliyunId ??
+      claims?.sub ??
+      (await fetchQianwenAccountId(
+        credentials.accessToken,
+        this.fetchImpl,
+        presentation(session.cliIdentity),
+        signal,
+      ));
     const publicMetadata: PublicMetadata = {
       deviceId,
       ...(session.cliIdentity ? { clientIdentity: QIANWEN_CLI_IDENTITY } : {}),
@@ -348,12 +354,9 @@ export class AliyunTokenPlanAdapter implements UsageProviderAdapter {
     return {
       authMethod: "device-code",
       offeringId: session.offeringId,
-      stableIdentity: `aliyun-token-plan:${identityKey}`,
-      hasStableIdentity: Boolean(subject),
+      stableIdentity: `${IDENTITY_PREFIX}${subject}`,
       displayName: ALIYUN_TOKEN_PLAN_SUBSCRIPTION_DISPLAY_NAME,
-      maskedIdentifier: subject
-        ? maskSegment(subject, 2, 2)
-        : FINGERPRINT_FALLBACK_MASKED_IDENTIFIER,
+      maskedIdentifier: maskSegment(subject, 2, 2),
       publicMetadata,
       credentials: {
         version: 1,
@@ -487,6 +490,8 @@ export class AliyunTokenPlanProvisioner {
       "alibaba",
       input.stableIdentity,
     );
+    const reason = existing && aliyunReauthorizeDisabledReason(existing);
+    if (reason) throw new AppError("validation", reason);
     const preserved = preserveCustomDisplayName(
       existing,
       input.displayName,
@@ -535,21 +540,11 @@ export class AliyunTokenPlanProvisioner {
       ) {
         throw new AppError("stale-binding", "目标账号信息已变更，请重新读取后再试");
       }
-      if (!hasVerifiedAliyunStableIdentity(currentAccount)) {
-        throw new AppError(
-          "validation",
-          "目标账号缺少可核验的稳定身份标识，无法定向重新授权，请移除后重新接入",
-        );
-      }
-      if (!input.hasStableIdentity) {
-        throw new AppError(
-          "validation",
-          "本次授权未返回可核验的稳定账号身份，已保留原账号不变",
-        );
-      }
       if (currentAccount.stableIdentity !== target.stableIdentity) {
         throw new AppError("stale-binding", "目标账号身份已变更，请重新读取后再试");
       }
+      const reason = aliyunReauthorizeDisabledReason(currentAccount);
+      if (reason) throw new AppError("validation", reason);
       if (input.stableIdentity !== currentAccount.stableIdentity) {
         throw new AppError(
           "validation",

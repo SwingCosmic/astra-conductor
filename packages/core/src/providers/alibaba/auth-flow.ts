@@ -2,10 +2,11 @@ import { AppError } from "../../errors.js";
 import type { AuthMethod } from "../../models.js";
 import type { AuthStartOptions, ProviderAuthFlow } from "../../auth/types.js";
 import type { StoragePort } from "../../ports.js";
-import type {
-  AliyunDeviceAuthorization,
-  AliyunTokenPlanAdapter,
-  AliyunTokenPlanProvisioner,
+import {
+  aliyunReauthorizeDisabledReason,
+  type AliyunDeviceAuthorization,
+  type AliyunTokenPlanAdapter,
+  type AliyunTokenPlanProvisioner,
 } from "./adapter.js";
 import { QIANWEN_CLI_IDENTITY } from "./qianwen-device-flow.js";
 import {
@@ -19,7 +20,7 @@ interface AliyunTokenPlanAuthFlowDeps {
     "requestDeviceAuthorization" | "finishDeviceAuthorization" | "clearConsoleToken"
   >;
   provisioner: Pick<AliyunTokenPlanProvisioner, "save" | "saveTargetedReauthorize">;
-  storage?: Pick<StoragePort, "accounts">;
+  storage: Pick<StoragePort, "accounts">;
 }
 
 const SUPPORTED_METHODS: readonly AuthMethod[] = ["device-code"];
@@ -37,17 +38,27 @@ export function createAliyunTokenPlanAuthFlow(
       if (method !== "device-code") {
         throw new AppError("validation", `Token Plan 订阅不支持接入方式：${method}`);
       }
-      const controller = new AbortController();
       const target = options.target;
+      const account = target ? deps.storage.accounts.get(target.accountId) : null;
+      if (target) {
+        if (
+          !account ||
+          account.stableIdentity !== target.stableIdentity ||
+          account.provider !== "alibaba" ||
+          account.offeringId !== offeringId ||
+          account.authMethod !== method
+        )
+          throw new AppError("stale-binding", "目标账号信息已变更，请重新读取后再试");
+        const reason = aliyunReauthorizeDisabledReason(account);
+        if (reason) throw new AppError("validation", reason);
+      }
+      const controller = new AbortController();
       const hasExplicitCliIdentity =
         options.options !== undefined &&
         Object.hasOwn(options.options, ALIYUN_QIANWEN_CLI_IDENTITY_OPTION_KEY);
       const cliIdentity = hasExplicitCliIdentity
         ? options.options?.[ALIYUN_QIANWEN_CLI_IDENTITY_OPTION_KEY] === true
-        : target
-          ? deps.storage?.accounts.get(target.accountId)?.publicMetadata
-              .clientIdentity === QIANWEN_CLI_IDENTITY
-          : false;
+        : account?.publicMetadata.clientIdentity === QIANWEN_CLI_IDENTITY;
       const authorization: AliyunDeviceAuthorization =
         await deps.adapter.requestDeviceAuthorization(offeringId, cliIdentity);
       return {

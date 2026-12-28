@@ -7,15 +7,18 @@ import {
   MemoryStorage,
   ProviderRegistry,
   RefreshCoordinator,
+  serviceId,
   type Account,
   type CredentialCipherPort,
   type CredentialEnvelope,
+  type ProviderContribution,
 } from "../src/internal.js";
 import {
   ALIBABA_CLIENT_USER_AGENT,
   ALIBABA_EXPIRY_WARNING_LEAD_MS,
   ALIYUN_QIANWEN_CLI_IDENTITY_OPTION_KEY,
   ALIYUN_TOKEN_PLAN_SUBSCRIPTION_OFFERING_ID,
+  QIANWEN_ACCOUNT_INFO_URL,
   QIANWEN_CLI_IDENTITY,
   QIANWEN_CLI_USER_AGENT,
   QIANWEN_CS_DATA_API,
@@ -28,6 +31,7 @@ import {
 import { httpServices } from "./service-helpers.js";
 
 const OFFERING_ID = ALIYUN_TOKEN_PLAN_SUBSCRIPTION_OFFERING_ID;
+const alibabaProvider = serviceId<ProviderContribution>("test.alibaba");
 const BASE_NOW = new Date("2026-12-26T08:00:00.000Z");
 const DAY_MS = 86_400_000;
 
@@ -109,8 +113,13 @@ function createHarness(options: {
   const vault = new CredentialVault(storage, new PlaintextCipher());
   const services = httpServices(fetchImpl as typeof fetch, { now: () => currentNow() })
     .value(CoreServices.storage, storage)
-    .value(CoreServices.vault, vault);
-  const contribution = createAlibabaProvider(services);
+    .value(CoreServices.vault, vault)
+    .register(
+      alibabaProvider,
+      [CoreServices.storage, CoreServices.vault, CoreServices.http, CoreServices.clock],
+      createAlibabaProvider,
+    );
+  const contribution = services.get(alibabaProvider);
   const registry = new ProviderRegistry([contribution]);
   const auth = new AuthCoordinator(registry, undefined, {
     now: () => currentNow(),
@@ -382,8 +391,7 @@ describe("Alibaba targeted reauthorization", () => {
     expect(h.vault.recordRevision(original.id)).toBe(rev);
   });
 
-  it("rejects targeted reauth when either old or new identity is a token-fingerprint fallback", async () => {
-    // Case 1: New authorization returns no AliyunId / UserId / JWT sub (fingerprint fallback)
+  it("preserves the original record when the new login cannot be identified", async () => {
     const hNewFallback = createHarness({
       respond: call =>
         `${call.url.origin}${call.url.pathname}` === QIANWEN_DEVICE_CODE_URL
@@ -418,50 +426,142 @@ describe("Alibaba targeted reauthorization", () => {
     expect((await hNewFallback.vault.load(verifiedAccount.id)).secrets.accessToken).toBe(
       "old-token-1",
     );
+  });
 
-    // Case 2: Existing target account was saved via fingerprint fallback (maskedIdentifier === "千问账号")
-    const fallbackIdentity = "0123456789abcdef0123456789abcdef";
-    const hOldFallback = createHarness({
-      respond: call =>
-        `${call.url.origin}${call.url.pathname}` === QIANWEN_DEVICE_CODE_URL
-          ? Response.json(deviceCodeResponse)
-          : Response.json(
-              tokenCompleteResponse({
-                accessToken: "new-token-2",
-                expiresAtMs: BASE_NOW.getTime() + DAY_MS,
-                aliyunId: fallbackIdentity,
-              }),
-            ),
+  it.each([
+    {
+      stableIdentity: "aliyun-token-plan:0123456789abcdef0123456789abcdef",
+      maskedIdentifier: "千问账号",
+    },
+    { stableIdentity: "aliyun-token-plan:", maskedIdentifier: "12***90" },
+    { stableIdentity: "aliyun-token-plan:unknown", maskedIdentifier: "un***wn" },
+    { stableIdentity: "invalid:1234567890", maskedIdentifier: "12***90" },
+  ])(
+    "rejects an unidentifiable target before device authorization ($stableIdentity)",
+    async fields => {
+      const h = createHarness({
+        respond: () => {
+          throw new Error("unexpected HTTP");
+        },
+      });
+      const original = makeStoredAccount(fields);
+      await h.vault.saveAccount(
+        original,
+        makeEnvelope(
+          original,
+          "original",
+          new Date(BASE_NOW.getTime() + DAY_MS).toISOString(),
+        ),
+      );
+      const rev = h.vault.recordRevision(original.id)!;
+      const load = vi.spyOn(h.vault, "load");
+      expect(hasVerifiedAliyunStableIdentity(original)).toBe(false);
+      const snapshot = await h.service.getSnapshot();
+      const actions = snapshot.connections[0]!.actions;
+      expect(actions.reauthorize).toEqual({
+        state: "disabled",
+        reason: expect.stringContaining("删除该账号后重新添加"),
+      });
+      expect(actions.delete.state).toBe("enabled");
+      await expect(
+        h.service.startAuth({
+          offeringId: OFFERING_ID,
+          method: "device-code",
+          target: { accountId: original.id, expectedRecordRevision: rev },
+        }),
+      ).rejects.toMatchObject({
+        code: "validation",
+        message: expect.stringContaining("删除该账号后重新添加"),
+      });
+      expect(h.calls).toHaveLength(0);
+      expect(load).not.toHaveBeenCalled();
+      expect(h.auth.hasActiveSessions()).toBe(false);
+      expect(h.vault.recordRevision(original.id)).toBe(rev);
+      expect(h.storage.accounts.list()).toEqual([original]);
+    },
+  );
+
+  it("enables reauthorization after the user deletes and recreates an unidentified account", async () => {
+    const h = createHarness({
+      respond: call => {
+        if (call.url.pathname === "/cli/device/code")
+          return Response.json(deviceCodeResponse);
+        if (call.url.href === QIANWEN_ACCOUNT_INFO_URL)
+          return Response.json({ data: { aliyunId: "1234567890" } });
+        return Response.json(
+          tokenCompleteResponse({
+            accessToken: "fresh-login",
+            expiresAtMs: BASE_NOW.getTime() + DAY_MS,
+          }),
+        );
+      },
     });
-    const fingerprintAccount = makeStoredAccount({
-      stableIdentity: `aliyun-token-plan:${fallbackIdentity}`,
+    const original = makeStoredAccount({
+      stableIdentity: "aliyun-token-plan:0123456789abcdef0123456789abcdef",
       maskedIdentifier: "千问账号",
     });
-    expect(hasVerifiedAliyunStableIdentity(fingerprintAccount)).toBe(false);
-    expect(hasVerifiedAliyunStableIdentity(verifiedAccount)).toBe(true);
-
-    await hOldFallback.vault.saveAccount(
-      fingerprintAccount,
-      makeEnvelope(
-        fingerprintAccount,
-        "old-token-2",
-        new Date(BASE_NOW.getTime() + DAY_MS).toISOString(),
-      ),
+    await h.vault.saveAccount(
+      original,
+      makeEnvelope(original, "expired", BASE_NOW.toISOString()),
     );
-    const rev2 = hOldFallback.vault.recordRevision(fingerprintAccount.id)!;
-    const s2 = await hOldFallback.service.startAuth({
+    const before = await h.service.getSnapshot();
+    expect(before.connections[0].actions.reauthorize?.state).toBe("disabled");
+    await h.service.deleteAccount(original.id, before.connections[0].recordRevision);
+    const start = await h.service.startAuth({
       offeringId: OFFERING_ID,
       method: "device-code",
-      target: { accountId: fingerprintAccount.id, expectedRecordRevision: rev2 },
     });
-    if (s2.status !== "pending") throw new Error("expected pending");
-    await expect(hOldFallback.service.finishAuth(s2.sessionId)).rejects.toMatchObject({
-      code: "validation",
+    if (start.status !== "pending") throw new Error("expected pending");
+    const completedAt = new Date(BASE_NOW.getTime() + 30_000);
+    h.setNow(completedAt);
+    const created = await h.service.finishAuth(start.sessionId);
+    expect(created.id).not.toBe(original.id);
+    expect(h.storage.accounts.get(created.id)?.createdAt).toBe(completedAt.toISOString());
+    expect(h.storage.accounts.get(created.id)?.stableIdentity).toBe(
+      "aliyun-token-plan:1234567890",
+    );
+    const after = await h.service.getSnapshot();
+    expect(after.connections).toHaveLength(1);
+    expect(after.connections[0].actions.reauthorize).toEqual({ state: "enabled" });
+  });
+
+  it("reuses a verified account after an opaque device response and a fresh lookup", async () => {
+    const h = createHarness({
+      respond: call => {
+        if (call.url.href === QIANWEN_ACCOUNT_INFO_URL)
+          return Response.json({ data: { aliyunId: "1234567890" } });
+        if (call.url.pathname === "/cli/device/code")
+          return Response.json(deviceCodeResponse);
+        return Response.json(
+          tokenCompleteResponse({
+            accessToken: "new-opaque",
+            expiresAtMs: BASE_NOW.getTime() + DAY_MS,
+          }),
+        );
+      },
     });
-    expect(hOldFallback.storage.accounts.list()).toHaveLength(1);
-    expect(
-      (await hOldFallback.vault.load(fingerprintAccount.id)).secrets.accessToken,
-    ).toBe("old-token-2");
+    const original = makeStoredAccount();
+    await h.vault.saveAccount(
+      original,
+      makeEnvelope(original, "expired", BASE_NOW.toISOString()),
+    );
+    const started = await h.service.startAuth({
+      offeringId: OFFERING_ID,
+      method: "device-code",
+      target: {
+        accountId: original.id,
+        expectedRecordRevision: h.vault.recordRevision(original.id)!,
+      },
+    });
+    if (started.status !== "pending") throw new Error("expected pending");
+    expect(h.calls.map(call => call.url.pathname)).toEqual(["/cli/device/code"]);
+    const result = await h.service.finishAuth(started.sessionId);
+    expect(result.id).toBe(original.id);
+    expect(h.storage.accounts.list()).toHaveLength(1);
+    expect((await h.vault.load(original.id)).secrets.accessToken).toBe("new-opaque");
+    const lookups = h.calls.filter(call => call.url.href === QIANWEN_ACCOUNT_INFO_URL);
+    expect(lookups).toHaveLength(1);
+    expect(lookups[0].headers.get("authorization")).toBe("Bearer new-opaque");
   });
 
   it("rejects stale-binding on revision conflict both before start and concurrently before commit", async () => {

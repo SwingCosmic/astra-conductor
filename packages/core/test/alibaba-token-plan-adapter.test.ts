@@ -9,6 +9,7 @@ import {
   CredentialVault,
   MemoryStorage,
   ProviderRegistry,
+  QIANWEN_ACCOUNT_INFO_URL,
   QIANWEN_CLI_IDENTITY,
   QIANWEN_CLI_USER_AGENT,
   QIANWEN_CS_DATA_API,
@@ -40,7 +41,6 @@ import {
   type Account,
   type CredentialCipherPort,
   type CredentialEnvelope,
-  type PublicMetadata,
   type QianwenBusinessEnvelope,
   type QianwenManagementClient,
 } from "../src/internal.js";
@@ -232,7 +232,7 @@ function build(respond: (request: Recorded) => Response | Promise<Response>) {
     services,
     adapter,
     provisioner,
-    flow: createAliyunTokenPlanAuthFlow({ adapter, provisioner }),
+    flow: createAliyunTokenPlanAuthFlow({ adapter, provisioner, storage }),
   };
 }
 
@@ -985,21 +985,23 @@ describe("Alibaba Token Plan adapter", () => {
   });
 
   it("records the CLI identity choice and reuses the persisted device identity", async () => {
-    // 授权响应没有账号标识：稳定身份退回访问令牌指纹，属跨重新授权不稳定的降级形态。
-    const { http, storage, flow } = build(({ url }) =>
-      `${url.origin}${url.pathname}` === QIANWEN_DEVICE_CODE_URL
-        ? json(deviceCodeResponse)
-        : json({
-            Success: true,
-            Data: {
-              Status: "complete",
-              Credentials: {
-                AccessToken: "opaque-access",
-                ExpireTime: new Date(now.getTime() + dayMs).toISOString(),
-              },
-            },
-          }),
-    );
+    // Opaque management tokens require the separate account-info call.
+    const { http, storage, flow } = build(({ url }) => {
+      if (url.href === QIANWEN_ACCOUNT_INFO_URL)
+        return new Response('{"data":{"aliyunId":1234567890123456789}}');
+      if (`${url.origin}${url.pathname}` === QIANWEN_DEVICE_CODE_URL)
+        return json(deviceCodeResponse);
+      return json({
+        Success: true,
+        Data: {
+          Status: "complete",
+          Credentials: {
+            AccessToken: "opaque-access",
+            ExpireTime: new Date(now.getTime() + dayMs).toISOString(),
+          },
+        },
+      });
+    });
     storage.settings.save(deviceIdSettingKey, "persisted-device-id");
     const started = await flow.start(offeringId, "device-code", {
       options: { [ALIYUN_QIANWEN_CLI_IDENTITY_OPTION_KEY]: true },
@@ -1013,9 +1015,33 @@ describe("Alibaba Token Plan adapter", () => {
       clientIdentity: QIANWEN_CLI_IDENTITY,
     });
     expect(http.calls[1]?.headers.get("user-agent")).toBe(QIANWEN_CLI_USER_AGENT);
-    expect(saved.stableIdentity).toMatch(/^aliyun-token-plan:[0-9a-f]{32}$/);
-    expect(saved.maskedIdentifier).toBe("千问账号");
+    expect(http.calls[2]?.url.href).toBe(
+      "https://cli.qianwenai.com/api/account/info.json",
+    );
+    expect(http.calls[2]?.headers.get("user-agent")).toBe(QIANWEN_CLI_USER_AGENT);
+    expect(http.calls[2]?.headers.get("authorization")).toBe("Bearer opaque-access");
+    expect(saved.stableIdentity).toBe("aliyun-token-plan:1234567890123456789");
+    expect(saved.maskedIdentifier).toBe("12***89");
     expect(storage.settings.get(deviceIdSettingKey)).toBe("persisted-device-id");
+  });
+
+  it("does not save a new token fingerprint if the account endpoint cannot identify the user", async () => {
+    const { flow, storage } = build(({ url }) => {
+      if (url.pathname === "/cli/device/code") return json(deviceCodeResponse);
+      if (url.href === QIANWEN_ACCOUNT_INFO_URL)
+        return json({ data: { email: "ignored@example.invalid" } });
+      return json({
+        status: "complete",
+        credentials: {
+          access_token: "opaque-access",
+          expire_time: now.getTime() + dayMs,
+        },
+      });
+    });
+    const pending = await flow.start(offeringId, "device-code", {});
+    if (pending.status !== "pending") throw new Error("expected pending");
+    await expect(pending.finish()).rejects.toMatchObject({ code: "validation" });
+    expect(storage.accounts.list()).toHaveLength(0);
   });
 
   it("rejects a completed authorization whose expiry cannot be read", async () => {
@@ -1524,6 +1550,18 @@ describe("Alibaba Token Plan adapter", () => {
     await expect(
       offline.adapter.fetchUsage(owner, envelope(owner, { accessToken: "t" })),
     ).rejects.toMatchObject({ code: "network", retryable: true });
+  });
+
+  it("does not look up identity or write bindings during usage refresh", async () => {
+    const { adapter, http, storage } = build(management(personalPlanResponses()));
+    const owner = account({
+      maskedIdentifier: "千问账号",
+      stableIdentity: "aliyun-token-plan:0123456789abcdef0123456789abcdef",
+    });
+    const save = vi.spyOn(storage.settings, "save");
+    await adapter.fetchUsage(owner, envelope(owner, { accessToken: "test-management" }));
+    expect(http.calls.map(call => call.url.href)).not.toContain(QIANWEN_ACCOUNT_INFO_URL);
+    expect(save).not.toHaveBeenCalled();
   });
 
   it("sends the official CLI identity on subscription queries only for compatibility accounts", async () => {

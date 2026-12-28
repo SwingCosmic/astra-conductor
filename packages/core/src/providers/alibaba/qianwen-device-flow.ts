@@ -69,6 +69,34 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+/** Preserve the original digits for unquoted 64-bit IDs. Never use a rounded number. */
+export function parseQianwenIdentityJson(source: string): unknown {
+  return JSON.parse(
+    source,
+    (key: string, value: unknown, context?: { source?: string }) => {
+      if (
+        typeof value !== "number" ||
+        !/^(?:id|aliyun_?id|organization|sub)$/iu.test(key)
+      )
+        return value;
+      if (!context?.source) return value;
+      return /^[1-9]\d*$/u.test(context.source) ? context.source : null;
+    },
+  );
+}
+
+export function qianwenAccountId(value: unknown): string | null {
+  if (typeof value === "number")
+    return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+  const id = text(value);
+  return id &&
+    id.length <= 256 &&
+    !/[\s\p{Cc}]/u.test(id) &&
+    !/^(?:0+|null|undefined|unknown)$/iu.test(id)
+    ? id
+    : null;
+}
+
 /** 令牌必须是非空且不含空白的字符串。 */
 function token(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 && !/\s/u.test(value)
@@ -130,7 +158,7 @@ async function postForText(
     throw new AppError("network", "无法连接千问授权服务", true, { cause: error });
   }
   // 正文只读一次：json() 失败后流已消耗，无法再退回 text()。
-  let body = "";
+  let body: string;
   try {
     body = await response.text();
   } catch (error) {
@@ -219,11 +247,11 @@ function complete(
       accessToken,
       expiresAtMs: parseExpireTime(credentials.ExpireTime ?? credentials.expire_time),
       user: {
-        id: text(user?.Id ?? user?.id),
+        id: qianwenAccountId(user?.Id ?? user?.id),
         email: text(user?.Email ?? user?.email),
-        aliyunId: text(
-          user?.AliyunId ?? user?.aliyunId ?? user?.Organization ?? user?.organization,
-        ),
+        aliyunId:
+          qianwenAccountId(user?.AliyunId ?? user?.aliyunId ?? user?.aliyun_id) ??
+          qianwenAccountId(user?.Organization ?? user?.organization),
       },
     },
   };
@@ -252,7 +280,7 @@ export async function pollQianwenDeviceToken(
   }
   let payload: unknown;
   try {
-    payload = JSON.parse(body);
+    payload = parseQianwenIdentityJson(body);
   } catch {
     payload = null;
   }
@@ -271,10 +299,10 @@ export function readQianwenJwtClaims(
   if (parts.length !== 3) return null;
   try {
     const payload = record(
-      JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")),
+      parseQianwenIdentityJson(Buffer.from(parts[1], "base64url").toString("utf8")),
     );
-    const aliyunId = text(payload?.aliyun_id ?? payload?.aliyunId);
-    const sub = text(payload?.sub);
+    const aliyunId = qianwenAccountId(payload?.aliyun_id ?? payload?.aliyunId);
+    const sub = qianwenAccountId(payload?.sub);
     return {
       ...(aliyunId ? { aliyunId } : {}),
       ...(sub ? { sub } : {}),

@@ -526,6 +526,7 @@ sequenceDiagram
     UI->>S: startAuth({ offeringId, method, options, target: { accountId, expectedRecordRevision } })
     S->>S: 校验写权限、上下文、目标账号与 reauthorize 能力
     S->>P: 沿用目标接入点、认证方式与已确认选项
+    P->>P: 检查已存账号身份，无法识别时提示删除后重新添加并终止流程
     P-->>S: 创建绑定目标的授权会话
     S-->>UI: 返回设备验证链接与过期时间
     UI->>S: 用户完成验证，请求完成会话
@@ -544,7 +545,7 @@ sequenceDiagram
 
 1. **契约扩展**：在 [`StartAuthRequest`](../../../packages/contract/src/common/dto/auth.ts) 增加可选 `target?: { accountId: string; expectedRecordRevision: string }`，沿用 `service.providers.startAuth`、`CommandContext` 与现有会话轮询端点。省略 `target` 保持普通添加行为；收到 `target` 但目标账号或服务不支持定向重授权时直接拒绝。
 2. **会话绑定**：授权会话在服务端固定 `target.accountId`、后端 `contextId`、`expectedRecordRevision` 与目标账号当前的稳定身份。等待用户浏览器确认期间不占用账号串行队列和共享更新许可；取消、超时或切换后端时立即中止会话，原凭据保持不变。
-3. **写前核验**：改造[千问授权流程](../../../packages/core/src/providers/alibaba/auth-flow.ts)使定向授权在 `provisioner.save` 之前进入目标账号串行队列，依次重验账号存在性、可见性、写权限、上下文、接入点与记录修订，并核对新凭据解析出的稳定账号身份与目标账号一致。**仅靠令牌指纹、展示名或掩码标识不足以证明同一身份**——当新旧任一方缺少稳定身份（仅降级为令牌指纹）或身份不一致时，拒绝定向写入，绝不退回普通新增或误覆盖其他账号。
+3. **写前核验**。[千问授权流程](../../../packages/core/src/providers/alibaba/auth-flow.ts)在写入前进入目标账号串行队列，重验账号存在性、可见性、写权限、上下文、接入点与记录修订，并比对新旧登录的账号身份。发起授权前先按[千问身份核验规则](../../common/core/provider/alibaba-qwen/design.md#61-通道与登录)检查已有账号。无法识别时拒绝申请设备码，提示用户删除该账号后重新添加。新旧任一方缺少可信身份或身份不一致时拒绝写入，保留原记录且不自动新增账号。
 4. **保留元信息与并发控制**：校验通过后沿用原 `account.id`、`createdAt`、自定义名称和 `enabled` 状态。私有模式按 `CredentialVault` 预期代次提交，共享模式遵循[凭据共享设计](../../common/core/credential-sharing/design.md)的记录许可与修订检查。修订冲突返回 `stale-binding`，前端重读账号后由用户决定是否重试；网络不确定结果时不自动重放。
 5. **成功后失效与恢复**：保存成功后清除旧凭据缓存、千问内存二级令牌、分析入口 `binding` 及在途分析请求，广播账号变更；启用中的账号触发一次去重额度刷新。若用户当前停留在详情弹窗中，重读新 `binding` 后自动按仍有效的条件重查一次。额度刷新失败单独提示，已提交的重新授权保持生效。
 

@@ -9,11 +9,15 @@ import {
 } from "@astra-conductor/credentials";
 import {
   AppError,
+  CoreServices,
   MemoryStorage,
   ProviderRegistry,
   RefreshCoordinator,
   SharedCredentialService,
   SwitchingCredentialService,
+  QIANWEN_ACCOUNT_INFO_URL,
+  QIANWEN_DEVICE_CODE_URL,
+  createAlibabaProvider,
   decodeSharedCredential,
   encodeSharedCredential as encodeCredential,
   providerCatalog,
@@ -25,6 +29,7 @@ import {
   type CredentialService,
   type UsageSnapshot,
 } from "../src/internal.js";
+import { httpServices } from "./service-helpers.js";
 
 const now = "2026-11-06T00:00:00.000Z";
 const account: Account = {
@@ -193,6 +198,87 @@ function providers(
 }
 
 describe("shared credential backend", () => {
+  it("renews an identified Qianwen login through the existing broker record lease", async () => {
+    const broker = new FakeBroker();
+    const storage = new MemoryStorage();
+    const owner: Account = {
+      ...account,
+      provider: "alibaba",
+      offeringId: "aliyun-token-plan-subscription",
+      authMethod: "device-code",
+      maskedIdentifier: "12***90",
+      stableIdentity: "aliyun-token-plan:1234567890",
+      publicMetadata: { deviceId: "device-1" },
+    };
+    const expiry = "2026-11-07T00:00:00.000Z";
+    broker.value = {
+      description: {
+        ...broker.value.description,
+        ...recordFormat(owner),
+        metadata: { provider: owner.provider, dataVersion: "2", supportsUsage: "true" },
+      },
+      payload: encodeCredential(owner, {
+        ...credential("old"),
+        provider: owner.provider,
+        authMethod: owner.authMethod,
+        secrets: { accessToken: "old-management" },
+        expiresAt: expiry,
+      }),
+    };
+    storage.accounts.save(owner);
+    const vault = new SharedCredentialService(broker, { storage });
+    await vault.loadCurrent(owner.id);
+    const services = httpServices(
+      async input => {
+        const url = new URL(String(input));
+        if (url.href === QIANWEN_ACCOUNT_INFO_URL)
+          return Response.json({ data: { aliyunId: "1234567890" } });
+        if (url.origin + url.pathname === QIANWEN_DEVICE_CODE_URL)
+          return Response.json({
+            Success: true,
+            Data: {
+              Token: "device-token",
+              VerificationUrl: "https://example.invalid/confirm",
+              ExpiresIn: 600,
+              Interval: 5,
+            },
+          });
+        return Response.json({
+          status: "complete",
+          credentials: { access_token: "new-management", expire_time: expiry },
+        });
+      },
+      { now: () => new Date(now) },
+    )
+      .value(CoreServices.storage, storage)
+      .value(CoreServices.vault, vault);
+    const login = await createAlibabaProvider(services).account!.startAuth(
+      owner.offeringId,
+      owner.authMethod,
+      {
+        target: {
+          accountId: owner.id,
+          offeringId: owner.offeringId,
+          method: owner.authMethod,
+          contextId: "shared",
+          stableIdentity: owner.stableIdentity,
+          expectedRecordRevision: "1",
+        },
+      },
+    );
+    if (login.status !== "pending") throw new Error("expected pending");
+    await login.finish();
+    expect(broker.updates).toBe(1);
+    expect(broker.createCredential).not.toHaveBeenCalled();
+    const stored = decodeSharedCredential(broker.value);
+    expect(stored.account.stableIdentity).toBe(owner.stableIdentity);
+    expect(stored.credentials.secrets.accessToken).toBe("new-management");
+    expect(broker.value.description.revision).toBe("2");
+    expect(JSON.stringify(broker.value.description)).not.toMatch(
+      /1234567890|new-management|old-management/,
+    );
+  });
+
   it("never persists tokens, serializes concurrent refreshes and invalidates the other client on C3", async () => {
     const broker = new FakeBroker();
     const storage = new MemoryStorage();
