@@ -2,7 +2,7 @@
 
 AstraConductor 是面向本地与多设备 AI 工作流的开源产品族，包含两款独立交付的产品及两者共用的多供应商、模型与安全凭据底座：
 
-- **PolyQuota**：常驻系统托盘的本地 LLM 订阅用量聚合与低额度预警工具，以 Windows 桌面端为首要形态。
+- **PolyQuota**：常驻系统托盘的本地 LLM 订阅用量聚合、明细分析与低额度预警工具，以 Windows 桌面端为首要形态。
 - **GraphAgent**：以自由执行图为核心的多智能体协作平台与模型工作台，提供独立 Web 服务与 Electron 桌面端。
 
 ---
@@ -11,15 +11,20 @@ AstraConductor 是面向本地与多设备 AI 工作流的开源产品族，包�
 
 ![PolyQuota 用量概览（VS Code Dark 2026 主题）](./docs/polyquota/screenshots/usage-vscode-dark-2026.png)
 
-> **VS Code Dark 2026** 主题下的多订阅用量聚合界面示例
+> **VS Code Dark 2026** 主题下的多订阅用量聚合界面示例（虚拟数据）
 
-PolyQuota 聚焦「添加账号 → 定时轮询 → 统一展示 → 低额度提醒」的轻量桌面闭环，不代理模型请求、不回写官方 CLI 凭据：
+PolyQuota 是常驻 Windows 系统托盘的订阅用量管理工具，聚焦**多账号配额聚合、低额度预警与供应商用量明细分析**。直接查询供应商侧的订阅和用量数据，不发起或转发模型推理请求，可与现有反代工具配合使用。
 
-- **多订阅统一聚合**：支持 Claude Code、OpenAI Codex、Antigravity、智谱 GLM 等主流订阅服务，支持同供应商多账号与独立启停。
-- **多种原生接入方式**：支持 OAuth、设备码、API Key 以及常见官方 CLI 凭据的只读导入，不修改本地原有配置。
-- **直观配额与状态联动**：按短周期、周/月窗口或模型分组呈现剩余额度与重置倒计时，页头双环汇总综合剩余度；支持多家订阅重置卡的查询与确认使用，系统托盘与 Windows 任务栏进度实时联动。
-- **分级低额度提醒**：剩余量降至 20% 与 5% 时触发两级系统通知，同一重置周期自动去重。
-- **轻量易用与安全落盘**：自动跟随环境与系统代理且切换无需重启；内置多套浅/深色主题；采用与 GraphAgent 一致的逐账号加密落盘与全程脱敏机制。
+- **多订阅统一聚合**　支持 OpenAI Codex、智谱 GLM / Z.ai、Grok Build、Antigravity、Claude Code、Kimi Code、百炼 / 千问 Token Plan 等 [9 家供应商的 11 个订阅入口](./docs/polyquota/design.md#51-供应商与认证方式)，支持同一供应商多账号独立启停、筛选与排序。
+- **供应商用量明细分析**　首批支持百炼 / 千问 Token Plan 个人版，按需查询近 30 天的模型与工具用量，展示输入输出构成、缓存命中率与工具调用次数。按天统计时可筛选模型，当日用量可细化到分钟，无需逐台采集本地会话日志。
+- **配额与订阅权益管理**　按供应商返回的周期窗口和模型分组展示余量与重置时间，独立呈现加油包、额外余额和 AI 点数，支持 Codex、智谱 GLM / Z.ai 与 Grok Build 重置机会的查询及逐次确认使用。
+- **桌面状态联动与分级预警**　页头双环汇总短周期和周周期的加权剩余度，联动系统托盘与 Windows 任务栏进度。单个配额窗口剩余量降至 20% 和 5% 时触发两级系统通知，同一重置周期内按级别去重。
+- **多种接入方式与凭据保护**　支持浏览器 OAuth、设备码、API Key 和官方 CLI 凭据只读导入，不回写原有配置。默认通过系统安全存储逐账号加密落盘，账号信息脱敏展示，可通过[独立凭据服务](./docs/common/core/credential-sharing/design.md)与 GraphAgent 共享凭据。
+- **桌面与网络适配**　内置多套浅色、深色主题，支持定时与手动刷新，自动跟随环境变量和系统代理，切换代理无需重启。
+
+![PolyQuota 千问 Token Plan 个人版用量明细](./docs/polyquota/screenshots/qwen-usage-detail.png)
+
+> **千问 Token Plan 个人版**近 30 天模型用量与单日 Token 构成示例（虚拟数据）
 
 ---
 
@@ -90,7 +95,7 @@ GraphAgent 致力于突破传统「单主控 + 固定流水线」的智能体编
 flowchart TB
   subgraph Products["独立产品（独立运行身份与业务数据库）"]
     GA["GraphAgent<br/>Web / Electron · 多智能体协作与模型工作台"]
-    PQ["PolyQuota<br/>Electron 托盘 · 订阅用量聚合与预警"]
+    PQ["PolyQuota<br/>Electron 托盘 · 订阅配额、预警与历史明细"]
   end
 
   subgraph Shared["共享底座（@astra-conductor/*）"]
@@ -126,7 +131,7 @@ flowchart LR
 | 模块                     | 状态   | 概览                                                                   |
 | ------------------------ | ------ | ---------------------------------------------------------------------- |
 | 共享供应商与加密凭据底座 | 已实现 | 多供应商接入、全程脱敏、双向凭据导入导出、独立 Broker 强鉴权共享与切换 |
-| PolyQuota 桌面端         | 已实现 | 多账号订阅配额实时聚合、重置卡使用、多主题切换、托盘与任务栏分级预警   |
+| PolyQuota 桌面端         | 已实现 | 多账号配额、分级预警、重置机会与加油包、千问个人版历史用量分析         |
 | GraphAgent 基础工作台    | 已实现 | Web / Electron 同源交付、高强度凭据防护、全面模型管理与原生多协议试聊  |
 | GraphAgent 多智能体引擎  | 设计中 | 自由执行图、持久员工、类 IM 协作、预算治理、跨设备派发、开放生态与记忆 |
 
@@ -136,10 +141,12 @@ flowchart LR
 
 ### Windows x64 桌面安装
 
+下表为当前源码在本地打包生成的文件。已发布的版本见 [GitHub Releases](https://github.com/SwingCosmic/astra-conductor/releases)。
+
 | 产品             | 打包命令                   | 默认安装包产物                                            |
 | ---------------- | -------------------------- | --------------------------------------------------------- |
-| PolyQuota 0.7.1  | `pnpm package:polyquota`   | `apps/polyquota/release/PolyQuota-0.7.1-setup-x64.exe`    |
-| GraphAgent 0.3.4 | `pnpm package:graph-agent` | `apps/graph-agent/release/GraphAgent-0.3.4-setup-x64.exe` |
+| PolyQuota 0.9.0  | `pnpm package:polyquota`   | `apps/polyquota/release/PolyQuota-0.9.0-setup-x64.exe`    |
+| GraphAgent 0.3.5 | `pnpm package:graph-agent` | `apps/graph-agent/release/GraphAgent-0.3.5-setup-x64.exe` |
 
 使用 GraphAgent 独立 Web 入口时，先在桌面端完成共享凭据接入并退出桌面端，再启动 Web 服务即可复用同一 Profile 的已授权共享凭据，详见 [GraphAgent 运行说明](./apps/graph-agent/README.md)。
 
@@ -171,5 +178,5 @@ pnpm test
 
 - [文档总览](./docs/README.md) · [项目架构与边界](./docs/architecture.md)
 - **GraphAgent**：[产品入口](./docs/graph-agent/README.md) · [概念设计](./docs/graph-agent/concept-design.md) · [六层功能模块设计](./docs/graph-agent/design/README.md) · [跨设备任务派发设计](./docs/graph-agent/design/cross-device-dispatch-design.md) · [分阶段路线图](./docs/graph-agent/plan.md) · [运行说明](./apps/graph-agent/README.md)
-- **PolyQuota**：[产品入口](./docs/polyquota/README.md) · [设计说明](./docs/polyquota/design.md)
+- **PolyQuota**：[产品入口](./docs/polyquota/README.md) · [设计说明](./docs/polyquota/design.md) · [订阅识别反馈与供应商接入建议](./docs/polyquota/feedback.md)
 - **共享底座**：[共享文档目录](./docs/common/README.md) · [供应商平台设计](./docs/common/core/provider/design.md) · [凭据共享设计](./docs/common/core/credential-sharing/design.md)

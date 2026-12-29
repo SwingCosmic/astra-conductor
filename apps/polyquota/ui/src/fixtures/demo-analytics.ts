@@ -156,16 +156,17 @@ export function buildQwenDemoAnalytics(
     { id: "today-minute", label: "今天 · 按分钟", grain: "minute", dimensionIds: [] },
   ];
 
+  const modelShares: Record<string, number> = {
+    "qwen3.7-plus": 0.55,
+    "qwen3.8-flash": 0.3,
+    "qwen3.8-max": 0.15,
+  };
   const dimensions: Dimension[] = [
     {
       id: "model",
       label: "模型",
       allowAll: true,
-      options: [
-        { id: "qwen3-coder-plus", label: "Qwen3 Coder Plus" },
-        { id: "qwen3.5-plus", label: "Qwen3.5 Plus" },
-        { id: "qwen-max", label: "Qwen Max" },
-      ],
+      options: Object.keys(modelShares).map(id => ({ id, label: id })),
     },
   ];
 
@@ -199,8 +200,7 @@ export function buildQwenDemoAnalytics(
     axis = buildShanghaiDayAxis("primary", 30, nowMs);
   }
 
-  const modelScale =
-    validModel === "qwen-max" ? 0.35 : validModel === "qwen3.5-plus" ? 0.55 : 1;
+  const modelScale = validModel ? modelShares[validModel]! : 1;
   const uncached: (number | null)[] = [];
   const cached: (number | null)[] = [];
   const output: (number | null)[] = [];

@@ -13,7 +13,7 @@ import { createDemoAnalyticsEntries } from "./demo-analytics";
 /**
  * 浏览器预览（无 Electron 后端）的综合演示数据：覆盖每个供应商接入点与
  * 多种展示场景——健康/告警/临界用量、旧版套餐、未识别档位、分体与聚合
- * 重置机会、附加信息、真实原始量刻度、无限额度、停用账号、尚无用量。
+ * 重置机会、附加信息、原始量刻度、停用账号、尚无用量。
  * 数据是纯展示虚构，不对应任何真实账号；重置卡的消耗模拟见
  * `consumeDemoResetCredit`。
  */
@@ -58,15 +58,17 @@ function percentQuota(
   usedPercent: number,
   options: Partial<UsageQuota> = {},
 ): UsageQuota {
-  const remaining = 100 - usedPercent;
+  const remainingPercentage = 100 - usedPercent;
+  const total = options.total ?? 100;
+  const used = (usedPercent / 100) * total;
   return {
     key,
     displayName: null,
     windowSeconds: null,
-    used: usedPercent,
-    total: 100,
-    remaining,
-    remainingPercentage: remaining,
+    used,
+    total,
+    remaining: total - used,
+    remainingPercentage,
     resetAt: null,
     unlimited: false,
     ...options,
@@ -79,6 +81,35 @@ function group(
   displayName: string | null = null,
 ): UsageQuotaGroup {
   return { key, displayName, quotas };
+}
+
+/** Grok 的产品用量与账户周额度共用结算时刻，产品行不另标窗口时长。 */
+function grokGroup(
+  resetAt: string,
+  weekly: number,
+  used: { chat: number; build: number; bot: number },
+): UsageQuotaGroup {
+  return group("default", [
+    percentQuota("weekly", weekly, { windowSeconds: 604_800, resetAt }),
+    percentQuota("product_grokchat", used.chat, { displayName: "GrokChat", resetAt }),
+    percentQuota("product_grok_build", used.build, { displayName: "GrokBuild", resetAt }),
+    percentQuota("product_grokbot", used.bot, { displayName: "GrokBot", resetAt }),
+  ]);
+}
+
+function codexCredits(remaining: number): NonNullable<PublicUsage["extraCredits"]> {
+  return {
+    kind: "aggregate",
+    labelKey: "paid-credits",
+    entries: [
+      {
+        key: "paid",
+        displayName: null,
+        expiresAt: null,
+        balance: { kind: "credits", remaining, total: null },
+      },
+    ],
+  };
 }
 
 const providers: PublicProviderDescriptor[] = [
@@ -294,7 +325,7 @@ const accountSpecs: DemoAccountSpec[] = [
     offeringId: "bigmodel-coding-plan",
     authMethod: "cli-import",
     displayName: "智谱主力号",
-    maskedIdentifier: "zh***@example.test",
+    maskedIdentifier: "c8***4e",
   },
   {
     id: "demo-zai-lite",
@@ -302,7 +333,7 @@ const accountSpecs: DemoAccountSpec[] = [
     offeringId: "zai-coding-plan",
     authMethod: "api-key",
     displayName: "zai-backup",
-    maskedIdentifier: "za**************key",
+    maskedIdentifier: "za***8x",
     enabled: false,
     credentialState: "locked",
   },
@@ -321,7 +352,7 @@ const accountSpecs: DemoAccountSpec[] = [
     authMethod: "browser-oauth",
     displayName: "grok-ultra@example.test",
     maskedIdentifier: "gu***@example.test",
-    tokenExpiresAt: inMinutes(6 * 24 * 60),
+    tokenExpiresAt: inMinutes(5 * 60),
   },
   {
     id: "demo-antigravity-edge",
@@ -330,7 +361,7 @@ const accountSpecs: DemoAccountSpec[] = [
     authMethod: "browser-oauth",
     displayName: "antigravity@example.test",
     maskedIdentifier: "an***@example.test",
-    tokenExpiresAt: inMinutes(9 * 24 * 60),
+    tokenExpiresAt: inMinutes(50),
   },
   {
     id: "demo-claude-max",
@@ -346,20 +377,36 @@ const accountSpecs: DemoAccountSpec[] = [
     offeringId: "opencode-go",
     authMethod: "api-key",
     displayName: "opencode-go",
-    maskedIdentifier: "oc**************key",
+    maskedIdentifier: "oc***7q",
   },
   {
-    id: "demo-copilot-pro-plus",
+    id: "demo-copilot-free",
     provider: "github",
     offeringId: "github-copilot",
     authMethod: "device-code",
     displayName: "copilot@example.test",
-    maskedIdentifier: "co***@example.test",
+    maskedIdentifier: "oct***ot",
   },
 ];
 
 function demoUsage(): Record<string, PublicUsage | null> {
-  const fetchedAt = new Date().toISOString();
+  const now = new Date();
+  const fetchedAt = now.toISOString();
+  const copilotResetAt = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+  ).toISOString();
+  // OpenCode Go 每周一 00:00 UTC 重置。
+  const nextMonday = new Date(now);
+  nextMonday.setUTCDate(now.getUTCDate() + ((8 - now.getUTCDay()) % 7 || 7));
+  nextMonday.setUTCHours(0, 0, 0, 0);
+  const subscriptionEnd = new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(inMinutes(85 * 24 * 60)));
   const usage = (partial: Omit<PublicUsage, "accountId" | "fetchedAt">): PublicUsage => ({
     accountId: "",
     fetchedAt,
@@ -387,12 +434,15 @@ function demoUsage(): Record<string, PublicUsage | null> {
           },
         ]),
       ],
-      extras: [{ key: "auto-renew", value: "未开启" }],
+      extras: [
+        { key: "subscription-end", value: `${subscriptionEnd}（剩余 85 天）` },
+        { key: "auto-renew", value: "未开启" },
+      ],
       resetCredits: null,
       extraCredits: {
         labelKey: "addon-pack",
         kind: "itemized",
-        entries: [250, 8000].map((remaining, i) => ({
+        entries: [20_000, 20_000].map((remaining, i) => ({
           key: "pack-" + (i + 1),
           displayName: null,
           expiresAt: null,
@@ -400,7 +450,7 @@ function demoUsage(): Record<string, PublicUsage | null> {
         })),
       },
     }),
-    // codex Plus：健康档 + 按类型统计的重置次数和额外额度。
+    // Codex Plus：健康档、重置次数与额外额度。
     "demo-codex-plus": usage({
       plan: "plus",
       planKey: "plus",
@@ -408,40 +458,26 @@ function demoUsage(): Record<string, PublicUsage | null> {
       overallRemainingPercentage: 72,
       groups: [
         group("default", [
-          percentQuota("session (5h)", 28, {
+          percentQuota("session", 28, {
             windowSeconds: 18_000,
             resetAt: inMinutes(180),
           }),
-          percentQuota("weekly (7d)", 19, {
+          percentQuota("weekly", 19, {
             windowSeconds: 604_800,
             resetAt: inMinutes(4 * 24 * 60),
           }),
         ]),
       ],
       extras: [],
-      extraCredits: {
-        kind: "aggregate",
-        labelKey: "paid-credits",
-        entries: [
-          {
-            key: "paid",
-            displayName: null,
-            expiresAt: null,
-            balance: { kind: "credits", remaining: 12.5, total: null },
-          },
-        ],
-      },
+      extraCredits: codexCredits(12.5),
       resetCredits: {
         labelKey: "reset-opportunity",
         canRedeem: true,
         kind: "aggregate",
-        totals: [
-          { type: "banked", total: 2 },
-          { type: "five-hour", total: 1 },
-        ],
+        totals: [{ type: "banked", total: 2 }],
       },
     }),
-    // codex Pro 100：临界用量场景。
+    // Codex Pro 100：主窗口本身就是周额度。
     "demo-codex-pro-100": usage({
       plan: "prolite",
       planKey: "pro-100",
@@ -449,19 +485,21 @@ function demoUsage(): Record<string, PublicUsage | null> {
       overallRemainingPercentage: 8,
       groups: [
         group("default", [
-          percentQuota("session (5h)", 88, {
-            windowSeconds: 18_000,
-            resetAt: inMinutes(95),
-          }),
-          percentQuota("weekly (7d)", 92, {
+          percentQuota("session", 92, {
+            displayName: "Weekly",
             windowSeconds: 604_800,
             resetAt: inMinutes(2 * 24 * 60),
           }),
         ]),
       ],
       extras: [],
-      extraCredits: null,
-      resetCredits: null,
+      extraCredits: codexCredits(0),
+      resetCredits: {
+        labelKey: "reset-opportunity",
+        canRedeem: true,
+        kind: "itemized",
+        items: [],
+      },
     }),
     // BigModel Pro：真实原始量刻度（积分）+ 逐项重置额度（带过期时间）。
     "demo-bigmodel-pro": usage({
@@ -472,7 +510,7 @@ function demoUsage(): Record<string, PublicUsage | null> {
       groups: [
         group("default", [
           {
-            key: "session (5h)",
+            key: "session",
             displayName: "5 Hours Quota",
             windowSeconds: 18_000,
             used: 7_440,
@@ -484,26 +522,14 @@ function demoUsage(): Record<string, PublicUsage | null> {
             rawAmounts: true,
           },
           {
-            key: "weekly (7d)",
+            key: "weekly",
             displayName: "Weekly Quota",
             windowSeconds: 604_800,
-            used: 372_000,
-            total: 600_000,
-            remaining: 228_000,
+            used: 37_200,
+            total: 60_000,
+            remaining: 22_800,
             remainingPercentage: 38,
             resetAt: inMinutes(3 * 24 * 60),
-            unlimited: false,
-            rawAmounts: true,
-          },
-          {
-            key: "mcp_monthly",
-            displayName: "Monthly",
-            windowSeconds: 30 * 86_400,
-            used: 1_200,
-            total: 10_000,
-            remaining: 8_800,
-            remainingPercentage: 88,
-            resetAt: inMinutes(12 * 24 * 60),
             unlimited: false,
             rawAmounts: true,
           },
@@ -519,7 +545,7 @@ function demoUsage(): Record<string, PublicUsage | null> {
           {
             id: "demo-reset-hourly",
             type: "five-hour",
-            expiresAt: inMinutes(45 * 24 * 60),
+            expiresAt: inMinutes(3 * 24 * 60),
           },
           { id: "demo-reset-weekly", type: "weekly", expiresAt: inMinutes(9 * 24 * 60) },
         ],
@@ -535,16 +561,7 @@ function demoUsage(): Record<string, PublicUsage | null> {
       planLabel: "SuperGrok Pro",
       planLegacy: true,
       overallRemainingPercentage: 45,
-      groups: [
-        group("default", [
-          percentQuota("weekly", 55, {
-            windowSeconds: 604_800,
-            resetAt: inMinutes(5 * 24 * 60),
-          }),
-          percentQuota("agentic-coding", 47, { displayName: "Agentic Coding" }),
-          percentQuota("grok-web-app", 30, { displayName: "Grok Web App" }),
-        ]),
-      ],
+      groups: [grokGroup(inMinutes(5 * 24 * 60), 55, { chat: 17, build: 31, bot: 7 })],
       extras: [{ key: "auto-top-up", value: "已停用" }],
       extraCredits: {
         kind: "aggregate",
@@ -579,15 +596,7 @@ function demoUsage(): Record<string, PublicUsage | null> {
       planKey: "ultra",
       planLabel: "Ultra",
       overallRemainingPercentage: 88,
-      groups: [
-        group("default", [
-          percentQuota("weekly", 12, {
-            windowSeconds: 604_800,
-            resetAt: inMinutes(6 * 24 * 60),
-          }),
-          percentQuota("agentic-coding", 8, { displayName: "Agentic Coding" }),
-        ]),
-      ],
+      groups: [grokGroup(inMinutes(6 * 24 * 60), 12, { chat: 3, build: 7, bot: 2 })],
       extras: [],
       extraCredits: null,
       resetCredits: null,
@@ -649,24 +658,21 @@ function demoUsage(): Record<string, PublicUsage | null> {
       },
       resetCredits: null,
     }),
-    // Claude Max 20x：会话 + 周/按模型周配额（adapter 实际都归 default 组）。
+    // Claude Max：会话与周配额。
     "demo-claude-max": usage({
-      plan: "max 20x",
-      planKey: "max-20x",
-      planLabel: "Max 20x",
-      overallRemainingPercentage: 76,
+      plan: "max",
+      planKey: "max-5x",
+      planLabel: "Max",
+      overallRemainingPercentage: 67,
       groups: [
         group("default", [
-          percentQuota("session (5h)", 24, {
+          percentQuota("session", 24, {
+            displayName: "5-hour",
             windowSeconds: 18_000,
             resetAt: inMinutes(210),
           }),
-          percentQuota("weekly (7d)", 33, {
-            windowSeconds: 604_800,
-            resetAt: inMinutes(5 * 24 * 60),
-          }),
-          percentQuota("weekly designer (7d)", 55, {
-            displayName: "Weekly Designer",
+          percentQuota("weekly", 33, {
+            displayName: "Weekly",
             windowSeconds: 604_800,
             resetAt: inMinutes(5 * 24 * 60),
           }),
@@ -676,7 +682,7 @@ function demoUsage(): Record<string, PublicUsage | null> {
       extraCredits: null,
       resetCredits: null,
     }),
-    // OpenCode Go：三窗口 + 无限额度场景。
+    // OpenCode Go：三个独立的有限窗口。
     "demo-opencode-go": usage({
       plan: "OpenCode Go",
       planKey: "opencode-go",
@@ -684,17 +690,23 @@ function demoUsage(): Record<string, PublicUsage | null> {
       overallRemainingPercentage: 64,
       groups: [
         group("default", [
-          percentQuota("session", 36, { windowSeconds: 18_000, resetAt: inMinutes(150) }),
-          percentQuota("weekly", 22, {
-            windowSeconds: 604_800,
-            resetAt: inMinutes(3 * 24 * 60),
+          percentQuota("session", 36, {
+            displayName: "$12 / 5-hour",
+            total: 12,
+            windowSeconds: 18_000,
+            resetAt: inMinutes(150),
           }),
-          percentQuota("monthly", 0, {
+          percentQuota("weekly", 22, {
+            displayName: "$30 / week",
+            total: 30,
+            windowSeconds: 604_800,
+            resetAt: nextMonday.toISOString(),
+          }),
+          percentQuota("monthly", 15, {
+            displayName: "$60 / month",
+            total: 60,
             windowSeconds: 30 * 86_400,
             resetAt: inMinutes(20 * 24 * 60),
-            unlimited: true,
-            remaining: null,
-            remainingPercentage: null,
           }),
         ]),
       ],
@@ -702,20 +714,28 @@ function demoUsage(): Record<string, PublicUsage | null> {
       extraCredits: null,
       resetCredits: null,
     }),
-    // Copilot Pro+：月度请求配额（无重置机会）。
-    "demo-copilot-pro-plus": usage({
-      plan: "copilot_pro_plus",
-      planKey: "copilot-pro-plus",
-      planLabel: "Copilot Pro+",
+    // Copilot Free：对话和代码补全分别计数。
+    "demo-copilot-free": usage({
+      plan: "individual",
+      planKey: "copilot-free",
+      planLabel: "Copilot Free",
       overallRemainingPercentage: 68,
       groups: [
         group("default", [
-          percentQuota("premium_interactions", 32, {
+          percentQuota("chat", 32, {
+            displayName: "对话补全",
             windowSeconds: 30 * 86_400,
-            resetAt: inMinutes(14 * 24 * 60),
+            resetAt: copilotResetAt,
+            total: 200,
+            rawAmounts: true,
           }),
-          percentQuota("chat", 18, { windowSeconds: 30 * 86_400 }),
-          percentQuota("completions", 25, { windowSeconds: 30 * 86_400 }),
+          percentQuota("completions", 25, {
+            displayName: "代码补全",
+            windowSeconds: 30 * 86_400,
+            resetAt: copilotResetAt,
+            total: 2_000,
+            rawAmounts: true,
+          }),
         ]),
       ],
       extras: [],
