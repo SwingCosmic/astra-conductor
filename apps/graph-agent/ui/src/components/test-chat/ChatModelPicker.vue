@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import type {
   ChatCandidateAccount,
   ChatCandidateModel,
@@ -42,21 +42,71 @@ const emit = defineEmits<{
 const providerFilter = ref<string>("all");
 const providerMenuOpen = ref(false);
 const modelSearch = ref("");
+const scrollContainer = ref<HTMLElement | null>(null);
 
-watch([() => props.open, () => props.accounts], ([isOpen]) => {
-  if (!isOpen) {
-    providerMenuOpen.value = false;
-    modelSearch.value = "";
+function resolveSelectedProviderId(): string {
+  const currentProviderId = props.activeAccount?.providerId ?? props.selected?.providerId;
+  if (
+    currentProviderId &&
+    props.accounts.some(acc => acc.providerId === currentProviderId)
+  ) {
+    return currentProviderId;
+  }
+  return "all";
+}
+
+function scrollSelectedIntoView(resetWhenMissing = false) {
+  const container = scrollContainer.value;
+  if (!container) return;
+  const selectedRow = container.querySelector<HTMLElement>(".model-row-btn.is-selected");
+  if (!selectedRow) {
+    if (resetWhenMissing) container.scrollTop = 0;
     return;
   }
-  // 被筛选的供应商在刷新后可能消失，此时不保留一个看不到的筛选条件。
-  if (
-    providerFilter.value !== "all" &&
-    !props.accounts.some(acc => acc.providerId === providerFilter.value)
+  if (container.clientHeight > 0 && container.scrollHeight > container.clientHeight) {
+    const containerRect = container.getBoundingClientRect();
+    const rowRect = selectedRow.getBoundingClientRect();
+    const targetTop =
+      container.scrollTop +
+      (rowRect.top - containerRect.top) -
+      (container.clientHeight - rowRect.height) / 2;
+    container.scrollTop = Math.max(0, targetTop);
+  } else if (
+    container.clientHeight === 0 &&
+    typeof selectedRow.scrollIntoView === "function"
   ) {
-    providerFilter.value = "all";
+    selectedRow.scrollIntoView({ block: "center", inline: "nearest" });
   }
-});
+}
+
+watch(
+  () => props.open,
+  async isOpen => {
+    if (!isOpen) {
+      providerMenuOpen.value = false;
+      modelSearch.value = "";
+      return;
+    }
+    providerFilter.value = resolveSelectedProviderId();
+    await nextTick();
+    scrollSelectedIntoView();
+  },
+  { immediate: true },
+);
+
+watch(
+  () => props.accounts,
+  () => {
+    if (!props.open) return;
+    // 被筛选的供应商在刷新后可能消失，此时不保留一个看不到的筛选条件。
+    if (
+      providerFilter.value !== "all" &&
+      !props.accounts.some(acc => acc.providerId === providerFilter.value)
+    ) {
+      providerFilter.value = "all";
+    }
+  },
+);
 
 function refreshLabel(account: ChatCandidateAccount) {
   if (props.refreshingAccounts[account.accountId] || account.refreshing) return "读取中…";
@@ -137,9 +187,11 @@ const filteredAccounts = computed(() => {
     .filter(group => !q || group.models.length > 0);
 });
 
-function selectProvider(providerId: string) {
+async function selectProvider(providerId: string) {
   providerFilter.value = providerId;
   providerMenuOpen.value = false;
+  await nextTick();
+  scrollSelectedIntoView(true);
 }
 </script>
 
@@ -232,7 +284,7 @@ function selectProvider(providerId: string) {
       </div>
 
       <!-- Account-grouped clean single-line model list (AGY style, no thinking bundling) -->
-      <div class="model-groups-scroll">
+      <div ref="scrollContainer" class="model-groups-scroll">
         <div
           v-for="group in filteredAccounts"
           :key="group.account.accountId"

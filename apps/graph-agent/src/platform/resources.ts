@@ -9,6 +9,7 @@ const mime: Record<string, string> = {
   ".png": "image/png",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
+  ".wasm": "application/wasm",
 };
 export async function graphUiResource(root: string, pathname: string): Promise<Response> {
   let decoded: string;
@@ -32,8 +33,9 @@ export async function graphUiResource(root: string, pathname: string): Promise<R
         "Content-Type": mime[path.extname(filename)] ?? "application/octet-stream",
         "Cache-Control":
           relative === "index.html" ? "no-store" : "public, max-age=31536000, immutable",
+        // Shiki 的 Oniguruma 引擎需要编译随应用打包的 WASM，仍禁止执行字符串脚本。
         "Content-Security-Policy":
-          "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+          "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
         "X-Content-Type-Options": "nosniff",
       },
     });

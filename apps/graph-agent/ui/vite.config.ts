@@ -21,7 +21,12 @@ export default defineConfig({
     },
   },
   define: { "import.meta.env.VITE_APP_VERSION": JSON.stringify(version) },
-  build: { outDir: "dist", emptyOutDir: true },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    // 小号 KaTeX 字体也要以同源文件加载，资源策略不允许 data: 字体。
+    assetsInlineLimit: file => (file.endsWith(".woff2") ? false : undefined),
+  },
   server: {
     host: "127.0.0.1",
     port: 5174,

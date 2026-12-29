@@ -1,14 +1,65 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import type { ChatCandidatesSnapshot } from "@astra-conductor/contract/graph-agent";
-import { OmniChat } from "@lovekicher/omnichat";
-import "@lovekicher/omnichat/dist/omnichat.css";
+import { useTheme } from "@astra-conductor/shared-ui";
+import { OmniChat, OmniChatApp, type OmniChatOptionsInit } from "@lovekicher/omnichat";
+import "@lovekicher/omnichat/style.css";
+import ActivityGroupPanel from "../components/test-chat/ActivityGroupPanel.vue";
 import ActivityPanel from "../components/test-chat/ActivityPanel.vue";
 import ChatComposer from "../components/test-chat/ChatComposer.vue";
 import ChatPreviewDrawer from "../components/test-chat/ChatPreviewDrawer.vue";
+import ChatReplayBar from "../components/test-chat/ChatReplayBar.vue";
+import { handleChatLinkActivation } from "../components/test-chat/chat-links";
+import {
+  ensureChatMarkdownTheme,
+  getChatMarkdownConfigurator,
+  hasStartedChatMarkdownRuntime,
+  isChatMarkdownThemeReady,
+  resolveChatShikiThemeId,
+  type ChatShikiThemeId,
+} from "../components/test-chat/chat-markdown";
+import { isChatReplayEnabled } from "../components/test-chat/chat-replay";
 import { useChatSelection } from "../components/test-chat/use-chat-selection";
 import { useChatSession } from "../components/test-chat/use-chat-session";
 import { useGraphService } from "../services/graph-agent-service";
+
+const { activePreset } = useTheme();
+const desiredShikiThemeId = computed(() =>
+  resolveChatShikiThemeId(activePreset.value.shikiThemeId, activePreset.value.scheme),
+);
+const activeShikiThemeId = ref<ChatShikiThemeId>(desiredShikiThemeId.value);
+
+watch(desiredShikiThemeId, (nextThemeId, _prev, onCleanup) => {
+  if (!hasStartedChatMarkdownRuntime() || isChatMarkdownThemeReady(nextThemeId)) {
+    activeShikiThemeId.value = nextThemeId;
+    return;
+  }
+  let cancelled = false;
+  onCleanup(() => {
+    cancelled = true;
+  });
+  void ensureChatMarkdownTheme(nextThemeId)
+    .then(() => {
+      if (!cancelled) activeShikiThemeId.value = nextThemeId;
+    })
+    .catch(() => {
+      if (!cancelled) activeShikiThemeId.value = nextThemeId;
+    });
+});
+
+const chatAppOptions = computed<OmniChatOptionsInit>(() => ({
+  allowEditMessage: false,
+  allowRecallMessage: false,
+  managedSending: false,
+  stream: {
+    allowHtml: false,
+    configureMarkdownIt: getChatMarkdownConfigurator(activeShikiThemeId.value),
+    linkPolicy: "safe-external-blank",
+  },
+  scroll: {
+    autoScroll: true,
+  },
+}));
 
 const emit = defineEmits<{ configure: [] }>();
 const service = useGraphService();
@@ -18,6 +69,8 @@ const loadError = ref("");
 const loading = ref(true);
 const refreshingAccounts = ref<Record<string, boolean>>({});
 const previewOpen = ref(false);
+const replayEnabled = isChatReplayEnabled();
+const replayOpen = ref(false);
 
 const selection = useChatSelection(candidates, () => session.controller.value !== null);
 const blocked = computed(
@@ -35,19 +88,25 @@ const session = useChatSession({
 const { active, pickModel, pickProtocol, selected, setThinking, thinkingOverride } =
   selection;
 const {
+  applyReplayEvent,
   controller,
   currentUser,
   draft,
   error,
   isActivityExpanded,
+  isGroupExpanded,
   lastSentMeta,
   messages,
+  nowTick,
   operations,
+  replayPresetInstant,
   resetConversation,
+  startReplay,
   statusText,
   stop,
   submit,
   toggleActivity,
+  toggleGroup,
   users,
 } = session;
 
@@ -164,9 +223,18 @@ onBeforeUnmount(() => {
           <h1>对话</h1>
           <span class="chat-mode-badge">Chat 模式</span>
         </div>
-        <p>每次提问独立发送，模型服务可在本轮回答中使用内置工具。</p>
+        <p>支持连续追问，每轮由模型服务直接回复并可使用其内置工具。</p>
       </div>
       <div class="header-actions">
+        <button
+          v-if="replayEnabled"
+          type="button"
+          class="outline-action"
+          :aria-expanded="replayOpen"
+          data-testid="chat-replay-toggle"
+          @click="replayOpen = !replayOpen">
+          数据回放
+        </button>
         <button
           v-if="messages.length"
           type="button"
@@ -195,6 +263,16 @@ onBeforeUnmount(() => {
       </button>
     </p>
 
+    <ChatReplayBar
+      v-if="replayEnabled"
+      :open="replayOpen"
+      :disabled="Boolean(controller)"
+      @close="replayOpen = false"
+      @start="startReplay($event)"
+      @event="(preset, index, ts) => applyReplayEvent(preset, index, ts)"
+      @instant="replayPresetInstant($event)"
+      @reset="resetConversation" />
+
     <ChatPreviewDrawer
       :open="previewOpen"
       :snapshot="candidates"
@@ -202,7 +280,10 @@ onBeforeUnmount(() => {
       :thinking="thinkingOverride"
       @close="previewOpen = false" />
 
-    <div class="graph-chat-panel">
+    <div
+      class="graph-chat-panel"
+      @click="handleChatLinkActivation"
+      @auxclick="handleChatLinkActivation">
       <header
         v-if="lastSentMeta || statusText"
         class="graph-card-header chat-meta-header">
@@ -249,43 +330,54 @@ onBeforeUnmount(() => {
         </template>
       </div>
 
-      <OmniChat
-        :key="backendKey"
-        v-model="messages"
-        :current-user="currentUser"
-        :users="users"
-        :operations="operations"
-        :send-disabled="blocked || Boolean(controller)"
-        :options="{ allowEditMessage: false, allowRecallMessage: false }">
-        <template #message-text="{ message: segment }">
-          <span class="chat-text">{{ segment.data.text }}</span>
-        </template>
-        <template #message-ai-activity="{ message: segment }">
-          <ActivityPanel
-            :activity="segment.data"
-            :expanded="isActivityExpanded(segment.id)"
-            @toggle="toggleActivity(segment.id)" />
-        </template>
-        <template #input="{ context }">
-          <ChatComposer
-            v-model:draft="draft"
-            :accounts="candidates?.accounts ?? []"
-            :selected="selected"
-            :active-account="active?.account ?? null"
-            :active-model="active?.model ?? null"
-            :active-endpoint="active?.endpoint ?? null"
-            :thinking-override="thinkingOverride"
-            :streaming="Boolean(controller)"
-            :blocked="blocked"
-            :refreshing-accounts="refreshingAccounts"
-            @select-model="pickModel"
-            @select-protocol="pickProtocol"
-            @update:thinking-override="setThinking"
-            @refresh-account="refreshAccountCatalog($event.accountId)"
-            @submit="submit(context)"
-            @stop="stop" />
-        </template>
-      </OmniChat>
+      <OmniChatApp theme="graph-agent" :override-options="chatAppOptions">
+        <OmniChat
+          :key="backendKey"
+          :model-value="messages"
+          :current-user="currentUser"
+          :users="users"
+          :operations="operations"
+          :send-disabled="blocked || Boolean(controller)">
+          <template #message-text="{ segment }">
+            <span class="chat-text">{{ segment.data.text }}</span>
+          </template>
+          <template #message-ai-activity="{ segment }">
+            <ActivityPanel
+              :activity="segment.data"
+              :expanded="isActivityExpanded(segment.id, false)"
+              :now-ms="nowTick"
+              @toggle="toggleActivity(segment.id, false)" />
+          </template>
+          <template #message-ai-activity-group="{ segment }">
+            <ActivityGroupPanel
+              :group="segment.data"
+              :expanded="isGroupExpanded(segment.data.groupId)"
+              :is-step-expanded="id => isActivityExpanded(id, true)"
+              :now-ms="nowTick"
+              @toggle="toggleGroup(segment.data.groupId)"
+              @toggle-step="id => toggleActivity(id, true)" />
+          </template>
+          <template #input="{ context }">
+            <ChatComposer
+              v-model:draft="draft"
+              :accounts="candidates?.accounts ?? []"
+              :selected="selected"
+              :active-account="active?.account ?? null"
+              :active-model="active?.model ?? null"
+              :active-endpoint="active?.endpoint ?? null"
+              :thinking-override="thinkingOverride"
+              :streaming="Boolean(controller)"
+              :blocked="blocked"
+              :refreshing-accounts="refreshingAccounts"
+              @select-model="pickModel"
+              @select-protocol="pickProtocol"
+              @update:thinking-override="setThinking"
+              @refresh-account="refreshAccountCatalog($event.accountId)"
+              @submit="submit(context)"
+              @stop="stop" />
+          </template>
+        </OmniChat>
+      </OmniChatApp>
     </div>
   </section>
 </template>
@@ -373,34 +465,9 @@ onBeforeUnmount(() => {
   min-height: 0;
   height: auto;
   overflow: visible;
-  --omnichat-bg-color: var(--surface);
-  --omnichat-text-color: var(--text-primary);
-  --omnichat-name-color: var(--text-muted);
-  --omnichat-border-color: var(--border);
-  --omnichat-other-bg: var(--surface-subtle);
-  --omnichat-other-text: var(--text-primary);
-  --omnichat-self-bg: var(--brand-selected);
-  --omnichat-self-text: var(--text-primary);
-  --omnichat-system-bg: var(--surface-soft);
-  --omnichat-system-text: var(--text-secondary);
-  --omnichat-primary-color: var(--brand-accent);
-  --omnichat-primary-hover: var(--brand-hover);
-  --omnichat-success-color: var(--status-success);
-  --omnichat-warning-color: var(--status-warning);
-  --omnichat-error-color: var(--status-danger);
-  --omnichat-failed-color: var(--status-danger-fg);
-  --omnichat-border-width: 0;
-  --omnichat-avatar-size: 28px;
-  --omnichat-gap: 20px;
 }
 .chat-empty + :deep(.omnichat) {
   flex: none;
-}
-.graph-chat :deep(.omnichat-message__bubble) {
-  pointer-events: none;
-}
-.graph-chat :deep(.omnichat-message__content > *) {
-  position: relative;
 }
 .chat-text {
   white-space: pre-wrap;

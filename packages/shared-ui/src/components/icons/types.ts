@@ -11,9 +11,11 @@ export interface IconDefinition {
 }
 
 export type BuiltinIconName =
+  | "alert-circle"
   | "arrow-right"
   | "arrow-up"
   | "arrow-up-down"
+  | "book"
   | "chat"
   | "check"
   | "chevron-down"
@@ -22,10 +24,15 @@ export type BuiltinIconName =
   | "credentials"
   | "download"
   | "edit"
+  | "file-search"
   | "filter"
   | "folder-open"
+  | "git-branch"
+  | "globe"
   | "image-search"
   | "info"
+  | "link"
+  | "list-checks"
   | "loader"
   | "mic"
   | "modality-audio"
@@ -52,9 +59,11 @@ export type BuiltinIconName =
   | "stop"
   | "sun"
   | "sun-moon"
+  | "terminal"
   | "trash"
   | "usage"
   | "user"
-  | "users";
+  | "users"
+  | "wrench";
 
 export type IconName = BuiltinIconName | (string & {});

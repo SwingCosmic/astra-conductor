@@ -2,11 +2,13 @@ import {
   app,
   BrowserWindow,
   dialog,
+  Menu,
   nativeTheme,
   net,
   protocol,
   safeStorage,
   shell,
+  type MenuItemConstructorOptions,
 } from "electron";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
@@ -36,6 +38,18 @@ import { graphProfileDirectory } from "../profile-directory.js";
 import { createGraphBrokerHost } from "../broker-host.js";
 import { startOAuthCallbackServer } from "../callback-server.js";
 import { graphUiResource } from "../resources.js";
+
+function buildApplicationMenu(): Menu {
+  const template: MenuItemConstructorOptions[] = [];
+  if (process.platform === "darwin") {
+    template.push({ role: "appMenu" }, { role: "editMenu" });
+  }
+  template.push({
+    label: "工具",
+    submenu: [{ label: "开发者工具", role: "toggleDevTools" }],
+  });
+  return Menu.buildFromTemplate(template);
+}
 
 const scheme = "graph-agent-app";
 const origin = `${scheme}://app`;
@@ -224,6 +238,8 @@ else {
       // Kick off background initialization concurrently with immediate window creation.
       void startupGate.start();
 
+      Menu.setApplicationMenu(buildApplicationMenu());
+
       window = new BrowserWindow({
         width: 1180,
         height: 830,
@@ -233,16 +249,51 @@ else {
         title: "GraphAgent",
         icon: path.join(root, "assets/icons/graphagent.ico"),
         backgroundColor: nativeTheme.shouldUseDarkColors ? "#1e1e1e" : "#f3f3f3",
-        autoHideMenuBar: true,
         webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+      });
+      window.webContents.on("before-input-event", (event, input) => {
+        if (
+          input.type === "keyDown" &&
+          input.key === "F12" &&
+          !input.control &&
+          !input.alt &&
+          !input.meta
+        ) {
+          event.preventDefault();
+          window?.webContents.toggleDevTools();
+        }
       });
       window.once("ready-to-show", () => window?.show());
       window.webContents.setWindowOpenHandler(({ url }) => {
-        if (new URL(url).protocol === "https:") void shell.openExternal(url);
+        try {
+          const parsed = new URL(url);
+          if (
+            (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+            !parsed.username &&
+            !parsed.password
+          ) {
+            void shell.openExternal(parsed.href).catch(() => undefined);
+          }
+        } catch {
+          // 忽略非法 URL，始终拒绝创建弹窗。
+        }
         return { action: "deny" };
       });
+      const entryUrl = `${origin}/`;
       window.webContents.on("will-navigate", event => event.preventDefault());
-      await window.loadURL(`${origin}/`);
+      window.webContents.on("will-frame-navigate", event => {
+        try {
+          const candidate = new URL(event.url);
+          candidate.hash = "";
+          if (!event.isMainFrame || candidate.href !== entryUrl) {
+            event.preventDefault();
+          }
+        } catch {
+          event.preventDefault();
+        }
+      });
+      window.webContents.on("will-attach-webview", event => event.preventDefault());
+      await window.loadURL(entryUrl);
     })
     .catch(async (error: unknown) => {
       startupGate?.dispose();

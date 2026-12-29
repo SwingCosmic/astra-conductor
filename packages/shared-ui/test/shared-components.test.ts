@@ -49,6 +49,15 @@ describe("shared UI icons and form controls", () => {
     expect(listIconNames()).toContain("edit");
     expect(listIconNames()).toContain("trash");
     expect(listIconNames()).toContain("refresh");
+    expect(listIconNames()).toContain("globe");
+    expect(listIconNames()).toContain("terminal");
+    expect(listIconNames()).toContain("file-search");
+    expect(listIconNames()).toContain("git-branch");
+    expect(listIconNames()).toContain("link");
+    expect(listIconNames()).toContain("wrench");
+    expect(listIconNames()).toContain("alert-circle");
+    expect(listIconNames()).toContain("book");
+    expect(listIconNames()).toContain("list-checks");
 
     registerIcon("custom-bolt-test", { paths: ["M13 2 3 14h9l-1 8 10-12h-9l1-8Z"] });
     expect(isIconName("custom-bolt-test")).toBe(true);

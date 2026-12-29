@@ -8,7 +8,7 @@ import {
   appendDelta,
   finishContent,
 } from "../../ui/src/components/test-chat/chat-content.js";
-import type { MessageSegment } from "@lovekicher/omnichat/types/types/message.js";
+import type { MessageSegment } from "@lovekicher/omnichat";
 
 const full: ReasoningDisplay = { thinkingEnabled: true, mode: "full" };
 const signal = new AbortController().signal;

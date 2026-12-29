@@ -1,0 +1,161 @@
+/* GraphAgent 专属 OmniChat 主题：切换 data-omnichat-theme="graph-agent" 后彻底脱离默认皮肤，
+ * 全部视觉令牌直接绑定 shared-ui 语义变量，自动适配明暗主题。 */
+[data-omnichat-theme="graph-agent"] {
+  background-color: var(--surface);
+  color: var(--text-primary);
+  --omnichat-gap: 10px;
+  --omnichat-segment-gap: 10px;
+
+  .omnichat__messages {
+    padding: 16px;
+  }
+
+  .omnichat__input {
+    background-color: transparent;
+  }
+
+  .omnichat-message__content {
+    padding: 10px 14px;
+    border-radius: var(--radius-md, 10px);
+  }
+
+  .omnichat-message--right .omnichat-message__content {
+    background: var(--brand-selected);
+    color: var(--text-primary);
+  }
+
+  .omnichat-message--left .omnichat-message__content {
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+  }
+
+  .omnichat-message--plain .omnichat-message__content {
+    max-width: 100%;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .omnichat-message[data-primary-type="ai-activity-group"]
+    + .omnichat-message[data-primary-type="stream"] {
+    margin-top: -6px;
+  }
+
+  .omnichat-message__avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+
+    img {
+      border-radius: 50%;
+    }
+  }
+
+  .omnichat-message__header {
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  .omnichat-message__btn {
+    padding: 4px;
+    border-radius: var(--radius-xs, 4px);
+    font-size: 12px;
+    color: var(--text-muted);
+
+    &:hover {
+      background: var(--surface-soft);
+      color: var(--text-primary);
+    }
+  }
+
+  .omnichat-message__retry-btn {
+    color: var(--status-danger-fg);
+  }
+
+  .system-message__content {
+    padding: 4px 10px;
+    border-radius: var(--radius-xs, 4px);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .stream-message {
+    > :first-child {
+      margin-top: 0;
+    }
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+
+    code {
+      background: var(--surface-soft);
+      padding: 0.15em 0.4em;
+      border-radius: var(--radius-xs, 4px);
+      font-family: var(
+        --font-mono,
+        ui-monospace,
+        SFMono-Regular,
+        Menlo,
+        Consolas,
+        monospace
+      );
+      font-size: 0.9em;
+    }
+
+    pre {
+      background: var(--surface-soft);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm, 6px);
+      padding: 0.75em 0.9em;
+
+      code {
+        background: transparent;
+        padding: 0;
+        font-size: 0.88em;
+      }
+    }
+
+    .katex-display {
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding-block: 0.2em;
+      margin: 0;
+    }
+
+    blockquote {
+      border-left: 3px solid var(--border);
+      margin: 0.5em 0;
+      padding-left: 0.9em;
+      color: var(--text-secondary);
+    }
+
+    a {
+      color: var(--brand-text, var(--brand-accent));
+      text-decoration: none;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+
+    th,
+    td {
+      border: 1px solid var(--border-subtle);
+      padding: 0.45em 0.65em;
+      text-align: left;
+    }
+
+    th {
+      background: var(--surface-soft);
+      font-weight: 600;
+    }
+
+    hr {
+      border: none;
+      border-top: 1px solid var(--border-subtle);
+      margin: 0.9em 0;
+    }
+  }
+}

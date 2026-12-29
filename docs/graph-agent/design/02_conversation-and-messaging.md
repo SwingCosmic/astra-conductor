@@ -27,7 +27,7 @@
 
 [响应读取器](../../../apps/graph-agent/ui/src/services/native-chat-reply.ts)读取整份 JSON 或持续消费 SSE 到流结束。一次请求可返回多个服务端工具调用、多个助手消息或连续的响应。按到达顺序保留公开内容，以响应、输出项 ID 和内容块索引归并增量和快照。后续响应可从零重新编号。同一响应的重复终态只补充已有内容。工具次数只取上游报告值，同一响应以累计值为准，不同响应汇总。
 
-`thinkingEnabled = false` 只隐藏思考。启用思考且 `reasoningOutputMode` 为 `full` 或 `unknown` 时显示公开思考全文，为 `summary` 时仅展示摘要，为 `activity-only` 时仅展示原生阶段信号。展示策略不修改代理透传字节。对话页通过 `use-chat-selection.ts` 和 `use-chat-session.ts` 编排选型与收发。`chat-thinking.ts` 与服务端 `readChatCall` 共用[思考参数规则](../../common/core/provider/model-structure.md#思考参数与可见输出)。[原生请求体](../../../apps/graph-agent/ui/src/services/native-chat-body.ts)只在准备结果中写入本轮输入和流式意图。
+`thinkingEnabled = false` 只隐藏思考。启用思考且 `reasoningOutputMode` 为 `full` 或 `unknown` 时显示公开思考全文，为 `summary` 时仅展示摘要，为 `activity-only` 时仅展示原生阶段信号。展示策略不修改代理透传字节。对话页通过 `use-chat-selection.ts` 和 `use-chat-session.ts` 编排选型与多轮追问（无本地 Agent Loop，保留会话内前序展示消息与公开用户/助手正文历史，点击「新对话」或切换后端上下文时清空）。`chat-thinking.ts` 与服务端 `readChatCall` 共用[思考参数规则](../../common/core/provider/model-structure.md#思考参数与可见输出)。[原生请求体](../../../apps/graph-agent/ui/src/services/native-chat-body.ts)在准备结果中按目标协议原生结构写入会话历史与本轮输入（OpenAI Responses 以 `input_text` / `output_text` 组装 `input`，OpenAI Chat / Anthropic Messages 写入 `messages`，Gemini GenerateContent 以 `user` / `model` 写入 `contents`）和流式意图。
 
 | 协议 | 正文与公开思考的原生提取来源 | 结束判定 |
 | --- | --- | --- |
@@ -37,7 +37,8 @@
 | Gemini GenerateContent | 每个 `data:` 事件是一个只含新增部件的 `GenerateContentResponse`：读取 `candidates[0].content.parts[]`，`part.thought === true` 按全文或摘要语义进入活动，其余 `part.text` 进入正文；`thoughtSignature` 不进入消息段。整包 JSON 按相同规则读取 | 任一块出现非空 `finishReason` 或 `promptFeedback.blockReason` 即结束本轮；`MAX_TOKENS` 提示限长，`SAFETY`、`RECITATION` 等过滤原因给出提示；流在出现结束原因前断开视为意外中断 |
 
 - **续写材料隔离**：签名、`encrypted_content` 等续写字段仅在当次调用读取器边界内处理，不进入界面消息段、普通日志或持久历史。
-- **OmniChat 0.4.5 接线**：外层 `<OmniChat>` 绑定 `v-model` 与 `operations`（仅按后端 `instanceId + contextId` 建 key，切换模型不重建组件）。用户消息使用 `text` 段；正文增量经 `appendDelta(content, "text", delta)` 更新 `stream` 段（默认 Markdown 渲染）；思考增量经 `appendDelta(content, "reasoning", delta)` 生成 `kind: "reasoning"` 的 `ai-activity` 段，通过 `#message-ai-activity` 挂接 `ActivityPanel`（按段 ID 独立展开，默认折叠，标题「思考过程」）。
+- **OmniChat 0.5.1 接线**：外层 `<OmniChat>` 绑定 `v-model` 与 `operations`（仅按后端 `instanceId + contextId` 建 key，切换模型不重建组件）。用户消息使用 `text` 段；助手侧按[对话消息展示与工具步骤交互优化](../ui/chat-message-presentation/design.md)渲染：活跃中的思考过程与工具调用（`ai-activity`）以透明底无间距紧凑单行呈现，步骤推进默认仅展开最新一步并保留用户手动切换；每当开始一段新的正常文本回复（`stream`）气泡时，自动将前序连续非内容步骤收拢为无边距 `ai-activity-group` 折叠卡片（标题仅展示区间全局计时 `已工作 <自适应时长>`），思考步骤自身展示实时滚动用时并在结束时冻结。
+- **回复超链接安全拦截**：消息区内所有 `<a>` 的点击与中键点击一律先 `preventDefault()` 阻止当前窗口导航（避免相对路径、非法地址或当前页跳转导致白屏）；仅显式 `http://` / `https://` 且无内嵌凭据的合法外部链接通过 `window.open(..., "_blank", "noopener,noreferrer")` 在新标签页或 Electron 系统浏览器（`shell.openExternal`）打开，其余链接静默拦截。Electron 主进程同步对 `setWindowOpenHandler` 做异常兜底与 `will-navigate` / `will-frame-navigate` 导航限制。
 - **状态收尾与元信息固定**：思考转正文时封口当前活动；正常结束、失败与主动中止分别调用 `finishContent`，保留已输出正文与活动状态，并对限长、过滤、工具调用停止及提前 EOF 给出原因提示。每轮回复固定标注发送时的模型、账号、供应商/接入点、协议端点与思考参数，不随后续改选模型变化。[参考实现映射](../reference-code-map.md#单轮试聊的原生代理与展示)
 
 ## 2. 私聊、群聊与接收目标
