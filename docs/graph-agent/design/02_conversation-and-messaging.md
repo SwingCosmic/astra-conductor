@@ -19,11 +19,19 @@
 
 ### 正式 Chat 模式单轮切片、流式呈现与完整会话的演进
 
-当前「对话（Chat）」页面提供[服务端提示词与环境快照](./08_prompt-system.md#21-资源包目录结构)、输入区跨账号选择模型和端点、思考强度调整、[原生透明代理](./native-proxy.md)，以及正文、公开思考与[服务端工具](./04_tool-execution.md#chat-中的服务端工具)的流式展示。多轮会话历史、消息持久化、费用结算、上下文 Token 统计、附件、Agent Loop 与本地工具派发按后续阶段接入。
+**当前已实现（单轮透明代理阶段）**：当前「对话（Chat）」页面提供[服务端提示词与环境快照](./08_prompt-system.md#21-资源包目录结构)、输入区跨账号选择模型和端点、思考强度调整、[原生透明代理](./native-proxy.md)，以及正文、公开思考与[服务端工具](./04_tool-execution.md#chat-中的服务端工具)的流式展示。协议请求体组装、原生响应流解码与多轮历史暂留浏览器内存，刷新或关闭页面即丢失，上游请求绑定客户端 HTTP 连接。
 
-演进到完整会话层时，对话 UI 复用同一套原生流式渲染与 OmniChat 组件：本地 IM 适配器提交带发送者、会话、线程和回复目标的消息，经下节接纳规则送入员工收件箱。同一个 Loop turn 可包含多个模型调用：`callId` 定位某次模型执行，`messageId` 定位沿原会话或线程发布的消息。执行中的流式草稿只进入获准观察者的视图，待本轮选定回复并通过发布检查后写入一次正文引用，通知按接收者权限投影。对话页面的停止按钮取消当前模型请求，作业级挂起/恢复/停止仍由应用管理入口发起。
+**待实施目标演进（消息持久化与双向协议翻译层）**：按[消息实施方案](../message-persistence-and-translation/implementation-plan.md)分批交付，首批完成即可进入 Agent Loop。协议编解码、历史重构、工具活动归一化、权威分段计时与 Token 用量解析整体沉入 GraphAgent 服务端中间层，详见[消息持久化与双向协议翻译设计](./message-persistence-and-translation.md)：
+
+- **保留透明代理层并与消息翻译层解耦**：4 条 `/api/v1/graph-agent/proxy/...` 原生透明代理端点继续保留原生契约不退役，负责 Core 路由、凭据注入、401 刷新与 `SecretGuard` 防回显；前端不再直连代理端点，改为向统一消息入口提交消息，由服务端消息与双向翻译层经 `INativeProxyInvoker` 持独立 `AbortSignal` 进程内调用对应透明代理管线。
+- **双根分离、独立 `state.sqlite3` v1、按内容类型外置与归档不可逆清理守卫**：Profile 业务库 `<graphAgentDataRoot>/graph-agent.sqlite3` 保持 v7 不变（账号、供应商与模型配置）且凭据严格留在 `<graphAgentDataRoot>`；用户可指定数据目录 `<userDataDir>`（默认 `<graphAgentDataRoot>/data`，支持不删除、不迁移旧目录的分步幂等切换，见[§2.6](./message-persistence-and-translation.md#26-用户可指定数据目录与分步切换机制)）持有独立的 `<userDataDir>/state.sqlite3`（v1：`conversations`、`chat_messages`、`model_call_details`）与按会话隔离的外置对象库 `<userDataDir>/objects/<conversationId>/<objectId>`（同时预留 `memories/`、`skills/`、`prompts/`、`artifacts/`、`cache/`）。前端展示权威数据落盘至 `conversations` 与 `chat_messages`（轻量协议无关分段结构）；原始原生请求/响应/SSE、完整工具调用详情、嵌入式附件与同绑定原生续写载荷一律按内容类型确定性外置至 `<userDataDir>/objects/<conversationId>/<objectId>`，`model_call_details` 仅存查询索引、轻量元信息、对象指针与归一化用量。同绑定追问从外置续写对象还原原生上下文，跨协议或跨供应商切换时自动降级回放 `chat_messages` 中的便携历史。会话归档进入 `reclaimable` 宽限池后，自动配额回收或手动清理会删除 `model_call_details` 与外置对象目录并置 `purged`，期间 `chat_messages` 保持完整只读可见，清理后永久禁止解档（`409 CONVERSATION_RAW_DATA_PURGED`）。
+- **前端收敛为断连容错内置 IM 客户端与会话列表状态**：内置对话页收口为标准 IM 适配器（`platform: "builtin-im"`），移除浏览器端四协议解析与历史组装，只负责统一提交用户输入、渲染纯视图投影及维护本地步骤展开状态；会话列表由服务端按确定性优先级聚合 `running` / `failed` / `completed_unread` / `idle` 状态、单调已读游标（`lastReadSeq`）及 `canUnarchive` 标志。上游拉流绑定服务端独立 `AbortController`，页面刷新或临时断连只分离 SSE 订阅者，重连通过 `afterSeq` 增量追赶或原子快照恢复，仅显式停止命令才中止上游生成。
+
+**完整会话与 Agent Loop 接入**：演进到完整会话层时，本地与外部 IM 适配器共用同一消息入口，提交带发送者、会话、线程和回复目标的消息，经下节接纳规则送入员工收件箱。同一个 Loop turn 可包含多个模型调用：`callId` 定位单次模型执行，`messageId` 定位沿原会话或线程发布的消息。执行中的流式草稿只进入获准观察者的视图，待本轮选定回复并通过发布检查后写入一次正文引用，通知按接收者权限投影。对话页面的停止按钮触发显式停止命令取消当前运行，作业级挂起/恢复/停止仍由应用管理入口发起。
 
 #### 原生响应流解析与 OmniChat 呈现
+
+> 以下模块路径与解析表描述当前单轮透明代理阶段的浏览器侧实现；消息首批落地后，协议编码、四协议流解码、工具活动归一与权威计时状态机按[模块迁移对照](./message-persistence-and-translation.md#51-前端代码瘦身与模块迁移对照)整体迁入服务端双向翻译层，前端保留 OmniChat 0.5.1 纯投影与外链安全拦截。
 
 [响应读取器](../../../apps/graph-agent/ui/src/services/native-chat-reply.ts)读取整份 JSON 或持续消费 SSE 到流结束。一次请求可返回多个服务端工具调用、多个助手消息或连续的响应。按到达顺序保留公开内容，以响应、输出项 ID 和内容块索引归并增量和快照。后续响应可从零重新编号。同一响应的重复终态只补充已有内容。工具次数只取上游报告值，同一响应以累计值为准，不同响应汇总。
 

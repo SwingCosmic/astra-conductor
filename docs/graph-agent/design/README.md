@@ -56,6 +56,8 @@ GraphAgent 是以自由执行图为核心的多智能体协作产品。用户提
 - [跨设备任务派发设计](./cross-device-dispatch-design.md)：细化第 3 层调度与第 6 层设备连接，复用既有任务与员工模型。
 - [Swarm 集群派发优化设计](./swarm-dispatch-optimization.md)：`Work + Swarm` 按需子模式的批量分片派发、`fresh`/`fork`、组级并发泳道、Worktree 写入隔离、基于临时群聊的主/子群沟通、Kanban 任务卡片与公告视图、无轮询汇聚、停滞检测与五视图回放工作台（原地模型热切已上移至[03 §6.6](./03_agent-loop-dispatch-and-execution.md#66-原地模型热切in-place-model-hot-swap)作为通用能力）。
 - [原生协议透明代理设计](./native-proxy.md)：定义各协议独立的原生聊天代理、模型目录的归属与转发安全边界（原 `test-chat-streaming.md` 服务端部分）。
+- [消息持久化与双向协议翻译实施方案](../message-persistence-and-translation/implementation-plan.md)明确首批交接条件与后续排期。
+- [消息持久化与双向协议翻译设计](./message-persistence-and-translation.md)：定义保留原生透明代理并与消息双向翻译层解耦的分层架构、双根分离与 Hermes 风格用户可指定数据目录（`<userDataDir>/state.sqlite3` v1 三表 + 按内容类型外置的 `objects/` 及预留 `memories/`/`skills/`/`prompts/`，支持零删除零迁移分步切换）、归档宽限期与不可逆清理守卫、会话列表状态/已读游标、Token 用量归一化与前端断连容错内置 IM 契约（待实施，前置插入 Agent Loop 第一批之前）。
 - [正式 Chat 模式升级与输入区选型](../test-chat-selection/design.md)：定义试聊升级为正式 Chat 模式、输入区选型、提示词/环境准备与全局测试绑定退役。
 - [前端服务契约](./frontend-contract.md)与[业务表结构](./business-database.md)：定义当前模型配置页契约与 profile 业务库边界。
 
@@ -113,7 +115,7 @@ flowchart TD
 ## 6. 架构与存储边界
 
 - **共享 Provider 边界**：供应商认证、模型目录、协议编码、推理执行与基础用量事实由共享 Core 提供；GraphAgent 拥有模型策略（`ModelPolicy`）、租约（`ModelLease`）、预算、回退、亲和与工具循环。详见[供应商平台总体设计](../../common/core/provider/design.md)。
-- **凭据与业务库分离**：Electron 支持私有加密后端或接入独立 Broker，独立 Web 仅经已授权 Broker 访问凭据；产品自身的账号配置、自定义供应商、模型目录及后续按 Workspace 隔离的运行记录统一保存于本 profile 的 SQLite 业务库，不与 PolyQuota 共用数据库。详见[凭据共享设计](../../common/core/credential-sharing/design.md)。
+- **凭据、Profile 库与用户数据目录分离**：Electron 支持私有加密后端或接入独立 Broker，独立 Web 仅经已授权 Broker 访问凭据；Profile 根目录 `<graphAgentDataRoot>` 仅保存 `graph-agent.sqlite3`（v7，账号配置、自定义供应商与模型目录/配置）与凭据授权；用户可指定数据目录 `<userDataDir>`（默认 `<graphAgentDataRoot>/data`，支持零删除零迁移分步切换）独立持有 `state.sqlite3`（v1 起步，按 `workspace_id` 隔离会话、消息、调用详情及运行记录）、外置对象 `objects/` 与 `memories/`、`skills/`、`prompts/` 目录，不与 PolyQuota 共用数据库。详见[凭据共享设计](../../common/core/credential-sharing/design.md)与[消息持久化与双向协议翻译设计 §2](./message-persistence-and-translation.md#2-双根分离架构用户数据目录布局与-statesqlite3-v1-三表设计)。
 - **运行内核与知识后端**：采用单宿主、单写入者与 Virtual Actor 语义的本机运行内核（支持向多设备自主 Worker 扩展）；记忆默认采用可读 Markdown 目录树后端并搭配可重建索引，原始消息档案与任务账本持久化于业务库。
 - **工具与扩展边界**：默认采用原生结构化工具调用；网页研究、按需挂载的浏览器 MCP 及桌面控制扩展的详细参数与契约见[工具设计目录](./tools/README.md)。
 

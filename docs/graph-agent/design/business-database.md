@@ -1,6 +1,6 @@
 # GraphAgent 业务数据库表结构
 
-**阶段 2B 实现。** 每个 GraphAgent profile 使用一座 `graph-agent.sqlite3`。本次定义账号、自定义供应商和模型配置。以后创建的会话、消息和请求等业务数据也进入该库，按 `workspace_id` 隔离，其表结构及关联留到对应功能设计。2B 的单轮试聊仍然关闭即丢弃。[项目架构](../../architecture.md#graphagent-业务数据库) · [2B 实施步骤](../../common/core/provider/ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案)
+**阶段 2B 实现。** 每个 GraphAgent profile 使用一座 `<graphAgentDataRoot>/graph-agent.sqlite3`（当前稳定在 **v7**），保存 profile 级账号、自定义供应商、模型目录、统一模型配置、预置包与价卡；应用偏好由 `app-settings.json` 管理，凭据密文与 broker 授权留在 profile 凭据边界内。规划中的会话、消息与调用详情数据按双根分离架构落入用户可指定数据目录 `<userDataDir>/state.sqlite3`（独立 **v1** 起步），详见下方[用户数据目录与独立 state.sqlite3（规划中 · v1）](#用户数据目录与独立-statesqlite3规划中--v1)。2B 的单轮试聊仍然关闭即丢弃。[项目架构](../../architecture.md#graphagent-业务数据库) · [2B 实施步骤](../../common/core/provider/ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案)
 
 ## 建表依据
 
@@ -105,6 +105,22 @@ erDiagram
 **默认路由与端点选择。** 写入前将专用族输入的缺省或 `null` 解析为注册表中的具体协议端点。族默认声明的变化计入绑定修订；提交前复核原修订。族扩为多端点后仍按持久化的已选端点与覆盖读取部署；原端点禁用或已删除时保留原配置供用户重新调整。
 
 业务库 v4 将旧目录保存在 `legacy_model_catalogs`，为 `custom_providers` 添加 `family_policies_json`，并按旧连接原有行为显式保存 OpenAI Chat 输出上限字段。宿主按注册声明映射旧路由，保留已发布迁移的校验和。仅当同组旧路由的根地址、版本、认证机制与公共额外参数等效时才生成一份有效的族配置。旧值冲突或路由归属未知时保留原值与引用，配置页列出差异，由有权用户明确族配置或拆为不同 offering。选择完成前，受影响的新族入口不取得可用绑定。旧端点快照可以重新发现，升级时使其失效，避免把部分端点的旧结果当作一次完整的族发现。模型覆盖、价卡、已选账号和端点仍可回读。测试选择及手工确认只有在同一账号、授权与实际目标核实后才可按新修订使用。配置及目录键升级与迁移版本登记在同一事务内完成。[业务库迁移入口](../../../apps/graph-agent/src/platform/business-database.ts)
+
+## 用户数据目录与独立 `state.sqlite3`（规划中 · v1）
+
+Profile 业务库 `<graphAgentDataRoot>/graph-agent.sqlite3` 保持 **v7** 不变，仅负责 profile 级账号、自定义供应商、聚合模型目录、模型级统一配置、预置包、价卡与模型状态。v1–v7 历史迁移 SQL 与 `schema_migrations` 校验和保持不可变，外层 `data-version.json` 的 `businessDataVersion` 不受影响；私有凭据库（`private-business.json`）、DPAPI 授权与 broker 绑定（`credential-sharing/`、`broker-binding.json`）严格留在 `<graphAgentDataRoot>`，严禁写入用户数据目录。
+
+用户可指定的数据目录 `<userDataDir>`（默认 `<graphAgentDataRoot>/data`，持久指针写入 `<graphAgentDataRoot>/data-directory.json`，支持进程级环境变量 `GRAPH_AGENT_WORKSPACE_DATA_DIR` 覆盖）采用独立、自包含的 Hermes 风格目录布局，内部拥有独立的 **`<userDataDir>/state.sqlite3`**（自带 `schema_migrations`，从 **v1** 起步），并与按会话隔离的外置对象库 `objects/<conversationId>/<objectId>` 及预留目录 `memories/`、`skills/`、`prompts/`、`artifacts/`、`cache/`（含 `.graph-agent-data.lock` 目录独占锁）共同置于同一目录。用户随时可通过 分步幂等切换更换 `<userDataDir>`：**不删除、不迁移旧目录任何文件**，切回旧目录即可无损恢复全部会话、外置对象与工作区资料，同时保持凭据与账号/模型配置严格隔离于 `<graphAgentDataRoot>`。
+
+`<userDataDir>/state.sqlite3` **v1** 建立 3 张按 `workspace_id` 隔离的核心表（对 `graph-agent.sqlite3` 的账号/选型仅保留逻辑引用快照，不建跨库外键）：
+
+| 表 | 粒度与职责 | 关联与隔离规则 |
+| --- | --- | --- |
+| `conversations` | 会话列表、工作区与私聊/群聊归属、标题、默认模型选型快照、消息统计冗余列、已读游标与运行态（`last_read_seq`、`last_run_status`、`last_error_json`）以及原始数据留存态（`raw_retention_state`：`active` → `reclaimable` → `purged`） | Chat 模式默认归属 `'chat-default'`，预留 Work/Swarm 临时工作群字段；进入 `purged` 后永久拒绝解档（`409 CONVERSATION_RAW_DATA_PURGED`） |
+| `chat_messages` | 前端统一展示消息权威账本，按 `(conversation_id, message_seq)` 唯一排序，保存轻量有序 `parts_json`（工具详情与附件仅存短预览及外置对象指针）、状态、冻结展示元信息、聚合用量与终态 `archive_seq` | 严禁写入凭据、原生 wire 报文、完整工具输出、二进制/base64 附件或私有续写签名；归档与原始数据清理永不删改本表，仅彻底删除会话时外键级联删除 |
+| `model_call_details` | 按逻辑模型调用（`call_id`，代理内部认证重发只增加传输统计）保存绑定快照、轻量请求参数摘要（`request_meta_json`）、外置对象指针（`request_object_id`、`response_object_id`、`continuation_object_id`、`tool_detail_object_ids_json`）、同绑定续写指纹（`continuation_binding_fingerprint`）、归一化 Token 用量、工具计数摘要与耗时 | 1 条助手消息可关联 1..N 次调用（覆盖重试与多步循环）；原始数据清理时删除本表行与对应会话外置对象目录，保持 `chat_messages` 完好 |
+
+`state.sqlite3` 与外置对象库采用**按内容类型确定性分流**（不按字节大小阈值动态溢出）：完整无凭据原生请求体（`native-request`）、经 `SecretGuard` 检查的完整原生响应/SSE 档案（保留 CoT 签名和协议加密字段）（`native-response`/`native-sse-log`）、完整工具调用入参与输出（`tool-call-detail`）、嵌入式文件与多模态附件（`attachment-blob`）以及同绑定原生续写载荷（`continuation-state`）一律外置存于 `<userDataDir>/objects/<conversationId>/<objectId>`；SQLite 仅保留可查询、可索引与轻量展示摘要字段。会话归档进入 `reclaimable` 宽限池后，自动配额回收（按 `archived_at ASC` FIFO，绝不触碰 `active`/运行中会话）或手动清理会删除 `model_call_details` 行及 `<userDataDir>/objects/<conversationId>/` 并置 `raw_retention_state = 'purged'`，同时保留 `chat_messages` 完整只读可见并永久阻止解档（`409 CONVERSATION_RAW_DATA_PURGED`）。完整双根布局、DDL、索引与分步切换机制见[消息持久化与双向协议翻译设计 §2](./message-persistence-and-translation.md#2-双根分离架构用户数据目录布局与-statesqlite3-v1-三表设计)、[§2.5](./message-persistence-and-translation.md#25-按内容类型外置存储归档宽限期与清理规则)与[§2.6](./message-persistence-and-translation.md#26-用户可指定数据目录与分步切换机制)。
 
 ## 业务库启动与验收
 

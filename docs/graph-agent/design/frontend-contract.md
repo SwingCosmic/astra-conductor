@@ -380,6 +380,37 @@ interface ModelRequestPreview {
 - **单状态头原生透明代理**：聊天代理路径位于 `/api/v1/graph-agent/proxy/openai/v1/chat/completions`、`/proxy/openai/v1/responses`、`/proxy/anthropic/v1/messages` 与 `/proxy/gemini/v1beta/models/<model>:<action>`，仅携带唯一本地控制头 `X-GraphAgent-Prepare-Id` 与纯原生协议请求体，出站前剥离该控制头并透传原生 JSON 或 SSE（本轮不做旁路 `usage` 解析或费用结算）。Gemini 在路径中命名模型并以动作选择流式，`NativeChatRequest` 用 `model` 与 `stream` 给出这两项，请求体不含 `model` 与 `stream`。目录不设代理入口，三族原生目录只由管理发现读取。[原生协议透明代理](./native-proxy.md)
 - **单轮 JSON 兼容入口**：`POST /api/v1/graph-agent/chat` 接收当前上下文、`selection`、绑定和配置修订、可选 `thinking` 及 `prompt`，走同一套 Chat 上下文与准备管线并返回 `{ text }`，问题和回答均不写入业务库。[聊天契约](../../../packages/contract/src/graph-agent/chat.ts)
 
+### 会话持久化与统一 IM 聊天契约（待实施目标契约，分批落地）
+
+按[消息实施方案](../message-persistence-and-translation/implementation-plan.md)分批接入 `IGraphAgentService.withGraphChat`，Web 与 Electron 共用 Hono。首批启用会话创建与列表、消息分页与发送、实时订阅和显式停止。其余能力随对应批次开放。聊天界面只接收服务端生成的可靠消息与状态，禁止直连代理或读取内部对象、原生调用档案。原始数据管理和调试另行设计。
+
+| 方法与路径（前缀 `/api/v1/graph-agent`） | 核心输入与返回 | 契约语义 |
+| --- | --- | --- |
+| `GET /conversations` | `?workspaceId=&archived=false\|true\|all&status=running\|completed_unread\|failed\|idle&cursor=&limit=` → `ConversationListPage`（项为 `ConversationListItem`） | 按最近活跃分页查询并筛选会话列表，每项返回 `activityStatus`（`running` \| `failed` \| `completed_unread` \| `idle`）、`activeRunId?`、`hasUnread`、`unreadCount`、`lastReadSeq`、`lastRunStatus`、`lastErrorSummary?`、`rawRetentionState` 与 `canUnarchive` |
+| `POST /conversations` | `CreateConversationRequest` → `ConversationListItem` | 创建会话，可附初始标题与默认选型 |
+| `PATCH /conversations/:conversationId` | `UpdateConversationRequest`（含 `expectedRevision`） → `ConversationListItem` | 重命名或更新会话默认选型（若涉及归档切换，遵循与 `archive`/`unarchive` 相同的状态机与 `409 Conflict` 守卫） |
+| `POST /conversations/:conversationId/archive` | `{ expectedRevision?: number }` → `ConversationListItem` | 归档空闲活跃会话并置 `rawRetentionState = "reclaimable"`，保留 `chat_messages` 完整只读；运行中拒绝并返回 `409 CONVERSATION_RUN_ACTIVE` |
+| `POST /conversations/:conversationId/unarchive` | `{ expectedRevision?: number }` → `ConversationListItem` | 将处于 `reclaimable` 宽限期的归档会话恢复为 `active`；若已 `purged`，严格拒绝并返回 `409 CONVERSATION_RAW_DATA_PURGED` |
+| `POST /conversations/:conversationId/purge-raw` | `{ expectedRevision?: number }` → `PurgeConversationRawResult` | 手动清理单条已归档（`reclaimable`）会话的 `model_call_details` 与外置对象目录并置 `purged`，保留 `chat_messages` 完好 |
+| `POST /conversations/purge-archived-raw` | `{ workspaceId: string; conversationIds?: string[] }` → `PurgeConversationRawResult` | 批量清理工作区内处于 `reclaimable` 状态的已归档会话原始数据，跳过活跃与运行中会话 |
+| `POST /conversations/:conversationId/read` | `MarkConversationReadRequest`（`{ readSeq: number }`） → `MarkConversationReadResponse` | 单调推进 `last_read_seq = MAX(last_read_seq, MIN(readSeq, last_message_seq))`，并广播 `read-state` 事件 |
+| `DELETE /conversations/:conversationId` | `DeleteConversationRequest` → `void` | 中止该会话活跃运行，级联删除会话、消息与调用详情，并清理该会话外置对象目录 |
+| `GET /conversations/:conversationId/messages` | `?beforeSeq=&limit=` → `ConversationMessagesPage` | 分页加载持久化 `UnifiedChatMessage[]`、当前 `activeRun` 摘要及会话 `rawRetentionState` |
+| `POST /conversations/:conversationId/messages` | `SendChatMessageRequest`（含 `clientMessageId`、`parts`、`selection` 与修订基线） → `{ userMessage, assistantMessage, runId, streamCursor }` | 按 `(conversationId, clientMessageId)` 幂等落盘用户消息（自动推进 `last_read_seq`）与助手占位、置 `last_run_status = "running"`，在服务端持独立 `AbortSignal` 进程内调用保留透明代理并启动双向翻译后台任务 |
+| `GET /conversations/:conversationId/stream` | `?afterSeq=<n>&runId=<id>` → `text/event-stream` | 订阅会话统一事件流（`ConversationStreamEvent`）；携带 `afterSeq` 时由服务端裁决环缓冲增量追赶或原子 `snapshot` 替换 |
+| `POST /conversations/:conversationId/runs/:runId/stop` | `CommandContext` → `{ stopped: boolean }` | 显式中止服务端独立运行态 `AbortController` 并将消息与会话运行态收敛为 `cancelled`；页面卸载或断连仅退订流，不触发停止 |
+| `GET /settings/data-directory` | 无 → `DataDirectoryStatus` | 查询当前生效用户数据目录 `<userDataDir>`、默认目录（`<graphAgentDataRoot>/data`）、环境变量覆盖状态、健康态（`ready` / `unavailable`）及宿主目录选择器可用性 |
+| `POST /settings/data-directory/select` | 无 → `SelectDataDirectoryResult` | 复用宿主注入的通用 Core `DirectoryPicker` 打开原生目录框（Electron 与 Windows Web 可用，标题与确认文案由服务端固定）；无界面非 Windows Node 返回 `501 desktop-unavailable` 供前端退化为路径输入 |
+| `PUT /settings/data-directory` | `UpdateDataDirectoryRequest`（`{ operationId: string; expectedRevision: number; supersedesOperationId?: string; path: string \| null }`） → `DataDirectoryStatus` | 校验活跃运行守卫、路径/符号链接/防重叠/可写探针与目录锁后，执行 分步幂等切换（不删除、不迁移原目录数据）；传 `null` 恢复默认目录 `<graphAgentDataRoot>/data`；成功后广播 `"data-directory"` 事件 |
+
+目录设置按[分步切换契约](./message-persistence-and-translation.md#262-分步切换提交点与失败恢复)分别显示已选路径、实际接入路径和操作阶段。GET 查询进度，PUT 同 ID 同参数重试。切换门控期间业务请求返回 `409 DATA_DIRECTORY_SWITCHING`。所有目录业务写命令携带 `expectedDataDirectoryContextId`，过期返回 `409 DATA_DIRECTORY_CONTEXT_CHANGED`，重读后由用户重新决定。中断操作可按原 ID 重试，或在确认无人执行后由新 PUT 指定 `supersedesOperationId` 替代。阶段通知触发状态重读，仅实际上下文改变时重载会话。
+
+助手消息在首次展示后可继续更新。按 [§5.3](./message-persistence-and-translation.md#53-断连容错缓冲追赶与重连协议) 将工具回执、重试和后续正文合入原消息，只有宿主提交整轮终态才发送 `message-finalized`。
+
+**数据目录不可用与分步切换错误语义**：启动时若已配置的数据目录不可用（磁盘未挂载、指针损坏、失效符号链接或目录锁冲突），应用照常完成启动且绝不静默回退至默认目录，全部目录业务接口返回 HTTP **`503 Service Unavailable`**（错误码 **`DATA_DIRECTORY_UNAVAILABLE`**），数据目录设置接口保持可用以供修复或切换。存在活跃运行会话时切换目录返回 HTTP **`409 Conflict`**（错误码 **`ACTIVE_RUNS_BLOCK_DATA_DIR_SWITCH`**）；环境变量 `GRAPH_AGENT_WORKSPACE_DATA_DIR` 覆盖、禁止路径重叠与目录锁冲突同样返回对应 `409` 错误码，详见[§2.6](./message-persistence-and-translation.md#26-用户可指定数据目录与分步切换机制)。
+
+详细 DTO、列表状态优先级、双根存储布局、事件序列校验与重连退避规则见[消息持久化与双向协议翻译设计 §2](./message-persistence-and-translation.md#2-双根分离架构用户数据目录布局与-statesqlite3-v1-三表设计)、[§3.1](./message-persistence-and-translation.md#31-typescript-契约定义)、[§4.1](./message-persistence-and-translation.md#41-分层架构数据流与端点契约)与[§5.2–5.3](./message-persistence-and-translation.md#52-统一-im-适配器边界内置客户端与未来外部-im-共用)。
+
 ## 5. 校验、错误与并发写入
 
 错误与通用写入约束沿用[公共契约](../../common/contract/common-api.md#3-结果错误与写入约束)。模型写入核对读取基线的 `instanceId/contextId`、`expectedSettingsRevision` 和所需 `expectedBindingRevision`；`stamp.revision` 只用于视图失效。客户端不以最新上下文替换旧命令，提交事务再次验证基线，冲突后保留非秘密草稿并重读。只改账号显示名不使目录绑定失效。
@@ -395,6 +426,8 @@ type GraphReadyEvent = ReadyEvent<CommonViewScope | "graph-agent.models">;
 ```
 
 `service.subscribe()` 只分发模型页范围；共用 UI 不导入产品事件。模型页按[公共 SSE 规则](../../common/contract/common-api.md#4-sse-事件与同步规则)重取失效快照，不用事件内容替换目录或选择。目录状态、刷新中、错误、字段未知和禁用动作分别展示；失败时可保留带时点的旧数据，操作仍以当前授权为准。
+
+**待实施目标扩展（分批接入）**：全局事件流 `GET /api/v1/events` 将新增 `graph-agent.chat` 视图范围（原因枚举 `"conversations" | "messages" | "run-state" | "read-state" | "data-directory"`），用于会话列表增删改/归档/清理、未读已读游标变化、后台运行状态以及用户数据目录分步切换（触发状态重读，仅上下文变化时清空旧视图并重载）的轻量失效通知；活跃消息正文与步骤增量继续走会话专属追赶流 `GET /api/v1/graph-agent/conversations/:conversationId/stream`，避免高频流式增量阻塞全局管理事件流。详见[消息持久化与双向协议翻译设计 §2.6](./message-persistence-and-translation.md#26-用户可指定数据目录与分步切换机制)与[§4.1](./message-persistence-and-translation.md#41-分层架构数据流与端点契约)。
 
 ## 7. 实施与验收
 

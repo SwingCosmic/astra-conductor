@@ -93,7 +93,7 @@ apps/graph-agent/resources/prompts/
 ```mermaid
 flowchart TD
     BUNDLE["内置资源包<br/>resources/prompts/manifest.json"] --> LOAD["PromptLoader<br/>读取清单与模板"]
-    OVR["可选用户覆盖<br/>graphAgentDataRoot/prompts/"] --> LOAD
+    OVR["可选用户覆盖（目标设计）<br/>userDataDir/prompts/<br/>默认 graphAgentDataRoot/data/prompts/"] --> LOAD
     LOAD --> REV["不可变内存快照<br/>PromptBundleRevision"]
     CTX["PromptEvaluationContext<br/>模式 / 安全策略 / 工具目录 / 模型身份 / 任务态"] --> COMP["PromptComposer"]
     SNAP["类型化 ContextSnapshot<br/>时间 / 终端 / 目录 / 记忆 / 指令文件"] --> COMP
@@ -110,7 +110,7 @@ flowchart TD
 
 关键工程机制：
 
-1. **资源包加载与用户覆盖**：`PromptLoader` 加载时按 `manifest.json` 核对文件摘要与清单结构；核对失败时提示词资源标记为不可用并记录诊断，应用照常启动，依赖提示词的模型调用返回明确错误。模板与 `registry.json` 的结构、变量声明在构建阶段校验。用户覆盖位于 `<graphAgentDataRoot>/prompts/`，不作用于 `core/host-safety-baseline.md` 等宿主安全基线与权限声明单元；覆盖文件无效时使用内置版本并提示用户。
+1. **资源包加载与用户覆盖**：`PromptLoader` 加载时按 `manifest.json` 核对文件摘要与清单结构；核对失败时提示词资源标记为不可用并记录诊断，应用照常启动，依赖提示词的模型调用返回明确错误。模板与 `registry.json` 的结构、变量声明在构建阶段校验。当前实现仅读取随应用打包的内置资源包（`apps/graph-agent/resources/prompts/`）；目标设计中，用户可编辑的提示词覆盖与自定义技能分别位于用户可指定数据目录 `<userDataDir>/prompts/` 与 `<userDataDir>/skills/`（默认 `<graphAgentDataRoot>/data/prompts/` 与 `<graphAgentDataRoot>/data/skills/`，随数据目录分步切换，见[消息持久化与双向协议翻译设计 §2.6](./message-persistence-and-translation.md#26-用户可指定数据目录与分步切换机制)）。提示词覆盖不作用于 `core/host-safety-baseline.md` 等宿主安全基线与权限声明单元；覆盖文件无效时使用内置版本并提示用户。
 2. **冻结前缀与尾部增量更新**：
    - 会话首轮或压缩重建后，将生成的 `stable` 系统前缀与初始工具清单按 `(providerId, modelId, protocol)` 键冻结到会话快照；会话恢复后沿用已冻结的前缀，应用升级后沿用还是重建，在实施时结合模板版本的变化确定。
    - 会话中途发生模式切换（如 `Plan` 切 `Work`）、技能目录变动、延迟工具挂载或子目录指令文件触发时，头部系统提示保持不变，在对话尾部追加增量通知：支持对话中段系统消息的协议路由使用受控 `system` 消息，其余路由使用 `user` 侧的 `<system-reminder>` 块。新增工具按顺序追加到已下发的工具清单之后。
@@ -443,7 +443,7 @@ flowchart TD
 1. **目录发现**：
    - 标准路径：`<directoryRoot>/.agents/skills/<skill-slug>/SKILL.md`；
    - 兼容路径（默认关闭）：`.claude/skills/`、`.gemini/skills/`；
-   - 托管工作区技能库：`<workspaceDataRoot>/knowledge/workspace/skills/`（见[05 物理布局](./05_interception-memory-and-skills.md#23-物理布局)）。
+   - 托管用户与工作区技能库：`<userDataDir>/skills/`（默认 `<graphAgentDataRoot>/data/skills/`，Work 多工作区按 `workspaces/<workspaceId>/` 隔离，随数据目录分步切换，见[05 物理布局](./05_interception-memory-and-skills.md#23-物理布局)与[用户数据目录机制](./message-persistence-and-translation.md#26-用户可指定数据目录与分步切换机制)）。
 2. **命名空间隔离**：仓库 Skill 使用全限定 ID `project:<directoryId>:<skillSlug>`，与托管技能 `workspace:<skillId>` 并存，重名时不静默覆盖。
 3. **分阶段加载与信任门禁**：
    - 发现阶段读取已信任技能包 `SKILL.md` 的 YAML frontmatter 生成分类索引，不加载正文。

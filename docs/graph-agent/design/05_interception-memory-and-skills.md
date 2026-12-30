@@ -128,43 +128,59 @@ flowchart TD
 
 ### 2.3 物理布局
 
-`graphAgentDataRoot` 是宿主配置并登记的产品数据绝对目录，`workspaceDataRoot = graphAgentDataRoot/workspaces/<workspaceId>`。不默认写入用户代码仓库，不与 PolyQuota 数据目录或凭据库共用。
+GraphAgent 采用双根分离布局，不默认写入用户代码仓库，也不与 PolyQuota 数据目录或凭据库共用：
+
+- **Profile 根目录（`<graphAgentDataRoot>`）**：按 profile 固定，仅保存 `graph-agent.sqlite3`（v7，账号、自定义供应商与模型配置）、凭据/broker 绑定、`app-settings.json` 与用户数据目录指针 `data-directory.json`。
+- **用户可指定数据目录（`<userDataDir>`）**：参考 Hermes `HomeLayout` 纪律，默认位于 `<graphAgentDataRoot>/data`，运行时可分步切换至任意有效目录且不删除、不迁移旧目录数据（见[消息持久化与双向协议翻译设计 §2.6](./message-persistence-and-translation.md#26-用户可指定数据目录与分步切换机制)）。独立的 `state.sqlite3`、按会话隔离的外置对象 `objects/<conversationId>/<objectId>`、自定义 `memories/` 与自定义 `skills/` 均随 `<userDataDir>` 自包含存放；Work 多工作区隔离在 `state.sqlite3` 中按 `workspace_id` 分区，在 `<userDataDir>` 内按受控子路径（`workspaces/<workspaceId>/` 或对应 namespace 目录）隔离，不再硬编码于 `<graphAgentDataRoot>/workspaces/`。
 
 ```text
-<graphAgentDataRoot>/graph-agent.sqlite3   # profile 业务库，工作区记录带 workspace_id
-<workspaceDataRoot>/
+<graphAgentDataRoot>/
+  graph-agent.sqlite3              # profile 业务库（v7）：账号、自定义供应商与模型配置
+  data-directory.json              # 指向当前活跃的 <userDataDir>（默认 <graphAgentDataRoot>/data）
+
+<userDataDir>/
+  state.sqlite3                    # 独立 SQLite（v1 起步）：会话、消息、调用详情及整理运行状态，按 workspace_id 隔离
   objects/
-    <objectId>                     # 原始附件/大正文/协议状态
-  knowledge/
-    workspace/                     # Workspace 共享 namespace
-      .namespace.json
-      short-term/
-        tasks/研究结论__mem_01.md
-      long-term/
-        MEMORY.md                  # 紧凑项目事实
-        USER.md                    # 稳定用户偏好
-        projects/astra-conductor.md
-      journal/
-        2026/10/2026-10-03__dream_01.md
-      skills/
+    <conversationId>/
+      <objectId>                   # 原始请求/响应、工具详情、附件与同绑定续写外置对象
+  memories/
+    workspaces/<workspaceId>/      # Work 多工作区隔离路径（Chat 使用默认工作区）
+      workspace/                   # Workspace 共享 namespace
+        .namespace.json
+        short-term/
+          tasks/研究结论__mem_01.md
+        long-term/
+          MEMORY.md                # 紧凑项目事实
+          USER.md                  # 稳定用户偏好
+          projects/astra-conductor.md
+        journal/
+          2026/10/2026-10-03__dream_01.md
+        .store/
+          folder-state/
+          revisions/<revisionId>/
+          commits/<changeSetId>.json
+          staging/<changeSetId>/
+          trash/<deletionId>/
+          generation.json
+          write.lock
+          index.sqlite3
+      goals/<goalId>/              # Goal namespace，同一布局
+      instances/<instanceId>/      # 员工私有 namespace，同一布局
+      templates/<templateId>/      # 经批准共享的职位经验，同一布局
+  skills/
+    <category>/<skill-slug>/       # 用户自定义技能包（含 SKILL.md + assets/scripts）
+    workspaces/<workspaceId>/      # Work 工作区托管技能命名空间（含 .store/ 版本快照）
+      workspace/
         coding/verify-build/
           SKILL.md
           references/notes.md
           templates/report.md
           scripts/verify.mjs
           assets/example.json
-      .store/
-        folder-state/
-        revisions/<revisionId>/
-        commits/<changeSetId>.json
-        staging/<changeSetId>/
-        trash/<deletionId>/
-        generation.json
-        write.lock
-        index.sqlite3
-    goals/<goalId>/                # Goal namespace，同一布局
-    instances/<instanceId>/         # 员工私有 namespace，同一布局
-    templates/<templateId>/         # 经批准共享的职位经验，同一布局
+  prompts/                         # 预留：用户提示词覆盖与自定义模板
+  artifacts/                       # 预留：交付物与计划产物
+  cache/                           # 预留：可回收缓存与临时草稿
+  .graph-agent-data.lock           # 独占目录锁
 ```
 
 `.namespace.json` 登记 schemaVersion、namespaceId、workspaceId 与 owner；权限完全由可信运行配置管理，忽略文件中自报的 owner 或可见性声明。用户与获准 Agent 可以建立分类目录；模型通过内置工具提交逻辑目录操作，默认适配器将其映射为真实目录。`skills` 下含 `SKILL.md` 的目录是包根，其子目录属于包附件，不继续扫描为独立技能。
@@ -217,7 +233,7 @@ journal 增加 `dreamJobId`、`changeSetId`、`period`、`timezone`、`coverageR
 
 ### 2.5 原始消息档案
 
-本节是后续归档功能的设计资料。正式业务记录进入 profile 的 `graph-agent.sqlite3` 并按 Workspace 隔离，具体表结构和关联在实施归档功能时确定。供应商 2B 的建表与验收范围见[账号、供应商与模型配置](./business-database.md)。
+本节是后续归档功能的设计资料。Profile 级的账号、自定义供应商与模型配置留在 `<graphAgentDataRoot>/graph-agent.sqlite3`（v7，见[业务数据库表结构](./business-database.md)）；会话、消息与调用详情等原始档案表进入用户可指定数据目录下的独立 `<userDataDir>/state.sqlite3`（从 v1 起步落地 `conversations`、`chat_messages`、`model_call_details`，按 `workspace_id` 隔离，配套 `<userDataDir>/objects/<conversationId>/<objectId>` 外置对象库，详见[消息持久化与双向协议翻译设计 §2](./message-persistence-and-translation.md#2-双根分离架构用户数据目录布局与-statesqlite3-v1-三表设计)），下表其余扩展档案表在后续归档与整理功能实施时于 `state.sqlite3` 增量演进。
 
 | 表                  | 主要内容                                                                 | 不变量                                          |
 | ------------------- | ------------------------------------------------------------------------ | ----------------------------------------------- |
@@ -421,7 +437,7 @@ prepare → reflect(optional) → consolidate → validate → commit → report
 
 ### 3.5 整理运行状态
 
-Markdown 继续是记忆正文的默认事实来源；候选与统计属于整理运行状态，按 `workspace_id` 保存到 profile 业务库的独立表，不塞进 `.store/index.sqlite3`，也不让 Agent 自改 frontmatter 统计。
+Markdown 继续是记忆正文的默认事实来源；候选与统计属于整理运行状态，按 `workspace_id` 保存到 `<userDataDir>/state.sqlite3` 的独立表，不塞进 `.store/index.sqlite3`，也不让 Agent 自改 frontmatter 统计。
 
 | 状态表              | 保存内容                                                                        | 作用                                               |
 | ------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------- |

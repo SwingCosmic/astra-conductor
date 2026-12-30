@@ -4,6 +4,9 @@
 
 适用范围：GraphAgent Web 与 Electron 共用前端（`apps/graph-agent/ui/`）及共用线性图标注册表（`packages/shared-ui/src/components/icons/`）。模型选型与输入区交互归属[正式 Chat 模式升级与输入区选型](../../test-chat-selection/design.md)，流式协议解析与完整会话对象演进归属[02 消息聊天](../../design/02_conversation-and-messaging.md)。
 
+> [!NOTE]
+> **向服务端权威态演进（待实施）**：[消息持久化与双向协议翻译设计](../../design/message-persistence-and-translation.md)随消息首批落地后，分段边界判定、活动时间轴与工作区间耗时（`startedAt`、`endedAt`、`durationMs`、`workSpanDurationsMs`、`responseDurationMs`）以及消息终态由服务端中间层权威计算并持久化；前端保留无状态 OmniChat 0.5.1 纯视图投影、本地步骤展开/折叠交互态（`userExpanded`）与针对运行中思考段的 1 秒视觉节拍器（`nowTick`），本文定义的视觉排布、自适应时间格式化、工具图标与外链拦截规则保持不变。工具仅展开服务端提供的公开摘要，媒体批次通过消息附件提供受控预览。归档原始数据清理后，消息正文与折叠摘要保持只读展示，对应附件入口统一显示只读的「已归档清理」状态（详见[纯投影映射规则](../../design/message-persistence-and-translation.md#32-与-omnichat-051-的纯投影映射规则)）。
+
 ## 1. 视觉与布局规则（透明底、无间距、细导线）
 
 助手单轮执行中的思考过程、工具调用与正常正文回复采用与主流 Agent Harness（参考核对自 ZCode `ConsecutiveSummaryGroup` / `Reasoning` / `ToolSummaryRow` 与 DeepSeek Harness `ToolRow` / `ReasoningRow` / `TurnProcessNodeView`）对齐的极简层次，不搬运任何参考仓库运行时代码：
