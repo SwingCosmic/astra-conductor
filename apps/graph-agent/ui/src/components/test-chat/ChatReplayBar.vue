@@ -14,7 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   start: [preset: ChatReplayPreset];
-  event: [preset: ChatReplayPreset, index: number, nowMs: number];
+  step: [preset: ChatReplayPreset, index: number];
   instant: [preset: ChatReplayPreset];
   reset: [];
 }>();
@@ -51,13 +51,13 @@ function stepOnce() {
   if (cursor.value === 0) {
     emit("start", active);
   }
-  if (cursor.value >= active.events.length) {
+  if (cursor.value >= active.steps.length) {
     stopPlayback();
     return false;
   }
   const index = cursor.value++;
-  emit("event", active, index, Date.now());
-  if (cursor.value >= active.events.length) {
+  emit("step", active, index);
+  if (cursor.value >= active.steps.length) {
     stopPlayback();
     return false;
   }
@@ -67,12 +67,12 @@ function stepOnce() {
 function scheduleNext() {
   if (!playing.value) return;
   const active = preset.value;
-  if (cursor.value >= active.events.length) {
+  if (cursor.value >= active.steps.length) {
     stopPlayback();
     return;
   }
-  const nextEvent = active.events[cursor.value]!;
-  const wait = Math.max(80, Math.round(nextEvent.delayMs / speed.value));
+  const nextStep = active.steps[cursor.value]!;
+  const wait = Math.max(80, Math.round(nextStep.delayMs / speed.value));
   timerId = setTimeout(() => {
     timerId = null;
     if (!playing.value) return;
@@ -88,7 +88,7 @@ function togglePlay() {
     stopPlayback();
     return;
   }
-  if (cursor.value >= preset.value.events.length) {
+  if (cursor.value >= preset.value.steps.length) {
     cursor.value = 0;
   }
   playing.value = true;
@@ -101,7 +101,7 @@ function togglePlay() {
 function runInstant() {
   if (props.disabled) return;
   stopPlayback();
-  cursor.value = preset.value.events.length;
+  cursor.value = preset.value.steps.length;
   emit("instant", preset.value);
 }
 
@@ -175,7 +175,7 @@ onBeforeUnmount(clearTimer);
         重置
       </button>
       <span class="replay-progress tabular-nums">
-        {{ cursor }} / {{ preset.events.length }}
+        {{ cursor }} / {{ preset.steps.length }}
       </span>
       <button
         type="button"

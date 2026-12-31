@@ -9,22 +9,25 @@ import {
 import { AppError } from "../errors.js";
 import { anthropicCatalog } from "./anthropic/catalog.js";
 import { anthropicFamily } from "./anthropic/family.js";
-import { anthropicMessages } from "./anthropic/messages.js";
+import { anthropicMessagesEndpoint } from "./anthropic/messages/index.js";
 import { geminiCatalog } from "./gemini/catalog.js";
 import { geminiFamily } from "./gemini/family.js";
-import { geminiGenerateContent } from "./gemini/generate-content.js";
+import { geminiGenerateContentEndpoint } from "./gemini/generate-content/index.js";
 import { newApiCatalog } from "./new-api/catalog.js";
 import { openAiCatalog } from "./openai/catalog.js";
-import { openAiChat } from "./openai/chat.js";
+import { openAiChatEndpoint } from "./openai/chat/index.js";
 import { openAiFamily } from "./openai/family.js";
-import { openAiResponses } from "./openai/responses.js";
+import { openAiResponsesEndpoint } from "./openai/responses/index.js";
 import { openRouterKeyCatalog } from "./openrouter/key-catalog.js";
 import { openRouterCatalog } from "./openrouter/catalog.js";
 import { qianwenCatalog } from "./qianwen/catalog.js";
+import { createTranslators } from "./translation/translator.js";
+import type { ChatProtocolTranslator } from "./translation/types.js";
 import type {
   CatalogProtocol,
   CatalogProtocolId,
   CatalogProtocolMeta,
+  ChatEndpointModule,
   ChatProtocol,
   EndpointFilter,
   FamilyCatalogProtocol,
@@ -50,6 +53,10 @@ export interface ProtocolRegistry {
   findNativeChat(protocol: EndpointProtocol): NativeChatEntry | undefined;
   /** Resolves an entry the product opened explicitly. Never falls back to another endpoint. */
   resolveNativeChat(protocol: EndpointProtocol): NativeChatEntry;
+  /** The registered bidirectional chat translator, or undefined when absent. */
+  findChatTranslator(protocol: EndpointProtocol): ChatProtocolTranslator | undefined;
+  /** Resolves a registered bidirectional chat translator or throws `capability-unavailable`. */
+  resolveChatTranslator(protocol: EndpointProtocol): ChatProtocolTranslator;
   findNativeFamily(family: ProtocolFamily): NativeFamily | undefined;
   /** Every registered family, in composition order. */
   nativeFamilies(): readonly NativeFamily[];
@@ -80,6 +87,7 @@ export function createProtocolRegistry(
   families: readonly NativeFamily[],
   catalogs: readonly CatalogProtocol[] = [],
   operations: readonly OperationImplementation[] = [],
+  chatTranslators: readonly ChatProtocolTranslator[] = [],
 ): ProtocolRegistry {
   const familyImplementations = new Map<ProtocolFamily, NativeFamily>();
   for (const family of families) {
@@ -251,12 +259,34 @@ export function createProtocolRegistry(
   const registeredChats = Object.freeze([...entries.values()]);
   const registeredCatalogs = Object.freeze([...catalogById.values()]);
 
+  const translatorByProtocol = new Map<EndpointProtocol, ChatProtocolTranslator>();
+  for (const translator of chatTranslators) {
+    if (translatorByProtocol.has(translator.protocol)) {
+      throw new Error(
+        `Duplicate chat translator implementation: ${String(translator.protocol)}`,
+      );
+    }
+    if (!entries.has(translator.protocol)) {
+      throw new Error(
+        `Chat translator ${translator.protocol} has no registered chat endpoint`,
+      );
+    }
+    translatorByProtocol.set(translator.protocol, translator);
+  }
+
   const resolveNativeChat = (protocol: EndpointProtocol): NativeChatEntry => {
     const entry = entries.get(protocol);
     if (!entry) {
       throw new AppError("capability-unavailable", "所选路由没有已登记的聊天端点实现");
     }
     return entry;
+  };
+  const resolveChatTranslator = (protocol: EndpointProtocol): ChatProtocolTranslator => {
+    const translator = translatorByProtocol.get(protocol);
+    if (!translator) {
+      throw new AppError("capability-unavailable", "所选协议没有已登记的双向聊天翻译器");
+    }
+    return translator;
   };
   const resolveCatalog = (protocol: CatalogProtocolId): CatalogProtocol => {
     const entry = catalogById.get(protocol);
@@ -319,6 +349,8 @@ export function createProtocolRegistry(
     },
     findNativeChat: protocol => entries.get(protocol),
     resolveNativeChat,
+    findChatTranslator: protocol => translatorByProtocol.get(protocol),
+    resolveChatTranslator,
     findNativeFamily: family => familyImplementations.get(family),
     nativeFamilies: () => registeredFamilies,
     findFamilyCatalog: family => catalogByFamily.get(family),
@@ -345,9 +377,24 @@ export function assertDistinctNativeRoutes(routes: readonly NativeRoute[]): void
   }
 }
 
+const chatEndpoints: readonly ChatEndpointModule[] = [
+  openAiChatEndpoint,
+  openAiResponsesEndpoint,
+  anthropicMessagesEndpoint,
+  geminiGenerateContentEndpoint,
+];
+const chatTranslators = createTranslators(
+  chatEndpoints.flatMap(({ protocol, translator }) => {
+    if (!translator) return [];
+    if (translator.protocol !== protocol.protocol)
+      throw new Error("Mismatched translator for " + protocol.protocol);
+    return [translator];
+  }),
+);
+
 /** The production composition: every standard chat endpoint, family, and catalog protocol. */
 export const protocolRegistry: ProtocolRegistry = createProtocolRegistry(
-  [openAiChat, openAiResponses, anthropicMessages, geminiGenerateContent],
+  chatEndpoints.map(endpoint => endpoint.protocol),
   [openAiFamily, anthropicFamily, geminiFamily],
   [
     openAiCatalog,
@@ -358,4 +405,6 @@ export const protocolRegistry: ProtocolRegistry = createProtocolRegistry(
     openRouterKeyCatalog,
     qianwenCatalog,
   ],
+  [],
+  chatTranslators,
 );

@@ -1,6 +1,6 @@
 # API 协议族与端点实现设计
 
-本文定义标准协议在字节、路径、请求字段和响应结构上的约定。协议实现接收已解析的请求计划与路由，不选择账号、推断供应商或持有凭据。端点描述、四个聊天端点、三个协议族、七个目录协议以及第 3 节的独立模块与静态索引均已实现。
+本文定义标准协议在字节、路径、请求字段和响应结构上的约定。协议实现接收已解析的请求计划与路由，不选择账号、推断供应商或持有凭据。端点描述、四个聊天端点及其双向翻译器、三个协议族、七个目录协议以及第 3 节的独立模块与静态索引均已实现。
 
 ## 1. API 协议与路由声明
 
@@ -23,26 +23,46 @@
 
 ## 3. 协议实现与静态注册
 
-`protocols/` 按协议特性组织。生产注册表包含聊天与目录实现。JSON 同步、媒体和异步任务已定义特性接口与传输适配，具体端点在[第二批](./protocol-catalog-expansion/implementation-plan.md#3-第二批--新增非聊天端点)接入。版本头与错误格式由族实现提供。
+`protocols/` 按协议特性组织。生产注册表包含原生聊天端点、双向消息翻译器与目录实现。端点归入对应的协议族，跨端点的消息转换逻辑放在 `translation/`。JSON 同步、媒体和异步任务已定义特性接口与传输适配，具体端点在[第二批](./protocol-catalog-expansion/implementation-plan.md#3-第二批--新增非聊天端点)接入。版本头与错误格式由族实现提供。
 
 ```text
 packages/core/src/
   protocols/
     types.ts                    协议特性接口 ChatProtocol、CatalogProtocol 与族接口 NativeFamily
     shared.ts                   端点、族与目录共用的字段读写、解析、还原与错误类型
-    registry.ts                 聊天、目录与族的只读索引、一致性检查与生产组合
+    registry.ts                 聊天、翻译、目录与族的只读索引、一致性检查与生产组合
+    translation/
+      types.ts                  ChatProtocolTranslator、请求、流式事件与解码结果
+      translator.ts             复用流式解码器处理完整 JSON 响应
+      history.ts                提取可移植的公开历史文本
+      request-meta.ts           构造请求摘要，合并工具名称
+      reasoning.ts              思考内容展示策略
+      usage.ts                  统一用量约束、来源判定与聚合
+      tool-usage.ts             兼容端点共用的工具用量字段读取
+      stop-reason.ts            通用结束原因、映射函数与提示文案
+      json.ts                   JSON 安全读取与转换
+      SseByteParser.ts          SSE 字节分帧
+      ToolActivityTracker.ts    跟踪工具状态、公开摘要与独立详情
     openai/
       family.ts                 版本头与错误格式
-      chat.ts                   Chat Completions
-      responses.ts              Responses
+      chat/                     Chat Completions
+      responses/                Responses
+        index.ts                组合该端点的协议与翻译能力
+        protocol.ts             原生请求编码、解析、还原与校验
+        translator.ts           绑定请求编码器、解码器与结束原因映射
+        encode.ts               统一消息转换为原生请求
+        decode.ts               处理响应事件流
+        decode-reply.ts         单个响应的状态与解析
+        usage.ts                提取原生 Token 字段
+        server-tools.ts         识别服务端工具事件
       catalog.ts                GET /models
     anthropic/
       family.ts
-      messages.ts
+      messages/
       catalog.ts                GET /models
     gemini/
       family.ts
-      generate-content.ts
+      generate-content/
       catalog.ts                GET /models
     new-api/
       catalog.ts                GET /api/pricing
@@ -55,16 +75,21 @@ packages/core/src/
 ```mermaid
 flowchart LR
   D["公共端点与族描述符"] --> R["只读协议索引"]
-  E["聊天端点实现"] --> R
+  E["聊天端点模块"] --> R
+  T["公共转换能力"] --> A["端点翻译器"]
+  A --> E
   C["目录协议实现"] --> R
   F["协议族实现"] --> R
   R -->|protocol| X["编码、解析、目标还原和校验"]
+  R -->|resolveChatTranslator| M["统一消息编码与原生响应解码"]
   R -->|catalog| L["目录页与条目解析"]
   R -->|protocolFamily| H["版本头与错误格式"]
 ```
 
 - 特性实现只描述格式：聊天端点编码、解析、还原和校验请求，目录协议解析响应，族实现提供版本头与错误格式。三者都不发起 HTTP，不读取凭据，不选择账号。
-- `registry.ts` 显式导入实现，以聊天端点、目录协议和族分别建立只读索引。聊天端点的族归属由 `modelEndpointDescriptor(protocol).protocolFamily` 推导，目录协议自行声明所属族，不在应用维护对应表。两个 OpenAI 端点引用同一份族实现。
+- 聊天端点目录以 `index.ts` 导出一个 `ChatEndpointModule`，包含原生 `ChatProtocol` 和可选的翻译器定义 `TranslatorDefinition`。透明代理只使用原生能力。翻译器将统一消息编码为原生请求，将 SSE 事件或完整 JSON 响应解码为统一事件与摘要。每次调用独立创建解码器，累加状态由本次调用持有。
+- 目录树以 Responses 展示端点内部结构。各端点按需拆出工具、单响应解析和增量累加器。协议族内复用的规则留在族目录。跨端点的转换代码只依赖公共类型与工具，不导入具体端点。原生 Token 字段、结束原因别名和续接数据格式由端点解释，公共层统一处理用量约束和聚合。
+- `registry.ts` 的 `chatEndpoints` 只登记一次各端点模块，从中分别生成原生端点与翻译器索引。注册时合并各端点声明的结束原因别名，兼容网关跨格式返回的原始值。端点与翻译器的协议标识不一致，或同一别名映射到不同结果时拒绝启动。调用方通过 `findChatTranslator` 或 `resolveChatTranslator` 获取翻译器。目录协议和族各自建立只读索引。聊天端点的族归属由 `modelEndpointDescriptor(protocol).protocolFamily` 推导，目录协议自行声明所属族，不在应用维护对应表。两个 OpenAI 端点引用同一份族实现。
 - 生产组合根是 `protocolRegistry`；`createProtocolRegistry` 供测试组合根传入替身。注册表按特性映射 `ProtocolFeatureMap` 提供统一索引与筛选：`list(kind)` 列举指定特性下的全部已登记实现，`find(kind, key)` / `resolve(kind, key)` 按特性与标识查找，`supportedEndpoints(filter?)` 按 `operation`、`family` 与 `feature` 快速筛选已支持的端点协议。`resolveNativeChat`、`findNativeChat`、`findNativeFamily`、`nativeFamilies`、`findFamilyCatalog`、`findCatalog` 与 `resolveCatalog` 作为具名便捷方法保留。未登记时 `resolve*` 抛出 `capability-unavailable`，不回退到其他实现。宿主挂载前调用 `assertDistinctNativeRoutes`，把动态段名归一后比较方法和路径。
 - 构造时拒绝重复键、未知描述符、缺失族实现、操作或请求编码与特性不符的端点，以及指向不安全路径的 `nativeDisable`。族描述符声明了 `catalogPath` 的族必须恰有一个目录协议且首页路径与之一致，未声明目录的族和匿名目录不得登记族归属。协议模块禁止反向导入注册表或上层编排模块。`protocols/` 对 `providers/` 只作类型引用。
 - `shared.ts` 提供端点、族与目录共用的函数：点分路径的读取与写入、按计划还原型号与强度、解析 Body 型号与流式意图、`nativeDraft` 的公共头与绑定查询、原生错误类型与按状态的默认类型、列表页与条目公共字段的解析。同一条规则只在端点、目录、族或这些函数之一中实现。
@@ -174,10 +199,10 @@ type ProtocolFeatureKind = keyof ProtocolFeatureMap;
 
 | 端点模块 | 入站解析与形状 | 模型与动作 | 编码和目标还原共用的强度位置 |
 | --- | --- | --- | --- |
-| `openai/chat.ts` | `messages` 数组，系统提示放首条 system 消息 | Body 的 `model`、`stream`，固定 `chat/completions` | `reasoning_effort` |
-| `openai/responses.ts` | `input` 为字符串或数组，系统提示写 `instructions` | Body 的 `model`、`stream`，固定 `responses` | `reasoning.effort`，保留同层 `summary` |
-| `anthropic/messages.ts` | `messages` 数组，系统提示写 `system`，`max_tokens` 依次取请求预算、模型最大输出、65536 | Body 的 `model`、`stream`，固定 `messages` | `output_config.effort` |
-| `gemini/generate-content.ts` | `contents` 数组，系统提示写 `systemInstruction.parts`，拒绝 Body 的 `stream` | 路径中的型号和动作，非流式无查询，流式仅 `alt=sse` | `generationConfig.thinkingConfig.thinkingLevel`，档位大写，保留同层 `includeThoughts` |
+| `openai/chat/protocol.ts` | `messages` 数组，系统提示放首条 system 消息 | Body 的 `model`、`stream`，固定 `chat/completions` | `reasoning_effort` |
+| `openai/responses/protocol.ts` | `input` 为字符串或数组，系统提示写 `instructions` | Body 的 `model`、`stream`，固定 `responses` | `reasoning.effort`，保留同层 `summary` |
+| `anthropic/messages/protocol.ts` | `messages` 数组，系统提示写 `system`，`max_tokens` 依次取请求预算、模型最大输出、65536 | Body 的 `model`、`stream`，固定 `messages` | `output_config.effort` |
+| `gemini/generate-content/protocol.ts` | `contents` 数组，系统提示写 `systemInstruction.parts`，拒绝 Body 的 `stream` | 路径中的型号和动作，非流式无查询，流式仅 `alt=sse` | `generationConfig.thinkingConfig.thinkingLevel`，档位大写，保留同层 `includeThoughts` |
 
 前三个端点复用同一函数，要求非空字符串 `model`，可选 `stream` 只能为布尔值，缺省为 `false`，拒绝客户端查询项。Gemini 读取路由传入的已解码参数 `modelAction`，只识别非空型号后的 `:generateContent` 与 `:streamGenerateContent`，不再次解码。上游型号用 `encodeURIComponent` 作为单段代入描述符模板，流式切换动作并设置唯一的 `alt=sse`。流式动作在绑定查询上用 `set` 设置 `alt=sse`，覆盖同名绑定值。不拼接入站 URL。模板不生成 Body 的 `model`，调用方附加的同名字段不参与路由选择。
 

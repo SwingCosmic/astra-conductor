@@ -11,19 +11,38 @@ export class ProfileInUseError extends Error {
   }
 }
 
-/** One kernel lock per profile, shared across products, processes and launch modes. */
-export function acquireProfileLock(directory: string): () => void {
+export class DirectoryInUseError extends Error {
+  readonly directory: string;
+  readonly lockFileName: string;
+
+  constructor(directory: string, lockFileName: string) {
+    super(`数据目录正在被其他进程占用（${lockFileName}）：${directory}`);
+    this.name = "DirectoryInUseError";
+    this.directory = directory;
+    this.lockFileName = lockFileName;
+  }
+}
+
+/** Acquires an exclusive OS kernel file lock on `<directory>/<lockFileName>`. */
+export function acquireDirectoryLock(
+  directory: string,
+  lockFileName: string,
+): () => void {
   mkdirSync(directory, { recursive: true });
-  const profile = realpathSync(directory);
+  const canonical = realpathSync(directory);
   // Never unlink the file. A new opener must contend on the very same file as
   // existing holders, including when two processes race to acquire a free lock.
   const fd = openSync(
-    path.join(profile, ".astra-profile.lock"),
+    path.join(canonical, lockFileName),
     constants.O_CREAT | constants.O_RDWR | (constants.O_NOFOLLOW ?? 0),
     0o600,
   );
   try {
-    if (!tryLock(fd)) throw new ProfileInUseError(profile);
+    if (!tryLock(fd)) {
+      throw lockFileName === ".astra-profile.lock"
+        ? new ProfileInUseError(canonical)
+        : new DirectoryInUseError(canonical, lockFileName);
+    }
   } catch (error) {
     closeSync(fd);
     throw error;
@@ -39,4 +58,9 @@ export function acquireProfileLock(directory: string): () => void {
       closeSync(fd);
     }
   };
+}
+
+/** One kernel lock per profile, shared across products, processes and launch modes. */
+export function acquireProfileLock(directory: string): () => void {
+  return acquireDirectoryLock(directory, ".astra-profile.lock");
 }

@@ -35,6 +35,8 @@ export interface TransferOptions {
   check(): void;
   open(response: Response): void;
   abort(): void;
+  /** Optional hook notified immediately before each upstream HTTP send attempt. */
+  onSend?: () => void;
 }
 
 export function createIdleTimer(idleTimeoutMs: number) {
@@ -112,6 +114,7 @@ export async function transferNative(
   const effectiveSignal = AbortSignal.any([signal, idleAbort.signal]);
   effectiveSignal.throwIfAborted();
   armIdleTimer();
+  options.onSend?.();
 
   let response: Response;
   try {

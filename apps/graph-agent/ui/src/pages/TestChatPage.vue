@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import type { ChatCandidatesSnapshot } from "@astra-conductor/contract/graph-agent";
+import type {
+  ChatCandidatesSnapshot,
+  ChangeConversationRequest,
+} from "@astra-conductor/contract/graph-agent";
 import { useTheme } from "@astra-conductor/shared-ui";
 import { OmniChat, OmniChatApp, type OmniChatOptionsInit } from "@lovekicher/omnichat";
 import "@lovekicher/omnichat/style.css";
 import ActivityGroupPanel from "../components/test-chat/ActivityGroupPanel.vue";
 import ActivityPanel from "../components/test-chat/ActivityPanel.vue";
 import ChatComposer from "../components/test-chat/ChatComposer.vue";
-import ChatPreviewDrawer from "../components/test-chat/ChatPreviewDrawer.vue";
 import ChatReplayBar from "../components/test-chat/ChatReplayBar.vue";
 import { handleChatLinkActivation } from "../components/test-chat/chat-links";
 import {
@@ -68,11 +70,10 @@ const candidates = shallowRef<ChatCandidatesSnapshot | null>(null);
 const loadError = ref("");
 const loading = ref(true);
 const refreshingAccounts = ref<Record<string, boolean>>({});
-const previewOpen = ref(false);
 const replayEnabled = isChatReplayEnabled();
 const replayOpen = ref(false);
 
-const selection = useChatSelection(candidates, () => session.controller.value !== null);
+const selection = useChatSelection(candidates, () => session.streaming.value);
 const blocked = computed(
   () => Boolean(loadError.value) || !candidates.value || !selection.active.value,
 );
@@ -83,38 +84,46 @@ const session = useChatSession({
   thinkingOverride: selection.thinkingOverride,
   isBlocked: () => blocked.value,
   onStale: () => void loadCandidates(),
+  onSelectDefaultModel: target => selection.applySelection(target),
 });
 
 const { active, pickModel, pickProtocol, selected, setThinking, thinkingOverride } =
   selection;
 const {
-  applyReplayEvent,
-  controller,
+  activeConversationId,
+  applyReplayStep,
+  conversations,
+  conversationsLoading,
+  createNewConversation,
   currentUser,
   draft,
   error,
   isActivityExpanded,
   isGroupExpanded,
+  isReplaySession,
   lastSentMeta,
   messages,
   nowTick,
   operations,
   replayPresetInstant,
-  resetConversation,
+  resetReplay,
+  selectConversation,
   startReplay,
   statusText,
   stop,
+  streaming,
   submit,
   toggleActivity,
   toggleGroup,
   users,
 } = session;
 
-const backendKey = computed(() =>
-  candidates.value
+const chatSurfaceKey = computed(() => {
+  const ctx = candidates.value
     ? `${candidates.value.instanceId}:${candidates.value.contextId}`
-    : "loading",
-);
+    : "loading";
+  return `${ctx}:${activeConversationId.value ?? "empty"}`;
+});
 
 const unloadedRefreshableAccounts = computed(() =>
   (candidates.value?.accounts ?? []).filter(
@@ -140,6 +149,45 @@ const emptyStateReason = computed(() => {
   return "当前没有可用于对话的文本模型（可能未确认文本类型、存在目录异常或端点尚未适配）。";
 });
 
+const menuId = ref<string | null>(null);
+const action = ref<"rename" | "delete" | null>(null);
+const titleInput = ref("");
+const saving = ref(false);
+function toggleMenu(id: string | null) {
+  menuId.value = menuId.value === id ? null : id;
+  action.value = null;
+}
+watch(chatSurfaceKey, () => toggleMenu(null));
+async function saveConversation(conversationId: string) {
+  const snap = candidates.value;
+  if (!snap || !action.value || saving.value) return;
+  const request: ChangeConversationRequest = {
+    conversationId,
+    instanceId: snap.instanceId,
+    contextId: snap.contextId,
+    ...(action.value === "rename"
+      ? { action: "rename", title: titleInput.value.trim() }
+      : { action: "delete" }),
+  };
+  saving.value = true;
+  try {
+    const res = await service.changeConversation(request);
+    if (candidates.value?.contextId !== snap.contextId) return;
+    if (!res.ok) {
+      error.value = res.error.message;
+      return;
+    }
+    if (request.action === "delete" && activeConversationId.value === conversationId)
+      createNewConversation();
+    toggleMenu(null);
+    await session.refreshConversations();
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : "更新会话失败";
+  } finally {
+    saving.value = false;
+  }
+}
+
 let loadSeq = 0;
 async function loadCandidates() {
   const seq = ++loadSeq;
@@ -157,6 +205,7 @@ async function loadCandidates() {
     if (previous && previous.contextId !== res.value.contextId) {
       session.clear();
       selection.reset();
+      void session.loadConversations();
     }
     selection.reconcile(res.value);
   } catch (err) {
@@ -192,11 +241,19 @@ async function refreshAccountCatalog(accountId: string) {
   }
 }
 
-let stopEvents: undefined | (() => void);
+let stopModelEvents: undefined | (() => void);
+let stopChatEvents: undefined | (() => void);
+
+function handlePageHide() {
+  // 页面卸载或隐藏仅分离客户端 SSE 订阅，绝不中止服务端上游任务。
+  session.detachStream();
+}
+
 onMounted(() => {
-  window.addEventListener("pagehide", session.cancel);
+  window.addEventListener("pagehide", handlePageHide);
   void loadCandidates();
-  stopEvents = service.subscribe(event => {
+  void session.loadConversations();
+  stopModelEvents = service.subscribe(event => {
     if (
       event.resync ||
       event.reasons.includes("bindings") ||
@@ -206,12 +263,23 @@ onMounted(() => {
       void loadCandidates();
     }
   });
+  stopChatEvents = service.subscribeChat(event => {
+    if (
+      event.resync ||
+      event.reasons.includes("conversations") ||
+      event.reasons.includes("messages") ||
+      event.reasons.includes("run-state")
+    ) {
+      void session.refreshConversations();
+    }
+  });
 });
 
 onBeforeUnmount(() => {
-  session.cancel();
-  window.removeEventListener("pagehide", session.cancel);
-  stopEvents?.();
+  session.detachStream();
+  window.removeEventListener("pagehide", handlePageHide);
+  stopModelEvents?.();
+  stopChatEvents?.();
 });
 </script>
 
@@ -223,7 +291,7 @@ onBeforeUnmount(() => {
           <h1>对话</h1>
           <span class="chat-mode-badge">Chat 模式</span>
         </div>
-        <p>支持连续追问，每轮由模型服务直接回复并可使用其内置工具。</p>
+        <p>支持持久化多会话与连续追问，服务端统一执行模型调用与协议翻译。</p>
       </div>
       <div class="header-actions">
         <button
@@ -236,19 +304,14 @@ onBeforeUnmount(() => {
           数据回放
         </button>
         <button
-          v-if="messages.length"
           type="button"
           class="outline-action"
-          @click="resetConversation">
+          data-testid="chat-new-conversation"
+          @click="
+            toggleMenu(null);
+            createNewConversation();
+          ">
           新对话
-        </button>
-        <button
-          type="button"
-          class="outline-action"
-          :aria-expanded="previewOpen"
-          :disabled="!active"
-          @click="previewOpen = !previewOpen">
-          环境与请求预览
         </button>
         <button type="button" class="outline-action" @click="emit('configure')">
           模型配置
@@ -266,125 +329,216 @@ onBeforeUnmount(() => {
     <ChatReplayBar
       v-if="replayEnabled"
       :open="replayOpen"
-      :disabled="Boolean(controller)"
+      :disabled="streaming && !isReplaySession"
       @close="replayOpen = false"
       @start="startReplay($event)"
-      @event="(preset, index, ts) => applyReplayEvent(preset, index, ts)"
+      @step="(preset, index) => applyReplayStep(preset, index)"
       @instant="replayPresetInstant($event)"
-      @reset="resetConversation" />
+      @reset="resetReplay" />
 
-    <ChatPreviewDrawer
-      :open="previewOpen"
-      :snapshot="candidates"
-      :active="active"
-      :thinking="thinkingOverride"
-      @close="previewOpen = false" />
-
-    <div
-      class="graph-chat-panel"
-      @click="handleChatLinkActivation"
-      @auxclick="handleChatLinkActivation">
-      <header
-        v-if="lastSentMeta || statusText"
-        class="graph-card-header chat-meta-header">
-        <div v-if="lastSentMeta" class="sent-meta-strip">
-          <strong>{{ lastSentMeta.modelDisplayName }}</strong>
-          <span class="setting-hint">
-            {{ lastSentMeta.providerDisplayName }} ·
-            {{ lastSentMeta.accountDisplayName }} ·
-            {{ lastSentMeta.endpointLabel }}
-            <template v-if="lastSentMeta.thinkingSummary">
-              · {{ lastSentMeta.thinkingSummary }}
-            </template>
-          </span>
+    <div class="graph-chat-workspace">
+      <aside
+        class="chat-sidebar"
+        aria-label="会话列表"
+        data-testid="chat-conversation-sidebar">
+        <div class="chat-sidebar-header">
+          <strong>会话</strong>
+          <span v-if="conversationsLoading" class="setting-hint">加载中…</span>
         </div>
-        <div v-else />
-        <span v-if="statusText" class="setting-hint" role="status">{{ statusText }}</span>
-      </header>
-
-      <p v-if="error" class="form-message" role="alert">{{ error }}</p>
-
-      <div v-if="!messages.length" class="chat-empty">
-        <h3>{{ active ? "开始对话" : "暂无可用模型" }}</h3>
-        <p v-if="active" class="setting-hint">
-          当前已选 {{ active.model.displayName }}（{{
-            active.account.accountDisplayName
-          }}
-          · {{ active.endpoint.label }}）
+        <p
+          v-if="!conversations.length && !conversationsLoading"
+          class="chat-sidebar-empty">
+          发送第一条消息后，会话将保存在这里。
         </p>
-        <template v-else>
-          <p class="setting-hint empty-reason">{{ emptyStateReason }}</p>
-          <div class="empty-actions">
-            <button
-              v-if="firstRefreshableAccount"
-              type="button"
-              class="outline-action"
-              :disabled="Boolean(refreshingAccounts[firstRefreshableAccount.accountId])"
-              @click="refreshAccountCatalog(firstRefreshableAccount.accountId)">
-              读取 {{ firstRefreshableAccount.accountDisplayName }} 目录
-            </button>
-            <button type="button" class="outline-action" @click="emit('configure')">
-              前往模型配置
-            </button>
-          </div>
-        </template>
-      </div>
+        <ul v-else class="chat-conversation-list">
+          <li v-for="item in conversations" :key="item.conversationId">
+            <div class="chat-conversation-row">
+              <button
+                type="button"
+                class="chat-conversation-item"
+                :class="{ 'is-active': item.conversationId === activeConversationId }"
+                :data-conversation-id="item.conversationId"
+                :title="item.title"
+                data-testid="chat-conversation-item"
+                @click="void selectConversation(item.conversationId)">
+                <span class="chat-conversation-title">{{ item.title || "新对话" }}</span>
+              </button>
+              <button
+                type="button"
+                class="conversation-more"
+                aria-label="会话操作"
+                :aria-expanded="menuId === item.conversationId"
+                @click="toggleMenu(item.conversationId)">
+                ···
+              </button>
+            </div>
+            <div
+              v-if="menuId === item.conversationId"
+              class="conversation-actions"
+              @keydown.esc="toggleMenu(null)">
+              <template v-if="!action">
+                <button
+                  @click="
+                    titleInput = item.title;
+                    action = 'rename';
+                  ">
+                  重命名
+                </button>
+                <button disabled title="后续版本开放">归档</button>
+                <button
+                  class="danger"
+                  :disabled="item.activityStatus === 'running'"
+                  @click="action = 'delete'">
+                  删除
+                </button>
+              </template>
+              <form v-else @submit.prevent="saveConversation(item.conversationId)">
+                <input
+                  v-if="action === 'rename'"
+                  v-model="titleInput"
+                  aria-label="会话标题"
+                  maxlength="256"
+                  required />
+                <span v-else>永久删除此会话和所有消息？</span>
+                <button type="button" @click="toggleMenu(null)">取消</button>
+                <button
+                  type="submit"
+                  :class="{ danger: action === 'delete' }"
+                  :disabled="saving || (action === 'rename' && !titleInput.trim())">
+                  {{ action === "rename" ? "保存" : "确认删除" }}
+                </button>
+              </form>
+            </div>
+          </li>
+        </ul>
+      </aside>
 
-      <OmniChatApp theme="graph-agent" :override-options="chatAppOptions">
-        <OmniChat
-          :key="backendKey"
-          :model-value="messages"
-          :current-user="currentUser"
-          :users="users"
-          :operations="operations"
-          :send-disabled="blocked || Boolean(controller)">
-          <template #message-text="{ segment }">
-            <span class="chat-text">{{ segment.data.text }}</span>
+      <div
+        class="graph-chat-panel"
+        @click="handleChatLinkActivation"
+        @auxclick="handleChatLinkActivation">
+        <header
+          v-if="lastSentMeta || statusText"
+          class="graph-card-header chat-meta-header">
+          <div v-if="lastSentMeta" class="sent-meta-strip">
+            <strong>{{ lastSentMeta.modelDisplayName }}</strong>
+            <span class="setting-hint">
+              {{ lastSentMeta.providerDisplayName }} ·
+              {{ lastSentMeta.accountDisplayName }} ·
+              {{ lastSentMeta.endpointLabel }}
+              <template v-if="lastSentMeta.thinkingSummary">
+                · {{ lastSentMeta.thinkingSummary }}
+              </template>
+            </span>
+          </div>
+          <div v-else />
+          <span v-if="statusText" class="setting-hint" role="status">{{
+            statusText
+          }}</span>
+        </header>
+
+        <p v-if="error" class="form-message" role="alert">{{ error }}</p>
+
+        <div v-if="!messages.length" class="chat-empty">
+          <h3>{{ active ? "开始对话" : "暂无可用模型" }}</h3>
+          <p v-if="active" class="setting-hint">
+            当前已选 {{ active.model.displayName }}（{{
+              active.account.accountDisplayName
+            }}
+            · {{ active.endpoint.label }}）
+          </p>
+          <template v-else>
+            <p class="setting-hint empty-reason">{{ emptyStateReason }}</p>
+            <div class="empty-actions">
+              <button
+                v-if="firstRefreshableAccount"
+                type="button"
+                class="outline-action"
+                :disabled="Boolean(refreshingAccounts[firstRefreshableAccount.accountId])"
+                @click="refreshAccountCatalog(firstRefreshableAccount.accountId)">
+                读取 {{ firstRefreshableAccount.accountDisplayName }} 目录
+              </button>
+              <button type="button" class="outline-action" @click="emit('configure')">
+                前往模型配置
+              </button>
+            </div>
           </template>
-          <template #message-ai-activity="{ segment }">
-            <ActivityPanel
-              :activity="segment.data"
-              :expanded="isActivityExpanded(segment.id, false)"
-              :now-ms="nowTick"
-              @toggle="toggleActivity(segment.id, false)" />
-          </template>
-          <template #message-ai-activity-group="{ segment }">
-            <ActivityGroupPanel
-              :group="segment.data"
-              :expanded="isGroupExpanded(segment.data.groupId)"
-              :is-step-expanded="id => isActivityExpanded(id, true)"
-              :now-ms="nowTick"
-              @toggle="toggleGroup(segment.data.groupId)"
-              @toggle-step="id => toggleActivity(id, true)" />
-          </template>
-          <template #input="{ context }">
-            <ChatComposer
-              v-model:draft="draft"
-              :accounts="candidates?.accounts ?? []"
-              :selected="selected"
-              :active-account="active?.account ?? null"
-              :active-model="active?.model ?? null"
-              :active-endpoint="active?.endpoint ?? null"
-              :thinking-override="thinkingOverride"
-              :streaming="Boolean(controller)"
-              :blocked="blocked"
-              :refreshing-accounts="refreshingAccounts"
-              @select-model="pickModel"
-              @select-protocol="pickProtocol"
-              @update:thinking-override="setThinking"
-              @refresh-account="refreshAccountCatalog($event.accountId)"
-              @submit="submit(context)"
-              @stop="stop" />
-          </template>
-        </OmniChat>
-      </OmniChatApp>
+        </div>
+
+        <OmniChatApp theme="graph-agent" :override-options="chatAppOptions">
+          <OmniChat
+            :key="chatSurfaceKey"
+            :model-value="messages"
+            :current-user="currentUser"
+            :users="users"
+            :operations="operations"
+            :send-disabled="blocked || streaming">
+            <template #message-text="{ segment }">
+              <span class="chat-text">{{ segment.data.text }}</span>
+            </template>
+            <template #message-ai-activity="{ segment }">
+              <ActivityPanel
+                :activity="segment.data"
+                :expanded="isActivityExpanded(segment.id, false)"
+                :now-ms="nowTick"
+                @toggle="toggleActivity(segment.id, false)" />
+            </template>
+            <template #message-ai-activity-group="{ segment }">
+              <ActivityGroupPanel
+                :group="segment.data"
+                :expanded="isGroupExpanded(segment.data.groupId)"
+                :is-step-expanded="id => isActivityExpanded(id, true)"
+                :now-ms="nowTick"
+                @toggle="toggleGroup(segment.data.groupId)"
+                @toggle-step="id => toggleActivity(id, true)" />
+            </template>
+            <template #message-chat-notice="{ segment }">
+              <div
+                class="chat-notice"
+                :class="'chat-notice--' + segment.data.level"
+                :data-notice-code="segment.data.code"
+                role="status">
+                {{ segment.data.text }}
+              </div>
+            </template>
+            <template #message-chat-file="{ segment }">
+              <div class="chat-file-card" :class="{ 'is-purged': segment.data.purged }">
+                <strong>{{ segment.data.name }}</strong>
+                <span class="setting-hint">
+                  {{ segment.data.mediaType }}
+                  <template v-if="segment.data.purged"> · 已归档清理</template>
+                </span>
+              </div>
+            </template>
+            <template #input="{ context }">
+              <ChatComposer
+                v-model:draft="draft"
+                :accounts="candidates?.accounts ?? []"
+                :selected="selected"
+                :active-account="active?.account ?? null"
+                :active-model="active?.model ?? null"
+                :active-endpoint="active?.endpoint ?? null"
+                :thinking-override="thinkingOverride"
+                :streaming="streaming"
+                :blocked="blocked"
+                :refreshing-accounts="refreshingAccounts"
+                @select-model="pickModel"
+                @select-protocol="pickProtocol"
+                @update:thinking-override="setThinking"
+                @refresh-account="refreshAccountCatalog($event.accountId)"
+                @submit="submit(context)"
+                @stop="void stop()" />
+            </template>
+          </OmniChat>
+        </OmniChatApp>
+      </div>
     </div>
   </section>
 </template>
 
 <style scoped>
 .graph-chat {
-  max-width: 1050px;
+  max-width: 1220px;
 }
 .chat-title-row {
   display: flex;
@@ -406,6 +560,123 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+.graph-chat-workspace {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.chat-sidebar {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  min-height: 450px;
+  height: calc(100dvh - 150px);
+  overflow: hidden;
+}
+.chat-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  font-size: 13px;
+}
+.chat-sidebar-empty {
+  padding: 14px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.chat-conversation-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chat-conversation-item {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  padding: 8px 10px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-primary);
+  font: inherit;
+}
+.chat-conversation-item:hover {
+  background: var(--surface-subtle);
+}
+.chat-conversation-item.is-active {
+  background: var(--brand-selected);
+  border-color: var(--border-control);
+}
+.chat-conversation-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.chat-conversation-title {
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conversation-more,
+.conversation-actions button {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+  padding: 5px 7px;
+  border-radius: var(--radius-md);
+}
+.conversation-more:hover,
+.conversation-actions button:enabled:hover {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+}
+.conversation-actions {
+  font-size: 13px;
+  padding: 4px;
+}
+.conversation-actions input,
+.conversation-actions span {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 5px;
+}
+.conversation-actions input {
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  padding: 6px;
+}
+.conversation-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.conversation-actions button.danger {
+  color: var(--status-danger-fg);
 }
 .graph-chat-panel {
   border: 1px solid var(--border);
@@ -473,5 +744,37 @@ onBeforeUnmount(() => {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.7;
+}
+.chat-notice {
+  font-size: 12.5px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+.chat-notice--error {
+  color: var(--status-danger-fg);
+}
+.chat-file-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+}
+.chat-file-card.is-purged {
+  opacity: 0.72;
+}
+@media (max-width: 820px) {
+  .graph-chat-workspace {
+    grid-template-columns: 1fr;
+  }
+  .chat-sidebar {
+    height: auto;
+    min-height: 0;
+    max-height: 180px;
+  }
 }
 </style>

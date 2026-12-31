@@ -1,8 +1,6 @@
 import {
   graphModelOperations,
   graphModelEventChannel,
-  prepareChatOperation,
-  nativeChatOperation,
   type IGraphAgentService,
 } from "@astra-conductor/contract/graph-agent";
 import {
@@ -26,8 +24,6 @@ export const withGraphModels = defineServiceSlice(
     "editModelOverrides",
     "previewModelDraft",
     "previewRequest",
-    "prepareChat",
-    "nativeChat",
     "saveModelDraft",
     "estimateModelCost",
     "changeModelPack",
@@ -62,15 +58,11 @@ export const withGraphModels = defineServiceSlice(
         this.transport.request(graphModelOperations.previewModelDraft, input);
       previewRequest: IGraphAgentService["previewRequest"] = input =>
         this.transport.request(graphModelOperations.previewRequest, input);
-      prepareChat: IGraphAgentService["prepareChat"] = input =>
-        this.transport.request(prepareChatOperation, input);
       saveModelDraft: IGraphAgentService["saveModelDraft"] = i =>
         this.transport.request(graphModelOperations.saveModelDraft, i);
       estimateModelCost: IGraphAgentService["estimateModelCost"] = i =>
         this.transport.request(graphModelOperations.estimateModelCost, i);
       changeModelPack: IGraphAgentService["changeModelPack"] = i =>
         this.transport.request(graphModelOperations.changeModelPack, i);
-      nativeChat: IGraphAgentService["nativeChat"] = (input, signal) =>
-        this.transport.requestRaw(nativeChatOperation, input, signal);
     },
 );

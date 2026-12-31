@@ -1,3 +1,4 @@
+import type { TranslatorDefinition } from "./translation/translator.js";
 import type {
   EndpointProtocol,
   JsonValue,
@@ -64,6 +65,12 @@ export interface ChatProtocol {
   target(upstreamModelId: string, stream: boolean): NativeTarget;
   /** Absent when the endpoint has no standard field for turning thinking off. */
   readonly nativeDisable?: NativeDisable;
+}
+
+/** Capabilities registered together for one chat endpoint. */
+export interface ChatEndpointModule {
+  readonly protocol: ChatProtocol;
+  readonly translator?: TranslatorDefinition;
 }
 
 /** Error detail already reduced to safe values. */

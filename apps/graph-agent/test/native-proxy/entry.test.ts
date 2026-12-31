@@ -16,7 +16,45 @@ import {
   temporaryDirectory,
 } from "../helpers/graph-server.js";
 import { recordingHttp } from "../helpers/recording-http.js";
-import { buildNativeChatBody } from "../../ui/src/services/native-chat-body.js";
+import type { JsonValue } from "@astra-conductor/contract/graph-agent";
+
+function buildSinglePromptNativeBody(
+  protocol: NativeChatProtocol,
+  preparedBody: Record<string, JsonValue>,
+  promptText: string,
+): Record<string, JsonValue> {
+  if (protocol === "gemini-generate-content") {
+    return {
+      ...preparedBody,
+      contents: [{ role: "user", parts: [{ text: promptText }] }],
+    };
+  }
+  const body: Record<string, JsonValue> = { ...preparedBody, stream: true };
+  if (protocol === "openai-responses") {
+    return {
+      ...body,
+      input: [{ role: "user", content: [{ type: "input_text", text: promptText }] }],
+    };
+  }
+  if (protocol === "openai-chat") {
+    const existing = Array.isArray(body.messages) ? body.messages : [];
+    const systemMsgs = existing.filter(
+      m =>
+        m &&
+        typeof m === "object" &&
+        !Array.isArray(m) &&
+        (m as { role?: unknown }).role === "system",
+    );
+    return {
+      ...body,
+      messages: [...systemMsgs, { role: "user", content: promptText }],
+    };
+  }
+  return {
+    ...body,
+    messages: [{ role: "user", content: promptText }],
+  };
+}
 
 const model = "native/model";
 const protocols = Object.keys(nativeChatPaths) as NativeChatProtocol[];
@@ -209,7 +247,7 @@ describe("native proxy entries", () => {
         expect(preview.body).toEqual(prepared.body);
         expect(prepared.systemPrompt).toContain(prepared.environment.localTime);
         expect(prepared.systemPrompt).not.toContain(fictionalSecret);
-        const body = buildNativeChatBody(protocol, prepared.body, "{{modelId}}");
+        const body = buildSinglePromptNativeBody(protocol, prepared.body, "{{modelId}}");
         const response = await post(protocol, {
           body,
           prepareId: prepared.prepareId,

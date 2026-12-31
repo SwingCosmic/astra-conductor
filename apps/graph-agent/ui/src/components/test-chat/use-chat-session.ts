@@ -1,36 +1,27 @@
-import { nextTick, ref, shallowRef, type ComputedRef, type Ref } from "vue";
-import type {
-  ChatCandidatesSnapshot,
-  ChatThinkingOverride,
-  IGraphAgentService,
+import { computed, nextTick, ref, shallowRef, type ComputedRef, type Ref } from "vue";
+import {
+  DEFAULT_CHAT_WORKSPACE_ID,
+  type ChatCandidatesSnapshot,
+  type ChatThinkingOverride,
+  type ConversationListItem,
+  type IGraphAgentService,
+  type ModelSelection,
+  type SendChatMessageResult,
 } from "@astra-conductor/contract/graph-agent";
-import type {
-  ChatMessage,
-  InputContext,
-  MessageOperations,
-  MessageSegment,
-} from "@lovekicher/omnichat";
+import type { ChatMessage, InputContext, MessageOperations } from "@lovekicher/omnichat";
 import {
-  buildNativeChatBody,
-  type ChatHistoryTurn,
-} from "../../services/native-chat-body";
-import { readNativeReply, type ReplyDelta } from "../../services/native-chat-reply";
-import {
-  advanceActivityTimeline,
-  appendDelta,
-  createActivityTimelineState,
-  finishActivityTimeline,
-  finishContent,
-  toAssistantMessages,
-  type ActivityState,
-  type ActivityTimelineState,
-} from "./chat-content";
-import type { ChatReplayPreset } from "./chat-replay";
-import { describeThinking, resolveEffectiveThinking } from "./chat-thinking";
-import type { ResolvedChatTarget } from "./use-chat-selection";
+  createConversationStreamState,
+  projectToOmniChatMessages,
+  sanitizePublicMessage,
+} from "./chat-content.js";
+import type { ChatReplayPreset } from "./chat-replay.js";
+import { describeThinking, resolveEffectiveThinking } from "./chat-thinking.js";
+import { useChatExpand } from "./use-chat-expand.js";
+import type { ResolvedChatTarget } from "./use-chat-selection.js";
+import { useChatStreamRunner } from "./use-chat-stream-runner.js";
 
-/** 最近一轮已发送消息的模型信息；切换模型后保持不变，直到下一轮发送。 */
-interface SentMetadata {
+/** 展示头部的模型元信息，优先取服务端冻结的 displayMeta。 */
+export interface SentMetadata {
   modelDisplayName: string;
   providerDisplayName: string;
   accountDisplayName: string;
@@ -50,277 +41,266 @@ export interface ChatSessionOptions {
   isBlocked: () => boolean;
   /** 发送失败后回调，页面借此重新读取候选。 */
   onStale: () => void;
+  /** 切换会话时同步会话默认模型选型。 */
+  onSelectDefaultModel?: (selection: ModelSelection | undefined) => void;
 }
 
-/** Chat 会话收发状态：多轮消息列表、历史上下文、草稿、进行中的请求、步骤分组与计时展开状态。 */
+function generateClientMessageId(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  return `client-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * 内置 IM 会话状态（薄客户端）：
+ * - 持久化会话与消息全部以服务端为唯一权威；
+ * - 实时流经 ConversationStreamEvent 归约后由纯函数 projectToOmniChatMessages 投影；
+ * - 退订/卸载/切页仅断开客户端 SSE 订阅，绝不中断服务端上游运行。
+ */
 export function useChatSession(options: ChatSessionOptions) {
-  const { service, candidates, active, thinkingOverride, isBlocked, onStale } = options;
-  const messages = shallowRef<ChatMessage[]>([]);
-  const lastSentMeta = shallowRef<SentMetadata | null>(null);
+  const {
+    service,
+    candidates,
+    active,
+    thinkingOverride,
+    isBlocked,
+    onStale,
+    onSelectDefaultModel,
+  } = options;
+
+  const conversations = shallowRef<ConversationListItem[]>([]);
+  const activeConversationId = ref<string | null>(null);
+  const conversationsLoading = ref(false);
+  const pendingSentMeta = shallowRef<SentMetadata | null>(null);
   const draft = ref("");
-  const statusText = ref("");
-  const error = ref("");
-  const controller = shallowRef<AbortController | null>(null);
-  const userExpanded = ref<Record<string, boolean>>({});
-  const groupExpanded = ref<Record<string, boolean>>({});
-  const timeline = shallowRef<ActivityTimelineState>(createActivityTimelineState());
-  const lastResponseDurationMs = ref<number | null>(null);
-  const nowTick = ref(Date.now());
-  let generation = 0;
-  let tickTimer: ReturnType<typeof setInterval> | null = null;
+  const sending = ref(false);
 
-  // 已完成历史轮次的展示消息与可迁移文本历史；仅在点击「新对话」或切换后端上下文时清空。
-  let completedMessages: ChatMessage[] = [];
-  let conversationTurns: ChatHistoryTurn[] = [];
-  let isReplaySession = false;
+  let conversationLoadSeq = 0;
+  let listLoadSeq = 0;
 
-  // 当前活跃轮次（真实流式或开发/测试回放）的内部累积状态。
-  let activeRunId = 0;
-  let activeUserMessage: ChatMessage | null = null;
-  let activeUserPromptText = "";
-  let activeReplyTimestamp = 0;
-  let activeSegments: MessageSegment[] = [];
+  let syncTickerRef: () => void = () => undefined;
+  let stopTickerRef: () => void = () => undefined;
 
-  function stopTicker() {
-    if (tickTimer !== null) {
-      clearInterval(tickTimer);
-      tickTimer = null;
-    }
-  }
+  const runner = useChatStreamRunner({
+    service,
+    candidates,
+    activeConversationId,
+    onSyncTicker: () => syncTickerRef(),
+    onStopTicker: () => stopTickerRef(),
+    onRunFinalized: () => void refreshConversations(),
+  });
+  const {
+    streamState,
+    activeRun,
+    statusText,
+    error,
+    stopping,
+    isReplaySession,
+    detachStream,
+    attachStream,
+    handleStreamEvent,
+    stop,
+  } = runner;
 
-  function syncTicker(nowMs = Date.now()) {
-    const hasRunningReasoning = activeSegments.some(
-      segment =>
-        segment.type === "ai-activity" &&
-        segment.data.kind === "reasoning" &&
-        segment.data.state === "running",
-    );
-    if (hasRunningReasoning) {
-      if (tickTimer === null) {
-        nowTick.value = nowMs;
-        tickTimer = setInterval(() => {
-          nowTick.value = Date.now();
-        }, 1000);
+  const unifiedMessages = computed(() => streamState.value.messages);
+  const expand = useChatExpand(unifiedMessages);
+  syncTickerRef = () => expand.syncTicker();
+  stopTickerRef = () => expand.stopTicker();
+
+  const messages = computed<ChatMessage[]>(() =>
+    projectToOmniChatMessages(streamState.value.messages, {
+      rawRetentionState: streamState.value.rawRetentionState,
+    }),
+  );
+
+  const streaming = computed(() => sending.value || activeRun.value !== null);
+
+  const lastSentMeta = computed<SentMetadata | null>(() => {
+    const list = streamState.value.messages;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const meta = list[i]?.displayMeta;
+      if (meta) {
+        return {
+          modelDisplayName: meta.modelDisplayName,
+          providerDisplayName: meta.providerDisplayName,
+          accountDisplayName: meta.accountDisplayName,
+          endpointLabel: meta.endpointLabel,
+          thinkingSummary: meta.thinkingSummary,
+        };
       }
-    } else {
-      stopTicker();
     }
-  }
+    return pendingSentMeta.value;
+  });
 
-  function buildActiveTurnMessages(): ChatMessage[] {
-    if (!activeUserMessage) return [];
-    return [
-      activeUserMessage,
-      ...toAssistantMessages(
-        activeRunId,
-        activeSegments,
-        activeReplyTimestamp,
-        timeline.value.groupDurationsMs,
-      ),
-    ];
-  }
-
-  function projectMessages() {
-    messages.value = [...completedMessages, ...buildActiveTurnMessages()];
-  }
-
-  function applyDeltaToActiveRun(change: ReplyDelta, nowMs = Date.now()) {
-    const scopedChange: ReplyDelta = {
-      ...change,
-      key: `r${activeRunId}-${change.key}`,
-    };
-    const previous = activeSegments;
-    activeSegments = appendDelta(previous, scopedChange, nowMs);
-    timeline.value = advanceActivityTimeline(
-      timeline.value,
-      previous,
-      scopedChange,
-      nowMs,
-    );
-    nowTick.value = nowMs;
-    projectMessages();
-    syncTicker(nowMs);
-  }
-
-  function finish(state: ActivityState, nowMs = Date.now()) {
-    stopTicker();
-    activeSegments = finishContent(activeSegments, state, nowMs);
-    timeline.value = finishActivityTimeline(timeline.value, nowMs);
-    lastResponseDurationMs.value = timeline.value.responseDurationMs;
-    nowTick.value = nowMs;
-    if (activeUserMessage) {
-      const finalizedTurnMessages = buildActiveTurnMessages();
-      completedMessages = [...completedMessages, ...finalizedTurnMessages];
-      if (!isReplaySession && activeUserPromptText) {
-        const assistantText = activeSegments
-          .filter(
-            (segment): segment is Extract<MessageSegment, { type: "stream" }> =>
-              segment.type === "stream",
-          )
-          .map(segment => segment.data.markdown)
-          .join("\n\n")
-          .trim();
-        if (assistantText) {
-          conversationTurns = [
-            ...conversationTurns,
-            { role: "user", text: activeUserPromptText },
-            { role: "assistant", text: assistantText },
-          ];
-        }
+  async function refreshConversations(): Promise<ConversationListItem[]> {
+    const seq = ++listLoadSeq;
+    conversationsLoading.value = conversations.value.length === 0;
+    try {
+      const res = await service.listConversations({
+        workspaceId: DEFAULT_CHAT_WORKSPACE_ID,
+        limit: 50,
+      });
+      if (seq !== listLoadSeq) return conversations.value;
+      if (!res.ok) {
+        error.value = res.error.message;
+        return conversations.value;
       }
-      activeUserMessage = null;
-      activeUserPromptText = "";
-      activeSegments = [];
-      timeline.value = createActivityTimelineState();
-      projectMessages();
-    } else {
-      messages.value = messages.value.map(m =>
-        m.role === "assistant"
-          ? { ...m, content: finishContent(m.content, state, nowMs) }
-          : m,
-      );
+      conversations.value = res.value.items;
+      return res.value.items;
+    } catch (err) {
+      if (seq === listLoadSeq) {
+        error.value = err instanceof Error ? err.message : "读取会话列表失败";
+      }
+      return conversations.value;
+    } finally {
+      if (seq === listLoadSeq) conversationsLoading.value = false;
     }
   }
 
-  function cancel() {
-    stopTicker();
-    controller.value?.abort();
-    controller.value = null;
+  async function loadConversations() {
+    const seq = conversationLoadSeq;
+    const items = await refreshConversations();
+    if (seq !== conversationLoadSeq || sending.value) return;
+    if (isReplaySession.value) return;
+    const currentId = activeConversationId.value;
+    if (currentId && items.some(item => item.conversationId === currentId)) {
+      return;
+    }
+    const first = items[0];
+    if (first) await selectConversation(first.conversationId);
   }
 
-  function stop() {
-    cancel();
-    finish("cancelled");
-    statusText.value = "已停止等待回复";
+  async function selectConversation(conversationId: string) {
+    const seq = ++conversationLoadSeq;
+    isReplaySession.value = false;
+    detachStream();
+    activeConversationId.value = conversationId;
+    draft.value = "";
+    streamState.value = createConversationStreamState(conversationId);
+    expand.resetExpanded();
+    pendingSentMeta.value = null;
+    error.value = "";
+    statusText.value = "";
+
+    const listed = conversations.value.find(c => c.conversationId === conversationId);
+    if (listed?.defaultSelection) onSelectDefaultModel?.(listed.defaultSelection);
+
+    try {
+      const res = await service.listMessages({ conversationId, limit: 100 });
+      if (seq !== conversationLoadSeq || activeConversationId.value !== conversationId) {
+        return;
+      }
+      if (!res.ok) {
+        error.value = res.error.message;
+        streamState.value = createConversationStreamState(conversationId);
+        return;
+      }
+      streamState.value = {
+        conversationId,
+        localSeq: 0,
+        messages: res.value.messages
+          .map(sanitizePublicMessage)
+          .sort((a, b) => a.messageSeq - b.messageSeq),
+        activeRun: res.value.activeRun,
+        rawRetentionState: res.value.rawRetentionState,
+        needsResync: false,
+      };
+      expand.syncTicker();
+      if (res.value.activeRun) {
+        statusText.value = "正在回复…";
+        attachStream(conversationId, null, res.value.activeRun.runId);
+      }
+    } catch (err) {
+      if (seq === conversationLoadSeq) {
+        error.value = err instanceof Error ? err.message : "读取会话消息失败";
+      }
+    }
   }
 
-  function resetState() {
-    stopTicker();
-    completedMessages = [];
-    conversationTurns = [];
-    isReplaySession = false;
-    messages.value = [];
-    lastSentMeta.value = null;
-    userExpanded.value = {};
-    groupExpanded.value = {};
-    timeline.value = createActivityTimelineState();
-    lastResponseDurationMs.value = null;
-    activeUserMessage = null;
-    activeUserPromptText = "";
-    activeSegments = [];
+  function createNewConversation() {
+    ++conversationLoadSeq;
+    detachStream();
+    isReplaySession.value = false;
+    activeConversationId.value = null;
+    streamState.value = createConversationStreamState();
+    pendingSentMeta.value = null;
+    expand.resetExpanded();
+    draft.value = "";
     error.value = "";
     statusText.value = "";
   }
 
-  /** “新对话”：丢弃当前消息并复位状态。 */
-  function resetConversation() {
-    if (controller.value) stop();
-    resetState();
-  }
-
-  /** 后端上下文变化时清空整轮会话。 */
+  /** 后端上下文变化时断开订阅并清空视图状态（不主动取消服务端任务）。 */
   function clear() {
-    cancel();
-    resetState();
+    ++conversationLoadSeq;
+    ++listLoadSeq;
+    conversationsLoading.value = false;
+    draft.value = "";
+    detachStream();
+    isReplaySession.value = false;
+    activeConversationId.value = null;
+    conversations.value = [];
+    streamState.value = createConversationStreamState();
+    pendingSentMeta.value = null;
+    expand.resetExpanded();
+    error.value = "";
+    statusText.value = "";
+    sending.value = false;
+    stopping.value = false;
   }
 
-  /**
-   * 规则 2：
-   * - 用户手动点击过的步骤，始终尊重用户选择；
-   * - 在未折叠活跃区中默认仅展开最新一个步骤；
-   * - 在已折叠分组内部默认收起，等待用户展开查阅。
-   */
-  function isActivityExpanded(id: string | undefined, inGroup = false) {
-    if (!id) return false;
-    if (Object.hasOwn(userExpanded.value, id)) {
-      return Boolean(userExpanded.value[id]);
-    }
-    if (inGroup) return false;
-    return timeline.value.activeStepKey === id;
-  }
-
-  function toggleActivity(id: string | undefined, inGroup = false) {
-    if (!id) return;
-    const currentlyOpen = isActivityExpanded(id, inGroup);
-    userExpanded.value = { ...userExpanded.value, [id]: !currentlyOpen };
-  }
-
-  function isGroupExpanded(groupId: string | undefined) {
-    return Boolean(groupId && groupExpanded.value[groupId]);
-  }
-
-  function toggleGroup(groupId: string | undefined) {
-    if (!groupId) return;
-    groupExpanded.value = {
-      ...groupExpanded.value,
-      [groupId]: !groupExpanded.value[groupId],
-    };
-  }
-
-  // ---- 开发 / 测试专用：预置历史消息数据回放（复用同一渲染状态机） ----
-  function startReplay(preset: ChatReplayPreset, startedAt = Date.now()) {
-    cancel();
-    completedMessages = [];
-    conversationTurns = [];
-    isReplaySession = true;
-    const run = ++generation;
-    activeRunId = run;
-    activeReplyTimestamp = startedAt;
-    activeSegments = [];
-    activeUserPromptText = preset.prompt;
-    userExpanded.value = {};
-    groupExpanded.value = {};
-    timeline.value = createActivityTimelineState(startedAt);
+  // ---- 开发 / 测试专用：消费统一 ConversationStreamEvent 回放剧本 ----
+  function startReplay(preset: ChatReplayPreset) {
+    ++conversationLoadSeq;
+    detachStream();
+    isReplaySession.value = true;
+    expand.resetExpanded();
     error.value = "";
     statusText.value = "回放中…";
-    lastSentMeta.value = { ...preset.meta };
-    activeUserMessage = {
-      id: `user-replay-${run}`,
-      createUser: currentUser.id,
-      role: "user",
-      timestamp: startedAt,
-      content: [{ id: `prompt-${run}`, type: "text", data: { text: preset.prompt } }],
+    pendingSentMeta.value = {
+      modelDisplayName: preset.displayMeta.modelDisplayName,
+      providerDisplayName: preset.displayMeta.providerDisplayName,
+      accountDisplayName: preset.displayMeta.accountDisplayName,
+      endpointLabel: preset.displayMeta.endpointLabel,
+      thinkingSummary: preset.displayMeta.thinkingSummary,
     };
-    projectMessages();
-  }
-
-  function applyReplayEvent(preset: ChatReplayPreset, index: number, nowMs = Date.now()) {
-    const item = preset.events[index];
-    if (!item) return;
-    if (item.delta) {
-      applyDeltaToActiveRun(item.delta, nowMs);
-      statusText.value =
-        item.delta.kind === "server-tool" && item.delta.activity.state === "running"
-          ? "正在使用服务端工具…"
-          : "回放中…";
-    }
-    if (item.done) {
-      finish("completed", nowMs);
-      statusText.value = item.notice ?? "回放完成";
-    }
-  }
-
-  function replayPresetInstant(preset: ChatReplayPreset, endMs = Date.now()) {
-    const totalSimMs = preset.events.reduce(
-      (sum, ev) => sum + (ev.simStepMs ?? Math.max(1000, ev.delayMs)),
-      0,
+    streamState.value = createConversationStreamState(
+      preset.steps[0]?.event.conversationId ?? "",
     );
-    let simTime = endMs - Math.max(1000, totalSimMs);
-    startReplay(preset, simTime);
-    for (let i = 0; i < preset.events.length; i++) {
-      const ev = preset.events[i]!;
-      simTime += ev.simStepMs ?? Math.max(1000, ev.delayMs);
-      applyReplayEvent(preset, i, simTime);
-    }
+  }
+
+  function applyReplayStep(preset: ChatReplayPreset, index: number) {
+    const step = preset.steps[index];
+    if (!step) return;
+    handleStreamEvent(step.event);
+    if (step.statusText !== undefined) statusText.value = step.statusText;
+  }
+
+  function replayPresetInstant(preset: ChatReplayPreset) {
+    startReplay(preset);
+    for (let i = 0; i < preset.steps.length; i++) applyReplayStep(preset, i);
+  }
+
+  function resetReplay() {
+    detachStream();
+    isReplaySession.value = false;
+    expand.resetExpanded();
+    pendingSentMeta.value = null;
+    error.value = "";
+    statusText.value = "";
+    if (activeConversationId.value) void selectConversation(activeConversationId.value);
+    else streamState.value = createConversationStreamState();
   }
 
   async function submit(context: InputContext) {
     const prompt = draft.value.trim();
-    if (isBlocked() || controller.value || !prompt) return;
-    if (isReplaySession) {
-      resetState();
+    if (isBlocked() || streaming.value || !prompt) return;
+    if (isReplaySession.value) {
+      isReplaySession.value = false;
+      streamState.value = createConversationStreamState(activeConversationId.value ?? "");
       await nextTick();
-      if (isBlocked() || controller.value) return;
+      if (isBlocked() || streaming.value) return;
     } else {
       error.value = "";
     }
@@ -328,174 +308,152 @@ export function useChatSession(options: ChatSessionOptions) {
     await context.sendMessage();
   }
 
+  function applySendAccepted(convId: string, accepted: SendChatMessageResult) {
+    const cleanUser = sanitizePublicMessage(accepted.userMessage);
+    const cleanAssistant = sanitizePublicMessage(accepted.assistantMessage);
+    const existing = streamState.value.messages.filter(
+      m =>
+        m.messageId !== cleanUser.messageId && m.messageId !== cleanAssistant.messageId,
+    );
+    streamState.value = {
+      ...streamState.value,
+      conversationId: convId,
+      localSeq: accepted.streamCursor,
+      messages: [...existing, cleanUser, cleanAssistant].sort(
+        (a, b) => a.messageSeq - b.messageSeq,
+      ),
+      activeRun: {
+        runId: accepted.runId,
+        messageId: cleanAssistant.messageId,
+        status: cleanAssistant.status,
+      },
+      needsResync: false,
+    };
+    statusText.value = "正在等待模型回复…";
+    attachStream(convId, accepted.streamCursor, accepted.runId);
+    void refreshConversations();
+    return cleanUser;
+  }
+
+  function recordPendingMeta(
+    target: ResolvedChatTarget,
+    sentThinking: ChatThinkingOverride | undefined,
+  ) {
+    const { account, model, endpoint } = target;
+    pendingSentMeta.value = {
+      modelDisplayName: model.displayName,
+      providerDisplayName: account.providerDisplayName,
+      accountDisplayName: account.accountDisplayName,
+      endpointLabel: endpoint.label,
+      thinkingSummary: describeThinking(
+        endpoint,
+        resolveEffectiveThinking(endpoint, sentThinking ?? null),
+      ),
+    };
+  }
+
+  function restoreFailedDraft(text: string, message: string) {
+    error.value = message;
+    statusText.value = "";
+    draft.value = text;
+    onStale();
+  }
+
   const operations: MessageOperations = {
     async sendMessage(input) {
       const snap = candidates.value;
       const target = active.value;
-      const text = input.content.find(s => s.type === "text")?.data.text;
-      if (!snap || !target || isBlocked() || controller.value || !text) return null;
+      const text = input.content.find(s => s.type === "text")?.data.text?.trim();
+      if (!snap || !target || isBlocked() || streaming.value || !text) return null;
 
-      const run = ++generation;
-      const sentAt = Date.now();
-      const user: ChatMessage = {
-        ...input,
-        createUser: currentUser.id,
-        id: "user-" + run,
-        role: "user",
-        timestamp: sentAt,
-      };
-      const request = new AbortController();
-      controller.value = request;
-      statusText.value = "正在准备请求…";
+      const seq = ++conversationLoadSeq;
+      sending.value = true;
+      error.value = "";
+      statusText.value = "正在发送…";
       draft.value = "";
-
-      const historySnapshot = [...conversationTurns];
-      isReplaySession = false;
-      activeRunId = run;
-      activeUserMessage = user;
-      activeUserPromptText = text;
-      activeReplyTimestamp = sentAt;
-      activeSegments = [];
-      timeline.value = createActivityTimelineState();
-      projectMessages();
-
-      const { account, model, endpoint } = target;
-      const { instanceId, contextId, settingsRevision } = snap;
-      const promptText = text;
-      const protocol = endpoint.protocol;
       const sentThinking = thinkingOverride.value
         ? { ...thinkingOverride.value }
         : undefined;
-      lastSentMeta.value = {
-        modelDisplayName: model.displayName,
-        providerDisplayName: account.providerDisplayName,
-        accountDisplayName: account.accountDisplayName,
-        endpointLabel: endpoint.label,
-        thinkingSummary: describeThinking(
-          endpoint,
-          resolveEffectiveThinking(endpoint, sentThinking ?? null),
-        ),
-      };
+      recordPendingMeta(target, sentThinking);
 
-      async function receive() {
-        try {
-          const prepared = await service.prepareChat({
-            instanceId,
-            contextId,
-            expectedSettingsRevision: settingsRevision,
-            expectedBindingRevision: endpoint.bindingRevision,
-            selection: {
-              providerId: account.providerId,
-              accountId: account.accountId,
-              modelId: model.modelId,
-              protocol,
-            },
-            ...(sentThinking ? { thinking: sentThinking } : {}),
-          });
-          if (request.signal.aborted || generation !== run) return;
-          if (!prepared.ok) throw new Error(prepared.error.message);
-          if (!prepared.value.prepareId) throw new Error("服务端未返回对话准备上下文");
-
-          // 请求准备完成后发出上游调用：从此刻起计入服务端等待时间与整轮响应总时长，
-          // 不包含此前本地准备阶段的客户端空档。
-          timeline.value = createActivityTimelineState(Date.now());
-          statusText.value = "正在等待模型回复…";
-          const response = await service.nativeChat(
-            {
-              prepareId: prepared.value.prepareId,
-              protocol,
-              body: buildNativeChatBody(
-                protocol,
-                prepared.value.body,
-                promptText,
-                historySnapshot,
-              ),
-              // Gemini 在 URL 路径里携带模型与流式动作。
-              ...(protocol === "gemini-generate-content" && {
-                model: prepared.value.upstreamModelId,
-                stream: true,
-              }),
-            },
-            request.signal,
-          );
-          if (request.signal.aborted || generation !== run) {
-            await response.body?.cancel();
-            return;
-          }
-
-          const display = {
-            thinkingEnabled: prepared.value.effectiveThinking.thinkingEnabled,
-            mode: endpoint.reasoningOutputMode,
-          };
-
-          const result = await readNativeReply(
-            protocol,
-            response,
-            display,
-            change => {
-              if (request.signal.aborted || generation !== run) return;
-              applyDeltaToActiveRun(change, Date.now());
-              statusText.value =
-                change.kind === "server-tool" && change.activity.state === "running"
-                  ? "正在使用服务端工具…"
-                  : "正在回复…";
-            },
-            request.signal,
-          );
-          if (request.signal.aborted || generation !== run) return;
-          finish("completed");
-          const usage = result.toolUsage;
-          statusText.value = [
-            result.notice,
-            usage?.searches ? `搜索 ${usage.searches} 次` : "",
-            usage?.fetches ? `网页读取 ${usage.fetches} 次` : "",
-            usage?.imageSearches ? `图片搜索 ${usage.imageSearches} 次` : "",
-            usage?.codeExecutions ? `代码执行 ${usage.codeExecutions} 次` : "",
-          ]
-            .filter(Boolean)
-            .join(" · ");
-        } catch (reason) {
-          if (!request.signal.aborted && generation === run) {
-            finish("failed");
-            statusText.value = "";
-            error.value = reason instanceof Error ? reason.message : "无法读取模型回复";
-            onStale();
-          }
-        } finally {
-          if (controller.value === request) {
-            controller.value = null;
-          }
+      try {
+        const convId = activeConversationId.value ?? generateClientMessageId();
+        const { account, model, endpoint } = target;
+        const res = await service.sendMessage({
+          conversationId: convId,
+          ...(!activeConversationId.value && { createIfMissing: true as const }),
+          instanceId: snap.instanceId,
+          contextId: snap.contextId,
+          clientMessageId: generateClientMessageId(),
+          parts: [{ kind: "text", text }],
+          selection: {
+            providerId: account.providerId,
+            accountId: account.accountId,
+            modelId: model.modelId,
+            protocol: endpoint.protocol,
+          },
+          expectedSettingsRevision: snap.settingsRevision,
+          expectedBindingRevision: endpoint.bindingRevision,
+          ...(sentThinking ? { thinking: sentThinking } : {}),
+        });
+        if (seq !== conversationLoadSeq) {
+          if (res.ok) void refreshConversations();
+          return null;
         }
+        if (!res.ok) {
+          restoreFailedDraft(text, res.error.message);
+          return null;
+        }
+        activeConversationId.value = convId;
+        const cleanUser = applySendAccepted(convId, res.value);
+        return {
+          ...input,
+          createUser: currentUser.id,
+          id: cleanUser.messageId,
+          role: "user",
+          timestamp: Date.parse(cleanUser.createdAt) || Date.now(),
+        };
+      } catch (err) {
+        if (seq !== conversationLoadSeq) return null;
+        restoreFailedDraft(text, err instanceof Error ? err.message : "发送消息失败");
+        return null;
+      } finally {
+        sending.value = false;
       }
-
-      void receive();
-      return user;
     },
   };
 
   return {
     currentUser,
     users,
+    conversations,
+    activeConversationId,
+    conversationsLoading,
     messages,
     lastSentMeta,
     draft,
     statusText,
     error,
-    controller,
-    lastResponseDurationMs,
-    nowTick,
+    streaming,
+    isReplaySession,
+    activeRun,
+    nowTick: expand.nowTick,
     operations,
     submit,
     stop,
-    cancel,
-    resetConversation,
+    detachStream,
     clear,
-    isActivityExpanded,
-    toggleActivity,
-    isGroupExpanded,
-    toggleGroup,
+    loadConversations,
+    refreshConversations,
+    selectConversation,
+    createNewConversation,
+    isActivityExpanded: expand.isActivityExpanded,
+    toggleActivity: expand.toggleActivity,
+    isGroupExpanded: expand.isGroupExpanded,
+    toggleGroup: expand.toggleGroup,
     startReplay,
-    applyReplayEvent,
+    applyReplayStep,
     replayPresetInstant,
+    resetReplay,
   };
 }

@@ -13,6 +13,7 @@ import {
   RefreshCoordinator,
   SwitchingCredentialService,
   credentialDirectoryRequest,
+  protocolRegistry,
   unavailableDirectoryPicker,
   type AuthorizationInteractionService,
   type CredentialCipherPort,
@@ -25,6 +26,11 @@ import type {
   BackendContext,
   CredentialManagementStatus,
 } from "@astra-conductor/contract/common";
+import type {
+  ChatCandidatesSnapshot,
+  GraphChatChangeReason,
+  PrepareChatResult,
+} from "@astra-conductor/contract/graph-agent";
 import {
   BROKER_COMPATIBILITY,
   type BrokerHost,
@@ -43,9 +49,199 @@ import {
 import { GraphModelService } from "./models/service.js";
 import type { ProviderPresetsRegistry } from "./models/provider-presets.js";
 import { GraphChatService } from "./chat/service.js";
+import { NativeProxyInvoker } from "./chat/NativeProxyInvoker.js";
+import {
+  RunStreamHub,
+  SingleTurnController,
+  TranslationExecutor,
+  type PreparedTurnContext,
+} from "./chat/stream/index.js";
+import {
+  ChatStoreError,
+  defaultUserDataDirectory,
+  SqliteConversationStore,
+} from "./chat/store/index.js";
+import type {
+  ICommitQueue,
+  IConversationObjectStore,
+  IConversationStore,
+  IRunStreamHub,
+  ITranslationExecutor,
+} from "./chat/ports.js";
 import type { PromptLoader } from "./prompts/loader.js";
 import { NewApiService } from "./new-api/service.js";
 import { reserveNewApiCreation } from "./new-api/creations.js";
+
+export interface GraphChatRuntime {
+  readonly store: IConversationStore;
+  readonly objectStore: IConversationObjectStore;
+  readonly commitQueue: ICommitQueue;
+  readonly streamHub: IRunStreamHub;
+  readonly executor: ITranslationExecutor;
+  readonly controller: SingleTurnController;
+}
+
+export type GraphChatDataDirectoryState =
+  | { readonly status: "ready"; readonly path: string }
+  | {
+      readonly status: "unavailable";
+      readonly path: string;
+      readonly errorCode: string;
+      readonly errorMessage: string;
+    };
+
+function safeChatUnavailableMessage(error: unknown): string {
+  if (error instanceof ChatStoreError) {
+    switch (error.reason) {
+      case "DATA_DIRECTORY_LOCKED":
+        return "默认聊天数据目录已被其他进程占用（DATA_DIRECTORY_UNAVAILABLE），请先关闭占用该目录的实例后重试";
+      case "INVALID_DATA_DIRECTORY_PATH":
+        return "默认聊天数据目录路径无效或指向符号链接（DATA_DIRECTORY_UNAVAILABLE）";
+      case "DATA_DIRECTORY_NOT_WRITABLE":
+        return "默认聊天数据目录不可写（DATA_DIRECTORY_UNAVAILABLE），请检查目录权限后重试";
+      case "DATA_DIRECTORY_OVERLAPS_FORBIDDEN_PATH":
+        return "默认聊天数据目录与受保护目录重叠（DATA_DIRECTORY_UNAVAILABLE）";
+      case "SCHEMA_INCOMPATIBLE":
+        return "默认聊天状态数据库版本或结构不兼容（DATA_DIRECTORY_UNAVAILABLE）";
+      default:
+        return "默认聊天数据目录不可用（DATA_DIRECTORY_UNAVAILABLE），请检查目录状态后重试";
+    }
+  }
+  return "默认聊天数据目录不可用（DATA_DIRECTORY_UNAVAILABLE），请检查目录状态后重试";
+}
+
+function openDefaultChatStore(
+  directory: string,
+  nativeBinding?: string,
+): {
+  store: SqliteConversationStore | null;
+  unavailableError: ChatStoreError | null;
+  state: GraphChatDataDirectoryState;
+} {
+  const targetPath = defaultUserDataDirectory(directory);
+  try {
+    const store = SqliteConversationStore.openDefault(directory, { nativeBinding });
+    return {
+      store,
+      unavailableError: null,
+      state: { status: "ready", path: store.layout.root },
+    };
+  } catch (error) {
+    const message = safeChatUnavailableMessage(error);
+    const unavailableError = new ChatStoreError("DATA_DIRECTORY_UNAVAILABLE", message, {
+      cause: error,
+    });
+    return {
+      store: null,
+      unavailableError,
+      state: {
+        status: "unavailable",
+        path: targetPath,
+        errorCode: "DATA_DIRECTORY_UNAVAILABLE",
+        errorMessage: message,
+      },
+    };
+  }
+}
+
+function formatThinkingSummary(prepared: PrepareChatResult): string | null {
+  const { reasoningMode, thinkingEnabled, effort } = prepared.effectiveThinking;
+  if (reasoningMode === "none") return null;
+  if (!thinkingEnabled) return "已关闭";
+  return effort ? `思考：${effort}` : "思考已开启";
+}
+
+function buildPreparedTurnContext(
+  prepared: PrepareChatResult,
+  candidates: ChatCandidatesSnapshot | null,
+): PreparedTurnContext {
+  const account = candidates?.accounts.find(
+    a =>
+      a.accountId === prepared.selection.accountId &&
+      a.providerId === prepared.selection.providerId,
+  );
+  const model = account?.models.find(m => m.modelId === prepared.selection.modelId);
+  const endpoint = model?.endpoints.find(e => e.protocol === prepared.protocol);
+
+  return {
+    prepared,
+    displayMetaBase: {
+      providerId: prepared.selection.providerId,
+      providerDisplayName: account?.providerDisplayName ?? prepared.selection.providerId,
+      offeringId: prepared.environment.offeringId,
+      accountId: prepared.selection.accountId,
+      accountDisplayName: account?.accountDisplayName ?? prepared.selection.accountId,
+      modelId: prepared.selection.modelId,
+      modelDisplayName: model?.displayName ?? prepared.selection.modelId,
+      protocol: prepared.protocol,
+      endpointLabel: endpoint?.label ?? prepared.protocol,
+      thinkingSummary: formatThinkingSummary(prepared),
+    },
+    reasoningDisplay: {
+      thinkingEnabled: prepared.effectiveThinking.thinkingEnabled,
+      mode:
+        prepared.effectiveThinking.reasoningMode === "none"
+          ? "none"
+          : (endpoint?.reasoningOutputMode ?? "unknown"),
+    },
+  };
+}
+
+function assembleChatRuntime(params: {
+  store: SqliteConversationStore;
+  chat: GraphChatService;
+  models: GraphModelService;
+  track: <T>(operation: () => Promise<T>) => Promise<T>;
+  publishChatChanged: (reasons: readonly GraphChatChangeReason[]) => void;
+}): GraphChatRuntime {
+  const { store, chat, models, track, publishChatChanged } = params;
+  const proxyInvoker = new NativeProxyInvoker(chat, track);
+  const streamHub = new RunStreamHub({
+    snapshotProvider: conversationId => {
+      const page = store.listMessages({ conversationId, limit: 200 }, null);
+      return {
+        messages: page.messages,
+        activeRun: null,
+        rawRetentionState: page.rawRetentionState,
+      };
+    },
+  });
+  const executor = new TranslationExecutor({
+    store,
+    objectStore: store.objectStore,
+    commitQueue: store.commitQueue,
+    streamHub,
+    proxyInvoker,
+    translators: protocol => protocolRegistry.resolveChatTranslator(protocol),
+  });
+  const controller = new SingleTurnController({
+    store,
+    commitQueue: store.commitQueue,
+    streamHub,
+    executor,
+    prepareTurn: async request => {
+      const prepared = await chat.prepareChat({
+        instanceId: request.instanceId,
+        contextId: request.contextId,
+        selection: request.selection,
+        expectedSettingsRevision: request.expectedSettingsRevision,
+        expectedBindingRevision: request.expectedBindingRevision,
+        ...(request.thinking !== undefined && { thinking: request.thinking }),
+      });
+      const candidates = await models.listChatCandidates().catch(() => null);
+      return buildPreparedTurnContext(prepared, candidates);
+    },
+    onChatChanged: publishChatChanged,
+  });
+  return {
+    store,
+    objectStore: store.objectStore,
+    commitQueue: store.commitQueue,
+    streamHub,
+    executor,
+    controller,
+  };
+}
 export interface GraphServicesOptions {
   directory: string;
   nativeBinding?: string;
@@ -266,6 +462,32 @@ async function assembleGraphServices(
     mutations,
     options.promptLoader,
   );
+  let chatEventRevision = 0;
+  const publishChatChanged = (reasons: readonly GraphChatChangeReason[]) => {
+    if (stopped || reasons.length === 0) return;
+    chatEventRevision += 1;
+    const event = {
+      schemaVersion: 1,
+      instanceId,
+      revision: chatEventRevision,
+      occurredAt: new Date().toISOString(),
+      stamp: { instanceId, scope: "graph-agent.chat", revision: chatEventRevision },
+      contextId: backend().contextId,
+      reasons: [...reasons],
+    };
+    for (const listener of listeners) listener(event);
+  };
+  const track = <T>(operation: () => T | Promise<T>): Promise<T> => {
+    if (stopped)
+      return Promise.reject(new AppError("service-unavailable", "服务正在停止"));
+    const pending = Promise.resolve().then(operation);
+    operations.add(pending);
+    void pending.then(
+      () => operations.delete(pending),
+      () => operations.delete(pending),
+    );
+    return pending;
+  };
   const newApi = new NewApiService({
     providers,
     sites: customProviders,
@@ -394,6 +616,28 @@ async function assembleGraphServices(
   if (migration) await migration.start();
   else if (binding) await retryWeb().catch(() => undefined);
 
+  const defaultChatStore = openDefaultChatStore(options.directory, options.nativeBinding);
+  const chatStore = defaultChatStore.store;
+  const chatRuntime = chatStore
+    ? assembleChatRuntime({
+        store: chatStore,
+        chat,
+        models,
+        track,
+        publishChatChanged,
+      })
+    : null;
+  const requireChatRuntime = (): GraphChatRuntime => {
+    if (chatRuntime) return chatRuntime;
+    throw (
+      defaultChatStore.unavailableError ??
+      new ChatStoreError(
+        "DATA_DIRECTORY_UNAVAILABLE",
+        "默认聊天数据目录不可用（DATA_DIRECTORY_UNAVAILABLE）",
+      )
+    );
+  };
+
   const siteReader = catalogReaders.get("new-api");
 
   return {
@@ -456,23 +700,21 @@ async function assembleGraphServices(
     },
     models,
     chat,
+    chatDataDirectory: defaultChatStore.state,
+    conversationStore: chatRuntime?.store ?? null,
+    conversationObjectStore: chatRuntime?.objectStore ?? null,
+    translationExecutor: chatRuntime?.executor ?? null,
+    runStreamHub: chatRuntime?.streamHub ?? null,
+    singleTurnChat: chatRuntime?.controller ?? null,
+    requireChatRuntime,
+    notifyChatChanged: publishChatChanged,
     newApi,
     credentials: credentialManagement,
     runtime,
     get stopped() {
       return stopped;
     },
-    track<T>(operation: () => T | Promise<T>): Promise<T> {
-      if (stopped)
-        return Promise.reject(new AppError("service-unavailable", "服务正在停止"));
-      const pending = Promise.resolve().then(operation);
-      operations.add(pending);
-      void pending.then(
-        () => operations.delete(pending),
-        () => operations.delete(pending),
-      );
-      return pending;
-    },
+    track,
     eventStream(signal: AbortSignal): Response {
       const controller = new AbortController();
       eventControllers.add(controller);
@@ -526,6 +768,7 @@ async function assembleGraphServices(
                 revision,
               })),
               { instanceId, scope: "graph-agent.models", revision: models.getRevision() },
+              { instanceId, scope: "graph-agent.chat", revision: chatEventRevision },
             ],
           });
         },
@@ -544,19 +787,28 @@ async function assembleGraphServices(
       if (stopped) return;
       stopped = true;
       for (const controller of eventControllers) controller.abort();
+      const chatShutdown = chatRuntime?.controller.stopAll(3_000);
       chat.stop();
       const catalogsStopped = models.stop();
       auth.cancelAll();
       try {
         await auth.drain();
-        await Promise.allSettled([catalogsStopped, ...operations]);
+        await Promise.allSettled([
+          ...(chatShutdown ? [chatShutdown] : []),
+          catalogsStopped,
+          ...operations,
+        ]);
         await migration?.stop();
       } finally {
         try {
-          await runtime.dispose();
+          await chatStore?.close();
         } finally {
-          storage.close();
-          business.db.close();
+          try {
+            await runtime.dispose();
+          } finally {
+            storage.close();
+            business.db.close();
+          }
         }
       }
     },

@@ -18,6 +18,7 @@ const props = defineProps<{
 defineEmits<{ toggle: [] }>();
 
 const stateLabels: Record<string, string> = {
+  pending: "等待中",
   running: "进行中",
   completed: "已完成",
   failed: "失败",
@@ -26,11 +27,13 @@ const stateLabels: Record<string, string> = {
 };
 
 const toolMeta = computed(() =>
-  props.activity.kind === "server-tool" ? resolveToolMeta(props.activity.name) : null,
+  props.activity.kind === "tool" ? resolveToolMeta(props.activity.name) : null,
 );
 
 const leadingIcon = computed<BuiltinIconName>(() => {
-  if (props.activity.state === "running") return "loader";
+  if (props.activity.state === "running" || props.activity.state === "pending") {
+    return "loader";
+  }
   if (props.activity.state === "failed") return "alert-circle";
   if (props.activity.kind === "reasoning") return "sparkles";
   return toolMeta.value?.icon ?? "wrench";
@@ -71,7 +74,8 @@ const showStateSuffix = computed(
     class="ai-activity"
     :class="'ai-activity--' + activity.state"
     :data-kind="activity.kind"
-    :data-tool-name="activity.kind === 'server-tool' ? activity.name : undefined">
+    :data-tool-origin="activity.kind === 'tool' ? activity.origin : undefined"
+    :data-tool-name="activity.kind === 'tool' ? activity.name : undefined">
     <template #header="{ panelId }">
       <button
         type="button"
@@ -84,7 +88,7 @@ const showStateSuffix = computed(
           :size="14"
           class="ai-activity__icon"
           :class="{
-            'is-spinning': activity.state === 'running',
+            'is-spinning': activity.state === 'running' || activity.state === 'pending',
             'is-error': activity.state === 'failed',
           }" />
 
@@ -134,10 +138,13 @@ const showStateSuffix = computed(
         <div v-if="activity.text" class="ai-activity__detail">{{ activity.text }}</div>
         <div v-else-if="!activity.sources.length" class="ai-activity__detail">
           {{
-            activity.state === "running"
-              ? "正在等待服务端结果…"
-              : "服务端未返回可展示的详情。"
+            activity.state === "running" || activity.state === "pending"
+              ? "正在等待工具结果…"
+              : "未返回可展示的工具摘要。"
           }}
+        </div>
+        <div v-if="activity.purged" class="ai-activity__purged">
+          原始详情已归档清理，仅保留公开摘要。
         </div>
         <a
           v-for="source in activity.sources"
@@ -257,6 +264,11 @@ const showStateSuffix = computed(
   color: var(--text-muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.ai-activity__purged {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--text-subtle);
 }
 .ai-activity__result a {
   display: grid;

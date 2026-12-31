@@ -154,6 +154,26 @@ export function useChatSelection(
     thinkingOverride.value = next;
   }
 
+  function applySelection(target: ChatTarget | null | undefined) {
+    if (isLocked() || !target || !candidates.value) return;
+    const acc = candidates.value.accounts.find(
+      a => a.providerId === target.providerId && a.accountId === target.accountId,
+    );
+    const model = acc?.models.find(m => m.modelId === target.modelId);
+    if (!model) return;
+    const ep =
+      model.endpoints.find(e => e.protocol === target.protocol) ?? model.endpoints[0];
+    if (!ep) return;
+    selected.value = {
+      providerId: target.providerId,
+      accountId: target.accountId,
+      modelId: target.modelId,
+      protocol: ep.protocol,
+    };
+    saveStoredSelection(selected.value);
+    reconcileThinkingOverride();
+  }
+
   function reset() {
     selected.value = null;
     thinkingOverride.value = null;
@@ -164,6 +184,7 @@ export function useChatSelection(
     thinkingOverride,
     active,
     reconcile,
+    applySelection,
     pickModel,
     pickProtocol,
     setThinking,

@@ -16,6 +16,7 @@ import {
   withProviderManagement,
   withStartupUpgrade,
 } from "@astra-conductor/shared-ui/services";
+import { withGraphChat } from "./graph-chat.js";
 import { withGraphModels } from "./model-management.js";
 import { inject, type InjectionKey } from "vue";
 
@@ -36,6 +37,7 @@ const GraphAgentServiceBase = mixin(
   withCredentialManagement,
   withStartupUpgrade,
   withGraphModels,
+  withGraphChat,
 );
 export class HttpGraphAgentService
   extends GraphAgentServiceBase
