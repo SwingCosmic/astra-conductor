@@ -56,7 +56,7 @@ GraphAgent 致力于突破传统「单主控 + 固定流水线」的智能体编
 
 ### 多智能体协作引擎（设计中）
 
-> 以下聚焦 GraphAgent 区别于传统 Agent Harness 的核心设计亮点与产品理念，详细方案与演进路线见 [GraphAgent 功能设计总览](./docs/graph-agent/design/README.md) 与 [分阶段实施计划](./docs/graph-agent/plan.md)。
+> 以下聚焦 GraphAgent 区别于传统 Agent Harness 的核心设计亮点与产品理念，详细方案与演进路线见 [GraphAgent 功能设计总览](./docs/graph-agent/design/README.md) 与 [产品路线图](./docs/graph-agent/roadmap.md)。
 
 #### 1. 无限制子智能体派发、任务发布与正式验收
 
@@ -177,6 +177,6 @@ pnpm test
 ## 文档导航
 
 - [文档总览](./docs/README.md) · [项目架构与边界](./docs/architecture.md)
-- **GraphAgent**：[产品入口](./docs/graph-agent/README.md) · [概念设计](./docs/graph-agent/concept-design.md) · [六层功能模块设计](./docs/graph-agent/design/README.md) · [跨设备任务派发设计](./docs/graph-agent/design/cross-device-dispatch-design.md) · [分阶段路线图](./docs/graph-agent/plan.md) · [运行说明](./apps/graph-agent/README.md)
+- **GraphAgent**：[产品入口](./docs/graph-agent/README.md) · [概念设计](./docs/graph-agent/concept-design.md) · [六层功能模块设计](./docs/graph-agent/design/README.md) · [跨设备任务派发设计](./docs/graph-agent/design/cross-device-dispatch-design.md) · [分阶段路线图](./docs/graph-agent/roadmap.md) · [运行说明](./apps/graph-agent/README.md)
 - **PolyQuota**：[产品入口](./docs/polyquota/README.md) · [设计说明](./docs/polyquota/design.md) · [订阅识别反馈与供应商接入建议](./docs/polyquota/feedback.md)
 - **共享底座**：[共享文档目录](./docs/common/README.md) · [供应商平台设计](./docs/common/core/provider/design.md) · [凭据共享设计](./docs/common/core/credential-sharing/design.md)

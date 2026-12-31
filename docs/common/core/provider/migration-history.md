@@ -1,6 +1,6 @@
 # 供应商平台参考取舍与迁移沿革
 
-2026-11-07 · 本文保留原总体设计中的参考架构分析、旧问题清单和 A–G 演进记录，便于追溯决策。当前边界见[总体设计](./design.md)，后续工作按[三阶段实施方案](./ui-three-phase/implementation-plan.md)推进；历史阶段不等于当前计划的阶段编号。文中出现的 `codex`、`glm`、`kimi` 等供应商标识对应当时取值，现行标识见[阶段 H](#阶段-h供应商标识归一与启动数据升级)。
+2026-11-07 · 本文保留原总体设计中的参考架构分析、旧问题清单和 A–G 演进记录，便于追溯决策。当前边界见[总体设计](./design.md)，后续工作按[三阶段实施方案](../../../projects/provider-ui-three-phase/implementation-plan.md)推进；历史阶段不等于当前计划的阶段编号。文中出现的 `codex`、`glm`、`kimi` 等供应商标识对应当时取值，现行标识见[阶段 H](#阶段-h供应商标识归一与启动数据升级)。
 
 ## 1. OmniRoute 原始架构与当前搬运基线
 
@@ -117,7 +117,7 @@ OmniRoute 并不存在一个包办所有职责的 `ProviderAdapter`。它的完�
 
 ### 阶段 E：扩展接入与模型目录，固定推理骨架
 
-GraphAgent 最小宿主已经运行。普通 API Key、多协议地址、模型发现与预置、请求映射及页面归属见[供应商接入与模型目录设计](./connections-and-models.md)。工作区结构调整与 UI 抽离在同一阶段先后完成，Core 改造、双端页面适配与联调按[三阶段实施方案](./ui-three-phase/implementation-plan.md)推进。凭据 SDK 合包由[凭据共享专项](../credential-sharing/implementation-plan.md)安排。以下完整推理契约供后续接入业务执行时使用。
+GraphAgent 最小宿主已经运行。普通 API Key、多协议地址、模型发现与预置、请求映射及页面归属见[供应商接入与模型目录设计](./connections-and-models.md)。工作区结构调整与 UI 抽离在同一阶段先后完成，Core 改造、双端页面适配与联调按[三阶段实施方案](../../../projects/provider-ui-three-phase/implementation-plan.md)推进。凭据 SDK 合包由[凭据共享专项](../credential-sharing/implementation-plan.md)安排。以下完整推理契约供后续接入业务执行时使用。
 
 1. 实现 `ApiProtocol`、`ProtocolRouteDescriptor`、`ModelDescriptor` 和 `ProviderRouteSelection` schema；
 2. 建立 codec registry、规范请求 envelope 与最小 `ModelStreamEvent` 分类；
@@ -156,7 +156,7 @@ GraphAgent 最小宿主已经运行。普通 API Key、多协议地址、模型�
 | `github-copilot` | `github`（`github-copilot`） | `CopilotAdapter` |
 | `opencode-go` | `opencode`（`opencode-go`） | `OpencodeGoAdapter` |
 
-`deepseek` 与 `compatible-api-key` 的标识不变。当前目录见[供应商接入清单](./provider-catalog.md#内置接入点)，Core 落地模块见[Core 详细设计第 12 节](./core-design.md#12-供应商标识归一与启动数据升级)；对照表、各产品升级范围与验收清单见[供应商标识重构设计](../provider-identity/design.md)与[实施方案](../provider-identity/implementation-plan.md)。
+`deepseek` 与 `compatible-api-key` 的标识不变。当前目录见[供应商接入清单](./provider-catalog.md#内置接入点)，Core 落地模块见[Core 详细设计第 12 节](./core-design.md#12-供应商标识归一与启动数据升级)；对照表、各产品升级范围与验收清单见[供应商标识重构设计](../../../projects/provider-identity/design.md)与[实施方案](../../../projects/provider-identity/implementation-plan.md)。
 
 ## 5. 重置额度迁移动机
 

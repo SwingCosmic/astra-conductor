@@ -32,7 +32,7 @@ GraphAgent 按型号证据决定模型类型，用类型约束可用端点、编
 1. 增加设计列出的类型上限事实键，以及文本生成、语音合成、语音转写模型的参数键，参数类型表同步登记。
 2. 更新随包参数模板：各类型默认模板只含适用的键，型号专属取值放进家族变体。
 3. 预置数据补齐非聊天型号的容量上限、不接受采样参数的型号的 `unsupportedParameters`，以及图生图、音色克隆、参考视频等变体的输入模态、异步型号的 `asyncMode` 与支持批处理型号的 `batchSupported`。
-4. 同步更新[业务库表结构](../../../../graph-agent/design/business-database.md#模型配置表)与[界面交互](../../../../graph-agent/ui/model-configuration/interaction.md#模型编辑器)中的类型名称、模态展示和登记规则，并更新请求派发、试聊与前端契约文档中对 `returnFullReasoning` 的描述。
+4. 同步更新[业务库表结构](../../graph-agent/design/business-database.md#模型配置表)与[界面交互](../model-configuration/interaction.md#模型编辑器)中的类型名称、模态展示和登记规则，并更新请求派发、试聊与前端契约文档中对 `returnFullReasoning` 的描述。
 
 **验证方向**　用旧业务库验证 `text-llm` 显示名称、既有覆盖、价卡引用和测试选择的兼容性。对照请求预览和实际出站，确认新增参数按需发送，未配置时保持原行为。
 

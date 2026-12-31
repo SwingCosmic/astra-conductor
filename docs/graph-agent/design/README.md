@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 状态 | 业务目标设计（按[启动与验收计划](../plan.md)分阶段实施） |
+| 状态 | 业务目标设计（按[产品路线图](../roadmap.md)分阶段实施） |
 | 关联入口 | [概念设计](../concept-design.md) · [参考源码映射](../reference-code-map.md) · [项目架构](../../architecture.md) |
 | 核心验收目标 | 用户提交目标后，多个智能体可动态协作，执行图可观察、可干预、可恢复，预算与信息边界受控 |
 
@@ -56,9 +56,9 @@ GraphAgent 是以自由执行图为核心的多智能体协作产品。用户提
 - [跨设备任务派发设计](./cross-device-dispatch-design.md)：细化第 3 层调度与第 6 层设备连接，复用既有任务与员工模型。
 - [Swarm 集群派发优化设计](./swarm-dispatch-optimization.md)：`Work + Swarm` 按需子模式的批量分片派发、`fresh`/`fork`、组级并发泳道、Worktree 写入隔离、基于临时群聊的主/子群沟通、Kanban 任务卡片与公告视图、无轮询汇聚、停滞检测与五视图回放工作台（原地模型热切已上移至[03 §6.6](./03_agent-loop-dispatch-and-execution.md#66-原地模型热切in-place-model-hot-swap)作为通用能力）。
 - [原生协议透明代理设计](./native-proxy.md)：定义各协议独立的原生聊天代理、模型目录的归属与转发安全边界（原 `test-chat-streaming.md` 服务端部分）。
-- [消息持久化与双向协议翻译实施方案](../message-persistence-and-translation/implementation-plan.md)明确首批交接条件与后续排期。
+- [消息持久化与双向协议翻译实施方案](../../projects/message-persistence-and-translation/implementation-plan.md)明确首批交接条件与后续排期。
 - [消息持久化与双向协议翻译设计](./message-persistence-and-translation.md)：定义保留原生透明代理并与消息双向翻译层解耦的分层架构、双根分离与 Hermes 风格用户可指定数据目录（`<userDataDir>/state.sqlite3` v1 三表 + 按内容类型外置的 `objects/` 及预留 `memories/`/`skills/`/`prompts/`，支持零删除零迁移分步切换）、归档宽限期与不可逆清理守卫、会话列表状态/已读游标、Token 用量归一化与前端断连容错内置 IM 契约（待实施，前置插入 Agent Loop 第一批之前）。
-- [正式 Chat 模式升级与输入区选型](../test-chat-selection/design.md)：定义试聊升级为正式 Chat 模式、输入区选型、提示词/环境准备与全局测试绑定退役。
+- [正式 Chat 模式升级与输入区选型](../../projects/test-chat-selection/design.md)：定义试聊升级为正式 Chat 模式、输入区选型、提示词/环境准备与全局测试绑定退役。
 - [前端服务契约](./frontend-contract.md)与[业务表结构](./business-database.md)：定义当前模型配置页契约与 profile 业务库边界。
 
 各层拥有自己的业务事实，通过命令和已提交事件协作：Scheduler 不直接改记忆，做梦模型不直接改进行中的 Task，UI 不直接写运行存储，Interceptor 不直接替调度器创建 Assignment。

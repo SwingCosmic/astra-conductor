@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 状态 | 目标设计（纳入[启动与验收计划](../plan.md)阶段 2.2 / 3.3 / 4.1 渐进交付） |
+| 状态 | 目标设计（纳入[产品路线图](../roadmap.md)阶段 2.2 / 3.3 / 4.1 渐进交付） |
 | 模式定位 | `Work` 模式的按需可叠加子模式（`submodes` 包含 `"swarm"`，可与 `goal`、`plan` 或 `spec` 叠加；`plan` 与 `spec` 互斥），前置依赖与组合阻碍警告见[07 §3.3](./07_modes-and-environment.md#33-work-工作模式与可叠加附加子模式) |
 | 依据 | [Swarm 集群派发参考核对](../reference-code-map.md#swarm-集群派发参考核对) |
 | 主契约 | [01 模板与实例](./01_agent-template-and-instance.md)、[02 消息聊天](./02_conversation-and-messaging.md)、[03 执行层](./03_agent-loop-dispatch-and-execution.md)、[04 工具调用](./04_tool-execution.md)、[06 工作台与外部对接](./06_workspace-and-integrations.md)、[07 模式与环境](./07_modes-and-environment.md)、[08 提示词系统](./08_prompt-system.md) |

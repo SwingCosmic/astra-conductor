@@ -29,6 +29,6 @@ New API 的多分组报价作为只读「上游渠道报价」在价格页签展
 
 ## 配置与归属
 
-GraphAgent 业务库保存供应商模板类型和接入点站址。迁移前已有的供应商归入「通用兼容接口」。创建多个 New API 供应商时，每个实例有独立的 `providerId`。站点元数据由 Core 读取，账号目录复用现有模型发现和绑定修订，Key 复用私有或共享凭据后端。GraphAgent Web 和 Electron 均通过同一 Hono 服务访问这些能力。[配置与站点目录契约](../../../../packages/contract/src/graph-agent/custom-providers.ts) · [账号操作契约](../../../../packages/contract/src/graph-agent/new-api.ts) · [Core 目录解析](../../../../packages/core/src/providers/new-api/model-catalog.ts)
+GraphAgent 业务库保存供应商模板类型和接入点站址。迁移前已有的供应商归入「通用兼容接口」。创建多个 New API 供应商时，每个实例有独立的 `providerId`。站点元数据由 Core 读取，账号目录复用现有模型发现和绑定修订，Key 复用私有或共享凭据后端。GraphAgent Web 和 Electron 均通过同一 Hono 服务访问这些能力。[配置与站点目录契约](../../../../packages/contract/src/graph-agent/custom-providers.ts) · [账号操作契约](../../../../packages/contract/src/graph-agent/new-api.ts) · [Core 目录解析](../../../../packages/core/src/protocols/new-api/catalog.ts)
 
 上游源码固定在 [QuantumNous/new-api，669d774](https://github.com/QuantumNous/new-api/tree/669d774976369e986f03b6e24fff1042f6f94832)，可用 `git submodule update --init references/new-api` 取得相同版本。

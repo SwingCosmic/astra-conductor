@@ -22,7 +22,7 @@
 
 - **同构链式回调策略与固定 4 步请求管道**：用 `PolicyTransform<TValue, TContext>` / `AsyncPolicyTransform<TValue, TContext>` 统一表达 `ProviderOfferingModelPolicy` 的全部能力槽，通过 `applyPolicyChain` / `applyAsyncPolicyChain` 显式顺序组合；生成路径与原生只读校验共享同一份 `RequestPlan.constraints`。见[当时的执行契约](./design.md#82-调用级与尝试级执行契约)。
 - **枚举命名规范**：`xxxId` 仅用于数据库主键、运行时动态业务标识或上游动态条目编号；固定代码枚举统一采用 `EndpointProtocol` / `protocol`、`ProtocolFamily` / `protocolFamily`、`operation`、`ioProfile`、`vendor`、`planKey`、`NativeChatProtocol`。详见[当时的命名规范](./design.md#6-类型与字段命名规范)。
-- **随包预置直读与旧库兼容**：默认预置通过 `model_state.active_pack = "$bundled"` 直接读取打包资源目录 `resources/presets/model/`，`model_packs` 仅保存用户手动导入或在线更新的外部预置包；SQLite v5 迁移自动清理旧库冗余随包副本并升级旧 JSON 文档字段名。详见[GraphAgent 业务数据库表结构](../../../../graph-agent/design/business-database.md)。
+- **随包预置直读与旧库兼容**：默认预置通过 `model_state.active_pack = "$bundled"` 直接读取打包资源目录 `resources/presets/model/`，`model_packs` 仅保存用户手动导入或在线更新的外部预置包；SQLite v5 迁移自动清理旧库冗余随包副本并升级旧 JSON 文档字段名。详见[GraphAgent 业务数据库表结构](../../graph-agent/design/business-database.md)。
 
 ## 实施阶段与完成状态
 
@@ -58,6 +58,6 @@
 
 ## 长期设计入口
 
-- [供应商声明与绑定](../core-design.md#3-providerregistry) · [DeepSeek 绑定与参数真值表](../core-design.md#46-deepseek-内置-api-key-绑定)
-- [请求管道与策略选择](../request-pipeline.md) · [扩展点取舍与参考实现](../request-pipeline.md#9-设计取舍与参考实现)
-- [API 协议族与端点实现](../protocol-design.md) · [旧库兼容](../migration-history.md#6-请求策略与旧库兼容)
+- [供应商声明与绑定](../../common/core/provider/core-design.md#3-providerregistry) · [DeepSeek 绑定与参数真值表](../../common/core/provider/core-design.md#46-deepseek-内置-api-key-绑定)
+- [请求管道与策略选择](../../common/core/provider/request-pipeline.md) · [扩展点取舍与参考实现](../../common/core/provider/request-pipeline.md#9-设计取舍与参考实现)
+- [API 协议族与端点实现](../../common/core/provider/protocol-design.md) · [旧库兼容](../../common/core/provider/migration-history.md#6-请求策略与旧库兼容)

@@ -42,7 +42,7 @@
 
 ### 单轮服务端工具协议依据
 
-[Core 绑定工具声明](../../../../packages/core/src/providers/model-server-tools.ts)和[Chat 原生回执解析](../../../../apps/graph-agent/ui/src/services/native-chat-tools.ts)按以下来源独立实现，覆盖原生 JSON、SSE、请求约束与重复回执的离线用例。
+[Core 绑定工具声明](../../../../packages/core/src/providers/model-server-tools.ts)和[Chat 原生回执解析](../../../../packages/core/src/protocols/translation/ToolActivityTracker.ts)按以下来源独立实现，覆盖原生 JSON、SSE、请求约束与重复回执的离线用例。
 
 - [New API](https://github.com/QuantumNous/new-api/tree/bd900c868ca578dbb1316288233fa86cacea929d) 的 `relay/channel/ali/web_search.go` 中 `encodeWebSearch` 与 `ensureAnthropicWebSearchEntrypoint` 对应 Chat 搜索开关和 Messages 系统标识块。`relaykit/relayconvert/internal/toolconv/encode.go` 提供搜索工具类型，`relay/channel/deepseek/web_search.go` 的 `responsesToolUsage` 和 `relay/channel/claude/relay-claude.go` 区分响应项与累计用量。`relaykit/dto/gemini.go` 定义网页来源块。
 - OmniRoute `2f42a9ac19d1a247ec9ce5473b790843724b3061` 的 `open-sse/services/webFetchInterception.ts` 中 `WEB_FETCH_TOOL_TYPES` 提供 Messages 抓取类型。GraphAgent 保留上游执行，不引入本地拦截替代。

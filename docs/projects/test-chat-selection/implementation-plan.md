@@ -84,7 +84,7 @@ flowchart LR
    - `docs/graph-agent/design/native-proxy.md`、`docs/graph-agent/design/02_conversation-and-messaging.md`、`docs/graph-agent/design/07_modes-and-environment.md`：核对与实现完全一致。
    - `docs/graph-agent/design/frontend-contract.md`：移除 `savedSelection`、`isSavedTestModel`、`saveModelSelection`，补充候选读取、`POST /chat/prepare` 与按次 `selection` 请求。
    - `docs/graph-agent/design/business-database.md`：更新 `model_state` 第 7 号迁移删列说明、移除关系图中的测试选择连线及 `selected_config_id` 现行描述。
-   - `docs/graph-agent/ui/model-configuration/interaction.md`、`docs/graph-agent/ui/interaction-refinement/design.md`、`docs/common/core/provider/model-catalog-adaptation/design.md`：清理已退役的「用于测试对话」「测试中」「`isSavedTestModel`」现行表述。
+   - `docs/projects/model-configuration/interaction.md`、`docs/projects/interaction-refinement/design.md`、`docs/projects/model-catalog-adaptation/design.md`：清理已退役的「用于测试对话」「测试中」「`isSavedTestModel`」现行表述。
 3. 运行 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build`；涉及 Electron 或打包变更时运行 `pnpm package:graph-agent`。
 
 验收：
@@ -97,7 +97,7 @@ flowchart LR
 
 依赖：阶段 3（独立交付，不影响前序正式 Chat 模式上线）。已完成。
 
-设计引用：[Gemini GenerateContent（最后独立阶段）](./design.md#61-gemini-generatecontent最后独立阶段)、[原生协议透明代理](../design/native-proxy.md)、[原生响应流解析](../design/02_conversation-and-messaging.md#原生响应流解析与-omnichat-呈现)。
+设计引用：[Gemini GenerateContent（最后独立阶段）](./design.md#61-gemini-generatecontent最后独立阶段)、[原生协议透明代理](../../graph-agent/design/native-proxy.md)、[原生响应流解析](../../graph-agent/design/02_conversation-and-messaging.md#原生响应流解析与-omnichat-呈现)。
 
 步骤：
 

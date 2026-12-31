@@ -1,6 +1,6 @@
 # PolyQuota 产品信息与图标方案
 
-共用的 PolyQuota / GraphAgent 图标最终稿位于 [`../common/icon-design`](../common/icon-design/README.md)。PolyQuota 已将对应的派生资源接入应用窗口、托盘和 Windows 打包配置；首版综合剩余计分、托盘按 R 换色、任务栏原生进度条与用量概览双环已落地。第 5 节已更新为**多分组独立计分与单卡分组加权状态**目标设计，实施步骤与验收清单见第 6.2 节（待实施）。运行与打包现状见[运行流程与通信机制现状报告](./runtime-and-communication-review.md)。
+共用的 PolyQuota / GraphAgent 图标最终稿位于 [`../common/icon-design`](../../common/icon-design/README.md)。PolyQuota 已将对应的派生资源接入应用窗口、托盘和 Windows 打包配置；首版综合剩余计分、托盘按 R 换色、任务栏原生进度条与用量概览双环已落地。第 5 节已更新为**多分组独立计分与单卡分组加权状态**目标设计，实施步骤与验收清单见第 6.2 节（待实施）。运行与打包现状见[运行流程与通信机制现状报告](../../polyquota/runtime-and-communication-review.md)。
 
 ## 1. 产品信息
 
@@ -11,11 +11,11 @@
 - 窗口标题、HTML 标题、安装程序、快捷方式、托盘菜单、授权完成页面统一使用新名称；EXE 为 `PolyQuota.exe`，安装包建议为 `PolyQuota-${version}-setup.exe`。
 - 版本从实际构建版本生成：Vite 构建时把产品包 `version` 注入 `VITE_APP_VERSION`，侧栏读取该值展示，不再手工维护。
 
-工作区包名使用 `@astra-conductor/*`，PolyQuota 开发与测试环境变量使用 `POLYQUOTA_*`。Electron app name 和 `productName` 为 `PolyQuota`，appId 与 AppUserModelID 为 `io.astraconductor.polyquota`，`userData` 固定在系统 `appData/AstraConductor/PolyQuota`，数据库名为 `polyquota.db`。早期测试数据已在新身份下完成凭据解密与重加密，不再保留旧占位身份兼容代码。跨产品复用仍按[跨产品凭据共享与迁移](../common/core/credential-sharing/design.md)单独实施。
+工作区包名使用 `@astra-conductor/*`，PolyQuota 开发与测试环境变量使用 `POLYQUOTA_*`。Electron app name 和 `productName` 为 `PolyQuota`，appId 与 AppUserModelID 为 `io.astraconductor.polyquota`，`userData` 固定在系统 `appData/AstraConductor/PolyQuota`，数据库名为 `polyquota.db`。早期测试数据已在新身份下完成凭据解密与重加密，不再保留旧占位身份兼容代码。跨产品复用仍按[跨产品凭据共享与迁移](../../common/core/credential-sharing/design.md)单独实施。
 
 ## 2. 图标构成
 
-当前产品族图标已经定稿。PolyQuota 使用高饱和蓝色、紧凑卡片核心、120° 三等分节点和自下向上填色的三条用量卡片；GraphAgent 使用同族的高饱和紫色和正四面体投影结构。设计总览见 [`product-family-review.svg`](../common/icon-design/product-family-review.svg)。
+当前产品族图标已经定稿。PolyQuota 使用高饱和蓝色、紧凑卡片核心、120° 三等分节点和自下向上填色的三条用量卡片；GraphAgent 使用同族的高饱和紫色和正四面体投影结构。设计总览见 [`product-family-review.svg`](../../common/icon-design/product-family-review.svg)。
 
 PolyQuota 基础资产为 `polyquota.svg` 与 `polyquota-white.svg`，状态资产为 `polyquota-green.svg`、`polyquota-orange.svg`、`polyquota-red.svg` 和 `polyquota-unknown.svg`。SVG 均位于 `docs/common/icon-design`，是独立矢量资产，不依赖外部图片或字体。
 
@@ -105,7 +105,7 @@ flowchart TB
 
 #### 目录结构与查表契约
 
-在 Core 目录模型（[`packages/core/src/providers/types.ts`](../../packages/core/src/providers/types.ts)）中为接入点与套餐新增两个可选字段：
+在 Core 目录模型（[`packages/core/src/providers/types.ts`](../../../packages/core/src/providers/types.ts)）中为接入点与套餐新增两个可选字段：
 
 ```ts
 export interface ProviderOfferingDescriptor {
@@ -131,7 +131,7 @@ export interface ProviderPlanDescriptor {
 }
 ```
 
-目录校验与查询规则（[`packages/core/src/providers/catalog.ts`](../../packages/core/src/providers/catalog.ts)）：
+目录校验与查询规则（[`packages/core/src/providers/catalog.ts`](../../../packages/core/src/providers/catalog.ts)）：
 
 - `validateProviderCatalog` 校验 `excludedUsageGroups` 非空、无重复、键符合 `/^[a-z0-9][a-z0-9_-]{0,63}$/`；校验 `groupMultipliers` 的每个键非空、不与同接入点 `excludedUsageGroups` 冲突，每个值为有限正数。
 - `isUsageGroupExcluded(offeringId, groupKey)`：规范化 `groupKey`（`trim().toLowerCase()`）后，若等于全局保留键 `model-limits` 或命中对应接入点的 `excludedUsageGroups`，返回 `true`。
@@ -331,11 +331,11 @@ P_card = Σ (p_g × w_g) / Σ w_g
 
 #### 阶段 1：目录模型与分组权重配置
 
-- 扩展 [`packages/core/src/providers/types.ts`](../../packages/core/src/providers/types.ts)：在 `ProviderOfferingDescriptor` 增加 `excludedUsageGroups?: readonly string[]`，在 `ProviderPlanDescriptor` 增加 `groupMultipliers?: Readonly<Record<string, number>>`。
-- 扩展 [`packages/core/src/providers/catalog.ts`](../../packages/core/src/providers/catalog.ts)：补充 `excludedUsageGroups` 与 `groupMultipliers` 校验规则，导出 `isUsageGroupExcluded` 与 `groupMultiplier`；确认 `toPublicProviderDescriptor` 不外泄权重表。
+- 扩展 [`packages/core/src/providers/types.ts`](../../../packages/core/src/providers/types.ts)：在 `ProviderOfferingDescriptor` 增加 `excludedUsageGroups?: readonly string[]`，在 `ProviderPlanDescriptor` 增加 `groupMultipliers?: Readonly<Record<string, number>>`。
+- 扩展 [`packages/core/src/providers/catalog.ts`](../../../packages/core/src/providers/catalog.ts)：补充 `excludedUsageGroups` 与 `groupMultipliers` 校验规则，导出 `isUsageGroupExcluded` 与 `groupMultiplier`；确认 `toPublicProviderDescriptor` 不外泄权重表。
 - 更新多分组与排除分组的供应商描述文件：
-  - [`packages/core/src/providers/anthropic/descriptor.ts`](../../packages/core/src/providers/anthropic/descriptor.ts)：声明 `excludedUsageGroups: ["model-limits"]`。
-  - [`packages/core/src/providers/google/descriptor.ts`](../../packages/core/src/providers/google/descriptor.ts)：声明 `excludedUsageGroups: ["other_models"]`，为 `pro`、`plus`、`free`、`starter`、`lite` 配置 `claude_and_gpt_models: 0.1`，为 `ultra-5x`、`ultra` 配置 `claude_and_gpt_models: 1`（`gemini_models` 沿用对应档位 `multiplier`）。
+  - [`packages/core/src/providers/anthropic/descriptor.ts`](../../../packages/core/src/providers/anthropic/descriptor.ts)：声明 `excludedUsageGroups: ["model-limits"]`。
+  - [`packages/core/src/providers/google/descriptor.ts`](../../../packages/core/src/providers/google/descriptor.ts)：声明 `excludedUsageGroups: ["other_models"]`，为 `pro`、`plus`、`free`、`starter`、`lite` 配置 `claude_and_gpt_models: 0.1`，为 `ultra-5x`、`ultra` 配置 `claude_and_gpt_models: 1`（`gemini_models` 沿用对应档位 `multiplier`）。
 
 **验收：**
 
@@ -346,10 +346,10 @@ P_card = Σ (p_g × w_g) / Σ w_g
 
 #### 阶段 2：顶层多分组独立计分与单卡分组加权实现
 
-- 改造 [`packages/core/src/composite-remaining.ts`](../../packages/core/src/composite-remaining.ts)：
+- 改造 [`packages/core/src/composite-remaining.ts`](../../../packages/core/src/composite-remaining.ts)：
   - `computeCompositeRemaining` 改为按启用账号的非排除分组逐组调用窗口族推导与折算，按 `groupMultiplier` 生成独立计分单元并分别加权汇总 `S_5h` / `S_weekly`；`scoredAccountCount` 保持账号粒度统计。
   - 新增并导出 `computeAccountOverallRemaining(snapshot, offeringId)`，实现第 5.4 节的单卡分组加权平均算法。
-- 更新 [`packages/core/src/public-api.ts`](../../packages/core/src/public-api.ts)：`toPublicUsage(snapshot, offeringId)` 统一使用 `computeAccountOverallRemaining` 计算 `PublicUsage.overallRemainingPercentage`；核对 [`packages/core/src/providers/google/adapter.ts`](../../packages/core/src/providers/google/adapter.ts) 与其他适配器落库值与该口径一致。
+- 更新 [`packages/core/src/public-api.ts`](../../../packages/core/src/public-api.ts)：`toPublicUsage(snapshot, offeringId)` 统一使用 `computeAccountOverallRemaining` 计算 `PublicUsage.overallRemainingPercentage`；核对 [`packages/core/src/providers/google/adapter.ts`](../../../packages/core/src/providers/google/adapter.ts) 与其他适配器落库值与该口径一致。
 
 **验收：**
 
@@ -362,12 +362,12 @@ P_card = Σ (p_g × w_g) / Σ w_g
 
 #### 阶段 3：UI 总览卡片调整、一致性核对与演示数据同步
 
-- 更新 [`apps/polyquota/ui/src/usage-filters.ts`](../../apps/polyquota/ui/src/usage-filters.ts)、[`apps/polyquota/ui/src/pages/UsageView.vue`](../../apps/polyquota/ui/src/pages/UsageView.vue) 与 [`apps/polyquota/ui/src/styles/_overview.scss`](../../apps/polyquota/ui/src/styles/_overview.scss)：
+- 更新 [`apps/polyquota/ui/src/usage-filters.ts`](../../../apps/polyquota/ui/src/usage-filters.ts)、[`apps/polyquota/ui/src/pages/UsageView.vue`](../../../apps/polyquota/ui/src/pages/UsageView.vue) 与 [`apps/polyquota/ui/src/styles/_overview.scss`](../../../apps/polyquota/ui/src/styles/_overview.scss)：
   - 将右上角原「计入评分」卡片改为「需关注」，统计已启用且 `20 < overallRemainingPercentage ≤ 50` 的黄色账号数，数量 > 0 时使用 `--status-warning-*` 配色；
   - 将原「需关注」卡片更名为「告警」，统计已启用且 `overallRemainingPercentage ≤ 20` 的红色账号数，数量 > 0 时使用 `--status-danger-*` 配色；
   - 确认卡片顶条与「剩余从低到高」排序直接消费新的 `overallRemainingPercentage`，无需新增 IPC 字段。
-- 核对 [`apps/polyquota/ui/src/components/QuotaCard.vue`](../../apps/polyquota/ui/src/components/QuotaCard.vue)：将 `groupRemainingPercentage` 对 `unlimited: true` 的处理统一为按 `100%` 计，与单卡组内取值规则一致；确认分组折叠摘要仍显示各分组自身最小剩余及颜色。
-- 更新 [`apps/polyquota/ui/src/fixtures/demo-snapshot.ts`](../../apps/polyquota/ui/src/fixtures/demo-snapshot.ts) 中 Antigravity 演示样本的 `overallRemainingPercentage` 与 `compositeRemaining`，并补充多分组及「需关注 / 告警」卡片的 UI 单元测试。
+- 核对 [`apps/polyquota/ui/src/components/QuotaCard.vue`](../../../apps/polyquota/ui/src/components/QuotaCard.vue)：将 `groupRemainingPercentage` 对 `unlimited: true` 的处理统一为按 `100%` 计，与单卡组内取值规则一致；确认分组折叠摘要仍显示各分组自身最小剩余及颜色。
+- 更新 [`apps/polyquota/ui/src/fixtures/demo-snapshot.ts`](../../../apps/polyquota/ui/src/fixtures/demo-snapshot.ts) 中 Antigravity 演示样本的 `overallRemainingPercentage` 与 `compositeRemaining`，并补充多分组及「需关注 / 告警」卡片的 UI 单元测试。
 
 **验收：**
 

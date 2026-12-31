@@ -2,7 +2,7 @@
 
 **2026-12-22 归档。** 各模块的依赖裁剪、宿主适配和版本修正需要逐项判断，当前不具备程序化抽取条件。原目录 `tools/omniroute-sync/` 只有 README，已移除。工具和命令均未实现。
 
-现行要求见[协议实现的源码依据与复用规则](./protocol-source-policy.md)，实际搬运范围见[手工抽取基线](./omniroute-manual-extraction-baseline.md)。
+现行要求见[协议实现的源码依据与复用规则](../../common/core/protocol-source-policy.md)，实际搬运范围见[手工抽取基线](../../common/core/omniroute-manual-extraction-baseline.md)。
 
 ## 1. 归档范围
 
@@ -18,7 +18,7 @@
 
 ### 2.2 手工改动分布
 
-本节记录设计定稿时点（收敛前）的分布，作为第 5 节收敛动作的依据；收敛后的当前形态见[手工抽取基线](./omniroute-manual-extraction-baseline.md)第 3、4 节。按当时 `.diff` 的实际形态归类，38 个产物分为五类：
+本节记录设计定稿时点（收敛前）的分布，作为第 5 节收敛动作的依据；收敛后的当前形态见[手工抽取基线](../../common/core/omniroute-manual-extraction-baseline.md)第 3、4 节。按当时 `.diff` 的实际形态归类，38 个产物分为五类：
 
 | 类别             | 数量 | 代表                                                                 |
 | ---------------- | ---- | -------------------------------------------------------------------- |
@@ -81,7 +81,7 @@
 - 未来接入新厂商或阶段 F 抽取推理协议时，部分配置和数据可能已经在 vendor 中，只需补充实现声明；
 - 补丁数量下降，每个补丁的存在都对应一个真实约束，审查信号更强。
 
-vendor 包含未支持厂商的纯声明不构成能力声明。共享 Core 的公开边界仍然是 `ProviderDescriptor` 与能力 facet（见[跨供应商服务协议设计](./provider/design.md)），`packages/core/src/index.ts` 继续不导出 vendor 模块。
+vendor 包含未支持厂商的纯声明不构成能力声明。共享 Core 的公开边界仍然是 `ProviderDescriptor` 与能力 facet（见[跨供应商服务协议设计](../../common/core/provider/design.md)），`packages/core/src/index.ts` 继续不导出 vendor 模块。
 
 ## 4. 工具形态
 
@@ -214,7 +214,7 @@ flowchart LR
 | 13 处 `fetchImpl` 注入                   | 手工修改                   | 已是目标形态，待工具以 `injectFetch` 规则接管                            |
 | `pkce.ts` 等类型补充                     | 手工修改                   | 已是目标形态，待工具以带理由头的小补丁接管                               |
 
-上述"已执行"项于 2026-09-30 以手动迁移完成并通过 Core 与全工作区的类型检查、测试、构建及编译后模块加载验证；产物从 38 个调整为 45 个，零 diff 整文件复制从 8 个增加到 20 个，全部 `.diff` 合计从约 -5761 / +1186 行降到约 -3750 / +990 行（其后 Claude Code、OpenCode Go 边界验证与 Antigravity 目录叶子把产物扩展到 51 个，2026-12-02 Kimi 批次扩到 60 个）。当前事实记录见[手工抽取基线](./omniroute-manual-extraction-baseline.md)第 3、4 节。
+上述"已执行"项于 2026-09-30 以手动迁移完成并通过 Core 与全工作区的类型检查、测试、构建及编译后模块加载验证；产物从 38 个调整为 45 个，零 diff 整文件复制从 8 个增加到 20 个，全部 `.diff` 合计从约 -5761 / +1186 行降到约 -3750 / +990 行（其后 Claude Code、OpenCode Go 边界验证与 Antigravity 目录叶子把产物扩展到 51 个，2026-12-02 Kimi 批次扩到 60 个）。当前事实记录见[手工抽取基线](../../common/core/omniroute-manual-extraction-baseline.md)第 3、4 节。
 
 收敛完成标志（手动迁移已达成前两条，后两条随工具实施生效）：
 

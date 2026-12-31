@@ -63,7 +63,7 @@
 
 ## 3. 返回契约
 
-沿用[公共用量事实](../../common/contract/common-api.md#6-用量事实与重置额度)和[产品快照](../frontend-contract.md)。以下为契约摘要，省略套餐、账号、时间等不变部分。
+沿用[公共用量事实](../../common/contract/common-api.md#6-用量事实与重置额度)和[产品快照](../../polyquota/frontend-contract.md)。以下为契约摘要，省略套餐、账号、时间等不变部分。
 
 ```ts
 type ResetFacts =

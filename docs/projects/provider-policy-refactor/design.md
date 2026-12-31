@@ -4,11 +4,11 @@
 
 | 查找现行规则 | 持续维护的设计 |
 | --- | --- |
-| 策略组合、四步管道、调用与尝试、扩展点取舍 | [请求策略与执行管道](../request-pipeline.md) |
-| 供应商注册、接入点及 DeepSeek 映射 | [Core 详细设计](../core-design.md#3-providerregistry) · [DeepSeek 绑定](../core-design.md#46-deepseek-内置-api-key-绑定) |
-| 标准端点与原生字段 | [API 协议族与端点实现](../protocol-design.md) |
-| 命名、数据兼容与随包预置 | [平台命名规则](../design.md#标识命名规则) · [迁移沿革](../migration-history.md#6-请求策略与旧库兼容) · [模型数据](../model-structure.md#数据文件与更新) |
-| 产品代理与传输 | [GraphAgent 原生协议透明代理](../../../../graph-agent/design/native-proxy.md) |
+| 策略组合、四步管道、调用与尝试、扩展点取舍 | [请求策略与执行管道](../../common/core/provider/request-pipeline.md) |
+| 供应商注册、接入点及 DeepSeek 映射 | [Core 详细设计](../../common/core/provider/core-design.md#3-providerregistry) · [DeepSeek 绑定](../../common/core/provider/core-design.md#46-deepseek-内置-api-key-绑定) |
+| 标准端点与原生字段 | [API 协议族与端点实现](../../common/core/provider/protocol-design.md) |
+| 命名、数据兼容与随包预置 | [平台命名规则](../../common/core/provider/design.md#标识命名规则) · [迁移沿革](../../common/core/provider/migration-history.md#6-请求策略与旧库兼容) · [模型数据](../../common/core/provider/model-structure.md#数据文件与更新) |
+| 产品代理与传输 | [GraphAgent 原生协议透明代理](../../graph-agent/design/native-proxy.md) |
 
 **结项范围。** 协议族代理、OmniChat 流式试聊、New API 中转站模板、声明式 `ModelRequestRule` 与内置供应商差异已统一收敛至**同构链式回调策略（`ProviderOfferingModelPolicy`）+ 固定 4 步请求管道**，并完成固定枚举命名规范重构、DeepSeek 完整接入、数据与校验精简，以及随包模型预置直读与 SQLite v5 迁移。[扩展点取舍与出站契约](#8-请求管道的扩展点取舍与出站契约) · [2026-11 专项重构实施与完成状态](./implementation-plan.md)
 
@@ -414,27 +414,27 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
 
 ## 5. 供应商与模板的策略实现清单
 
-内置供应商的策略文件位于 `packages/core/src/providers/<providerId>/`，目录名即规范 `providerId`（见[总体设计 §2](../design.md#内置供应商与接入点)）。
+内置供应商的策略文件位于 `packages/core/src/providers/<providerId>/`，目录名即规范 `providerId`（见[总体设计 §2](../../common/core/provider/design.md#内置供应商与接入点)）。
 
 | 供应商 (`providerId`) | 接入点 (`offeringId`) | 落点文件 | 使用的回调方法 | 职责说明 |
 | --- | --- | --- | --- | --- |
-| DeepSeek (`deepseek`) | `deepseek-api-key` | [providers/deepseek/index.ts](../../../../../packages/core/src/providers/deepseek/index.ts) | `routeConfig`、`transformModelFacts`、`transformRequestPlan`、`transformProtocolRequest` | 内置可编辑按族路由、三条协议思考开关与输出上限映射、聊天默认 `reasoningOutputMode` |
-| OpenAI (`openai`) | `codex` | [providers/openai/model-policy.ts](../../../../../packages/core/src/providers/openai/model-policy.ts) | `routeConfig`（fixed）、`catalogMode: "vendor"`、`transformAuthHeaders`、`transformCatalogQuery`、`transformCatalogPage`、`transformModelFacts`、`transformRequestPlan`、`transformProtocolRequest` | 订阅专用头、`client_version` 与 slug/可见性解析、禁采样/输出上限参数、强制 `stream`/`store`/`instructions` |
-| OpenAI (`openai`) | `openai-api-key` | [providers/openai/model-policy.ts](../../../../../packages/core/src/providers/openai/model-policy.ts) | `routeConfig`（fixed：`openai-chat` + `openai-responses`）、`transformModelFacts`、`transformChatAvailability` | 官方标准 Chat / Responses 端点与非聊天型号拦截提示 |
-| 智谱 / Z.ai (`zai`) | `bigmodel-coding-plan` / `zai-coding-plan` | [providers/zai/model-policy.ts](../../../../../packages/core/src/providers/zai/model-policy.ts) | `routeConfig`（fixed 两接入点）、`credentialSecretKey`、`transformRequestPlan` | 两接入点固定端点与 Chat `max_tokens` 输出上限字段 |
-| xAI (`xai`) | `grok-build` | [providers/xai/model-policy.ts](../../../../../packages/core/src/providers/xai/model-policy.ts) | `routeConfig`（fixed）、`catalogMode: "vendor"`、`transformAuthHeaders`、`transformCatalogPage`、`transformRequestPlan`、`transformProtocolRequest` | models/session 头、`_meta` 列表解析、型号级 `effort` 校验与默认值、`stream`/`include` 注入 |
-| Google (`google`) | `gemini-api-key` | [providers/google/model-policy.ts](../../../../../packages/core/src/providers/google/model-policy.ts) | `routeConfig`（editable、按族分组）、`transformModelFacts` | Gemini API 可编辑的按族路由；聊天推理型号默认 `reasoningOutputMode: "summary"` |
-| Google (`google`) | `antigravity` | [providers/google/model-policy.ts](../../../../../packages/core/src/providers/google/model-policy.ts) | 无（仅 `offeringId` 的占位策略） | 订阅接入点只提供账号与用量，没有路由 |
-| Anthropic (`anthropic`) | `claude-code` | [providers/anthropic/model-policy.ts](../../../../../packages/core/src/providers/anthropic/model-policy.ts) | `transformModelFacts` | Messages 推理型号默认 `reasoningOutputMode: "summary"` |
-| OpenCode (`opencode`) | `opencode-go` | [providers/opencode/model-policy.ts](../../../../../packages/core/src/providers/opencode/model-policy.ts) | `routeConfig`（fixed）、`transformRequestPlan` | 固定端点与 Chat `max_tokens` 输出上限字段 |
-| Moonshot (`moonshot`) | `kimi-code-cn` / `kimi-code-global` | [providers/moonshot/model-policy.ts](../../../../../packages/core/src/providers/moonshot/model-policy.ts) | 无（仅 `offeringId` 的占位策略） | 订阅接入点本轮只提供账号与用量：没有路由，`resolveModelRoutes` 返回空，不参与目录与推理 |
-| Moonshot (`moonshot`) | `kimi-api-key` | [providers/moonshot/model-policy.ts](../../../../../packages/core/src/providers/moonshot/model-policy.ts) | `routeConfig`（editable：Chat / Responses / Messages）、`transformModelFacts`、`transformChatAvailability`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders` | Moonshot 开放平台可编辑按族路由；K3 系列思考始终开启（拒绝关闭与非 `low / high / max` 强度）、完整推理输出；服务端固定采样参数（编译请求丢弃温度与 top P 并告警，原生代理请求体由 `forbiddenFields` 拒绝，Chat 另禁 `thinking`）；Messages 端点改用 Bearer 鉴权 |
+| DeepSeek (`deepseek`) | `deepseek-api-key` | [providers/deepseek/index.ts](../../../packages/core/src/providers/deepseek/index.ts) | `routeConfig`、`transformModelFacts`、`transformRequestPlan`、`transformProtocolRequest` | 内置可编辑按族路由、三条协议思考开关与输出上限映射、聊天默认 `reasoningOutputMode` |
+| OpenAI (`openai`) | `codex` | [providers/openai/model-policy.ts](../../../packages/core/src/providers/openai/model-policy.ts) | `routeConfig`（fixed）、`catalogMode: "vendor"`、`transformAuthHeaders`、`transformCatalogQuery`、`transformCatalogPage`、`transformModelFacts`、`transformRequestPlan`、`transformProtocolRequest` | 订阅专用头、`client_version` 与 slug/可见性解析、禁采样/输出上限参数、强制 `stream`/`store`/`instructions` |
+| OpenAI (`openai`) | `openai-api-key` | [providers/openai/model-policy.ts](../../../packages/core/src/providers/openai/model-policy.ts) | `routeConfig`（fixed：`openai-chat` + `openai-responses`）、`transformModelFacts`、`transformChatAvailability` | 官方标准 Chat / Responses 端点与非聊天型号拦截提示 |
+| 智谱 / Z.ai (`zai`) | `bigmodel-coding-plan` / `zai-coding-plan` | [providers/zai/model-policy.ts](../../../packages/core/src/providers/zai/model-policy.ts) | `routeConfig`（fixed 两接入点）、`credentialSecretKey`、`transformRequestPlan` | 两接入点固定端点与 Chat `max_tokens` 输出上限字段 |
+| xAI (`xai`) | `grok-build` | [providers/xai/model-policy.ts](../../../packages/core/src/providers/xai/model-policy.ts) | `routeConfig`（fixed）、`catalogMode: "vendor"`、`transformAuthHeaders`、`transformCatalogPage`、`transformRequestPlan`、`transformProtocolRequest` | models/session 头、`_meta` 列表解析、型号级 `effort` 校验与默认值、`stream`/`include` 注入 |
+| Google (`google`) | `gemini-api-key` | [providers/google/model-policy.ts](../../../packages/core/src/providers/google/model-policy.ts) | `routeConfig`（editable、按族分组）、`transformModelFacts` | Gemini API 可编辑的按族路由；聊天推理型号默认 `reasoningOutputMode: "summary"` |
+| Google (`google`) | `antigravity` | [providers/google/model-policy.ts](../../../packages/core/src/providers/google/model-policy.ts) | 无（仅 `offeringId` 的占位策略） | 订阅接入点只提供账号与用量，没有路由 |
+| Anthropic (`anthropic`) | `claude-code` | [providers/anthropic/model-policy.ts](../../../packages/core/src/providers/anthropic/model-policy.ts) | `transformModelFacts` | Messages 推理型号默认 `reasoningOutputMode: "summary"` |
+| OpenCode (`opencode`) | `opencode-go` | [providers/opencode/model-policy.ts](../../../packages/core/src/providers/opencode/model-policy.ts) | `routeConfig`（fixed）、`transformRequestPlan` | 固定端点与 Chat `max_tokens` 输出上限字段 |
+| Moonshot (`moonshot`) | `kimi-code-cn` / `kimi-code-global` | [providers/moonshot/model-policy.ts](../../../packages/core/src/providers/moonshot/model-policy.ts) | 无（仅 `offeringId` 的占位策略） | 订阅接入点本轮只提供账号与用量：没有路由，`resolveModelRoutes` 返回空，不参与目录与推理 |
+| Moonshot (`moonshot`) | `kimi-api-key` | [providers/moonshot/model-policy.ts](../../../packages/core/src/providers/moonshot/model-policy.ts) | `routeConfig`（editable：Chat / Responses / Messages）、`transformModelFacts`、`transformChatAvailability`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders` | Moonshot 开放平台可编辑按族路由；K3 系列思考始终开启（拒绝关闭与非 `low / high / max` 强度）、完整推理输出；服务端固定采样参数（编译请求丢弃温度与 top P 并告警，原生代理请求体由 `forbiddenFields` 拒绝，Chat 另禁 `thinking`）；Messages 端点改用 Bearer 鉴权 |
 下表前三类不绑定内置供应商：自定义模板按业务库保存的 `templateKind` 解析，历史兼容模板沿用通用策略，回执策略对所有绑定按目的地叠加。
 
 | 类别 | 匹配范围 | 落点文件 | 使用的回调方法 | 职责说明 |
 | --- | --- | --- | --- | --- |
-| 通用自定义模板（`generic`） | `templateKind = "generic"` 的 `custom-*`，以及历史 `compatible-api-key`（`offeringId` 改为该模板自身） | [providers/custom-templates/generic.ts](../../../../../packages/core/src/providers/custom-templates/generic.ts) | `transformRequestPlan` | 按路由保存的 `chatOutputLimitField` 设置 Chat 输出上限字段 |
-| New API 模板（`new-api`） | `templateKind = "new-api"` 的 `custom-*` | [providers/new-api/model-policy.ts](../../../../../packages/core/src/providers/new-api/model-policy.ts) | `transformCatalogCandidates`、`transformRequestPlan` | 合并同站 `/api/pricing` 并按 `protocol` 端点过滤；支持按目录匹配映射真实上游模型名 |
+| 通用自定义模板（`generic`） | `templateKind = "generic"` 的 `custom-*`，以及历史 `compatible-api-key`（`offeringId` 改为该模板自身） | [providers/custom-templates/generic.ts](../../../packages/core/src/providers/custom-templates/generic.ts) | `transformRequestPlan` | 按路由保存的 `chatOutputLimitField` 设置 Chat 输出上限字段 |
+| New API 模板（`new-api`） | `templateKind = "new-api"` 的 `custom-*` | [providers/new-api/model-policy.ts](../../../packages/core/src/providers/new-api/model-policy.ts) | `transformCatalogCandidates`、`transformRequestPlan` | 合并同站 `/api/pricing` 并按 `protocol` 端点过滤；支持按目录匹配映射真实上游模型名 |
 | OpenRouter 回执 | 目的地为 OpenRouter 的任意绑定 | `providers/openrouter-receipt.ts` | `transformReceipt` | 核验精确 `openrouter.ai/api/v1` 目的地与 `gen-*` 标识，异步获取实扣回执 |
 
 重构前分散的 7 个碎片文件（`model-destination.ts`、`native-model-policy.ts`、`codex/chat-profile.ts`、`grok-build/chat-profile.ts`、`grok-build/model-profile.ts`、`deepseek/profile.ts`、`model-chat-receipt.ts`）已全部移除。
@@ -487,14 +487,14 @@ export const deepSeekModelPolicy: ProviderOfferingModelPolicy = {
 
 | 参考项目 | 源码机制 | 本项目的明确取舍 |
 | --- | --- | --- |
-| OmniRoute | 执行器注册表按绑定取实现，错误准入直接终止。[执行器注册表](../../../../../references/omniroute/open-sse/executors/registry.ts#L40-L63) | **采用**“启动校验 + 按绑定解析策略”；**不采用**优先级阻塞插件链。 |
-| New API | 生成路径在参数覆盖后应用供应商最终调整，透传路径只做只读检查。[Responses 调用顺序](../../../../../references/new-api/relay/responses_request.go#L48-L97) | **采用**“生成路径编码 + 原生路径只读校验”共享同一 `RequestPlan.constraints`；**不采用**通用请求插件计划器。 |
-| OpenClaw | 供应商分别提供推理输出模式、额外参数与传输参数。[供应商契约](../../../../../references/openclaw/src/plugins/provider-plugin.types.ts#L289-L332) | **采用**扁平、同构的可选变换回调（`transformModelFacts`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders`）；**不采用**动态流包装器嵌套。 |
-| Hermes Agent | 区分对话轮、模型调用与网络出站尝试。[供应商接口](../../../../../references/hermes-agent/providers/base.py#L95-L132) | **采用**“调用级准备一次、尝试级授权每次”的边界划分；对话轮上下文留归 GraphAgent 未来 Loop，不提前塞入 Core 钩子。 |
-| DeepSeek Harness | 请求准备阶段固定版本快照；上游响应成功后确认效果并消费 SSE。[适配器接收](../../../../../references/deepseek-harness/packages/llm/llm-deepseek/src/adapter.ts#L133-L149) | **采用**“调用开始固定策略与绑定修订、仅在开流前允许认证重试”；**不采用**运行时动态扩展注册表。 |
-| ZCode | 合并模型参数补丁时检测路径冲突。[路径冲突](../../../../../references/zcode/packages/model-option-map/src/merge-patch.ts#L13-L57) | **采用**显式顺序链式变换加顶层保留键检查；**不采用**通用 JSON Pointer 所有权引擎。 |
+| OmniRoute | 执行器注册表按绑定取实现，错误准入直接终止。[执行器注册表](../../../references/omniroute/open-sse/executors/registry.ts#L40-L63) | **采用**“启动校验 + 按绑定解析策略”；**不采用**优先级阻塞插件链。 |
+| New API | 生成路径在参数覆盖后应用供应商最终调整，透传路径只做只读检查。[Responses 调用顺序](../../../references/new-api/relay/responses_request.go#L48-L97) | **采用**“生成路径编码 + 原生路径只读校验”共享同一 `RequestPlan.constraints`；**不采用**通用请求插件计划器。 |
+| OpenClaw | 供应商分别提供推理输出模式、额外参数与传输参数。[供应商契约](../../../references/openclaw/src/plugins/provider-plugin.types.ts#L289-L332) | **采用**扁平、同构的可选变换回调（`transformModelFacts`、`transformRequestPlan`、`transformProtocolRequest`、`transformAuthHeaders`）；**不采用**动态流包装器嵌套。 |
+| Hermes Agent | 区分对话轮、模型调用与网络出站尝试。[供应商接口](../../../references/hermes-agent/providers/base.py#L95-L132) | **采用**“调用级准备一次、尝试级授权每次”的边界划分；对话轮上下文留归 GraphAgent 未来 Loop，不提前塞入 Core 钩子。 |
+| DeepSeek Harness | 请求准备阶段固定版本快照；上游响应成功后确认效果并消费 SSE。[适配器接收](../../../references/deepseek-harness/packages/llm/llm-deepseek/src/adapter.ts#L133-L149) | **采用**“调用开始固定策略与绑定修订、仅在开流前允许认证重试”；**不采用**运行时动态扩展注册表。 |
+| ZCode | 合并模型参数补丁时检测路径冲突。[路径冲突](../../../references/zcode/packages/model-option-map/src/merge-patch.ts#L13-L57) | **采用**显式顺序链式变换加顶层保留键检查；**不采用**通用 JSON Pointer 所有权引擎。 |
 
-参考仓库的核对版本见[参考源码映射](../../../../graph-agent/reference-code-map.md#1-核对版本)。
+参考仓库的核对版本见[参考源码映射](../../graph-agent/reference-code-map.md#1-核对版本)。
 
 未来若新增视频异步任务提交/轮询或地区签名中转站，按需在对应协议族执行器中显式新增步骤或扩展 `transformAuthHeaders` 的只读上下文（如传入请求摘要与时间戳），不为此预埋空壳通用阶段。
 

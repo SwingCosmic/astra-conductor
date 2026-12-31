@@ -1,6 +1,6 @@
 # GraphAgent 前端服务契约
 
-公共管理、模型配置与单轮测试聊天已接入同一产品门面。本文只定义 GraphAgent 的产品 Service、模型页投影、命令与事件。双向凭据操作与迁移状态由两款产品共用 [contract/common 凭据契约](../../../packages/contract/src/common/dto/credential-sharing.ts)；模型配置按[三阶段实施方案](../../common/core/provider/ui-three-phase/implementation-plan.md)阶段二、三交付，聊天与任务 API 随 [02 消息聊天](./02_conversation-and-messaging.md)和 [03 执行层](./03_agent-loop-dispatch-and-execution.md)另行细化。
+公共管理、模型配置与单轮测试聊天已接入同一产品门面。本文只定义 GraphAgent 的产品 Service、模型页投影、命令与事件。双向凭据操作与迁移状态由两款产品共用 [contract/common 凭据契约](../../../packages/contract/src/common/dto/credential-sharing.ts)；模型配置按[三阶段实施方案](../../projects/provider-ui-three-phase/implementation-plan.md)阶段二、三交付，聊天与任务 API 随 [02 消息聊天](./02_conversation-and-messaging.md)和 [03 执行层](./03_agent-loop-dispatch-and-execution.md)另行细化。
 
 ## 1. 契约归属与入口
 
@@ -58,11 +58,11 @@ interface IGraphAgentService
 
 ### 2.1 GraphAgent 自定义供应商管理（2B）
 
-2B 的自定义供应商管理使用 GraphAgent 产品契约。列表返回本地实例的 `providerId`、名称、可选图标、offerings 和配置修订，创建入口由页面提供。创建返回新实例的 ID，编辑与删除带实例 ID 及预期修订。删除前可查询关联账号及所属 offering，实际提交以事务内的最新绑定为准；仍有引用时返回可定位的冲突，页面据此引导移走或解绑账号。提交成功后通过现有事件流刷新供应商列表和模型选择器。[供应商页交互](../ui/model-configuration/interaction.md#供应商页上的自定义供应商)
+2B 的自定义供应商管理使用 GraphAgent 产品契约。列表返回本地实例的 `providerId`、名称、可选图标、offerings 和配置修订，创建入口由页面提供。创建返回新实例的 ID，编辑与删除带实例 ID 及预期修订。删除前可查询关联账号及所属 offering，实际提交以事务内的最新绑定为准；仍有引用时返回可定位的冲突，页面据此引导移走或解绑账号。提交成功后通过现有事件流刷新供应商列表和模型选择器。[供应商页交互](../../projects/model-configuration/interaction.md#供应商页上的自定义供应商)
 
 ## 3. GraphAgent 模型页的读取 DTO
 
-本节及第 4 节随 2B 交付同步更新：多操作目录、跨账号共享默认、一次提交整份草稿和独立价卡均已进入公开投影，下列接口与 [contract/graph-agent](../../../packages/contract/src/graph-agent/models.ts) 一致。[数据契约与验收](../../common/core/provider/ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案) · [UI 交付顺序](../ui/model-configuration/ui-implementation-plan.md)
+本节及第 4 节随 2B 交付同步更新：多操作目录、跨账号共享默认、一次提交整份草稿和独立价卡均已进入公开投影，下列接口与 [contract/graph-agent](../../../packages/contract/src/graph-agent/models.ts) 一致。[数据契约与验收](../../projects/provider-ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案) · [UI 交付顺序](../../projects/model-configuration/implementation-plan.md)
 
 以下投影在[公共模型事实](../../common/contract/common-api.md#2-模型基础事实)上附加字段来源、目录状态、本地修订和选择，公共类型直接从 `contract/common` 导入。
 
@@ -382,7 +382,7 @@ interface ModelRequestPreview {
 
 ### 会话持久化与统一 IM 聊天契约（待实施目标契约，分批落地）
 
-按[消息实施方案](../message-persistence-and-translation/implementation-plan.md)分批接入 `IGraphAgentService.withGraphChat`，Web 与 Electron 共用 Hono。首批启用会话创建与列表、消息分页与发送、实时订阅和显式停止。其余能力随对应批次开放。聊天界面只接收服务端生成的可靠消息与状态，禁止直连代理或读取内部对象、原生调用档案。原始数据管理和调试另行设计。
+按[消息实施方案](../../projects/message-persistence-and-translation/implementation-plan.md)分批接入 `IGraphAgentService.withGraphChat`，Web 与 Electron 共用 Hono。首批启用会话创建与列表、消息分页与发送、实时订阅和显式停止。其余能力随对应批次开放。聊天界面只接收服务端生成的可靠消息与状态，禁止直连代理或读取内部对象、原生调用档案。原始数据管理和调试另行设计。
 
 | 方法与路径（前缀 `/api/v1/graph-agent`） | 核心输入与返回 | 契约语义 |
 | --- | --- | --- |
@@ -431,7 +431,7 @@ type GraphReadyEvent = ReadyEvent<CommonViewScope | "graph-agent.models">;
 
 ## 7. 实施与验收
 
-交付顺序见[供应商实施方案](../../common/core/provider/ui-three-phase/implementation-plan.md)，公共 Service、传输与凭据回归按对应专项验证。本产品重点覆盖：
+交付顺序见[供应商实施方案](../../projects/provider-ui-three-phase/implementation-plan.md)，公共 Service、传输与凭据回归按对应专项验证。本产品重点覆盖：
 
 - `FakeGraphAgentService` 可直接注入模型页，每个产品方法与第 4 节路由、DTO、成功/错误结果一一对应。
 - 空目录、无列表、能力未知、零价、清除覆盖、同名模型隔离、预置歧义和已保存选择缺失均可正确显示。

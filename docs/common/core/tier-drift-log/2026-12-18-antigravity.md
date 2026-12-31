@@ -69,4 +69,4 @@ Gemini 应用侧比例的代理口径，与 Antigravity 自身的带结构冲突
   [改版公告](https://antigravity.google/blog/changes-to-antigravity-plans)
 - `packages/core/src/providers/google/descriptor.ts`
 - `packages/core/test/providers-catalog.test.ts`
-- Plus 0.5 代理口径的历史记录：`docs/polyquota/product-identity-and-runtime-icon-plan.md`（倍率选取约定节）
+- Plus 0.5 代理口径的历史记录：`docs/projects/polyquota-product-identity-and-runtime-icon/implementation-plan.md`（倍率选取约定节）

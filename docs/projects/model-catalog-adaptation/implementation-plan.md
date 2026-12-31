@@ -4,7 +4,7 @@
 
 ## 总体顺序
 
-工作项按硬依赖分阶段推进，最后一阶段统一联调与交付；阶段 6 只涉及模型配置页顶部入口与弹框布局，可与阶段 3、4、5 并行。试聊选型见[试聊选型实施计划](../../../../graph-agent/test-chat-selection/implementation-plan.md)：本计划已交付其所需的账号级聚合目录、五个端点集合和模型级配置。试聊选型在本计划之后实施，并退役本计划留下的全局测试绑定。
+工作项按硬依赖分阶段推进，最后一阶段统一联调与交付；阶段 6 只涉及模型配置页顶部入口与弹框布局，可与阶段 3、4、5 并行。试聊选型见[试聊选型实施计划](../test-chat-selection/implementation-plan.md)：本计划已交付其所需的账号级聚合目录、五个端点集合和模型级配置。试聊选型在本计划之后实施，并退役本计划留下的全局测试绑定。
 
 ```mermaid
 flowchart LR
@@ -219,7 +219,7 @@ flowchart LR
    - `docs/graph-agent/design/business-database.md`：更新 `model_catalogs`（账号级单份聚合表）、`model_configs`（模型级统一行与 `shared`/`endpointOverrides`）及 `model_state.protocol` 说明。
    - `docs/common/core/provider/protocol-design.md`：同步目录发现模式与推理协议族解耦的职责边界。
    - `docs/graph-agent/design/frontend-contract.md`：更新分页列表/按需详情 DTO、账号级目录刷新与统一配置保存命令。
-   - `docs/graph-agent/ui/model-configuration/interaction.md`：更新端点多选、公共/端点级编辑范围、只读证据页签归位与预置数据弹框。
+   - `docs/projects/model-configuration/interaction.md`：更新端点多选、公共/端点级编辑范围、只读证据页签归位与预置数据弹框。
    - `docs/common/core/provider/model-structure.md` 与 `docs/common/core/provider/new-api-template.md`：同步四种发现模式、NewAPI 过滤语义与端点声明。
 3. 运行 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build`；涉及 Electron 或打包的变更再运行 `pnpm package:polyquota` 与 `pnpm package:graph-agent`。
 

@@ -67,13 +67,13 @@ interface ToolResult {
 
 单轮 Chat 按[模型配置和同名优先级](../../common/core/provider/model-structure.md#请求组装与同名优先级)处理已知工具。自动项不重复声明，需声明项由 Core 按实际接入点编码。关闭配置只停止本地声明和同名过滤。回执按实际返回内容展示，包括未出现在本地清单中的上游活动。
 
-[单轮响应解析](../../../apps/graph-agent/ui/src/services/native-chat-reply.ts)持续读取同一次请求中的所有响应，按序展示多次工具活动、来源、失败与各段公开回复。上游工具可由模型连续调用。仅有服务端回执时也保留结果。传输结束后仍需本地函数或 `pause_turn` 续写时提示用户，宿主自动续写由 [Agent Loop](../agent-loop/implementation-plan.md) 接入。下表的逐步准备、续写和结算规则适用于完整循环。
+[服务端翻译执行器](../../../apps/graph-agent/src/server/chat/stream/TranslationExecutor.ts)持续读取同一次请求中的所有响应，按序展示多次工具活动、来源、失败与各段公开回复。上游工具可由模型连续调用。仅有服务端回执时也保留结果。当前单轮控制器在收到本地函数请求或 `pause_turn` 后提示用户并结束本轮。[Agent Loop](../../projects/agent-loop/implementation-plan.md#交接边界) 接入后，由宿主决定是否在本轮继续请求模型。下表适用于完整循环。
 
 | 环节 | Chat 接入规则 |
 | --- | --- |
 | 请求准备 | 宿主按绑定、配置与协议能力确定已知服务端工具，按模式和授权筛选本地工具后再处理同名冲突。已知自动项不重复声明。将声明和工具选择约束与单次准备上下文绑定，出站时拒绝客户端擅自增补。独立原生代理保留透传语义 |
 | 响应与展示 | JSON 与流式响应共用事件语义。按响应 ID、原生项 ID 或块索引合并增量、完成事件与终态快照。展示工具进度、失败、引用与产物，区分服务端工具结果和等待本地执行的函数请求。仅有工具结果时也保留可展示内容 |
-| 续写 | 保留原生输出项、关联 ID、顺序与必要的签名。按绑定支持的方式续传历史，每个新请求重新准备。收到本地调用时只回填该调用的结果。服务端已完成项不补造本地结果。切换供应商后不复用其他绑定的原生续写标识 |
+| 同轮推进 | 保留本轮内存中的原生输出项、关联 ID、顺序与必要的签名。每次宿主调用重新准备并核对绑定。收到本地调用时只回填该调用的结果。服务端已完成项不补造本地结果。绑定不匹配时不复用原生项 |
 | 权限与结算 | 本地派发和请求外发分别检查授权。上游执行的搜索、抓取和代码解释可能产生额外用量，按父请求的上游回执归属，累计数覆盖旧值。取消或中断时保留已知结果，状态未知的调用不自动重放 |
 
 例如 [DeepSeek Responses](https://api-docs.deepseek.com/zh-cn/guides/responses_api/) 可回传原始 `web_search_call` 供后续推理使用。[Anthropic Messages](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) 的 `server_tool_use` 与 `web_search_tool_result` 属于上游执行。若收到 `pause_turn`，在步数、预算与取消状态允许时原样续传暂停的 assistant 消息。仅在对应协议和接入点支持时启用这些行为。

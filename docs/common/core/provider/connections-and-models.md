@@ -1,6 +1,6 @@
 # 供应商接入、模型目录与双产品共用界面
 
-阶段二已实现普通 Key、按明细路由保存的协议地址、目录发现、手工登记和标准协议调用；2B 补充按模型类型的自定义端点配置、条件计费与共用表单组件。第 1、2 节同时说明按协议族管理连接与目录的实现。第 3 节描述供应商阶段三的请求映射。[项目架构](../../../architecture.md) · [Core 详细设计](./core-design.md) · [实施计划](./ui-three-phase/implementation-plan.md)
+阶段二已实现普通 Key、按明细路由保存的协议地址、目录发现、手工登记和标准协议调用；2B 补充按模型类型的自定义端点配置、条件计费与共用表单组件。第 1、2 节同时说明按协议族管理连接与目录的实现。第 3 节描述供应商阶段三的请求映射。[项目架构](../../../architecture.md) · [Core 详细设计](./core-design.md) · [实施计划](../../../projects/provider-ui-three-phase/implementation-plan.md)
 
 ## 1. 一个账号可绑定多个协议地址
 
@@ -78,7 +78,7 @@ Core 按接入点声明和账号适用性计算“可查询订阅用量”，供
 
 族级列表按所选账号的族绑定取得授权，宿主从账号读出 provider 和 offering。三个族的页形状、游标与条目转换均位于 `packages/core/src/protocols/{openai,anthropic,gemini}/catalog.ts`，由 [model-discovery.ts](../../../../packages/core/src/providers/model-discovery.ts) 经协议注册表统一读取；产品不设目录的代理入口。缓存按可见性范围、provider、offering、账号、`protocolFamily` 和 `familyBindingRevision` 隔离，在途刷新还限定在同一活动上下文。Chat 与 Responses 对同一有效 OpenAI 绑定的并发刷新只产生一轮上游分页；另一个账号或 Anthropic 族独立查询。同族各明细共用候选模型 ID，执行资格仍逐个核对明细路由、操作与能力。无列表的族可按明细端点手工登记，Suno Music、Doubao Video 等扩展也只开放实际声明的发现能力。
 
-OpenAI 与 Anthropic 的标准列表只返回型号 ID 和少量属性，不说明用途；Gemini 列表与 New API 站点会声明部分型号支持的调用方式。族目录中的型号按自身的操作证据决定可投影的明细端点，没有证据的型号以待核实条目展示。协议族已有真实连接时，同族明细端点都可编辑参数；连接里保存的协议决定实际上游路由和试聊能否执行。规则见[型号的类型如何确定](./model-type-governance/design.md#型号的类型如何确定)。
+OpenAI 与 Anthropic 的标准列表只返回型号 ID 和少量属性，不说明用途；Gemini 列表与 New API 站点会声明部分型号支持的调用方式。族目录中的型号按自身的操作证据决定可投影的明细端点，没有证据的型号以待核实条目展示。协议族已有真实连接时，同族明细端点都可编辑参数；连接里保存的协议决定实际上游路由和试聊能否执行。规则见[型号的类型如何确定](../../../projects/model-type-governance/design.md#型号的类型如何确定)。
 
 完整刷新成功才替换快照，失败保留原时点，切换绑定后丢弃迟到结果。模型能力与价格继续按用户覆盖、明确的绑定事实、精确预置、未知逐字段合并，界面显示来源。[发现与刷新](./core-design.md#发现与刷新) · [参数事实与合并规则](./core-design.md#参数事实与合并规则)
 

@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 范围 | `apps/graph-agent/resources/presets/model/` 模型族图标声明与新增 3 组模型（MiniMax / Xiaomi MiMo / Meta Muse）、`model_configs` 手动模型家族覆盖、`packages/shared-ui` 图标资产补充与解析、`@astra-conductor/contract/graph-agent` 契约扩展、GraphAgent 聊天模型选择器与模型配置页展示与编辑 |
-| 依据 | [随包模型预置目录说明](../../../apps/graph-agent/resources/presets/model/README.md) · [供应商标识重构与图标分层设计](../../common/core/provider-identity/design.md) · [模型目录适配设计](../../common/core/provider/model-catalog-adaptation/design.md) |
+| 依据 | [随包模型预置目录说明](../../../apps/graph-agent/resources/presets/model/README.md) · [供应商标识重构与图标分层设计](../provider-identity/design.md) · [模型目录适配设计](../model-catalog-adaptation/design.md) |
 
 ## 1. 现状核查与持久化设计
 
@@ -217,7 +217,7 @@ export function resolveModelIconMeta(
 | 页面与组件 | 调整位置 | 交互与图标规则 | 不变边界 |
 | --- | --- | --- | --- |
 | **聊天模型选择器**<br/>[ChatModelPicker.vue](../../../apps/graph-agent/ui/src/components/test-chat/ChatModelPicker.vue) | 1. 模型列表每一行（`.model-row-btn`）<br/>2. 底部触发胶囊按钮（`.model-picker-trigger`，已选中 `activeModel` 时） | 使用 `resolveModelIconMeta(model, resolveAccountProviderIcon(account))`；未选中模型但有 `activeAccount` 时仍显示供应商图标。 | 顶部**供应商筛选下拉**（`provider-switch-btn` 与 `provider-submenu`）代表渠道供应商，保持显示供应商图标。 |
-| **模型配置页（展示）**<br/>[ModelsPage.vue](../../../apps/graph-agent/ui/src/pages/ModelsPage.vue)<br/>[CatalogPanel.vue](../../../apps/graph-agent/ui/src/components/models/CatalogPanel.vue)<br/>[ModelFactsPanel.vue](../../../apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue) | 1. `ModelsPage.vue` 计算当前供应商的 `IconAssetMeta`（`resolveProviderIconMeta` / `resolveCustomProviderIconMeta`）与 `providerName`，透传给 `CatalogPanel`<br/>2. `CatalogPanel.vue` 左侧模型列表每一行 `.catalog-item-head` 前置 `<ProviderMark size="sm" />`<br/>3. 右侧详情页标题行（`ModelFactsPanel.vue` 与 `CatalogPanel.vue` 兜底详情头的 `.editor-title-row`）前置 `<ProviderMark size="sm" />` | 均使用 `resolveModelIconMeta(itemOrDetail, props.providerIcon)`；列表行保留现有右侧 `ModelTypeIcon`（表示文本/图像/音频类型），品牌标与类型标分工明确不重叠。 | 顶部供应商/接入点下拉选择器仍遵循[图标分层设计](../../common/core/provider-identity/design.md#31-模型管理选择器规则)使用供应商/接入点图标。 |
+| **模型配置页（展示）**<br/>[ModelsPage.vue](../../../apps/graph-agent/ui/src/pages/ModelsPage.vue)<br/>[CatalogPanel.vue](../../../apps/graph-agent/ui/src/components/models/CatalogPanel.vue)<br/>[ModelFactsPanel.vue](../../../apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue) | 1. `ModelsPage.vue` 计算当前供应商的 `IconAssetMeta`（`resolveProviderIconMeta` / `resolveCustomProviderIconMeta`）与 `providerName`，透传给 `CatalogPanel`<br/>2. `CatalogPanel.vue` 左侧模型列表每一行 `.catalog-item-head` 前置 `<ProviderMark size="sm" />`<br/>3. 右侧详情页标题行（`ModelFactsPanel.vue` 与 `CatalogPanel.vue` 兜底详情头的 `.editor-title-row`）前置 `<ProviderMark size="sm" />` | 均使用 `resolveModelIconMeta(itemOrDetail, props.providerIcon)`；列表行保留现有右侧 `ModelTypeIcon`（表示文本/图像/音频类型），品牌标与类型标分工明确不重叠。 | 顶部供应商/接入点下拉选择器仍遵循[图标分层设计](../provider-identity/design.md#31-模型管理选择器规则)使用供应商/接入点图标。 |
 | **模型配置页（手动指定模型家族）**<br/>[ModelFactsPanel.vue](../../../apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue) | 基础配置区（与「模型类型」「参考模型」同区）新增「模型家族」`ConfigField` | 1. 下拉首项为「自动匹配（当前：`autoFamily` / 未匹配）」，其余项来自 `snapshot.families`（带模型族图标）。<br/>2. 展示当前来源标签（`用户覆盖` / `供应商默认` / `自动匹配`），存在当前层覆盖时提供「重置为自动」动作。<br/>3. 切换参考模型（`presetKey`）时仅更新「自动匹配」项的预览家族，不修改已选中的手动家族草稿或已保存覆盖。<br/>4. 仅在公共配置视图（`editTarget === "shared"`）可编辑，端点覆盖视图只读展示；提交公共配置草稿时始终携带当前家族草稿值（手动覆盖值，或 `null` 表示清空恢复自动匹配）。 | 同步远端目录、手工登记模型表单默认不写入 `family`；未手动指定时始终保持 `null`（走自动推导）。 |
 
 ---

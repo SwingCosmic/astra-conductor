@@ -15,17 +15,17 @@
 5. **「预置模型数据」弹框**：模型配置页顶部的「预置模型数据」入口位于「管理供应商」右侧，点击后以弹框承载预置数据包管理。
 6. **内置供应商 OpenRouter 与手动匹配**：登记内置供应商 OpenRouter；参考型号右侧提供「从OpenRouter匹配」，将匹配数据填入当前编辑草稿并标为用户修改。
 
-试聊输入区域直接选择模型与思考强度、退役全局测试绑定，属于 GraphAgent 的产品行为，单独见[试聊选型设计](../../../../graph-agent/test-chat-selection/design.md)及其[实施计划](../../../../graph-agent/test-chat-selection/implementation-plan.md)。该项读取本文定义的 `executableEndpoints` 与跨族聚合条目。
+试聊输入区域直接选择模型与思考强度、退役全局测试绑定，属于 GraphAgent 的产品行为，单独见[试聊选型设计](../test-chat-selection/design.md)及其[实施计划](../test-chat-selection/implementation-plan.md)。该项读取本文定义的 `executableEndpoints` 与跨族聚合条目。
 
 本文涉及的行为以本文为准，其余规则继续沿用原设计；已有文档中的历史阶段记录保持原样。
 
 | 既有设计 | 本轮调整 | 继续沿用的内容 |
 | --- | --- | --- |
 | [模型类型与选项适用](../model-type-governance/design.md) | 目录拉取独立于推理协议族与端点投影；调用端点支持跨族多选；编辑默认作用于模型公共配置，按需切换具体端点覆盖 | 类型证据、参考型号、字段来源、模态与参数适用性 |
-| [模型结构](../model-structure.md) | 账号目录存单份聚合列表与稀疏差异字典；`model_configs` 采用模型级统一行，含 `endpoints`、`shared` 与 `endpointOverrides` | 预置包、事实、调用参数、价卡与端点专属覆盖 |
-| [模型配置交互](../../../../graph-agent/ui/model-configuration/interaction.md) | 目录完整展示、「全部」协议族筛选、分页列表与按需详情、统一编辑与端点覆盖、预置数据弹框 | 供应商与账号范围、草稿保存、继承及修订检查 |
+| [模型结构](../../common/core/provider/model-structure.md) | 账号目录存单份聚合列表与稀疏差异字典；`model_configs` 采用模型级统一行，含 `endpoints`、`shared` 与 `endpointOverrides` | 预置包、事实、调用参数、价卡与端点专属覆盖 |
+| [模型配置交互](../model-configuration/interaction.md) | 目录完整展示、「全部」协议族筛选、分页列表与按需详情、统一编辑与端点覆盖、预置数据弹框 | 供应商与账号范围、草稿保存、继承及修订检查 |
 
-本文沿用[项目架构](../../../../architecture.md)规定的 Service → 共享传输 → 产品 Hono → Core 通路；包结构、IPC 通路与产品启动形式保持现状。
+本文沿用[项目架构](../../architecture.md)规定的 Service → 共享传输 → 产品 Hono → Core 通路；包结构、IPC 通路与产品启动形式保持现状。
 
 ## 2. 职责拆分与架构概览
 
@@ -38,7 +38,7 @@
 | **聚合目录快照（`model_catalogs`）** | 按账号保存 **1 份**去重模型列表，主事实存 1 份，跨来源差异字段用稀疏嵌套字典记录 | `model_catalogs`（账号级单行） |
 | **模型统一配置（`model_configs`）** | 按「供应商 + 接入点 + 账号/全部账号 + 模型 ID」保存 **1 行**，含 `endpoints`（多选支持集合）、`shared`（公共配置）与 `endpointOverrides`（按端点稀疏覆盖） | `model_configs`（模型级单行） |
 
-核心入口：[目录与模型服务](../../../../../apps/graph-agent/src/server/models/service.ts)、[配置存储](../../../../../apps/graph-agent/src/server/models/repository.ts)、[NewAPI 目录协议](../../../../../packages/core/src/protocols/new-api/catalog.ts)、[NewAPI 策略](../../../../../packages/core/src/providers/new-api/model-policy.ts)、[OpenRouter 目录协议](../../../../../packages/core/src/protocols/openrouter/catalog.ts)、[OpenRouter 匹配](../../../../../packages/core/src/model-catalog/openrouter-match.ts)。目录读取统一通过 `createCatalogReader`，见[目录协议与错误格式](../protocol-design.md#5-目录协议与错误格式)。
+核心入口：[目录与模型服务](../../../apps/graph-agent/src/server/models/service.ts)、[配置存储](../../../apps/graph-agent/src/server/models/repository.ts)、[NewAPI 目录协议](../../../packages/core/src/protocols/new-api/catalog.ts)、[NewAPI 策略](../../../packages/core/src/providers/new-api/model-policy.ts)、[OpenRouter 目录协议](../../../packages/core/src/protocols/openrouter/catalog.ts)、[OpenRouter 匹配](../../../packages/core/src/model-catalog/openrouter-match.ts)。目录读取统一通过 `createCatalogReader`，见[目录协议与错误格式](../../common/core/provider/protocol-design.md#5-目录协议与错误格式)。
 
 ```mermaid
 flowchart TD
@@ -87,7 +87,7 @@ flowchart TD
 
 除逐模型的 `supported_endpoint_types`，解析公开 `/api/pricing` 响应顶层的 `supported_endpoint`，将协议键关联到 `path` 和 `method`。保留远端协议原始键；展示名称缺失时直接使用该键。
 
-字段研究依据为 [NewAPI pricing 响应](../../../../../references/new-api/controller/pricing.go)、[端点路径汇总](../../../../../references/new-api/model/pricing.go)与[端点默认定义](../../../../../references/new-api/common/endpoint_defaults.go)。该参考仓库按需获取，运行时不依赖 `references/`；站点响应缺少 `supported_endpoint` 时按 3.3 的「未返回端点声明」处理。
+字段研究依据为 [NewAPI pricing 响应](../../../references/new-api/controller/pricing.go)、[端点路径汇总](../../../references/new-api/model/pricing.go)与[端点默认定义](../../../references/new-api/common/endpoint_defaults.go)。该参考仓库按需获取，运行时不依赖 `references/`；站点响应缺少 `supported_endpoint` 时按 3.3 的「未返回端点声明」处理。
 
 规范化结构如下：
 
@@ -272,7 +272,7 @@ NewAPI 站点目录与 OpenRouter 平台目录互斥启用：NewAPI 模板固定
 
 内置供应商 `providerId: "openrouter"`，显示名 OpenRouter，API Key 接入点 ID 为 `openrouter-api-key`。通过供应商贡献注册机制登记，描述、模型策略和目录适配位于 `packages/core/src/providers/openrouter/`；前端通过目录读取名称、图标及认证信息。
 
-按[项目架构](../../../../architecture.md#21-产品-service-与共享传输)的供应商策略依赖方向，公共模型、认证、传输、计量和界面代码不按厂商分支。OpenRouter 的目录协议位于 `packages/core/src/protocols/openrouter/`，发现策略位于 `packages/core/src/providers/openrouter/`，图标素材映射位于 `packages/shared-ui/src/presentation.ts`。目录数据中用 `providerId: "openrouter"` 和来源取值 `openrouter-catalog` 标识来源。
+按[项目架构](../../architecture.md#21-产品-service-与共享传输)的供应商策略依赖方向，公共模型、认证、传输、计量和界面代码不按厂商分支。OpenRouter 的目录协议位于 `packages/core/src/protocols/openrouter/`，发现策略位于 `packages/core/src/providers/openrouter/`，图标素材映射位于 `packages/shared-ui/src/presentation.ts`。目录数据中用 `providerId: "openrouter"` 和来源取值 `openrouter-catalog` 标识来源。
 
 账号连接采用 OpenRouter 官方 API 根地址 `https://openrouter.ai/api/v1`。首批开放 `openai-chat` 和 `openai-responses`，默认勾选集合取这两项与远端 `endpoints` 声明的交集，其余端点按 3.2 规则展示为未适配。不提供订阅用量查询（`supportsSubscriptionUsage: false`）。
 
@@ -297,7 +297,7 @@ OpenRouter 目录使用独立解析器，处理以下字段：
 
 OpenRouter 作为供应商时，进入账号视图须先有该供应商的有效账号绑定；执行资格按所选账号的余额、权限和路由逐次校验。公开数据按 OpenRouter 来源与抓取修订缓存复用，自动目录与 4.5 手动匹配共用解析与缓存，读取公开参考数据无需 OpenRouter 账号。
 
-预置数据的[来源记录](../../../../../apps/graph-agent/resources/presets/model/README.md)与运行时解析器共用可复用的规范化规则；预置包及其中人工核实值保持原样。
+预置数据的[来源记录](../../../apps/graph-agent/resources/presets/model/README.md)与运行时解析器共用可复用的规范化规则；预置包及其中人工核实值保持原样。
 
 ## 4. 协议元数据、端点多选与统一配置存储
 
@@ -321,7 +321,7 @@ OpenRouter 作为供应商时，进入账号视图须先有该供应商的有效
 
 端点能否执行由适配器实现决定。上游协议与本地端点按协议定义对应，相似用途或名称的协议各自适配（例如 Doubao 视频与 Grok 视频是两个独立协议）。
 
-决策端点 Jev Decision（`jev-decision`）提交 `state` 与类型化问题（`choice`、`noul`、`score`、`box`），返回带概率的结构化答案。它是专用单端点族 `jev` 的默认端点，`POST /v1/systemone`，Bearer 认证。必填输入为 `text` 与 `choice`，可选输入为 `image`，输出为 `choice`，与预置包的 `decision` 档案一致。决策执行器就绪前，该端点提供资料与参数编辑，型号靠手工登记或由平台目录提供。[决策与工具](../../../../graph-agent/ui/model-configuration/decision-and-tools.md)
+决策端点 Jev Decision（`jev-decision`）提交 `state` 与类型化问题（`choice`、`noul`、`score`、`box`），返回带概率的结构化答案。它是专用单端点族 `jev` 的默认端点，`POST /v1/systemone`，Bearer 认证。必填输入为 `text` 与 `choice`，可选输入为 `image`，输出为 `choice`，与预置包的 `decision` 档案一致。决策执行器就绪前，该端点提供资料与参数编辑，型号靠手工登记或由平台目录提供。[决策与工具](../model-configuration/decision-and-tools.md)
 
 TypeSafe Jev、OpenRouter 统一决策接口、Gemini decision 与 Cloudflare clef 共用 `jev-decision`，站点差异按连接配置：
 
@@ -370,7 +370,7 @@ flowchart LR
   EFF --> COUNT["列表「n 个端点」<br/>跨族去重"]
 ```
 
-`executableEndpoints` 中的文本端点是试聊候选的来源，筛选条件与选择交互见[试聊选型设计](../../../../graph-agent/test-chat-selection/design.md#4-正式-chat-模式交互与候选范围)。
+`executableEndpoints` 中的文本端点是试聊候选的来源，筛选条件与选择交互见[试聊选型设计](../test-chat-selection/design.md#4-正式-chat-模式交互与候选范围)。
 
 **编辑页的核心控件与页签信息布局**：
 

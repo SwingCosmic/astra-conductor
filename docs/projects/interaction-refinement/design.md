@@ -1,6 +1,6 @@
 # GraphAgent 与共用 UI 交互优化及数据结构调整设计
 
-本文承接 [模型配置 UI 实施方案](../model-configuration/ui-implementation-plan.md) 首轮界面重构后的交互与结构优化需求，覆盖视觉密度与控件体系、供应商页与凭据页交互、凭据迁移独占向导以及配套数据结构调整。涉及 `packages/shared-ui` 的规则同时作用于 GraphAgent 与 PolyQuota，涉及 `packages/contract`、`packages/core` 与 `apps/graph-agent` 的契约调整遵循 [项目架构](../../../architecture.md) 与 [前端服务契约](../../design/frontend-contract.md)。
+本文承接 [模型配置 UI 实施方案](../model-configuration/implementation-plan.md) 首轮界面重构后的交互与结构优化需求，覆盖视觉密度与控件体系、供应商页与凭据页交互、凭据迁移独占向导以及配套数据结构调整。涉及 `packages/shared-ui` 的规则同时作用于 GraphAgent 与 PolyQuota，涉及 `packages/contract`、`packages/core` 与 `apps/graph-agent` 的契约调整遵循 [项目架构](../../architecture.md) 与 [前端服务契约](../../graph-agent/design/frontend-contract.md)。
 
 分批交付顺序与验收条件见 [实施与验收计划](./implementation-plan.md)。
 
@@ -10,10 +10,10 @@
 
 | 演进方向 | 现行实现与权威文档 | 对本设计及批次 4 的约束 |
 | --- | --- | --- |
-| **12 套深浅色主题与统一 Token** | [主题系统设计](../../../common/ui/theme/design.md)、[tokens.css](../../../../packages/shared-ui/src/theme/tokens.css) 与 `packages/shared-ui/src/theme/presets/`（6 浅色 + 6 深色，其中 `default-light` / `default-dark` 按 `data-product` 切换 PolyQuota 蓝与 GraphAgent 紫） | 样式作用域位于 `<html>` 根节点；组件样式一律引用语义 CSS Token，禁止硬编码颜色字面量。批次 4 的向导、状态横幅、冲突卡片、核对面板与原型必须完整适配 12 套深浅色主题与双产品主色。 |
-| **样式模块化与一级导航统一** | [共用样式](../../../../packages/shared-ui/src/styles/index.scss)（`_base` / `_layout` / `_buttons` / `_primitives` 与 `patterns/`）；GraphAgent 侧栏为 5 项（对话、模型配置、供应商、凭据管理、设置），PolyQuota 侧栏为 4 项（用量、供应商、凭据管理、设置），底部均含 `ThemeQuickSwitch` | 两端均已将「凭据管理」设为一级导航并移除了 PolyQuota 设置页内的凭据子视图。批次 4 直接移除 `CredentialsPage` 的 `showBack` 返回设置入口，并为 `AppShell` 的「凭据管理」项接入待续办提醒角标。 |
-| **启动恢复层与 GitHub 发行包授权** | [StartupGate.vue](../../../../packages/shared-ui/src/startup/StartupGate.vue) 通过 `#recovery` 插槽挂载 `CredentialsPage`；[CredentialsPage.vue](../../../../packages/shared-ui/src/credentials/CredentialsPage.vue) 已支持 `status.releaseAuth`（复用 GitHub 账号授权检查组件更新） | 独占向导不得依赖 `position: fixed; left: 190px` 假定外层必有侧栏，必须采用容器内流式 Flex + 粘性底栏布局以同时适配常规工作区与 `StartupGate #recovery` 遮罩；重构组件管理卡时完整保留并纳入 `releaseAuth` 的局部 Loading。 |
-| **模型目录解耦再演进** | [模型目录适配设计](../../../common/core/provider/model-catalog-adaptation/design.md)（已交付）与 [正式 Chat 模式升级](../../test-chat-selection/design.md) | 批次 2/3 引入的 `FamilyCatalogView` 已进一步演进为账号级单份聚合目录（`AccountCatalogSummary`）与模型级统一配置（`model_configs`）；模型页预置包栏已改为顶部「预置模型数据」弹框。 |
+| **12 套深浅色主题与统一 Token** | [主题系统设计](../../common/ui/theme/design.md)、[tokens.css](../../../packages/shared-ui/src/theme/tokens.css) 与 `packages/shared-ui/src/theme/presets/`（6 浅色 + 6 深色，其中 `default-light` / `default-dark` 按 `data-product` 切换 PolyQuota 蓝与 GraphAgent 紫） | 样式作用域位于 `<html>` 根节点；组件样式一律引用语义 CSS Token，禁止硬编码颜色字面量。批次 4 的向导、状态横幅、冲突卡片、核对面板与原型必须完整适配 12 套深浅色主题与双产品主色。 |
+| **样式模块化与一级导航统一** | [共用样式](../../../packages/shared-ui/src/styles/index.scss)（`_base` / `_layout` / `_buttons` / `_primitives` 与 `patterns/`）；GraphAgent 侧栏为 5 项（对话、模型配置、供应商、凭据管理、设置），PolyQuota 侧栏为 4 项（用量、供应商、凭据管理、设置），底部均含 `ThemeQuickSwitch` | 两端均已将「凭据管理」设为一级导航并移除了 PolyQuota 设置页内的凭据子视图。批次 4 直接移除 `CredentialsPage` 的 `showBack` 返回设置入口，并为 `AppShell` 的「凭据管理」项接入待续办提醒角标。 |
+| **启动恢复层与 GitHub 发行包授权** | [StartupGate.vue](../../../packages/shared-ui/src/startup/StartupGate.vue) 通过 `#recovery` 插槽挂载 `CredentialsPage`；[CredentialsPage.vue](../../../packages/shared-ui/src/credentials/CredentialsPage.vue) 已支持 `status.releaseAuth`（复用 GitHub 账号授权检查组件更新） | 独占向导不得依赖 `position: fixed; left: 190px` 假定外层必有侧栏，必须采用容器内流式 Flex + 粘性底栏布局以同时适配常规工作区与 `StartupGate #recovery` 遮罩；重构组件管理卡时完整保留并纳入 `releaseAuth` 的局部 Loading。 |
+| **模型目录解耦再演进** | [模型目录适配设计](../model-catalog-adaptation/design.md)（已交付）与 [正式 Chat 模式升级](../test-chat-selection/design.md) | 批次 2/3 引入的 `FamilyCatalogView` 已进一步演进为账号级单份聚合目录（`AccountCatalogSummary`）与模型级统一配置（`model_configs`）；模型页预置包栏已改为顶部「预置模型数据」弹框。 |
 
 ---
 
@@ -25,7 +25,7 @@
 
 ### 1.2 紧凑桌面工具 Token 规范
 
-布局与控件尺度静态变量以及全部配色语义 Token 统一定义在 [tokens.css](../../../../packages/shared-ui/src/theme/tokens.css) 的 `:root` 与主题预设中，作用于 `document.documentElement`（`data-product`、`data-color-scheme`、`data-theme`）；[共用样式](../../../../packages/shared-ui/src/styles/index.scss)、[GraphAgent 样式变量](../../../../apps/graph-agent/ui/src/styles/_mixins.scss) 与 [PolyQuota 样式表](../../../../apps/polyquota/ui/src/styles/index.scss) 共同消费同一套 CSS 变量。详细配色映射与 12 套主题清单见 [主题系统设计](../../../common/ui/theme/design.md#3-design-token-css-变量规范)。
+布局与控件尺度静态变量以及全部配色语义 Token 统一定义在 [tokens.css](../../../packages/shared-ui/src/theme/tokens.css) 的 `:root` 与主题预设中，作用于 `document.documentElement`（`data-product`、`data-color-scheme`、`data-theme`）；[共用样式](../../../packages/shared-ui/src/styles/index.scss)、[GraphAgent 样式变量](../../../apps/graph-agent/ui/src/styles/_mixins.scss) 与 [PolyQuota 样式表](../../../apps/polyquota/ui/src/styles/index.scss) 共同消费同一套 CSS 变量。详细配色映射与 12 套主题清单见 [主题系统设计](../../common/ui/theme/design.md#3-design-token-css-变量规范)。
 
 | 维度 | Token 定义 | 目标值 / 语义 | 适用范围 |
 | --- | --- | --- | --- |
@@ -50,7 +50,7 @@
 
 ### 1.3 按钮主次与色彩权重规则
 
-每个可视工作区遵守单一焦点原则，样式统一定义在 [\_buttons.scss](../../../../packages/shared-ui/src/styles/_buttons.scss) 并由 [ActionButton.vue](../../../../packages/shared-ui/src/components/ActionButton.vue) 封装：
+每个可视工作区遵守单一焦点原则，样式统一定义在 [\_buttons.scss](../../../packages/shared-ui/src/styles/_buttons.scss) 并由 [ActionButton.vue](../../../packages/shared-ui/src/components/ActionButton.vue) 封装：
 
 | 按钮层级 | CSS 类名 / `ActionButton` `variant` | 视觉样式（语义 Token） | 使用限制 |
 | --- | --- | --- | --- |
@@ -62,7 +62,7 @@
 
 ### 1.4 统一折叠面板组件与过渡规范（已交付）
 
-公共组件 [CollapsiblePanel.vue](../../../../packages/shared-ui/src/components/CollapsiblePanel.vue) 已替代全仓无过渡 `v-if` 折叠块与原生 `<details>`：
+公共组件 [CollapsiblePanel.vue](../../../packages/shared-ui/src/components/CollapsiblePanel.vue) 已替代全仓无过渡 `v-if` 折叠块与原生 `<details>`：
 
 - **组件接口**：Props 支持 `open?: boolean`（受控）、`defaultOpen?: boolean`、`title?: string`、`summary?: string`、`variant?: "card" | "subtle" | "inline" | "plain"`、`disabled?: boolean`、`lazy?: boolean`、`headerClass?: string`、`bodyClass?: string`；Slots 支持 `#header`、`#title`、`#default`；Events 为 `update:open`。
 - **过渡与无障碍**：内容区采用 CSS Grid 行轨道动画（`grid-template-rows: 0fr → 1fr` 与 `opacity` 联动，`min-height: 0; overflow: hidden`），展开箭头复用 `ChevronIcon`（`180ms ease`），暴露 `aria-expanded` / `aria-controls` / `role="region"` / `aria-labelledby`，并遵循 `prefers-reduced-motion: reduce`。
@@ -74,12 +74,12 @@
 
 ### 2.1 凭据管理页同行输入组合与单行路径条
 
-- **现状**：[CredentialsPage.vue](../../../../packages/shared-ui/src/credentials/CredentialsPage.vue) 已局部实现 `.input-with-action`（`grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center`）与单行只读路径条 `.path-field`（`height: var(--control-h-md)`、等宽字体、单行省略 + `title` 悬浮全文）。
-- **批次 4 收口**：将 `.input-with-action` 与 `.path-field` 提升至共用样式（[patterns/settings-card.scss](../../../../packages/shared-ui/src/styles/patterns/settings-card.scss) 或 `_primitives.scss`），供 `CredentialsOverview`、三条桌面向导及 `WebAdoptVaultFlow` 共同复用；容器宽度 `< 520px` 时切换单列堆叠且按钮左对齐（`justify-self: start`）。
+- **现状**：[CredentialsPage.vue](../../../packages/shared-ui/src/credentials/CredentialsPage.vue) 已局部实现 `.input-with-action`（`grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center`）与单行只读路径条 `.path-field`（`height: var(--control-h-md)`、等宽字体、单行省略 + `title` 悬浮全文）。
+- **批次 4 收口**：将 `.input-with-action` 与 `.path-field` 提升至共用样式（[patterns/settings-card.scss](../../../packages/shared-ui/src/styles/patterns/settings-card.scss) 或 `_primitives.scss`），供 `CredentialsOverview`、三条桌面向导及 `WebAdoptVaultFlow` 共同复用；容器宽度 `< 520px` 时切换单列堆叠且按钮左对齐（`justify-self: start`）。
 
 ### 2.2 分层细粒度 Loading 与非阻塞状态反馈
 
-`ProvidersPage.vue` 与 `CustomProvidersPanel.vue` 已在批次 3 完成按实体隔离的 `pendingAccountActions` / `pendingProviders` 局部 Loading 并接入 [ActionButton.vue](../../../../packages/shared-ui/src/components/ActionButton.vue)。**批次 4 将彻底替换 `CredentialsPage.vue` 中残留的单一全局 `busy = ref(false)`**：
+`ProvidersPage.vue` 与 `CustomProvidersPanel.vue` 已在批次 3 完成按实体隔离的 `pendingAccountActions` / `pendingProviders` 局部 Loading 并接入 [ActionButton.vue](../../../packages/shared-ui/src/components/ActionButton.vue)。**批次 4 将彻底替换 `CredentialsPage.vue` 中残留的单一全局 `busy = ref(false)`**：
 
 1. **按钮内 Loading 规范**：统一使用 `ActionButton` 的 `:loading` 与 `:loading-label`（内部渲染 `<AppIcon name="loader" class="is-spinning" />`，设置 `aria-busy="true"` 与 `disabled`，并按需指定 `min-width` 防止同行抖动）。
 2. **冲突域锁定矩阵**：
@@ -97,7 +97,7 @@
 
 ### 2.3 供应商接入页三段 Flex 布局与账号行对齐（已交付）
 
-`ProvidersPage.vue` 与 `CustomProvidersPanel.vue` 已完成三段式 Flex 布局重构（共用样式沉淀于 [provider-list.scss](../../../../packages/shared-ui/src/styles/patterns/provider-list.scss)）：供应商卡片头部左侧身份块 + 右侧固定操作组与贴右展开箭头，行内「添加账号」使用 `.accent-action`；账号行统一为左段身份区 + 中段元数据区（认证方式芯片 + `.status-pill`）+ 右段 `.account-row-actions`（所有内置按钮与 `#account-actions` 统一收纳，超过 4 个动作自动通过 `DropdownMenu`「⋯」菜单收纳）；`< 900px` 窄屏自动左对齐身份文字起点换行。
+`ProvidersPage.vue` 与 `CustomProvidersPanel.vue` 已完成三段式 Flex 布局重构（共用样式沉淀于 [provider-list.scss](../../../packages/shared-ui/src/styles/patterns/provider-list.scss)）：供应商卡片头部左侧身份块 + 右侧固定操作组与贴右展开箭头，行内「添加账号」使用 `.accent-action`；账号行统一为左段身份区 + 中段元数据区（认证方式芯片 + `.status-pill`）+ 右段 `.account-row-actions`（所有内置按钮与 `#account-actions` 统一收纳，超过 4 个动作自动通过 `DropdownMenu`「⋯」菜单收纳）；`< 900px` 窄屏自动左对齐身份文字起点换行。
 
 ---
 
@@ -105,7 +105,7 @@
 
 ### 3.1 设计目标、双视图结构与多宿主适配
 
-[凭据状态机规范](../../../common/core/credential-sharing/state-machine.md) 包含 5 个已提交状态（`A`、`B1`、`B2`、`B3`、`C`）、3 条桌面主路径（导出、导入、显式返回内置）、密钥交付、快照分歧核对、写屏障与旧密钥清理。现行 [CredentialsPage.vue](../../../../packages/shared-ui/src/credentials/CredentialsPage.vue) 将全部表单、预览、交付框、状态行与组件安装平铺在单页，且残留 4 处原生 `window.confirm`。
+[凭据状态机规范](../../common/core/credential-sharing/state-machine.md) 包含 5 个已提交状态（`A`、`B1`、`B2`、`B3`、`C`）、3 条桌面主路径（导出、导入、显式返回内置）、密钥交付、快照分歧核对、写屏障与旧密钥清理。现行 [CredentialsPage.vue](../../../packages/shared-ui/src/credentials/CredentialsPage.vue) 将全部表单、预览、交付框、状态行与组件安装平铺在单页，且残留 4 处原生 `window.confirm`。
 
 批次 4 将凭据管理重构为**双视图结构**并同时适配全部四种宿主上下文：
 
@@ -150,7 +150,7 @@ flowchart TD
 
 ### 3.2 状态机与向导步骤精确映射表
 
-后端已在 [credential-migration-service.ts](../../../../packages/core/src/credential-migration-service.ts) 的 `computeCredentialWizardProjection()` 中统一计算 `status.wizard`。前端严格消费该投影驱动续办横幅、侧栏角标与向导断点恢复：
+后端已在 [credential-migration-service.ts](../../../packages/core/src/credential-migration-service.ts) 的 `computeCredentialWizardProjection()` 中统一计算 `status.wizard`。前端严格消费该投影驱动续办横幅、侧栏角标与向导断点恢复：
 
 | 后端 `migrationState` | 附加条件 | `wizard.flow` / `stepCode` | 步骤索引 | `resumable` / `requiresAttention` | `canCancelOperation` | 页面主行为与状态标题 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -207,7 +207,7 @@ flowchart TD
 - **取消未提交操作**（仅当 `status.wizard?.canCancelOperation === true`，即状态 `A` 尚未提交 `B1`/`B2` 时在顶栏显示「取消本次导出 / 取消本次导入」）：
   - 调用 `cancelExport()` 或 `cancelPreview()` 释放临时候选，保留已有内置账号与其他绑定。
 - **中断后重新进入的 3 个确定入口**：
-  1. **侧栏「凭据管理」一级导航提醒角标**：[AppShell.vue](../../../../packages/shared-ui/src/shell/AppShell.vue) 的 `NavigationItem` 扩展 `badge?: "attention"` 与 `badgeTitle?: string`；GraphAgent 与 PolyQuota 顶层 `App.vue` 订阅凭据状态，当 `status.wizard?.requiresAttention` 为真时在「凭据管理」右侧渲染 `--status-warning` 实心圆点并附 `status.wizard.summary` 悬浮提示。
+  1. **侧栏「凭据管理」一级导航提醒角标**：[AppShell.vue](../../../packages/shared-ui/src/shell/AppShell.vue) 的 `NavigationItem` 扩展 `badge?: "attention"` 与 `badgeTitle?: string`；GraphAgent 与 PolyQuota 顶层 `App.vue` 订阅凭据状态，当 `status.wizard?.requiresAttention` 为真时在「凭据管理」右侧渲染 `--status-warning` 实心圆点并附 `status.wizard.summary` 悬浮提示。
   2. **凭据概览页顶部「待续办流程横幅」**：固定置顶展示当前进度（例如「第 3/4 步 + 导出尚未完成 + 当前仍在使用内置存储」），右侧唯一主 CTA 一键直达断点步骤。
   3. **当前存储状态卡与向导入口区同步状态**：与顶部横幅保持一致，不重复展示互斥的导出/导入实心主按钮。
 
@@ -249,11 +249,11 @@ flowchart TD
 ### 4.1 模型目录加载与协议族解耦（已交付并进一步演进）
 
 - **本专项批次 2/3 交付**：补齐 `gemini-generate-content` 协议、`gemini`（`gemini-api-key`）内置供应商与 `/v1beta/models` 分页发现；将目录发现资格从端点级 `canDiscover` 提升至协议族层，使图片、语音、向量等非 chat 端点可复用同族模型列表；前端模型配置页去除「必须先选具体协议端点才加载列表」的阻塞。
-- **后续演进（现行权威）**：在后续已交付的 [模型目录适配设计](../../../common/core/provider/model-catalog-adaptation/design.md) 中，底层目录进一步解耦为**协议无关的账号级单份聚合目录**（`model_catalogs` 单行 + `AccountCatalogSummary`）与**模型级统一配置**（`model_configs`：`endpoints` + `shared` + `endpointOverrides`），顶部协议族下拉框仅作为筛选条件（含「全部」），并接入 OpenRouter 平台目录与手动匹配。现行 DTO 与服务接口直接以 [模型目录适配设计](../../../common/core/provider/model-catalog-adaptation/design.md) 及 [前端服务契约](../../design/frontend-contract.md) 为准。
+- **后续演进（现行权威）**：在后续已交付的 [模型目录适配设计](../model-catalog-adaptation/design.md) 中，底层目录进一步解耦为**协议无关的账号级单份聚合目录**（`model_catalogs` 单行 + `AccountCatalogSummary`）与**模型级统一配置**（`model_configs`：`endpoints` + `shared` + `endpointOverrides`），顶部协议族下拉框仅作为筛选条件（含「全部」），并接入 OpenRouter 平台目录与手动匹配。现行 DTO 与服务接口直接以 [模型目录适配设计](../model-catalog-adaptation/design.md) 及 [前端服务契约](../../graph-agent/design/frontend-contract.md) 为准。
 
 ### 4.2 凭据向导结构化恢复投影与发行包授权状态（已交付）
 
-在 [credential-sharing.ts](../../../../packages/contract/src/common/dto/credential-sharing.ts) 与 [credential-migration-service.ts](../../../../packages/core/src/credential-migration-service.ts) 中，以下契约均已就绪：
+在 [credential-sharing.ts](../../../packages/contract/src/common/dto/credential-sharing.ts) 与 [credential-migration-service.ts](../../../packages/core/src/credential-migration-service.ts) 中，以下契约均已就绪：
 
 1. **向导恢复投影 `status.wizard: CredentialWizardProjection | null`**：
    - `flow: "export" | "import" | "return-private" | "revalidate" | null`
@@ -266,9 +266,9 @@ flowchart TD
 
 ### 4.3 前端硬编码收口与自定义供应商协议族表单（已交付）
 
-- `ProviderSummary` / `AccountConnectionSummary` 已显式下发 `isCustom` 与 `authMethodLabel`；推理强度候选随 `parameterTemplate.fields.effort.choices` 下发，标签文案收口至 [catalog-labels.ts](../../../../apps/graph-agent/ui/src/components/models/catalog-labels.ts)。
-- [CustomProviderEditor.vue](../../../../apps/graph-agent/ui/src/components/custom-providers/CustomProviderEditor.vue) 已按协议族卡片聚合根地址与族公共参数，消除同族重复输入框。
-- PolyQuota 已在 [start-runtime.ts](../../../../apps/polyquota/src/server/runtime/start-runtime.ts) 与 [provider-application-service.ts](../../../../packages/core/src/provider-application-service.ts) 接入订阅用量 offering 准入过滤。
+- `ProviderSummary` / `AccountConnectionSummary` 已显式下发 `isCustom` 与 `authMethodLabel`；推理强度候选随 `parameterTemplate.fields.effort.choices` 下发，标签文案收口至 [catalog-labels.ts](../../../apps/graph-agent/ui/src/components/models/catalog-labels.ts)。
+- [CustomProviderEditor.vue](../../../apps/graph-agent/ui/src/components/custom-providers/CustomProviderEditor.vue) 已按协议族卡片聚合根地址与族公共参数，消除同族重复输入框。
+- PolyQuota 已在 [start-runtime.ts](../../../apps/polyquota/src/server/runtime/start-runtime.ts) 与 [provider-application-service.ts](../../../packages/core/src/provider-application-service.ts) 接入订阅用量 offering 准入过滤。
 
 ---
 

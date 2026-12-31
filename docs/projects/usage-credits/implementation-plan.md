@@ -40,7 +40,7 @@
 
 1. 更新 `apps/polyquota/ui/src/` 下的 `components/QuotaCard.vue`、`presentation.ts`、卡片与弹窗样式，统一摘要、详情、确认和反馈文案。
 2. 同步 `App.vue`、`fixtures/demo-snapshot.ts` 和演示服务，保留耗尽后的零值。将 Codex 演示中的美元余额改为 Credits，增加 Antigravity 多笔积分。将卡片、详情和操作测试放在 `apps/polyquota/ui/test/`。
-3. 联调 Web 与 Electron，随后将正式契约和产品规则同步到[公共用量事实](../../common/contract/common-api.md#6-用量事实与重置额度)、[产品前端契约](../frontend-contract.md)和[产品设计](../design.md)。
+3. 联调 Web 与 Electron，随后将正式契约和产品规则同步到[公共用量事实](../../common/contract/common-api.md#6-用量事实与重置额度)、[产品前端契约](../../polyquota/frontend-contract.md)和[产品设计](../../polyquota/design.md)。
 
 - [x] 同类信息跨供应商图标一致。千问「加油包」与 Grok「额外额度」沿用各自名称，普通信息在另一分区，窄卡片和深浅主题下均可区分。
 - [x] Codex 和 Grok 显示「重置次数」「额外额度」，Antigravity 只显示「AI点数」，GLM 只显示「重置额度」。千问和 Kimi 均保留「加油包」。受限状态优先于余额显示，积分明细中没有美元符号、购买或消耗入口。

@@ -61,7 +61,7 @@ flowchart TD
 | `references/omniroute` 的 `open-sse/executors/registry.ts` | `registerExecutor` 检查别名重复，`registerLazyExecutor` 登记加载器，`loadRegisteredExecutor` 复用进行中的加载并缓存实例。 | 本次仅需四个端点、三个族和五个目录，采用静态导入、重复键拒绝和共享实例。无需异步加载、动态增删或按供应商别名决定协议。 |
 | `references/new-api` 的 `relay/responses_request.go` 的 `PrepareResponsesRequest` | 先处理型号与适配器。透传路径从 BodyStorage 取得可重读实体，另一条路径走转换、移除禁用字段、参数覆盖、最终调整和出站检查。 | 沿用原字节与生成草稿的分流。这里的原生路径只允许还原上下文已固定的目标。重试复用最终字节，禁止重放供应商草稿变换。 |
 
-参考仓库的核对版本登记在[参考源码映射](../reference-code-map.md#1-核对版本)。参考仓库仅提供设计依据。直接用供应商执行器承载全部差异，会让通用中转和内置接入点重复实现相同协议；把差异并入一个通用 Hook 总线，又会模糊谁负责改写、谁有权读凭据。本次用端点、族、已绑定策略三个独立选择解决这两类问题。
+参考仓库的核对版本登记在[参考源码映射](../../graph-agent/reference-code-map.md#1-核对版本)。参考仓库仅提供设计依据。直接用供应商执行器承载全部差异，会让通用中转和内置接入点重复实现相同协议；把差异并入一个通用 Hook 总线，又会模糊谁负责改写、谁有权读凭据。本次用端点、族、已绑定策略三个独立选择解决这两类问题。
 
 ## 3. 目标边界与组合
 
@@ -326,7 +326,7 @@ stateDiagram-v2
 4. **续页。** 页声明还有下一页时，用目录协议给出的游标键设置游标后读取下一页，最多 100 页。游标重复、为空，或空页仍声明有下一页，均整次失败。
 5. **收尾。** 全部页面读完后执行 `transformCatalogCandidates`。未声明该回调时，族范围直接返回候选，明细范围只保留操作与端点相符的条目。
 
-策略的 `publicCatalogProvider` 与一个已登记的站点公共目录同名时，跳过分页，直接读取该目录，并按明细范围筛选声明了该端点的条目。中转站使用站点级 Key 目录过滤公共目录（如 OpenRouter 的 Key 权限过滤）以及 GraphAgent 侧目录分支清理，归入后续专项[协议特性与模型目录扩展](../../common/core/provider/protocol-catalog-expansion/design.md)。
+策略的 `publicCatalogProvider` 与一个已登记的站点公共目录同名时，跳过分页，直接读取该目录，并按明细范围筛选声明了该端点的条目。中转站使用站点级 Key 目录过滤公共目录（如 OpenRouter 的 Key 权限过滤）以及 GraphAgent 侧目录分支清理，归入后续专项[协议特性与模型目录扩展](../protocol-catalog-expansion/design.md)。
 
 ### 7.3 匿名目录的读取
 
@@ -507,4 +507,4 @@ withModelCredential<T>(
 | 可刷新账号提交 `thinkingLevel: "LOW"` 的 Gemini 请求。 | 消费 ID 后返回 400。校验早于任何凭据轮换，零出站。 |
 | 同一协议分别经内置接入点和同址通用连接发送。 | 两者复用相同端点和族。各自只执行绑定明确选中的策略，通用连接不会按地址获得供应商例外。 |
 
-后续新增族、非聊天协议特性（嵌入、图像、语音、重排、视频、决策）、中转站站点级 Key 权限过滤与 GraphAgent 目录分支清理见新专项[协议特性与模型目录扩展](../../common/core/provider/protocol-catalog-expansion/design.md)；跨协议续写、Agent Loop、预算计量或异步任务在对应长期设计和专项中处理。
+后续新增族、非聊天协议特性（嵌入、图像、语音、重排、视频、决策）、中转站站点级 Key 权限过滤与 GraphAgent 目录分支清理见新专项[协议特性与模型目录扩展](../protocol-catalog-expansion/design.md)；跨协议续写、Agent Loop、预算计量或异步任务在对应长期设计和专项中处理。

@@ -1,6 +1,6 @@
 # GraphAgent 原生协议透明代理设计
 
-四个聊天 POST 已接入[正式 Chat 模式](../test-chat-selection/design.md)。本文定义产品入口、一次性上下文、代理模块和透明传输（当前已实现形态），并在第 4 节说明与上层消息及双向协议翻译层解耦后的保留定位与进程内调用边界。三族原生目录只用于管理发现，按 Core 的目录协议特性读取，不设代理入口。[原生代理重构专项](../native-proxy-refactor/implementation-plan.md)已完成，Core 拥有协议实现、请求读取、内部计划、认证恢复判定与透明传输。
+四个聊天 POST 已接入[正式 Chat 模式](../../projects/test-chat-selection/design.md)。本文定义产品入口、一次性上下文、代理模块和透明传输（当前已实现形态），并在第 4 节说明与上层消息及双向协议翻译层解耦后的保留定位与进程内调用边界。三族原生目录只用于管理发现，按 Core 的目录协议特性读取，不设代理入口。[原生代理重构专项](../../projects/native-proxy-refactor/implementation-plan.md)已完成，Core 拥有协议实现、请求读取、内部计划、认证恢复判定与透明传输。
 
 | 代理消费的能力 | 规则来源 |
 | --- | --- |
@@ -41,7 +41,7 @@ OpenAI、Anthropic、Gemini 三个协议族的 `GET …/models` 只被管理发�
 
 ### 4.1 目标演进：保留透明代理层并与上层消息翻译层解耦（待实施）
 
-[消息实施方案首批](../message-persistence-and-translation/implementation-plan.md#第一批-核心消息链路)**保留 4 条原生协议透明代理端点**（`/api/v1/graph-agent/proxy/{openai,anthropic,gemini}/...`），**不退役、不修改其协议原生入出站契约**，继续完整承载 Core 的路由解析、`ProviderOfferingModelPolicy` 策略链、凭据注入与 401 单次刷新重试、`SecretGuard` 防回显净化及协议原生错误外壳；演进后的分层边界如下：
+[消息实施方案首批](../../projects/message-persistence-and-translation/implementation-plan.md#第一批-核心消息链路)**保留 4 条原生协议透明代理端点**（`/api/v1/graph-agent/proxy/{openai,anthropic,gemini}/...`），**不退役、不修改其协议原生入出站契约**，继续完整承载 Core 的路由解析、`ProviderOfferingModelPolicy` 策略链、凭据注入与 401 单次刷新重试、`SecretGuard` 防回显净化及协议原生错误外壳；演进后的分层边界如下：
 
 - **前端停止直连透明代理，消息翻译层进程内调用**：前端不再直接调用这 4 条 `/proxy/...` 端点，统一改为向 `POST /api/v1/graph-agent/conversations/:conversationId/messages` 提交消息；新增的消息与双向协议翻译层完成入站协议编码后，经 `INativeProxyInvoker` 端口在进程内调用对应透明代理管线（依赖凭据信封的路由先在回调内解析，最终编译后、认证注入前仅向消息层交付完整无凭据请求体及白名单元信息，401 重发沿用同一逻辑调用），消费经 `SecretGuard` 净化后的原生响应流。
 - **服务端独立 `AbortSignal` 驱动上游**：消息翻译层向进程内透明代理调用传入服务端运行态独立持有的 `AbortSignal`（与前端 HTTP 连接完全解耦），前端断连或页面刷新仅分离流订阅者，不中止上游请求；仅显式停止命令、账号/绑定失效、Watchdog 超时或服务停机才中止透明代理拉流。

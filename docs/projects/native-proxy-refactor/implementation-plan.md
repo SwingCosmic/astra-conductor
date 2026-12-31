@@ -2,7 +2,7 @@
 
 **状态：已完成。** 目录已退出透明代理，改为 `protocols/` 下的目录协议特性；四个聊天 POST 的请求读取、内部计划、授权恢复与传输已全部集中到 Core。重构前的调用链、最终架构和验收依据见[专项设计](./design.md)，本文记录任务顺序、交付物、验收清单与实施记录。
 
-[架构边界](../../architecture.md#21-产品-service-与共享传输) · [现行代理设计](../design/native-proxy.md) · [现行协议设计](../../common/core/provider/protocol-design.md) · [现行请求管道](../../common/core/provider/request-pipeline.md)
+[架构边界](../../architecture.md#21-产品-service-与共享传输) · [现行代理设计](../../graph-agent/design/native-proxy.md) · [现行协议设计](../../common/core/provider/protocol-design.md) · [现行请求管道](../../common/core/provider/request-pipeline.md)
 
 以上长期设计已同步为最终规则。
 
@@ -74,7 +74,7 @@
 - [x] OpenRouter 的 `vendor-full` 发现、失败回退和手动匹配结果不变，手动匹配继续接受 60 秒内的快照。`protocols/openrouter/` 不含中文展示标签或跨厂商命名空间匹配表；`model-catalog/openrouter-match.ts` 的精确、`canonical_slug`、命名空间与别名匹配规则不变。
 - [x] 产品不再挂载目录 GET：三个 `/models` 路径返回 404 与族错误壳，零出站、零凭据读取。契约与 UI 客户端不再包含 `nativeModels`。四个聊天 POST、族兜底与未知族兜底的行为不变。
 - [x] `protocols/` 对 `providers/` 仍只有类型引用，不发起 HTTP。GraphAgent 只使用 Core 按名称导出的目录协议、读取器与匹配函数，不再引用供应商目录下的模块。
-- [x] 长期设计写明目录协议特性的归属、能力筛选接口并移除目录代理的描述，范围包括协议设计、代理设计、请求管道、项目架构、公共契约说明、连接与模型场景、前端契约和目录适配设计。重构完成后关于中转站 Key 过滤、GraphAgent 目录分支清理与非聊天协议扩展的内容已独立建档至[协议特性与模型目录扩展](../../common/core/provider/protocol-catalog-expansion/implementation-plan.md)。
+- [x] 长期设计写明目录协议特性的归属、能力筛选接口并移除目录代理的描述，范围包括协议设计、代理设计、请求管道、项目架构、公共契约说明、连接与模型场景、前端契约和目录适配设计。重构完成后关于中转站 Key 过滤、GraphAgent 目录分支清理与非聊天协议扩展的内容已独立建档至[协议特性与模型目录扩展](../protocol-catalog-expansion/implementation-plan.md)。
 
 **实施记录。**
 

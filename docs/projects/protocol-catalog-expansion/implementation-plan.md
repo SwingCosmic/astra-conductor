@@ -1,8 +1,8 @@
 # 协议特性与模型目录扩展实施方案
 
-**状态：第一批已完成，第二批待实施。** 本专项基于已完成的[原生代理重构](../../../../graph-agent/native-proxy-refactor/implementation-plan.md)代码基线展开，范围与目标设计见同目录[专项设计](./design.md)。每个阶段验收全部通过后再进入下一阶段。
+**状态：第一批已完成，第二批待实施。** 本专项基于已完成的[原生代理重构](../native-proxy-refactor/implementation-plan.md)代码基线展开，范围与目标设计见同目录[专项设计](./design.md)。每个阶段验收全部通过后再进入下一阶段。
 
-[现行协议设计](../protocol-design.md) · [现行目录适配设计](../model-catalog-adaptation/design.md) · [现行请求管道](../request-pipeline.md)
+[现行协议设计](../../common/core/provider/protocol-design.md) · [现行目录适配设计](../model-catalog-adaptation/design.md) · [现行请求管道](../../common/core/provider/request-pipeline.md)
 
 ## 1. 批次与依赖
 
@@ -46,7 +46,7 @@ flowchart TB
 - [x] `apps/graph-agent/src/server/models/catalog.ts` 不再具名实例化 OpenRouter/New API 读取器，不再按 `mode === "vendor-full"` 或 `"openrouter-catalog"` 硬编码分支。
 - [x] `apps/graph-agent/src/server/models/aggregation.ts` 不再硬编码 `src === "site-catalog" || src === "openrouter-catalog"`，按目录元数据判定成员资格，合并优先级保持原行为。
 - [x] 在测试组合根注入一个新的虚构中转站（含站点公共目录与策略声明），无需修改 GraphAgent 目录管理代码即可完成刷新、权限过滤与聚合。
-- [x] 同步更新[模型目录适配设计](../model-catalog-adaptation/design.md)与[API 协议族与端点实现](../protocol-design.md)中的现行发现规则。
+- [x] 同步更新[模型目录适配设计](../model-catalog-adaptation/design.md)与[API 协议族与端点实现](../../common/core/provider/protocol-design.md)中的现行发现规则。
 
 ### 阶段三 · 统一特性注册、拆分传输底座并迁移聊天协议
 
@@ -68,7 +68,7 @@ flowchart TB
 - [x] 媒体适配按声明发送 JSON 或 `multipart/form-data`，仅转发允许的二进制 MIME 类型。上传和响应流受字节上限、空闲超时与凭据作用域约束，响应及错误体均无凭据回显。
 - [x] 测试任务从提交取得 ID，按声明的状态路径轮询并读取结果。同步请求和 SSE 转发均不进入轮询流程。
 - [x] 在测试注册表中分别登记三类非聊天实现，验证 `list`、`find`、`resolve` 与 `supportedEndpoints({ operation, family, feature })` 的组合筛选结果。生产注册表的三类非聊天列表均为空，未过滤的 `supportedEndpoints()` 只返回原有四个聊天端点。
-- [x] 逐项复核阶段一至三的目录发现、GraphAgent 聚合与聊天回归，确认全部现有协议已迁移。同步更新[API 协议族与端点实现](../protocol-design.md)、[请求管道](../request-pipeline.md)与[项目架构](../../../../architecture.md)，区分已交付的通用能力与待接入端点。
+- [x] 逐项复核阶段一至三的目录发现、GraphAgent 聚合与聊天回归，确认全部现有协议已迁移。同步更新[API 协议族与端点实现](../../common/core/provider/protocol-design.md)、[请求管道](../../common/core/provider/request-pipeline.md)与[项目架构](../../architecture.md)，区分已交付的通用能力与待接入端点。
 
 ## 3. 第二批 · 新增非聊天端点
 
@@ -85,4 +85,4 @@ flowchart TB
 
 - [ ] 媒体协议在 `openai/images.ts`、`openai/audio.ts`、`gemini/tts.ts` 中接入图像生成与编辑、语音合成及音频转写。按各端点声明验证 JSON 或 multipart 请求及 JSON 或二进制响应。
 - [ ] 异步任务协议在 `grok-video/generations.ts`、`openai/batch.ts` 中接入视频生成和批处理。按各协议的任务 ID、状态路径和结果格式验证提交、轮询与结果读取。
-- [ ] 每个已接入端点均可按操作、协议族和特性筛选，未接入的端点不出现在结果中。调用方无需按协议名分支。同步更新[API 协议族与端点实现](../protocol-design.md)中的已支持范围。
+- [ ] 每个已接入端点均可按操作、协议族和特性筛选，未接入的端点不出现在结果中。调用方无需按协议名分支。同步更新[API 协议族与端点实现](../../common/core/provider/protocol-design.md)中的已支持范围。

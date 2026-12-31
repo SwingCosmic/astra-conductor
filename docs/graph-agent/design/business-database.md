@@ -1,6 +1,6 @@
 # GraphAgent 业务数据库表结构
 
-**阶段 2B 实现。** 每个 GraphAgent profile 使用一座 `<graphAgentDataRoot>/graph-agent.sqlite3`（当前稳定在 **v7**），保存 profile 级账号、自定义供应商、模型目录、统一模型配置、预置包与价卡；应用偏好由 `app-settings.json` 管理，凭据密文与 broker 授权留在 profile 凭据边界内。规划中的会话、消息与调用详情数据按双根分离架构落入用户可指定数据目录 `<userDataDir>/state.sqlite3`（独立 **v1** 起步），详见下方[用户数据目录与独立 state.sqlite3（规划中 · v1）](#用户数据目录与独立-statesqlite3规划中--v1)。2B 的单轮试聊仍然关闭即丢弃。[项目架构](../../architecture.md#graphagent-业务数据库) · [2B 实施步骤](../../common/core/provider/ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案)
+**阶段 2B 实现。** 每个 GraphAgent profile 使用一座 `<graphAgentDataRoot>/graph-agent.sqlite3`（当前稳定在 **v7**），保存 profile 级账号、自定义供应商、模型目录、统一模型配置、预置包与价卡；应用偏好由 `app-settings.json` 管理，凭据密文与 broker 授权留在 profile 凭据边界内。规划中的会话、消息与调用详情数据按双根分离架构落入用户可指定数据目录 `<userDataDir>/state.sqlite3`（独立 **v1** 起步），详见下方[用户数据目录与独立 state.sqlite3（规划中 · v1）](#用户数据目录与独立-statesqlite3规划中--v1)。2B 的单轮试聊仍然关闭即丢弃。[项目架构](../../architecture.md#graphagent-业务数据库) · [2B 实施步骤](../../projects/provider-ui-three-phase/implementation-plan.md#模型配置改版的数据实施方案)
 
 ## 建表依据
 
@@ -27,7 +27,7 @@ GraphAgent 新建的私有凭据文件只保存账号 ID、供应商 ID、账号
 
 **实际调用。** 宿主从当前授权的凭据后端核实账号身份，从本地账号和供应商配置（内置供应商从注册表）解析 offering、协议类型与目标 URL。出站前核对授权、账号归属、启用状态、当前端点及绑定修订，再在宿主内按协议注入凭据。有效绑定修订反映该账号的授权材料与具体端点，供应商改名或编辑同组的其他端点不会误伤在途调用。私有／共享切换后，只有核实为同一账号才沿用其模型配置与测试选择。新 profile 只有共享凭据且缺少本地自定义供应商时，显示待配置并停止出站。重绑操作核对本地供应商、offering 以及凭据上的供应商引用。若需更新旧凭据的引用，须具备该记录的写权限并校验修订；任一侧未完成则保持待绑定，重试沿用同一账号 ID。GraphAgent Web 通过 broker 使用凭据，账号与供应商的业务字段依然保存在本 profile 的 SQLite。
 
-**创建与删除。** 创建模板只描述表单初始结构。每次确认创建在 `custom_providers` 中插入一行，宿主分配新的 `provider_id`；以后凭该 ID 与 `revision` 编辑或删除。删除前按供应商 ID 查询账号表中仍有 `offering_id` 的记录。停用账号、凭据暂不可用以及所选 offering 已失效都算引用。只要仍有绑定，返回引用并保留整条供应商记录。账号移走或显式解绑后，旧模型和测试选择不能再使用原端点。解绑账号保留身份及凭据，可再次绑定。删除提交与新建绑定在业务库事务内互相校验，避免检查后又出现新引用。此操作只移除本地供应商定义。[供应商页上的自定义供应商](../ui/model-configuration/interaction.md#供应商页上的自定义供应商)
+**创建与删除。** 创建模板只描述表单初始结构。每次确认创建在 `custom_providers` 中插入一行，宿主分配新的 `provider_id`；以后凭该 ID 与 `revision` 编辑或删除。删除前按供应商 ID 查询账号表中仍有 `offering_id` 的记录。停用账号、凭据暂不可用以及所选 offering 已失效都算引用。只要仍有绑定，返回引用并保留整条供应商记录。账号移走或显式解绑后，旧模型和测试选择不能再使用原端点。解绑账号保留身份及凭据，可再次绑定。删除提交与新建绑定在业务库事务内互相校验，避免检查后又出现新引用。此操作只移除本地供应商定义。[供应商页上的自定义供应商](../../projects/model-configuration/interaction.md#供应商页上的自定义供应商)
 
 账号在各凭据来源观测到的脱敏事实由 `account_sources` 按来源和账号 ID 保存，授权消失时清除该来源的可见投影。账号的本地名称、启停和接入点绑定归 `accounts`。宿主用 `business_cache` 保存来源范围内的缓存及已删除供应商的创建操作标识。[SQLite 仓储](../../../apps/graph-agent/src/platform/business-database.ts)
 
@@ -65,7 +65,7 @@ erDiagram
     model_rate_cards |o..o{ model_configs : "价卡引用（经 config_json）"
 ```
 
-`config_json` 保存本层显式数据以及确认的参考型号。`shared` 层对当前模型全部已选端点统一生效，各端点专属差异写入 `endpointOverrides[protocol]`；运行时按 `offering.shared → offering.endpointOverrides[P] → account.shared → account.endpointOverrides[P]` 依次叠合。每层通过 `presetKey` 和 `presetSnapshot` 固定参考型号与当时的预置值，`presetSnapshot.applied` 记录实际生效的字段清单。详见[字段状态的存储与读取](../../common/core/provider/model-type-governance/design.md#字段状态的存储与读取)。`manual` 登记与 `endpoints.selected` 均不绑定路由或凭据的 `bindingRevision`，更换 API Key 后保留手工登记与端点选择；实际调用资格仍由运行时按当前授权与路由绑定核验。草稿只提交修改的字段与目标范围（`"shared"` 或 `{ protocol }`），服务在同一事务中合并写回、清理空行并更新 `settings_revision`。参数和价目支持三种状态：缺键继承下层，显式 `null` 显示未知，金额字符串 `"0"` 表示已知零价。恢复继承删除指定键，保留其他字段。
+`config_json` 保存本层显式数据以及确认的参考型号。`shared` 层对当前模型全部已选端点统一生效，各端点专属差异写入 `endpointOverrides[protocol]`；运行时按 `offering.shared → offering.endpointOverrides[P] → account.shared → account.endpointOverrides[P]` 依次叠合。每层通过 `presetKey` 和 `presetSnapshot` 固定参考型号与当时的预置值，`presetSnapshot.applied` 记录实际生效的字段清单。详见[字段状态的存储与读取](../../projects/model-type-governance/design.md#字段状态的存储与读取)。`manual` 登记与 `endpoints.selected` 均不绑定路由或凭据的 `bindingRevision`，更换 API Key 后保留手工登记与端点选择；实际调用资格仍由运行时按当前授权与路由绑定核验。草稿只提交修改的字段与目标范围（`"shared"` 或 `{ protocol }`），服务在同一事务中合并写回、清理空行并更新 `settings_revision`。参数和价目支持三种状态：缺键继承下层，显式 `null` 显示未知，金额字符串 `"0"` 表示已知零价。恢复继承删除指定键，保留其他字段。
 
 ```json
 {
@@ -84,7 +84,7 @@ erDiagram
 }
 ```
 
-若内置 offering 的公共行给 `chat` 设置输出预算 2,048，账号 B 的行只需上面的覆盖。B 保存后下一轮发送读到 1,024，已经出站的请求继续使用开始时的 2,048。远端目录返回空列表时，B 的配置和测试选择仍可回读，执行资格须按当前绑定重新验证。第一步现有三种聊天协议的模型统一按「标准文本生成大语言模型」和 `chat` 登记。第三步可使用其他模型类型与匹配的协议端点。[非文本端点验收](../../common/core/provider/ui-three-phase/implementation-plan.md#自定义-api-端点与模型绑定)
+若内置 offering 的公共行给 `chat` 设置输出预算 2,048，账号 B 的行只需上面的覆盖。B 保存后下一轮发送读到 1,024，已经出站的请求继续使用开始时的 2,048。远端目录返回空列表时，B 的配置和测试选择仍可回读，执行资格须按当前绑定重新验证。第一步现有三种聊天协议的模型统一按「标准文本生成大语言模型」和 `chat` 登记。第三步可使用其他模型类型与匹配的协议端点。[非文本端点验收](../../projects/provider-ui-three-phase/implementation-plan.md#自定义-api-端点与模型绑定)
 
 ## 第三步的价卡
 

@@ -1,6 +1,6 @@
 # 供应商平台 Core 功能详细设计
 
-本文说明 Core 如何注册能力、绑定账号与路由、解析目录并约束请求。按供应商查接入方式、协议来源和实现文件，请看[供应商接入清单](./provider-catalog.md)。模型操作与预置见[模型结构](./model-structure.md)，身份归一见[供应商标识设计](../provider-identity/design.md)。第 3 节区分现行接口和候选端口。
+本文说明 Core 如何注册能力、绑定账号与路由、解析目录并约束请求。按供应商查接入方式、协议来源和实现文件，请看[供应商接入清单](./provider-catalog.md)。模型操作与预置见[模型结构](./model-structure.md)，身份归一见[供应商标识设计](../../../projects/provider-identity/design.md)。第 3 节区分现行接口和候选端口。
 
 ## 1. 从现有代码扩展
 
@@ -54,7 +54,7 @@ Core 消费 `contract/common` 的公开事实与格式校验，保留自身 face
 
 [认证流接口](../../../../packages/core/src/auth/types.ts)通过 `start(offeringId, method, options)` 发起认证。同步完成时返回账号，等待用户操作时返回 `pending`，由创建会话的认证流持有 `finish`、`cancel` 及回调状态。浏览器授权可提供授权地址和异步完成通知。设备码流程必须提供验证地址，链接已包含授权信息时省略用户码。
 
-`AuthCoordinator` 按 `sessionId` 找回原会话，完成或取消时始终调用创建该会话的实现。只向前端投影会话标识、交互类型和所需的授权展示字段。私有句柄、上游设备授权标识、PKCE 校验值和令牌留在后端。详见[认证服务设计](../../../polyquota/auth-service-extraction-design.md)。
+`AuthCoordinator` 按 `sessionId` 找回原会话，完成或取消时始终调用创建该会话的实现。只向前端投影会话标识、交互类型和所需的授权展示字段。私有句柄、上游设备授权标识、PKCE 校验值和令牌留在后端。详见[认证服务设计](../../../projects/auth-service-extraction/design.md)。
 
 认证流通过各自的 provisioner 保存凭据。应用侧负责会话、候选验证与令牌刷新。共享模式下先取得 broker 的记录级更新许可，再读取、更新并提交信封。broker 校验权限、许可、修订与字节格式，原子保存记录和回执。产品绑定通过本地事务恢复，跨库操作按可重试流程处理。
 
@@ -351,7 +351,7 @@ interface ConnectionRecordStore {
 
 ### 数据放在哪里
 
-GraphAgent 业务库使用产品 SQLite 短事务承载账号、供应商与模型配置，事务提交、回滚与重开行为已在 Electron 与 Node 宿主联调中验证。GraphAgent 正式 Web 的 broker 接入、业务数据恢复和两个入口的 Hono/SSE 联调已随供应商阶段一交付，见[阶段一交付结果](./ui-three-phase/stage-one-implementation.md)；阶段二的连接与模型持久化随 2B 交付。
+GraphAgent 业务库使用产品 SQLite 短事务承载账号、供应商与模型配置，事务提交、回滚与重开行为已在 Electron 与 Node 宿主联调中验证。GraphAgent 正式 Web 的 broker 接入、业务数据恢复和两个入口的 Hono/SSE 联调已随供应商阶段一交付，见[阶段一交付结果](../../../projects/provider-ui-three-phase/stage-one-implementation.md)；阶段二的连接与模型持久化随 2B 交付。
 
 **2B 的数据归属。** 2A 的兼容连接使用带 `modelRoutes` 的加密记录。2B 自定义 URL 由本地供应商配置提供，创建账号或重绑时选定 offering。[业务表结构与启动流程](../../../graph-agent/design/business-database.md#业务库启动与验收)
 
@@ -401,7 +401,7 @@ type ModelCapabilityRequirement =
 
 `ModelDescriptor` 是一个来源提供的候选事实；`facts` 中省略的字段表示该来源未报告，不能填入推测的默认值。`ModelFacts` 与 `ModelPrice` 是同一套 `contract/common` 基础事实，其完整字段见 [公共有效模型参数与报价](../../contract/common-api.md#23-有效模型参数与报价)。它们包括操作、输入/输出模态、容量、并行工具、结构化输出级别、独立的思考参数、缓存能力、不支持参数及按计价条件区分的金额。Core 合并远端、预置和用户输入后产生有效事实；产品读取投影额外附上每字段来源和修订，不另建一套供应商模型体系。
 
-模型管理按具体账号、供应商、offering 与 `protocolFamily` 发现目录。可见范围和 `familyBindingRevision` 相同的 Chat 与 Responses 共用一次完整刷新。修订变化时丢弃旧结果。模型出现在族目录中只表明该绑定可见，执行前仍需具体明细端点、操作与能力匹配。族目录不说明型号的用途：一个型号只投影到与其操作证据相符的明细端点，判定规则见[型号的类型如何确定](./model-type-governance/design.md#型号的类型如何确定)。模型参数包括缓存能力和输入、输出、缓存的价格，预置按同名模型逐字段补充。字段来源、覆盖顺序、刷新与失效规则见[供应商接入与模型目录](./connections-and-models.md)。
+模型管理按具体账号、供应商、offering 与 `protocolFamily` 发现目录。可见范围和 `familyBindingRevision` 相同的 Chat 与 Responses 共用一次完整刷新。修订变化时丢弃旧结果。模型出现在族目录中只表明该绑定可见，执行前仍需具体明细端点、操作与能力匹配。族目录不说明型号的用途：一个型号只投影到与其操作证据相符的明细端点，判定规则见[型号的类型如何确定](../../../projects/model-type-governance/design.md#型号的类型如何确定)。模型参数包括缓存能力和输入、输出、缓存的价格，预置按同名模型逐字段补充。字段来源、覆盖顺序、刷新与失效规则见[供应商接入与模型目录](./connections-and-models.md)。
 
 ### 发现与刷新
 
@@ -442,7 +442,7 @@ type ModelCapabilityRequirement =
 
 ### 模型配置改版的数据契约
 
-第一步从当前模型级事实升级到按操作、按绑定解析的结构。实现顺序、OpenAI 双接入点验证和计费交接条件见[供应商数据实施方案](./ui-three-phase/implementation-plan.md)（阶段 2B）。下表说明各层保存什么，以及服务如何对齐同一条数据。
+第一步从当前模型级事实升级到按操作、按绑定解析的结构。实现顺序、OpenAI 双接入点验证和计费交接条件见[供应商数据实施方案](../../../projects/provider-ui-three-phase/implementation-plan.md)（阶段 2B）。下表说明各层保存什么，以及服务如何对齐同一条数据。
 
 | 对象 | 持久化与校验 |
 | --- | --- |
@@ -519,7 +519,7 @@ Core 从 `ModelSelection` 解析固定账号、路由、目录或手工条目，
 | 目录与参数       | 受控 HTTP 返回不同账号/路由的列表、多页、重复游标、空列表及拒绝授权。令旧响应晚于改址与私有/共享切换，验证缓存隔离与重启行为。覆盖视觉三态、强度子集、缓存读写差价、零价、清除覆盖、同名歧义和手工部署名                                         |
 | 请求准备与执行   | fake HTTP 捕获真实构造的 URL、头和 Body，对照预览的结构与占位符。用前缀、组别名、已消费的强度/上下文、部署头及嵌套对象组合，并覆盖改绑后执行、重定向、取消和错误脱敏。GraphAgent 的独立 Web 与 Electron 共用 Hono 路由验收此流程                 |
 
-交付顺序见[三阶段实施方案](./ui-three-phase/implementation-plan.md)。Core 离线用例落在 `packages/core/test/`，两个宿主分别验证实际持久化、传输和脱敏投影。所有协议实现均须按[源码依据与复用规则](../protocol-source-policy.md)注明可靠出处并补充特征测试。OmniRoute 模块的依赖与版本差异需要逐项核对，按[手工抽取基线](../omniroute-manual-extraction-baseline.md)维护。
+交付顺序见[三阶段实施方案](../../../projects/provider-ui-three-phase/implementation-plan.md)。Core 离线用例落在 `packages/core/test/`，两个宿主分别验证实际持久化、传输和脱敏投影。所有协议实现均须按[源码依据与复用规则](../protocol-source-policy.md)注明可靠出处并补充特征测试。OmniRoute 模块的依赖与版本差异需要逐项核对，按[手工抽取基线](../omniroute-manual-extraction-baseline.md)维护。
 
 ### 11.2 通用行为测试
 
@@ -585,7 +585,7 @@ UI 测试直接注入 `FakePolyQuotaService`：
 
 ## 12. 供应商标识归一与启动数据升级
 
-[供应商标识重构设计](../provider-identity/design.md)维护历史标识对照、各产品升级范围与界面规范。升级器按数据版本应用显式映射，当前注册范围见[接入清单](./provider-catalog.md)。
+[供应商标识重构设计](../../../projects/provider-identity/design.md)维护历史标识对照、各产品升级范围与界面规范。升级器按数据版本应用显式映射，当前注册范围见[接入清单](./provider-catalog.md)。
 
 | 模块 | 职责 |
 | --- | --- |

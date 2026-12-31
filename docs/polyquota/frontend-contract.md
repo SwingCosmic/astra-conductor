@@ -1,6 +1,6 @@
 # PolyQuota 前端服务契约
 
-2026-11-08 · 本文只定义 PolyQuota 产品 Service、用量快照与产品事件。产品 Service 与下述组合门面已落地，当前 API 位于 [contract/polyquota](../../packages/contract/src/polyquota/service.ts)；供应商页的模型相关扩展已随[供应商阶段 2B](../common/core/provider/ui-three-phase/implementation-plan.md)交付。
+2026-11-08 · 本文只定义 PolyQuota 产品 Service、用量快照与产品事件。产品 Service 与下述组合门面已落地，当前 API 位于 [contract/polyquota](../../packages/contract/src/polyquota/service.ts)；供应商页的模型相关扩展已随[供应商阶段 2B](../projects/provider-ui-three-phase/implementation-plan.md)交付。
 
 公共管理、DTO、错误与事件遵循[公共契约](../common/contract/common-api.md)，共享传输与客户端组合遵循[Service 组合设计](../common/contract/service-composition.md)，包迁移见[契约包设计](../common/contract/design.md#5-从现有契约迁移)。
 
@@ -59,12 +59,12 @@ interface PolyQuotaSnapshot {
 
 PolyQuota 快照协议版本为 8。账号、套餐配额、重置机会和额外额度直接复用[公共用量事实](../common/contract/common-api.md#6-用量事实与重置额度)，按需分析契约复用[通用用量分析契约](../common/contract/common-api.md#7-通用用量分析契约)。本产品负责以下呈现与行为：
 
-- `analyticsByAccountId` 按可见且具备订阅用量资格的账号在读时投影轻量入口（`binding` 摘要纳入产品 `instanceId`、后端 `contextId`、`accountId`、凭据记录修订与定义 `version`，不含秘密）。无分析能力的账号省略；停用、凭据锁定、缺失或已知登录过期的账号返回 `{ state: "disabled", reason }`，且服务端在查询前直接拒绝而不发上游请求。详情弹窗首次打开传 `selection: null` 解析默认视角/窗口/维度，后续传有效短 ID 组合，凭据轮换引起绑定变化时最多自动重查一次。详见[通用用量分析设计](./usage-analytics/design.md)。
+- `analyticsByAccountId` 按可见且具备订阅用量资格的账号在读时投影轻量入口（`binding` 摘要纳入产品 `instanceId`、后端 `contextId`、`accountId`、凭据记录修订与定义 `version`，不含秘密）。无分析能力的账号省略；停用、凭据锁定、缺失或已知登录过期的账号返回 `{ state: "disabled", reason }`，且服务端在查询前直接拒绝而不发上游请求。详情弹窗首次打开传 `selection: null` 解析默认视角/窗口/维度，后续传有效短 ID 组合，凭据轮换引起绑定变化时最多自动重查一次。详见[通用用量分析设计](../projects/usage-analytics/design.md)。
 
 - 消费已解析的 `planLabel`，对 `planKey: null` 给出未知档位提示。配额/附加项标签按原生名称 → 窗口时长等展示计算 → 原 key 回退。
-- `PublicUsage.overallRemainingPercentage` 由主进程在投影快照（`toPublicUsage`）时按非排除分组的加权平均统一推导，与 `compositeRemaining` 共用 Core 的分组排除与权重目录（见[整体用量的语义](./product-identity-and-runtime-icon-plan.md#5-整体用量的语义)）；前端卡片顶条、`需关注`（黄色）与 `告警`（红色）统计及剩余排序直接消费该字段。额外额度和重置机会不参与评分、排序与低额通知。
+- `PublicUsage.overallRemainingPercentage` 由主进程在投影快照（`toPublicUsage`）时按非排除分组的加权平均统一推导，与 `compositeRemaining` 共用 Core 的分组排除与权重目录（见[整体用量的语义](../projects/polyquota-product-identity-and-runtime-icon/implementation-plan.md#5-整体用量的语义)）；前端卡片顶条、`需关注`（黄色）与 `告警`（红色）统计及剩余排序直接消费该字段。额外额度和重置机会不参与评分、排序与低额通知。
 - `resetCredits`、`extraCredits` 在套餐窗口下方各占一行，与普通 `extras` 分组。按 `labelKey` 选择文案，重置统一按次计数，点击按账号和类别从当前快照展开明细。多包合计同单位的独立余额，跨币种只报项数。Antigravity 的「AI点数」逐笔保留并汇总。Codex 的「额外额度」保留可用性和消费限制，未知余额不显示为零。
-- 只有 `canRedeem` 为真且有可用次数才显示「使用」。停用或操作中不可提交。确认后按类型或逐卡标识兑换，成功后重取快照，以服务端对账为准。Grok 逐项确认并复查最新列表，失败不自动重放，结果未知时只刷新核对。旧版只读列表、旧计数和所有余额均无消费入口。详见[用量卡片与详情](./usage-credits/design.md#1-卡片与详情)。
+- 只有 `canRedeem` 为真且有可用次数才显示「使用」。停用或操作中不可提交。确认后按类型或逐卡标识兑换，成功后重取快照，以服务端对账为准。Grok 逐项确认并复查最新列表，失败不自动重放，结果未知时只刷新核对。旧版只读列表、旧计数和所有余额均无消费入口。详见[用量卡片与详情](../projects/usage-credits/design.md#1-卡片与详情)。
 - 普通推理 Key 在公共管理页可见，用量快照、评分、轮询、托盘与告警按订阅资格筛选；资格判断归 [Core](../common/core/provider/core-design.md#6-如何判定订阅用量)。
 
 ## 3. 产品事件与并发
@@ -75,4 +75,4 @@ PolyQuota 快照协议版本为 8。账号、套餐配额、重置机会和额�
 
 ## 4. 产品验收
 
-正式 Electron 与开发 Web 使用同一组产品 Service 样本，验证快照一致性、订阅刷新、额度兑换对账、设置保存和普通 Key 的用量排除。页面经 provide/inject 注入 `IPolyQuotaService`，演示与测试使用 `EmptyPolyQuotaService`；公共分组和产品订阅复用共享传输的验收见契约专项。实现现状见[运行与通信说明](./runtime-and-communication-review.md)，交付顺序见[供应商实施方案](../common/core/provider/ui-three-phase/implementation-plan.md)。
+正式 Electron 与开发 Web 使用同一组产品 Service 样本，验证快照一致性、订阅刷新、额度兑换对账、设置保存和普通 Key 的用量排除。页面经 provide/inject 注入 `IPolyQuotaService`，演示与测试使用 `EmptyPolyQuotaService`；公共分组和产品订阅复用共享传输的验收见契约专项。实现现状见[运行与通信说明](./runtime-and-communication-review.md)，交付顺序见[供应商实施方案](../projects/provider-ui-three-phase/implementation-plan.md)。

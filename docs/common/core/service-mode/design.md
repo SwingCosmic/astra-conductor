@@ -298,7 +298,7 @@ API 按业务对象和实际操作命名，不照搬狭义 RESTful 的资源增�
 | 产品设置 / 系统状态 | `POST /api/v1/polyquota/settings/save`、`GET /api/v1/polyquota/system-status` |
 | 桌面窗口 / 通知回执 | `POST /api/v1/host/window/show`、`POST /api/v1/notifications/:notificationId/acknowledge` |
 
-业务响应统一使用 `ServiceResult`；void 在线上为 `null`，输入拒绝额外字段。秘密仅经本次专用请求传递，查询、事件和错误不回显。两产品通过同一 Core 公共服务与公开错误投影保留权限和共享状态语义。[阶段一交付结果](../provider/ui-three-phase/stage-one-implementation.md)
+业务响应统一使用 `ServiceResult`；void 在线上为 `null`，输入拒绝额外字段。秘密仅经本次专用请求传递，查询、事件和错误不回显。两产品通过同一 Core 公共服务与公开错误投影保留权限和共享状态语义。[阶段一交付结果](../../../projects/provider-ui-three-phase/stage-one-implementation.md)
 
 ### 8.3 操作参数与校验
 
@@ -334,7 +334,7 @@ Content-Type: application/json
 | Electron 内部协议 | `polyquota-app://app/api/v1/polyquota/accounts/account-1/refresh` |
 | 进程内 Hono | `app.request("/api/v1/polyquota/accounts/account-1/refresh", { method: "POST" })` |
 
-适配器保留 query、method、headers、body、取消信号及响应流。`polyquota-app://resources/<resourceId>` 仍由独立资源服务处理，不进入 Hono，也不回退为任意 renderer 文件读取。正式入口的当前验证结果见[阶段一交付结果](../provider/ui-three-phase/stage-one-implementation.md)。
+适配器保留 query、method、headers、body、取消信号及响应流。`polyquota-app://resources/<resourceId>` 仍由独立资源服务处理，不进入 Hono，也不回退为任意 renderer 文件读取。正式入口的当前验证结果见[阶段一交付结果](../../../projects/provider-ui-three-phase/stage-one-implementation.md)。
 
 ## 9. 内部协议与页面边界
 
@@ -371,6 +371,6 @@ A1—C4 已完成，包含职责服务、Hono/内部协议、独立 Node 入口�
 - [跨供应商服务协议设计](../provider/design.md)：共享能力与产品边界。
 - [跨产品凭据共享与迁移](../credential-sharing/design.md)：默认私有后端、主动迁移/导入、固定目录与唯一凭据服务；桌面双角色与本端独立迁移已由 B2/B3 实现。
 - [Core 与 contract 结构](../2026-10-drift-review/core-contract-structure.md)：公开 DTO、校验与展示归属。
-- [认证服务抽取设计](../../../polyquota/auth-service-extraction-design.md)：Core 已有 CLI、OAuth 与回调编排。
+- [认证服务抽取设计](../../../projects/auth-service-extraction/design.md)：Core 已有 CLI、OAuth 与回调编排。
 - [运行与通信现状](../../../polyquota/runtime-and-communication-review.md)：当前宿主、通信与生命周期。
-- [GraphAgent 启动计划](../../../graph-agent/plan.md)：后续部署需求评估入口。
+- [产品路线图](../../../graph-agent/roadmap.md)：后续部署需求评估入口。

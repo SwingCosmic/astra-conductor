@@ -1,4 +1,4 @@
-# GraphAgent 启动与验收计划
+# GraphAgent 产品路线图
 
 | 项目     | 内容                                                       |
 | -------- | ---------------------------------------------------------- |
@@ -127,7 +127,7 @@ flowchart LR
 
 **关联文档**：[03_Agent Loop、派发与任务执行](./design/03_agent-loop-dispatch-and-execution.md)、[04_工具调用](./design/04_tool-execution.md)、[tools/](./design/tools/README.md)。
 
-[提示词系统实施方案](./prompt-system/implementation-plan.md)与 [Agent Loop 实施方案](./agent-loop/implementation-plan.md)按 Work 模式实现前后分两批交付。首批的提示词资源包、组合框架和单轮 Chat 已接入。逐步组合与自动续写等待 Loop 执行框架，文件、终端等工具随各自功能接入。
+[提示词系统实施方案](../projects/prompt-system/implementation-plan.md)与 [Agent Loop 实施方案](../projects/agent-loop/implementation-plan.md)按 Work 模式实现前后分两批交付。首批的提示词资源包、组合框架和单轮 Chat 已接入。逐步组合与同轮推进等待 Loop 执行框架，文件、终端等工具随各自功能接入。
 
 ### 步骤 2.2 简单派发与任意层级 subagent
 

@@ -4,7 +4,7 @@
 
 请求管道接收已核验的绑定、模型事实、调用参数和规则，决定各项变换的顺序、约束与执行次数。调用方负责自己的会话和选型。供应商能力从 [ProviderRegistry](./core-design.md#3-providerregistry) 获取，标准字段与原生动作由[协议族和端点](./protocol-design.md)实现。
 
-[计划编译](../../../../packages/core/src/providers/model-request-rule.ts)、[策略接口](../../../../packages/core/src/providers/model-policy.ts)、[草稿与计划投影](../../../../packages/core/src/providers/model-chat.ts)、[原生请求与出站准备](../../../../packages/core/src/native-proxy/request.ts)、[透明传输](../../../../packages/core/src/native-proxy/transfer.ts)与[受控认证恢复](../../../../packages/core/src/refresh-coordinator.ts)均已实现，并经[协议注册表](../../../../packages/core/src/protocols/registry.ts)调用独立的端点与目录实现。[原生代理重构专项](../../../graph-agent/native-proxy-refactor/implementation-plan.md)已完成。
+[计划编译](../../../../packages/core/src/providers/model-request-rule.ts)、[策略接口](../../../../packages/core/src/providers/model-policy.ts)、[草稿与计划投影](../../../../packages/core/src/providers/model-chat.ts)、[原生请求与出站准备](../../../../packages/core/src/native-proxy/request.ts)、[透明传输](../../../../packages/core/src/native-proxy/transfer.ts)与[受控认证恢复](../../../../packages/core/src/refresh-coordinator.ts)均已实现，并经[协议注册表](../../../../packages/core/src/protocols/registry.ts)调用独立的端点与目录实现。[原生代理重构专项](../../../projects/native-proxy-refactor/implementation-plan.md)已完成。
 
 ## 2. 计划、草稿与内部快照
 

@@ -400,4 +400,4 @@ Token Plan 的模型信息来自匿名站点接口。订阅查询另走登录后
 - [千问适配器](../../../packages/core/src/providers/alibaba/adapter.ts)在到期时直接返回鉴权错误。[供应商管理服务](../../../packages/core/src/provider-application-service.ts)当前将账号到期时间投影为 `null`，并对没有主动刷新协议的账号隐藏「刷新令牌」。这使用户很难发现管理登录何时到期和如何恢复。
 - 现有「添加账号」流程可用原账号重新完成设备授权。稳定身份匹配时复用账号，只有令牌指纹可用时存在新建重复记录的可能。针对已有账号的重新授权需要在保存之前核对目标账号、身份和记录修订。
 
-[PolyQuota 通用用量分析专项设计](../../polyquota/usage-analytics/design.md)定义卡片入口、跨供应商统计契约、千问指标映射和授权恢复流程。
+[PolyQuota 通用用量分析专项设计](../../projects/usage-analytics/design.md)定义卡片入口、跨供应商统计契约、千问指标映射和授权恢复流程。

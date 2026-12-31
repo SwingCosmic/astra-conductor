@@ -1,6 +1,6 @@
 # 模型目录、工具与计费的参考依据
 
-OpenRouter 的公开接口用于核对模型目录。New API、Hermes Agent、Cline、Zoo Code 和 Kilo Code 的实现依据固定到所读提交。型号规格与报价另随预置数据记录来源及核查日期。早期工具协议和运行时的调研见[参考源码图谱](../../reference-code-map.md)。模型配置的建表依据另对照了 Dify 的模型身份与默认选择、SuperSonic 的单实例配置文档，见[业务库选型依据](../../design/business-database.md#建表依据)。
+OpenRouter 的公开接口用于核对模型目录。New API、Hermes Agent、Cline、Zoo Code 和 Kilo Code 的实现依据固定到所读提交。型号规格与报价另随预置数据记录来源及核查日期。早期工具协议和运行时的调研见[参考源码图谱](../../graph-agent/reference-code-map.md)。模型配置的建表依据另对照了 Dify 的模型身份与默认选择、SuperSonic 的单实例配置文档，见[业务库选型依据](../../graph-agent/design/business-database.md#建表依据)。
 
 ## OpenRouter 提供了哪些参考
 
@@ -13,7 +13,7 @@ OpenRouter 的公开接口用于核对模型目录。New API、Hermes Agent、Cl
 
 ## New API：从网关目录到一次实际扣款
 
-下表保留计价设计所用的固定版本。GraphAgent 中转站模板对应仓库子模块的 `669d774`，目录、Key 选择及用量字段的实际接入范围见 [New API 中转站模板](../../../common/core/provider/new-api-template.md)。
+下表保留计价设计所用的固定版本。GraphAgent 中转站模板对应仓库子模块的 `669d774`，目录、Key 选择及用量字段的实际接入范围见 [New API 中转站模板](../../common/core/provider/new-api-template.md)。
 
 | 源码中可以看到的行为 | GraphAgent 应记录或展示什么 |
 | --- | --- |
@@ -46,4 +46,4 @@ Roo Code 源自 Cline，Zoo Code 是延续 Roo Code 的社区项目。Kilo 早�
 1. 网关有挂牌价格，当前 Key 的分组看不见该模型。公共参考目录可以解释来源，实际可执行选择器排除该绑定。
 2. 请求前根据网关倍率估价，媒体任务完成后上游回报实扣。复查时能看见原价表版本、实际数量、扣款来源，以及估算被哪条回执替换。
 3. 在同一对话中先用搜索服务，再调用独立视频模型。两项均返回各自后端的回执；搜索没有型号时保留服务和操作标识，视频保留资产与实际执行型号。
-4. 一次请求同时出现总输入、缓存命中和缓存写入子桶，另有子任务或压缩费用。归一后可从调用明细重算会话总额；订阅内、零费率、缺价及未收到回执均有不同展示。[会话费用验算](../../../common/core/provider/model-pricing.md#从中转站价表到会话费用)
+4. 一次请求同时出现总输入、缓存命中和缓存写入子桶，另有子任务或压缩费用。归一后可从调用明细重算会话总额；订阅内、零费率、缺价及未收到回执均有不同展示。[会话费用验算](../../common/core/provider/model-pricing.md#从中转站价表到会话费用)

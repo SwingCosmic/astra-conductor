@@ -11,11 +11,11 @@ PolyQuota 在桌面汇总多账号订阅配额，提供分级预警、重置机�
 
 - [设计说明](./design.md)
 - [前端服务契约与公开投影](./frontend-contract.md)
-- 额外额度与重置机会 · [专项设计](./usage-credits/design.md) · [实施方案](./usage-credits/implementation-plan.md)
-- 通用用量分析与订阅重新授权 · [专项设计](./usage-analytics/design.md) · [实施方案](./usage-analytics/implementation-plan.md)，覆盖卡片详情、跨供应商多图表契约与千问个人版首批接入
+- 额外额度与重置机会 · [专项设计](../projects/usage-credits/design.md) · [实施方案](../projects/usage-credits/implementation-plan.md)
+- 通用用量分析与订阅重新授权 · [专项设计](../projects/usage-analytics/design.md) · [实施方案](../projects/usage-analytics/implementation-plan.md)，覆盖卡片详情、跨供应商多图表契约与千问个人版首批接入
 - [实施计划](./plan.md)
 - [运行流程与通信机制现状报告](./runtime-and-communication-review.md)
-- [认证服务抽取设计](./auth-service-extraction-design.md)
-- [产品信息与运行时图标计划](./product-identity-and-runtime-icon-plan.md)
+- [认证服务抽取设计](../projects/auth-service-extraction/design.md)
+- [产品信息与运行时图标计划](../projects/polyquota-product-identity-and-runtime-icon/implementation-plan.md)
 - [共享 Core 与协议资料](../common/README.md)
 - [共用产品族图标](../common/icon-design/README.md)

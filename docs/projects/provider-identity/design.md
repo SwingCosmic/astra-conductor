@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 范围 | `packages/core/src/providers/` 供应商与接入点标识整理、双层图标体系、GraphAgent 模型管理选择器对齐，以及 PolyQuota / GraphAgent 窗口优先启动（Window-First Splash）、业务库整库升级与凭据数据级版本化升级 |
-| 架构依据 | [项目架构](../../../architecture.md) · [供应商平台总体设计](../provider/design.md) · [Core 详细设计](../provider/core-design.md) · [请求策略分派](../provider/request-pipeline.md) |
+| 架构依据 | [项目架构](../../architecture.md) · [供应商平台总体设计](../../common/core/provider/design.md) · [Core 详细设计](../../common/core/provider/core-design.md) · [请求策略分派](../../common/core/provider/request-pipeline.md) |
 | 配套文档 | [分批实施方案与验收清单](./implementation-plan.md)|
 
 ## 1. 供应商与接入点标识规范
@@ -48,12 +48,12 @@ flowchart LR
 合并与改名同时收口以下 5 处按旧 `providerId` 索引的内部耦合：
 
 1. **`google` 能力与注册不变量**：`googleDescriptor` 声明 `capabilities: ["account", "usage", "model-catalog", "inference"]`。`AuthCoordinator` 构造对账自动跳过声明了 `connectionKind` 的 `gemini-api-key`，仅核对 `antigravity` 的 `browser-oauth`。`google` 为 `antigravity` 注册空占位 `antigravityModelPolicy`（`{ offeringId: "antigravity" }`），满足 `ProviderRegistry` 对声明模型能力的供应商须覆盖每个 offering 的校验；`usage.fetchUsage` 校验 `account.offeringId === "antigravity"`，`gemini-api-key` 声明 `supportsSubscriptionUsage: false` 自动排除出 PolyQuota 订阅监控。
-2. **凭据提前刷新策略按 `offeringId` 索引**（[credential-reuse-policy.ts](../../../../packages/core/src/providers/credential-reuse-policy.ts)）：将 `policies` 从按 `providerId` 改为按 `offeringId` 索引，并显式指定传给 vendored `getRefreshLeadMs(vendorKey, metadata)` 的上游键名（`antigravity -> "antigravity"`、`codex -> "codex"`、`claude-code -> "claude"`、`grok-build -> "grok-build"`、`kimi-code-cn` / `kimi-code-global` -> `"kimi-coding"`），避免因 `providerId` 改为 `google` / `openai` / `anthropic` 导致刷新窗口错配，并修复 `kimi` 原先未命中 `"kimi-coding"` 的问题。
-3. **共享凭据订阅声明白名单按 `offeringId` 索引**（[shared-credential-service.ts](../../../../packages/core/src/shared-credential-service.ts)）：`subscriptionClaims` 改由 `offeringId` 索引（`codex`、`claude-code`、`antigravity`、`grok-build`、`github-copilot`、`bigmodel-coding-plan`、`zai-coding-plan`、`opencode-go`、`kimi-code-cn`、`kimi-code-global`），同一供应商下新增其他订阅接入点时字段白名单互相隔离。
-4. **设备标识设置键保持不变**（[moonshot/adapter.ts](../../../../packages/core/src/providers/moonshot/adapter.ts)）：`provider.kimi.deviceId` 针对编程产品 Kimi Code，目录迁至 `moonshot/` 后继续沿用原设置键名 `provider.kimi.deviceId`，不做键名迁移。
+2. **凭据提前刷新策略按 `offeringId` 索引**（[credential-reuse-policy.ts](../../../packages/core/src/providers/credential-reuse-policy.ts)）：将 `policies` 从按 `providerId` 改为按 `offeringId` 索引，并显式指定传给 vendored `getRefreshLeadMs(vendorKey, metadata)` 的上游键名（`antigravity -> "antigravity"`、`codex -> "codex"`、`claude-code -> "claude"`、`grok-build -> "grok-build"`、`kimi-code-cn` / `kimi-code-global` -> `"kimi-coding"`），避免因 `providerId` 改为 `google` / `openai` / `anthropic` 导致刷新窗口错配，并修复 `kimi` 原先未命中 `"kimi-coding"` 的问题。
+3. **共享凭据订阅声明白名单按 `offeringId` 索引**（[shared-credential-service.ts](../../../packages/core/src/shared-credential-service.ts)）：`subscriptionClaims` 改由 `offeringId` 索引（`codex`、`claude-code`、`antigravity`、`grok-build`、`github-copilot`、`bigmodel-coding-plan`、`zai-coding-plan`、`opencode-go`、`kimi-code-cn`、`kimi-code-global`），同一供应商下新增其他订阅接入点时字段白名单互相隔离。
+4. **设备标识设置键保持不变**（[moonshot/adapter.ts](../../../packages/core/src/providers/moonshot/adapter.ts)）：`provider.kimi.deviceId` 针对编程产品 Kimi Code，目录迁至 `moonshot/` 后继续沿用原设置键名 `provider.kimi.deviceId`，不做键名迁移。
 5. **模型预置厂商匹配与随包价卡更新**：
-   - [models/resolution.ts](../../../../apps/graph-agent/src/server/models/resolution.ts) 中 `matchesVendor` 以 `selection.providerId.toLowerCase() === vendor.toLowerCase()` 为主匹配路径，7 个模型原厂（`openai`、`anthropic`、`google`、`zai`、`xai`、`moonshot`、`deepseek`）全部直接精确命中，移除依赖 `displayName` 英文分词拼接的隐式约束。
-   - 更新随包预置 [openai.json](../../../../apps/graph-agent/resources/presets/model/families/openai.json) 中 `rateCards[0].scope.providerId`（`"codex"` → `"openai"`），并运行 `node scripts/refresh-presets-manifest.mjs` 刷新 `manifest.json` 摘要。
+   - [models/resolution.ts](../../../apps/graph-agent/src/server/models/resolution.ts) 中 `matchesVendor` 以 `selection.providerId.toLowerCase() === vendor.toLowerCase()` 为主匹配路径，7 个模型原厂（`openai`、`anthropic`、`google`、`zai`、`xai`、`moonshot`、`deepseek`）全部直接精确命中，移除依赖 `displayName` 英文分词拼接的隐式约束。
+   - 更新随包预置 [`families/openai.json`](../../../apps/graph-agent/resources/presets/model/README.md#sources-与-ratecards) 中 `rateCards[0].scope.providerId`（`"codex"` → `"openai"`），并运行 `node scripts/refresh-presets-manifest.mjs` 刷新 `manifest.json` 摘要。
 
 ---
 
@@ -84,8 +84,8 @@ export interface PublicProviderDescriptor {
 }
 ```
 
-- **校验规则**：`validateProviderCatalog`（[catalog.ts](../../../../packages/core/src/providers/catalog.ts)）与 `contract/common` 响应解析器均校验 `provider.iconKey`（若提供）符合 slug 规则 `/^[a-z0-9][a-z0-9-]{0,63}$/`。
-- **UI 解析优先级**（[presentation.ts](../../../../packages/shared-ui/src/presentation.ts)）：
+- **校验规则**：`validateProviderCatalog`（[catalog.ts](../../../packages/core/src/providers/catalog.ts)）与 `contract/common` 响应解析器均校验 `provider.iconKey`（若提供）符合 slug 规则 `/^[a-z0-9][a-z0-9-]{0,63}$/`。
+- **UI 解析优先级**（[presentation.ts](../../../packages/shared-ui/src/presentation.ts)）：
   - **供应商图标** `resolveProviderIcon(descriptor)`：仅查询 `iconAssets[descriptor.iconKey]`；未命中时返回 `undefined`，由 `ProviderMark` 渲染 `displayName` 首字符占位，不借用任意子接入点的图标。
   - **接入点图标** `resolveOfferingIcon(offering, provider)`：依次查询 `iconAssets[offering.iconKey]` → `iconAssets[provider.iconKey]` → `undefined`（`ProviderMark` 首字符占位）。
 
@@ -122,7 +122,7 @@ export interface PublicProviderDescriptor {
 
 ### 3.1 模型管理选择器规则
 
-GraphAgent 模型管理页（[ModelsPage.vue](../../../../apps/graph-agent/ui/src/pages/ModelsPage.vue)）按以下规则构建筛选选择器：
+GraphAgent 模型管理页（[ModelsPage.vue](../../../apps/graph-agent/ui/src/pages/ModelsPage.vue)）按以下规则构建筛选选择器：
 
 1. **供应商列表**：直接从 `management.providers`（已重构的内置目录，排除无旧账号时的 `compatible-api-key`）叠加本地 `customProviders` 构建。每一项携带：
    - `id = provider.provider`、`name = provider.displayName`
@@ -137,7 +137,7 @@ GraphAgent 模型管理页（[ModelsPage.vue](../../../../apps/graph-agent/ui/sr
 
 ### 3.2 共用供应商接入页与测试夹具同步
 
-- [ProvidersPage.vue](../../../../packages/shared-ui/src/providers/ProvidersPage.vue)：继续按接入点渲染连接行并使用 `offering.iconKey`；核对 `expanded` 初始值与所有 `"compatible-api-key"` 过滤条件。
+- [ProvidersPage.vue](../../../packages/shared-ui/src/providers/ProvidersPage.vue)：继续按接入点渲染连接行并使用 `offering.iconKey`；核对 `expanded` 初始值与所有 `"compatible-api-key"` 过滤条件。
 - PolyQuota 用量筛选条（`usage-filters.ts`）与卡片（`QuotaCard.vue`）经 `accountPresentation` 自动消费重构后的 `offering.iconKey` 与 `displayName`。
 
 ---
@@ -353,7 +353,7 @@ export const LEGACY_OFFERING_ID_MAP: Readonly<Record<string, string>> = {
 | **轨道 1** · `graph-agent.sqlite3` · `model_configs` 表 | 每条命中旧 `provider_id` / `offering_id` 的模型配置行（1 行 = 1 条） | 1. 更新 `provider_id`、`offering_id`。<br/>2. 对非空 `account_id` 行**重算 `account_identity = sha256(JSON.stringify([newProviderId, stableIdentity, accountId]))`**。<br/>3. 若存在 `config_json.manualBinding.revision` 且路由可解析，调用 `computeRouteBindingRevision` 重算写回。 | 写前检查两个部分唯一索引 `model_configs_offering` 与 `model_configs_account`，冲突即整库回滚。 |
 | **轨道 1** · `graph-agent.sqlite3` · `model_rate_cards` 表 | 每条 `card_json.scope.providerId` / `offeringId` 命中旧值的价卡行（1 行 = 1 条） | 改写 `card_json.scope.providerId` 与 `scope.offeringId`；保持原 `rate_card_id` 与 `revision`，维持 `model_configs` 中的 `cardRefs` 引用完整性。 | 新生成基础价卡按新 `providerId` 计算新 ID，互不冲突。 |
 | **轨道 1** · `graph-agent.sqlite3` · `model_catalogs` 表 | 每条命中旧 `provider_id` / `offering_id` 的目录快照行（1 行 = 1 条） | 可解析路由时同步更新 `provider_id`、`offering_id` 与 `family_binding_revision`；无法解析时删除可重建缓存行。 | 远端目录缓存缺失时按需刷新重建。 |
-| **轨道 1** · `graph-agent.sqlite3` · `model_packs` 表 | 每个包含旧 `scope.providerId` / `offeringId` 的外部导入预置包（1 包 = 1 条） | 复用 v5 迁移模式（[models/pack.ts](../../../../apps/graph-agent/src/server/models/pack.ts)）：改写 `files[].rateCards[].scope`，重算分片 `sha256` 与包 `digest` 并通过 `validateModelPack`。 | `$bundled` 随包预置直接读取随包文件，无需库内迁移。 |
+| **轨道 1** · `graph-agent.sqlite3` · `model_packs` 表 | 每个包含旧 `scope.providerId` / `offeringId` 的外部导入预置包（1 包 = 1 条） | 复用 v5 迁移模式（[models/pack.ts](../../../apps/graph-agent/src/server/models/pack.ts)）：改写 `files[].rateCards[].scope`，重算分片 `sha256` 与包 `digest` 并通过 `validateModelPack`。 | `$bundled` 随包预置直接读取随包文件，无需库内迁移。 |
 | **轨道 1** · `graph-agent.sqlite3` · `model_state` 表 | 当 `selected_config_id` 指向被迁移的 `model_configs` 行时计 1 条 | 按新标识重算 `binding_revision`；路由暂不可解析时清空 `binding_revision` 并保留 `selected_config_id`。 | 单行记录，未受影响时不计数。 |
 | **轨道 1** · `app-settings.json`、`business_cache`、`migration-state.json` | 每命中 1 项需改写键/缓存/状态文件计 1 条 | 搬迁旧 `<oldProvider>.routes.<rev>`（`provider.kimi.deviceId` 保持不变）；清理 `business_cache` 中 `kind = 'projection'` 旧缓存；更新 `migration-state.json`。 | 备份后原子替换。 |
 | **轨道 2** · `private-business.json` | 每条 `dataVersion < 2` 的私有凭据条目（1 条 = 1 条） | 1. 更新明文 `providerId` 并写入 `dataVersion: 2`。<br/>2. `cipher.isAvailable()` 时解密 `ciphertext`，改写 `CredentialEnvelope.provider` 并写入 `dataVersion: 2`，重新加密写回。<br/>3. 存在遗留 v1 `accounts[]` 时同步改写。 | 临时文件 + `fsync` + 原子重命名。Node/Web 模式无此文件时跳过。 |

@@ -2,7 +2,7 @@
 
 状态：四个阶段均已实施交付（阶段 4 Gemini GenerateContent 已于 2026-12-19 接入）。需求日期：2026-12-12（2026-12-15 升级为正式 Chat 模式）。本文定义将原单轮试聊升级为正式 `Chat` 模式入口、移除全局测试绑定、在输入区域直接选择模型/端点与思考强度，以及对齐正式聊天请求管线顺序的技术方案。任务分解与验收清单见[实施计划](./implementation-plan.md)。
 
-适用于 GraphAgent Web 与 Electron。可调用模型来自[模型目录适配](../../common/core/provider/model-catalog-adaptation/design.md)已交付的账号级聚合目录、手工登记和 `executableEndpoints`；目录解析、端点选择存储与模型配置界面仍由该专项维护。
+适用于 GraphAgent Web 与 Electron。可调用模型来自[模型目录适配](../model-catalog-adaptation/design.md)已交付的账号级聚合目录、手工登记和 `executableEndpoints`；目录解析、端点选择存储与模型配置界面仍由该专项维护。
 
 ## 1. 范围、阶段边界与既有文档关系
 
@@ -29,20 +29,20 @@
 
 | 既有设计 | 本轮调整 | 继续沿用的内容 |
 | --- | --- | --- |
-| 原 `test-chat-streaming.md` | 拆分重组：透明代理与安全边界迁入[原生协议透明代理](../design/native-proxy.md)；Chat 流式展示与 OmniChat 接线整合至本文及[02 消息聊天](../design/02_conversation-and-messaging.md) | 4 MB 入站校验、防回显滑窗、原生 SSE/JSON 正文与思考展示、取消 |
-| [02 消息聊天](../design/02_conversation-and-messaging.md) | 衔接说明从「测试对话」更新为「Chat 模式单轮切片」并承接正式对话的流式呈现规则 | Conversation / ChatMessage / AgentInbox / SessionRoute 目标对象与群聊/挂起机制 |
-| [07 模式与环境](../design/07_modes-and-environment.md) | 落地 `Chat` 模式的首个可用切片：`chat-restricted` 固定隐藏、无项目绑定、Chat 提示词与环境快照 | `Chat` / `Work` 正交边界、四档 Work 安全策略与多目录环境模型 |
-| [模型配置交互](../ui/model-configuration/interaction.md) | 移除「用于测试对话」「打开当前测试模型」和测试模型标记 | 供应商与账号范围、草稿保存、继承及修订检查 |
-| [业务表结构](../design/business-database.md) | 通过第 7 号迁移删除 `model_state` 的五个测试绑定列，并清理孤儿空配置行 | `model_configs`、`model_catalogs`、`model_rate_cards` 与预置包结构 |
+| 原 `test-chat-streaming.md` | 拆分重组：透明代理与安全边界迁入[原生协议透明代理](../../graph-agent/design/native-proxy.md)；Chat 流式展示与 OmniChat 接线整合至本文及[02 消息聊天](../../graph-agent/design/02_conversation-and-messaging.md) | 4 MB 入站校验、防回显滑窗、原生 SSE/JSON 正文与思考展示、取消 |
+| [02 消息聊天](../../graph-agent/design/02_conversation-and-messaging.md) | 衔接说明从「测试对话」更新为「Chat 模式单轮切片」并承接正式对话的流式呈现规则 | Conversation / ChatMessage / AgentInbox / SessionRoute 目标对象与群聊/挂起机制 |
+| [07 模式与环境](../../graph-agent/design/07_modes-and-environment.md) | 落地 `Chat` 模式的首个可用切片：`chat-restricted` 固定隐藏、无项目绑定、Chat 提示词与环境快照 | `Chat` / `Work` 正交边界、四档 Work 安全策略与多目录环境模型 |
+| [模型配置交互](../model-configuration/interaction.md) | 移除「用于测试对话」「打开当前测试模型」和测试模型标记 | 供应商与账号范围、草稿保存、继承及修订检查 |
+| [业务表结构](../../graph-agent/design/business-database.md) | 通过第 7 号迁移删除 `model_state` 的五个测试绑定列，并清理孤儿空配置行 | `model_configs`、`model_catalogs`、`model_rate_cards` 与预置包结构 |
 
 ### 依赖的模型目录适配输入
 
 | 输入 | 定义位置 | Chat 候选中的用途 |
 | --- | --- | --- |
-| 账号级聚合目录 | [缓存、解析与能力判定](../../common/core/provider/model-catalog-adaptation/design.md#33-缓存解析与能力判定) | 每个可见账号一份已保存目录；同一 `modelId` 只有一条记录，候选在该记录下展开端点 |
-| 手工登记 | [保存、继承与迁移](../../common/core/provider/model-catalog-adaptation/design.md#44-保存继承与迁移) | `manual-only` 账号和目录中的手工模型；登记不绑定 `bindingRevision` |
-| `executableEndpoints` | [自动支持集合与用户选择](../../common/core/provider/model-catalog-adaptation/design.md#42-自动支持集合与用户选择) | 候选端点取该集合与已登记 `nativeChatPaths` 的交集 |
-| 账号目录摘要 | [「全部」协议族与模型 ID 聚合](../../common/core/provider/model-catalog-adaptation/design.md#34-全部协议族与模型-id-聚合) | `accountCatalogs` 区分未读取、不完整和仅手工登记，并提供现有刷新动作 |
+| 账号级聚合目录 | [缓存、解析与能力判定](../model-catalog-adaptation/design.md#33-缓存解析与能力判定) | 每个可见账号一份已保存目录；同一 `modelId` 只有一条记录，候选在该记录下展开端点 |
+| 手工登记 | [保存、继承与迁移](../model-catalog-adaptation/design.md#44-保存继承与迁移) | `manual-only` 账号和目录中的手工模型；登记不绑定 `bindingRevision` |
+| `executableEndpoints` | [自动支持集合与用户选择](../model-catalog-adaptation/design.md#42-自动支持集合与用户选择) | 候选端点取该集合与已登记 `nativeChatPaths` 的交集 |
+| 账号目录摘要 | [「全部」协议族与模型 ID 聚合](../model-catalog-adaptation/design.md#34-全部协议族与模型-id-聚合) | `accountCatalogs` 区分未读取、不完整和仅手工登记，并提供现有刷新动作 |
 
 请求通路沿用[项目架构](../../architecture.md#21-产品-service-与共享传输)规定的 `Service → 共享传输 → 产品 Hono → Core`。
 
@@ -106,7 +106,7 @@
 
 ### 4.1 页面定位与模式边界
 
-- 侧栏与页面标题为**「对话」**，标注 `Chat 模式`。遵循[07 模式与环境](../design/07_modes-and-environment.md#32-chat-聊天模式)：不绑定项目，强制生效 `chat-restricted` 固定受限安全策略，**界面隐藏安全策略选择器**。
+- 侧栏与页面标题为**「对话」**，标注 `Chat 模式`。遵循[07 模式与环境](../../graph-agent/design/07_modes-and-environment.md#32-chat-聊天模式)：不绑定项目，强制生效 `chat-restricted` 固定受限安全策略，**界面隐藏安全策略选择器**。
 - 页面明确提示当前阶段为**单轮独立问答**（自动附带 Chat 模式提示词与宿主环境快照，暂不保留多轮历史与工具调用），并提供「新对话」清空按钮。
 - 顶部提供轻量的**「环境与请求预览」**抽屉入口（默认折叠），只读展示当前 Chat 提示词、环境快照、本地控制头与编译后的原生请求体（零上游调用，敏感凭据脱敏）。
 
@@ -165,7 +165,7 @@ flowchart LR
 
 ## 5. 正式 Chat 请求管线与原生透明代理
 
-本轮将请求执行顺序对齐[03 Agent Loop](../design/03_agent-loop-dispatch-and-execution.md#41-正常执行路径)的正式管线（`Admit → Compose → Prepare → Stream`；费用结算与上下文/Token 统计留待后续预算账本阶段，本轮不做），同时严格保持**各协议独立原生透明代理、无统一抽象中间层、无跨协议翻译**。所有业务参数与选型上下文在 `prepare` 阶段一次收口并初始化为服务端上下文状态；透明代理处仅携带一个初始化完成的上下文状态 ID（`X-GraphAgent-Prepare-Id`），其余所有值（含 `model`、思考强度与开关、系统提示词、消息等）均走对应协议的原生格式，不传递多余的内部状态请求头。
+本轮将请求执行顺序对齐[03 Agent Loop](../../graph-agent/design/03_agent-loop-dispatch-and-execution.md#41-正常执行路径)的正式管线（`Admit → Compose → Prepare → Stream`；费用结算与上下文/Token 统计留待后续预算账本阶段，本轮不做），同时严格保持**各协议独立原生透明代理、无统一抽象中间层、无跨协议翻译**。所有业务参数与选型上下文在 `prepare` 阶段一次收口并初始化为服务端上下文状态；透明代理处仅携带一个初始化完成的上下文状态 ID（`X-GraphAgent-Prepare-Id`），其余所有值（含 `model`、思考强度与开关、系统提示词、消息等）均走对应协议的原生格式，不传递多余的内部状态请求头。
 
 ```mermaid
 sequenceDiagram
@@ -194,7 +194,7 @@ sequenceDiagram
 
 ### 5.1 Compose：服务端权威 Chat 模式提示词与环境快照
 
-由 GraphAgent 服务端（而非前端硬编码）组合本轮 Chat 上下文，复用 [03 提示词组合](../design/03_agent-loop-dispatch-and-execution.md#5-提示词组合)的区块语义（本轮仅启用无持久化的最小子集）：
+由 GraphAgent 服务端（而非前端硬编码）组合本轮 Chat 上下文，复用 [03 提示词组合](../../graph-agent/design/03_agent-loop-dispatch-and-execution.md#5-提示词组合)的区块语义（本轮仅启用无持久化的最小子集）：
 
 1. **宿主策略与身份区块（`host-policy` + `identity`）**：
    - 声明当前为 GraphAgent 正式 `Chat` 模式助手，固定受限安全策略 `chat-restricted`，不绑定任何代码项目或外部工作区。
@@ -245,7 +245,7 @@ sequenceDiagram
 | 请求体 | Chat 提示词与环境快照写入顶层 `systemInstruction: { parts: [{ text }] }`，用户输入写入 `contents[0].parts[0].text`；请求体不含 `model` 与 `stream`，出现 `stream` 字段时在读凭据前拒绝 |
 | 前端请求 | `NativeChatRequest` 以 `model` 给出准备结果中的 `upstreamModelId`，以 `stream: true` 选择流式动作；`Accept` 随之为 `text/event-stream, application/json` |
 | 代理校验 | 路径中的 `{model}` 只接受本地模型 ID 或 `RequestPlan.upstreamModelId`，上游地址按后者重建并补上 `alt=sse`。思考档位的原生字段是 `generationConfig.thinkingConfig.thinkingLevel`，取值为大写枚举 `MINIMAL` / `LOW` / `MEDIUM` / `HIGH` / `XHIGH`，与本地档位名按大写形式核对与补全 |
-| 响应 | `alt=sse` 下每个 `data:` 事件是一个只含新增部件的 `GenerateContentResponse`；按[原生响应流解析](../design/02_conversation-and-messaging.md#原生响应流解析与-omnichat-呈现)提取 `part.thought === true` 的公开思考摘要与正文，`finishReason` 与 `promptFeedback.blockReason` 给出结束原因 |
+| 响应 | `alt=sse` 下每个 `data:` 事件是一个只含新增部件的 `GenerateContentResponse`；按[原生响应流解析](../../graph-agent/design/02_conversation-and-messaging.md#原生响应流解析与-omnichat-呈现)提取 `part.thought === true` 的公开思考摘要与正文，`finishReason` 与 `promptFeedback.blockReason` 给出结束原因 |
 | 上游超时 | Web 宿主用 `isNativeChatPath` 识别模型调用并豁免普通请求的 30 秒超时；该识别同时覆盖 `:generateContent` 与 `:streamGenerateContent` 两种上游路径 |
 
 ### 6.2 待确认事项

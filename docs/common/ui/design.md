@@ -1,6 +1,6 @@
 # PolyQuota 与 GraphAgent 共用 UI、组件和项目结构详细设计
 
-2026-11-15 · 阶段一已交付共用壳、供应商页和凭据页。阶段二已交付普通 Key、多协议地址及 GraphAgent 基础模型页。改版所需的组件归属见[模型配置公共表单](#模型配置所需的公共表单)，交付顺序见[GraphAgent UI 实施方案](../../graph-agent/ui/model-configuration/ui-implementation-plan.md)。本文细化共用页面、交互和渲染端接线。包边界、产品启动形式与业务请求路径遵循[项目架构](../../architecture.md)。GraphAgent 注册模型配置页，PolyQuota 注册用量页。[三阶段实施方案](../core/provider/ui-three-phase/implementation-plan.md) · [Core 详细设计](../core/provider/core-design.md) · [GraphAgent 前端契约](../../graph-agent/design/frontend-contract.md) · [PolyQuota 前端契约](../../polyquota/frontend-contract.md) · [Service 与传输组合](../contract/service-composition.md)
+2026-11-15 · 阶段一已交付共用壳、供应商页和凭据页。阶段二已交付普通 Key、多协议地址及 GraphAgent 基础模型页。改版所需的组件归属见[模型配置公共表单](#模型配置所需的公共表单)，交付顺序见[GraphAgent UI 实施方案](../../projects/model-configuration/implementation-plan.md)。本文细化共用页面、交互和渲染端接线。包边界、产品启动形式与业务请求路径遵循[项目架构](../../architecture.md)。GraphAgent 注册模型配置页，PolyQuota 注册用量页。[三阶段实施方案](../../projects/provider-ui-three-phase/implementation-plan.md) · [Core 详细设计](../core/provider/core-design.md) · [GraphAgent 前端契约](../../graph-agent/design/frontend-contract.md) · [PolyQuota 前端契约](../../polyquota/frontend-contract.md) · [Service 与传输组合](../contract/service-composition.md)
 
 ## 1. 从现有入口拆什么
 
@@ -51,7 +51,7 @@ AppShell(brand, navigation, activeId)
 
 ## 4. 页面的接口与更新机制
 
-**2B 的供应商页。** GraphAgent 在共用列表接入本地供应商清单和管理动作。内置条目沿用各自的账号接入流程。「创建自定义供应商」是可重复使用的模板入口；每个已保存的供应商单独展示，以 `providerId` 编辑或删除。供应商下的 offering 使用 `providerId + offeringId` 区分，账号以 `accountId` 定位。供应商表单编辑名称、图标和目的地，账号操作处理绑定和凭据。已有账号引用时，删除操作列出引用并要求先移走或解绑。PolyQuota 只接入其支持的目录和操作。[GraphAgent 页面交互与样例](../../graph-agent/ui/model-configuration/interaction.md#供应商页上的自定义供应商)
+**2B 的供应商页。** GraphAgent 在共用列表接入本地供应商清单和管理动作。内置条目沿用各自的账号接入流程。「创建自定义供应商」是可重复使用的模板入口；每个已保存的供应商单独展示，以 `providerId` 编辑或删除。供应商下的 offering 使用 `providerId + offeringId` 区分，账号以 `accountId` 定位。供应商表单编辑名称、图标和目的地，账号操作处理绑定和凭据。已有账号引用时，删除操作列出引用并要求先移走或解绑。PolyQuota 只接入其支持的目录和操作。[GraphAgent 页面交互与样例](../../projects/model-configuration/interaction.md#供应商页上的自定义供应商)
 
 产品入口创建并注入一个 `IPolyQuotaService` 或 `IGraphAgentService`，由公共接口和产品专属接口组成。共用页面接收该门面的 `.providers` / `.credentials` 分组，产品页面消费专属方法。公共客户端与产品客户端共享一个 `IServiceTransport`，页面不分别创建 fetch/SSE。具体接口、工厂和 Hono 组合见 [Service 与共享传输设计](../contract/service-composition.md)。
 
@@ -105,11 +105,11 @@ GraphAgent Web 页面呈现 broker 未接入、连接中、可用、断连和权
 | 阶段二 · 普通 Key、模型配置与测试对话 | 从共用页创建普通 Key 并编辑各协议地址，通过 GraphAgent 选择模型发送单个问题。按 [GraphAgent 前端契约](../../graph-agent/design/frontend-contract.md)用 Core 的真实脱敏投影和契约样本验证 HTTP 方法与路径、路由 ID、目录修订、字段来源、操作能力、模型选择和预览的字段错误。旧 DTO 继续可读。模拟服务离线、实例变化、请求乱序与 SSE 重连，验证页面重读和订阅释放 |
 | 阶段三 · 自定义映射与联调 | 从已有连接进入模型页验证别名与自定义参数转换。GraphAgent Electron 验证私有与共享模式；Web 使用具备对应权限的既有 broker 授权验证账号新增、替换、删除、重启恢复及模型目录、参数覆盖和映射预览，未接入或失联不发供应商请求。PolyQuota 管理页可以读回且用量请求数为零。存储切换按宿主支持范围验收，升级用例按凭据专项执行。[双向凭据实施与验收](../core/credential-sharing/implementation-plan.md#双向导出与存储切换) |
 
-阶段一已完成工作区迁移与共用页面接线，正式入口、隔离存储和最终验证结果见[阶段一交付结果](../core/provider/ui-three-phase/stage-one-implementation.md)。真实供应商账号授权与完整共享写权限的验收边界在该记录单独列明。
+阶段一已完成工作区迁移与共用页面接线，正式入口、隔离存储和最终验证结果见[阶段一交付结果](../../projects/provider-ui-three-phase/stage-one-implementation.md)。真实供应商账号授权与完整共享写权限的验收边界在该记录单独列明。
 
 ## 模型配置所需的公共表单
 
-现有公共包已经提供壳、供应商与凭据整页、授权弹窗和基础样式。模型配置改版先用现有控件完成布局与计费交互；第四步根据两端实际用法抽取字段与选择器，统一图标、认证标签及键盘行为。字段布局与焦点由公共包维护，作用域、字段来源、事务保存和调用权限由 GraphAgent 处理。[当前公共导出](../../../packages/shared-ui/src/index.ts) · [模型编辑交互](../../graph-agent/ui/model-configuration/interaction.md)
+现有公共包已经提供壳、供应商与凭据整页、授权弹窗和基础样式。模型配置改版先用现有控件完成布局与计费交互；第四步根据两端实际用法抽取字段与选择器，统一图标、认证标签及键盘行为。字段布局与焦点由公共包维护，作用域、字段来源、事务保存和调用权限由 GraphAgent 处理。[当前公共导出](../../../packages/shared-ui/src/index.ts) · [模型编辑交互](../../projects/model-configuration/interaction.md)
 
 ### 选型与主题
 
@@ -133,6 +133,6 @@ GraphAgent Web 页面呈现 broker 未接入、连接中、可用、断连和权
 
 - 使用方向键、Enter、Esc 完成选择。窄窗和 200% 缩放时仍可操作，错误摘要能聚焦字段，读屏能区分同名账号的认证类型。浮层随两端主题取色。[WAI-ARIA Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) · [Reka Select](https://www.reka-ui.com/docs/components/select)
 - 先在模型页使用共用字段，再逐个迁移连接编辑和认证弹窗。回归原生弹窗与原有焦点循环的行为，特别核对取消授权、关闭后清空 Key、重复提交保护及焦点归位。[认证弹窗](../../../packages/shared-ui/src/providers/AuthDialog.vue) · [连接弹窗](../../../packages/shared-ui/src/providers/ConnectionDialog.vue)
-- 共用控件的紧凑桌面 Token、统一 `CollapsiblePanel` 折叠过渡、细粒度 Loading 模型、供应商账号行对齐以及凭据迁移独占向导设计，见 [UI 交互优化与数据结构调整设计](../../graph-agent/ui/interaction-refinement/design.md)。
+- 共用控件的紧凑桌面 Token、统一 `CollapsiblePanel` 折叠过渡、细粒度 Loading 模型、供应商账号行对齐以及凭据迁移独占向导设计，见 [UI 交互优化与数据结构调整设计](../../projects/interaction-refinement/design.md)。
 - 浅色/深色外观模式、基于 VS Code 与 Shiki 提取的多主题配色体系以及全仓 Design Token CSS 变量收口规范，见 [配色规范、深浅模式与主题系统设计](./theme/design.md) 与 [主题系统实施方案](./theme/implementation-plan.md)。
 - 术语统一记录（2026-12-07）：全仓代码、测试与文档中的历史称谓「服务商」已统一重命名为「供应商」（仅保留既有 SQLite 迁移脚本注释原貌以维持迁移校验和）。

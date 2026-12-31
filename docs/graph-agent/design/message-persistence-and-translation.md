@@ -1,6 +1,6 @@
 # GraphAgent 消息持久化与双向协议翻译设计
 
-**待实施。** 本文描述长期目标。交付范围见[独立实施方案](../message-persistence-and-translation/implementation-plan.md)。仅第一批核心消息链路是 [Agent Loop](../agent-loop/implementation-plan.md) 的前置依赖。目录切换、中断恢复、历史续写、媒体分离和会话治理按后续批次启用。
+**待实施。** 本文描述长期目标。交付范围见[独立实施方案](../../projects/message-persistence-and-translation/implementation-plan.md)。仅第一批核心消息链路是 [Agent Loop](../../projects/agent-loop/implementation-plan.md) 的前置依赖。目录切换、中断恢复、历史续写、媒体分离和会话治理按后续批次启用。
 
 ---
 
@@ -25,7 +25,7 @@
 | [Web 共享目录记忆](./web-shared-vault.md) | 通用宿主 `DirectoryPicker` 端口（Electron `dialog.showOpenDialog` + Windows Node Shell `IFileOpenDialog` + 空白实现）与 `broker-binding.json` 原子写盘/路径防重叠规则 | 数据目录选择复用宿主注入的通用 `DirectoryPicker`（由服务端传入固定文案），指针文件 `<graphAgentDataRoot>/data-directory.json` 沿用同一 `fsyncSync` 原子替换与路径/符号链接/防重叠校验规则 |
 | [原生协议透明代理](./native-proxy.md) | 四聊天协议透明代理路径挂载、Core 路由解析、`ProviderOfferingModelPolicy` 策略链、`SecretGuard` 防回显与 401 刷新恢复 | **完整保留 4 条 `/proxy/...` 透明代理端点的原生输入/原生输出契约**；前端停止直连，改为由消息与双向翻译层在进程内持服务端独立 `AbortSignal` 调用对应透明代理端点/管线 |
 | [前端服务契约](./frontend-contract.md) | `IGraphAgentService` 门面、`IServiceTransport` 共享传输与 SSE 事件流 | 扩展数据目录查询/选择/切换、会话 CRUD、状态筛选、已读回执、归档/解档/原始数据清理、统一消息发送、断连追赶流、显式停止契约，Web 与 Electron 共用同一 Hono 路由 |
-| [对话消息展示与工具步骤交互](../ui/chat-message-presentation/design.md) | OmniChat 0.5.1 透明紧凑步骤排布、正文前折叠卡片、三类计时与工具图标映射 | 将权威分段状态与时间戳计算迁入服务端中间层，前端保留纯视图投影、已清理附件只读占位与本地折叠交互态 |
+| [对话消息展示与工具步骤交互](../../projects/chat-message-presentation/design.md) | OmniChat 0.5.1 透明紧凑步骤排布、正文前折叠卡片、三类计时与工具图标映射 | 将权威分段状态与时间戳计算迁入服务端中间层，前端保留纯视图投影、已清理附件只读占位与本地折叠交互态 |
 
 **与 Agent Loop 的交接。** 首批在默认目录持久化消息和调用，由服务端执行四协议翻译并向界面投影。公开正文可用于连续聊天。本轮内的原生项、签名、工具请求及暂停信号通过服务端执行结果传给宿主，支持下一步调用。跨轮读取历史续写对象、断线追赶和重启恢复分别按后续计划实施。
 
@@ -700,7 +700,7 @@ export interface UnifiedChatMessage {
 - **显式单调已读回执**：前端打开会话或浏览至最新消息时调用 `POST /api/v1/graph-agent/conversations/:conversationId/read`（载荷 `{ readSeq }`），服务端在事务内执行 `last_read_seq = MAX(last_read_seq, MIN(:readSeq, last_message_seq))`，防止并发旧请求回退已读游标。
 - **全局列表事件同步**：每当运行态切换、消息终态落盘、已读游标推进、归档/解档/清理状态变化或用户数据目录分步切换时，服务端通过 `GET /api/v1/events` 的 `graph-agent.chat` 通道推送轻量失效通知（`reasons: "conversations" | "messages" | "run-state" | "read-state" | "data-directory"`）。
 
-**服务端权威计时不变式**：`startedAt`、`endedAt`、`durationMs`、`workSpanDurationsMs` 与 `responseDurationMs` 均由服务端中间层按[对话消息展示与工具步骤交互 §3](../ui/chat-message-presentation/design.md#3-计时模型区间刻度图与自适应时间单位) 的时钟口径计算并写入 `parts_json` 与 `display_meta_json`：
+**服务端权威计时不变式**：`startedAt`、`endedAt`、`durationMs`、`workSpanDurationsMs` 与 `responseDurationMs` 均由服务端中间层按[对话消息展示与工具步骤交互 §3](../../projects/chat-message-presentation/design.md#3-计时模型区间刻度图与自适应时间单位) 的时钟口径计算并写入 `parts_json` 与 `display_meta_json`：
 
 - 排除 `prepareChat` 与 Turn 间本地组装的客户端空档；包含服务端等待、思考、工具执行与可重试退避等待。
 - 始终保持 `单步思考时长 ≤ 所属工作区间时长 ≤ 响应总时长`。
@@ -1142,7 +1142,7 @@ stateDiagram-v2
 
 ### 6.3 面向 Agent Loop 第一批的服务端演进接口
 
-为使 [Agent Loop 实施方案](../agent-loop/implementation-plan.md) 第一批无缝接入而不重写翻译、透明代理或持久化层，本设计在服务端内部明确五组端口契约（落于 `apps/graph-agent/src/server/chat/`）：
+为使 [Agent Loop 实施方案](../../projects/agent-loop/implementation-plan.md) 第一批无缝接入而不重写翻译、透明代理或持久化层，本设计在服务端内部明确五组端口契约（落于 `apps/graph-agent/src/server/chat/`）：
 
 ```ts
 export interface NativeProxyInvocationInput {

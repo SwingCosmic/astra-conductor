@@ -8,7 +8,7 @@
 | 参考与共享边界 | 型号身份（`vendor` / `family` / `series` / `modelId`）与服务端工具配置复用[模型结构](../../common/core/provider/model-structure.md)与[供应商平台设计](../../common/core/provider/design.md)；参考仓库核对与取舍见[参考源码映射](../reference-code-map.md#提示词系统参考核对) |
 
 > [!NOTE]
-> [提示词实施方案](../prompt-system/implementation-plan.md)记录交付范围。Chat 使用[内置英文模板](../../../apps/graph-agent/resources/prompts/templates/)，文中的提示词片段用于说明编写方向。待实施能力的目录、工具名称、预算与阈值按初始方案描述。
+> [提示词实施方案](../../projects/prompt-system/implementation-plan.md)记录交付范围。Chat 使用[内置英文模板](../../../apps/graph-agent/resources/prompts/templates/)，文中的提示词片段用于说明编写方向。待实施能力的目录、工具名称、预算与阈值按初始方案描述。
 
 ## 1. 总览与设计原则
 
@@ -675,8 +675,8 @@ Recap 运行在独立的整理上下文中（见 [05 §3.1](./05_interception-me
 | [04 工具调用](./04_tool-execution.md#41-注入) | Tier 1/Tier 2 工具分级与按需发现基于 04 的工具目录及其 revision；工具使用指导与 04 §4.1 的默认指导一致；发现入口与技能加载工具（暂定 `capability_discover`、`skill_load`）在 04 工具目录中登记 |
 | [05 拦截器、记忆、整理与技能](./05_interception-memory-and-skills.md) | `recap` / `dream` 模板、压缩前的记忆 flush、项目 Skill 的发现与加载；技能的依赖检查、信任与脚本授权规则沿用 05 §3.4 |
 | [07 模式与环境](./07_modes-and-environment.md) | 落实 `Chat` / `Work` / `Plan` / `Spec` / `Goal` / `Swarm` 的模式提示、环境事实、多目录指令文件（含兼容与递归开关）的配额，以及 `security-research` 策略下的技能过滤 |
-| [模型结构](../../common/core/provider/model-structure.md#服务端工具调用) | [Chat 单轮接入](../server-tool-calling/implementation-plan.md#chat-单轮接入)提供本轮生效的工具清单，同名优先规则同样作用于工具指导与能力索引 |
-| [正式 Chat 模式升级](../test-chat-selection/design.md) | 当前单轮切片已使用内置资源包，环境快照与上下文组合见[提示词系统实施方案](../prompt-system/implementation-plan.md)，混合工具与暂停续写见 [Agent Loop 实施方案](../agent-loop/implementation-plan.md) |
+| [模型结构](../../common/core/provider/model-structure.md#服务端工具调用) | [Chat 单轮接入](../../projects/server-tool-calling/implementation-plan.md#chat-单轮接入)提供本轮生效的工具清单，同名优先规则同样作用于工具指导与能力索引 |
+| [正式 Chat 模式升级](../../projects/test-chat-selection/design.md) | 当前单轮切片已使用内置资源包，环境快照与上下文组合见[提示词系统实施方案](../../projects/prompt-system/implementation-plan.md)，混合工具与暂停后继续见 [Agent Loop 实施方案](../../projects/agent-loop/implementation-plan.md) |
 | [参考源码映射](../reference-code-map.md#提示词系统参考核对) | 记录对 `deepseek-harness`、`hermes-agent`、`openclaw`、`zcode` 四个参考仓库提示词实现的核对与取舍 |
 
 ### 9.2 待决事项

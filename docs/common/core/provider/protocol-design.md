@@ -8,9 +8,9 @@
 
 | 枚举或绑定 | 职责 | 例子 |
 | --- | --- | --- |
-| `protocolFamily` (`ProtocolFamily`) | 稳定的协议族枚举。族描述符声明原生版本路径，以及是否提供原生目录及其路径。 | `openai`、`anthropic`、`gemini`、`grok-video`、`cohere`、`jev`。前三个族声明原生目录；`grok-video` 与 `jev` 是只含一个业务端点的专用族，分别对应视频生成与决策。音乐与图像识别尚未登记明细端点，型号按类型归档。OpenAI 族已登记隐藏端点 `openai-batch`；其他族的批处理端点按同一规则补登。[结果返回方式与批处理](./model-type-governance/design.md#结果返回方式与批处理) |
+| `protocolFamily` (`ProtocolFamily`) | 稳定的协议族枚举。族描述符声明原生版本路径，以及是否提供原生目录及其路径。 | `openai`、`anthropic`、`gemini`、`grok-video`、`cohere`、`jev`。前三个族声明原生目录；`grok-video` 与 `jev` 是只含一个业务端点的专用族，分别对应视频生成与决策。音乐与图像识别尚未登记明细端点，型号按类型归档。OpenAI 族已登记隐藏端点 `openai-batch`；其他族的批处理端点按同一规则补登。[结果返回方式与批处理](../../../projects/model-type-governance/design.md#结果返回方式与批处理) |
 | `protocol` (`EndpointProtocol`) | 明确属于某个族的明细端点协议枚举，声明方法、相对路径、输入输出及适用操作。族归属通过注册表查找。 | `openai-chat`、`openai-responses` 都属于 `openai`，`anthropic-messages` 属于 `anthropic`。 |
-| 路由的 `relativePath` | 覆盖明细端点的默认相对路径，仅描述带 `pathOverridable` 的端点接受；省略时取端点描述的 `relativePath`。 | `jev-decision` 默认 `systemone`；兼容站点可填 `decisions`，版本前缀写在根地址里。[Jev 兼容站点](./model-catalog-adaptation/design.md#41-协议端点显式声明模型类型) |
+| 路由的 `relativePath` | 覆盖明细端点的默认相对路径，仅描述带 `pathOverridable` 的端点接受；省略时取端点描述的 `relativePath`。 | `jev-decision` 默认 `systemone`；兼容站点可填 `decisions`，版本前缀写在根地址里。[Jev 兼容站点](../../../projects/model-catalog-adaptation/design.md#41-协议端点显式声明模型类型) |
 | 族配置 | 同一 `providerId + protocolFamily` 维护认证机制和公共附加参数。offering 提供该族的 API 根地址及可用明细协议，调用时按获准账号和活动后端取得密钥与有效配置。 | 一个中转供应商可同时发布 OpenAI 和 Anthropic 两个族；同一族也可由其他供应商独立提供。 |
 
 **默认明细只用于专用单端点族。** 族描述符可显式指定唯一业务协议 `defaultProtocol`。此时调用方提供 `protocolFamily`，省略的 `protocol` 与显式 `null` 等价；宿主解析出真实协议后执行与持久化。模型列表和同一操作的状态查询不参与端点计数。通用 LLM 的 Chat、Responses、Messages、GenerateContent 选择始终显式，即使 offering 只启用了其中一个端点或完全没有目录接口。[输入与默认路由规则](../../contract/common-api.md#专用单端点族的默认选择)
@@ -23,7 +23,7 @@
 
 ## 3. 协议实现与静态注册
 
-`protocols/` 按协议特性组织。生产注册表包含原生聊天端点、双向消息翻译器与目录实现。端点归入对应的协议族，跨端点的消息转换逻辑放在 `translation/`。JSON 同步、媒体和异步任务已定义特性接口与传输适配，具体端点在[第二批](./protocol-catalog-expansion/implementation-plan.md#3-第二批--新增非聊天端点)接入。版本头与错误格式由族实现提供。
+`protocols/` 按协议特性组织。生产注册表包含原生聊天端点、双向消息翻译器与目录实现。端点归入对应的协议族，跨端点的消息转换逻辑放在 `translation/`。JSON 同步、媒体和异步任务已定义特性接口与传输适配，具体端点在[第二批](../../../projects/protocol-catalog-expansion/implementation-plan.md#3-第二批--新增非聊天端点)接入。版本头与错误格式由族实现提供。
 
 ```text
 packages/core/src/
@@ -212,7 +212,7 @@ Chat 的输出预算使用计划选定的 `max_tokens` 或默认 `max_completion
 
 ### 5.1 目录协议
 
-目录只服务于管理发现。目录接口分为**绑定 API Key 的协议级目录**、**供应商站点级公共目录**与**站点级 Key 权限目录**三类；读取结果转换为公共模型条目后按[发现模式](./model-catalog-adaptation/design.md#31-列表来源与完整性)进入聚合目录，产品不提供目录的透明代理入口。
+目录只服务于管理发现。目录接口分为**绑定 API Key 的协议级目录**、**供应商站点级公共目录**与**站点级 Key 权限目录**三类；读取结果转换为公共模型条目后按[发现模式](../../../projects/model-catalog-adaptation/design.md#31-列表来源与完整性)进入聚合目录，产品不提供目录的透明代理入口。
 
 | 目录协议 | 接口类型 | 登记 | 聚合目录来源 | 所属族 | 请求 | 页与条目 |
 | --- | --- | --- | --- | --- | --- | --- |

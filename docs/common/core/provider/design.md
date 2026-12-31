@@ -15,10 +15,10 @@
 | [Core 详细设计](./core-design.md) | 声明、注册、认证、连接记录、模型能力、目录缓存与字段合并 |
 | [API 协议族与端点实现](./protocol-design.md) | 标准协议登记、编码、动作、目录页、版本、认证与错误格式 |
 | [请求策略与执行管道](./request-pipeline.md) | 策略组合、四步编译、规则冲突、原生校验与授权重试 |
-| [模型结构与报价](./model-structure.md) · [模型报价](./model-pricing.md) | 预置目录结构、字段继承、订阅权益与条件费率；模型类型与各类型的选项适用见[类型治理设计](./model-type-governance/design.md) |
+| [模型结构与报价](./model-structure.md) · [模型报价](./model-pricing.md) | 预置目录结构、字段继承、订阅权益与条件费率；模型类型与各类型的选项适用见[类型治理设计](../../../projects/model-type-governance/design.md) |
 | [GraphAgent 前端契约](../../../graph-agent/design/frontend-contract.md) · [PolyQuota 前端契约](../../../polyquota/frontend-contract.md) | 两产品各自的 Service、DTO 与事件契约 |
 | [共用 UI 设计](../../ui/design.md) · [Service 组合设计](../../contract/service-composition.md) | 共用供应商/凭据页面与传输组合 |
-| [供应商标识重构与启动升级设计](../provider-identity/design.md) · [实施方案](../provider-identity/implementation-plan.md) | 供应商/接入点标识归一、双层图标体系、GraphAgent 模型页对齐与启动期旧数据进度升级 |
+| [供应商标识重构与启动升级设计](../../../projects/provider-identity/design.md) · [实施方案](../../../projects/provider-identity/implementation-plan.md) | 供应商/接入点标识归一、双层图标体系、GraphAgent 模型页对齐与启动期旧数据进度升级 |
 | [迁移沿革](./migration-history.md) | 参考取舍与 A–H 演进记录 |
 
 阅读请求链路时，先看 Core 如何解析绑定与标准协议如何定义字段，再看请求管道如何组合两者。产品入口负责接入这条管道。下图箭头表示使用方依赖的设计。
@@ -61,7 +61,7 @@ PolyQuota 与 GraphAgent 共用账号管理。PolyQuota 负责订阅用量与提
 1. `providerId` 使用小写 kebab-case，优先与随包模型预置的 `vendor` 一致。同一提供方名下的订阅接入点与按量 API 接入点归入同一个 `providerId`。
 2. 内置实现位于 `packages/core/src/providers/<providerId>/`，各接入点按需拆分适配器、认证流与策略，由[组合入口](./core-design.md#41-唯一组合根与供应商组合工厂)统一登记。
 3. 用户创建的自定义供应商使用 `custom-<uuid>`。存量连接沿用[历史兼容入口](./provider-catalog.md#兼容-api-key)的标识。
-4. 旧标识只出现在 `LEGACY_PROVIDER_ID_MAP` / `LEGACY_OFFERING_ID_MAP` 中，由启动升级改写存量数据（见[供应商标识重构设计](../provider-identity/design.md#44-映射规则与全量升级明细)）。运行期按标识精确查找，不做相似匹配。
+4. 旧标识只出现在 `LEGACY_PROVIDER_ID_MAP` / `LEGACY_OFFERING_ID_MAP` 中，由启动升级改写存量数据（见[供应商标识重构设计](../../../projects/provider-identity/design.md#44-映射规则与全量升级明细)）。运行期按标识精确查找，不做相似匹配。
 
 #### 固定枚举与业务标识
 
@@ -160,4 +160,4 @@ GraphAgent 不调用 PolyQuota 服务，也不访问 PolyQuota 数据库；两�
 | 共享 broker 凭据 | 由当前产品只升级自己认识且版本落后的记录，其余留给另一产品启动时接力升级 |
 | 前端 `StartupGate` | 首屏 Splash、升级进度、阻断与失败态；后端就绪后在 `prepare` 内完成主题与首屏数据加载再挂载主应用 |
 
-需要升级而共享 broker 不可写、或本地数据版本高于当前客户端时，启动进入拒绝态并保持本地数据零改动。映射规则、版本字段、接口与界面规范见[供应商标识重构、图标分层与启动数据升级设计](../provider-identity/design.md#4-双轨版本化升级架构与全窗口进度设计)。
+需要升级而共享 broker 不可写、或本地数据版本高于当前客户端时，启动进入拒绝态并保持本地数据零改动。映射规则、版本字段、接口与界面规范见[供应商标识重构、图标分层与启动数据升级设计](../../../projects/provider-identity/design.md#4-双轨版本化升级架构与全窗口进度设计)。

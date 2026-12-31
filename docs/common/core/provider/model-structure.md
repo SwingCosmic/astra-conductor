@@ -2,11 +2,11 @@
 
 目录中的最小可选项是某个账号在已解析端点上的一项操作。协议族已有真实连接时，同族明细端点都可以编辑参数；试聊还要求该端点可以执行。同一型号可以有多个操作，同一操作也可以由专用模型、供应商服务或一个封装后的 LLM 实现。模型配置页据此生成筛选项、参数表单和报价视图。
 
-`ProviderOperation` 含聊天、图像、视频、音乐、向量、重排、语音合成、转写、决策和图像识别十项；每项对应一种模型类型。`ModelFacts` 按型号在具体端点上的条目逐字段合并，`ModelParameters` 按作用域保存为模型配置的调用参数。类型如何决定选项、型号如何投影到端点，以及结果返回方式、批处理、调用级参数、模态图标、来源标识与「覆盖远端目录」，见[模型类型与选项适用](./model-type-governance/design.md#模型类型与选项适用)。工具绑定与决策输出契约仍属后续设计。[现有 DTO](../../../../packages/contract/src/common/dto/model.ts) · [实施进度](./model-type-governance/implementation-plan.md#模型类型前置与选项治理)
+`ProviderOperation` 含聊天、图像、视频、音乐、向量、重排、语音合成、转写、决策和图像识别十项；每项对应一种模型类型。`ModelFacts` 按型号在具体端点上的条目逐字段合并，`ModelParameters` 按作用域保存为模型配置的调用参数。类型如何决定选项、型号如何投影到端点，以及结果返回方式、批处理、调用级参数、模态图标、来源标识与「覆盖远端目录」，见[模型类型与选项适用](../../../projects/model-type-governance/design.md#模型类型与选项适用)。工具绑定与决策输出契约仍属后续设计。[现有 DTO](../../../../packages/contract/src/common/dto/model.ts) · [实施进度](../../../projects/model-type-governance/implementation-plan.md#模型类型前置与选项治理)
 
 ## 模型类型与选项适用
 
-型号类型的证据判定、类型驱动的编辑顺序与各类型的选项适用，以及结果返回方式、批处理、调用级参数、模态图标、来源标识与「覆盖远端目录」，见[模型类型与选项适用设计](./model-type-governance/design.md)；实施进度见[模型类型前置与选项治理](./model-type-governance/implementation-plan.md)。
+型号类型的证据判定、类型驱动的编辑顺序与各类型的选项适用，以及结果返回方式、批处理、调用级参数、模态图标、来源标识与「覆盖远端目录」，见[模型类型与选项适用设计](../../../projects/model-type-governance/design.md)；实施进度见[模型类型前置与选项治理](../../../projects/model-type-governance/implementation-plan.md)。
 
 ## 身份、能力、部署与报价
 
@@ -16,10 +16,10 @@
 | 能力条目 `capabilities[]` | 预置内按 `operation` 一条，含 `ioProfiles[]`（`kind / requiredInputs / optionalInputs / outputs`）、`facts`、`parameters`（建议默认值）、`parameterTemplateRef`、`rateCardRefs[]`（`rateCardId + revision + planKey`） | 一个操作拥有自己的输入输出组合、限额、可调整参数及价卡引用。目录行可以折叠成一个型号，筛选与调用会定位到具体操作 |
 | 路由部署 | 供应商、接入点、账号、明细协议（`protocol`）、`upstreamModelId` 与 `bindingRevision` 选择；按 `operation` 记录实际开放的 `ioProfile` 与报价 | 账号发现提供观测值，宿主核对执行能力及授权。手工部署即使没有精确预置也能管理。绑定保留原始 ID；匹配预置不会改写请求目标 |
 | [服务端工具调用](#服务端工具调用) | 调用方模型配置中的支持开关、工具名与适用协议 | 记录供应商在本次模型请求内可执行的工具，供请求组装时排除同名本地工具 |
-| 工具绑定（后续设计） | 有方向的「主调能力 → 工具 → 模型能力或服务能力」、执行位置与已批准的绑定 | 需要指定执行目标时，分别登记供应商托管和 GraphAgent 代调的目标。[决策与工具绑定](../../../graph-agent/ui/model-configuration/decision-and-tools.md) |
+| 工具绑定（后续设计） | 有方向的「主调能力 → 工具 → 模型能力或服务能力」、执行位置与已批准的绑定 | 需要指定执行目标时，分别登记供应商托管和 GraphAgent 代调的目标。[决策与工具绑定](../../../projects/model-configuration/decision-and-tools.md) |
 | 价目表 `RateCard` | `rateCardId`、版本、接入产品、套餐、区域、币种、生效期、计费行及条件规则 | 同一型号在官方 API、中转和订阅下可有不同报价。用「部署 × 操作 × 接入产品/套餐」选定适用的卡与版本；单价、阶梯、峰谷及订阅权益保存在价目表。[报价结构与计算](./model-pricing.md) |
 
-网关聚合目录、当前令牌的可见目录、GraphAgent 的可执行绑定分别保留证据。对网关内部的渠道可见性按实际回执记录；公开挂牌价与当前账号价格分开。无型号的网页搜索服务可作为工具目标进入会话费用明细，无需增加一个虚构模型预置。[New API 与 Hermes 源码对照](../../../graph-agent/ui/model-configuration/implementation-references.md)
+网关聚合目录、当前令牌的可见目录、GraphAgent 的可执行绑定分别保留证据。对网关内部的渠道可见性按实际回执记录；公开挂牌价与当前账号价格分开。无型号的网页搜索服务可作为工具目标进入会话费用明细，无需增加一个虚构模型预置。[New API 与 Hermes 源码对照](../../../projects/model-configuration/implementation-references.md)
 
 **账号级目录发现与发现模式。** 数据包里的 `family` 描述原厂型号家族（如 GPT）；连接的 `protocolFamily` 描述原生推理 API 协议族（如 `openai`）。模型目录发现与推理协议族解耦，由账号级发现模式（`vendor-full`、`vendor-filtered`、`protocol-native`、`manual-only`）决定拉取来源，拉取结果合并为当前账号的一份与协议无关的去重模型清单，目录源专属原始字段隔离存放在 `sourceExtras` 中。同一模型只保存一份模型级配置（`shared` 公共层 + 稀疏 `endpointOverrides[protocol]`），凡当前供应商提供且支持该模型类型的已适配端点均可勾选，不受该协议族是否具备独立目录接口的限制。[账号级目录与模型配置表](../../../graph-agent/design/business-database.md#模型配置表)
 
@@ -31,7 +31,7 @@
 
 ## 操作与输入输出
 
-操作描述用途，模态描述 API 收发的语义内容。每项操作对应一种[模型类型](./model-type-governance/design.md#类型与操作的对应)。下表是形状示例，具体型号只声明实测或来源明确的组合。一个音频输入可以供转写、音乐生成或聊天使用，单看模态无法决定操作。
+操作描述用途，模态描述 API 收发的语义内容。每项操作对应一种[模型类型](../../../projects/model-type-governance/design.md#类型与操作的对应)。下表是形状示例，具体型号只声明实测或来源明确的组合。一个音频输入可以供转写、音乐生成或聊天使用，单看模态无法决定操作。
 
 | `operation` | 典型输入 → 输出 | 参数和结果形状示例 |
 | --- | --- | --- |
@@ -48,7 +48,7 @@
 
 **双向模态词表。** `text` 文本、`image` 图像、`video` 视频、`audio` 音频、`file` 文件、`choice` 选择。另有 `vector`（向量）和 `scores`（带索引或候选 ID 的数值结果）。同一词表用于输入和输出；`choice` 也可以作为下游能力的输入。语音和音乐通过操作及可选音频子类型区分。文件可声明允许的 MIME、字节上限和页数。图像以 URL 返回、音频通过文件上传，仍属于图像或音频；确实对外接收 PDF 等文档并处理其内容的端点才声明 `file`。JSON、base64、文件 ID 或下载地址属于传输编码。
 
-**组合以一次调用为准。** 每个 `ioProfile` 有稳定的 `kind`、`requiredInputs`、`optionalInputs` 和 `outputs`。必需输入同时满足，可选输入可随同提交。同一型号上某种输入可带可不带时（如生成图像时附参考图），用一个 profile 的 `optionalInputs` 表达；两种组合由不同端点承接时分别建 profile（如图片生成与图片编辑）。输出列表表示同一结果可交付的模态；与主输出一同返回的可选输出（如图像附带的说明文本）登记在[型号的输出模态](./model-type-governance/design.md#各类型的选项适用)上，互斥结果或独立端点用不同 profile。细化约束放在对应 profile 下，如文件类型、候选数量、输入长度或结果编码。一个型号的多个 profile 的输入并集和输出并集只用于展示概览。搜索「音频 → 图像」时，两端必须命中同一可用 profile。[筛选语义](../../../graph-agent/ui/model-configuration/interaction.md#查询语义)
+**组合以一次调用为准。** 每个 `ioProfile` 有稳定的 `kind`、`requiredInputs`、`optionalInputs` 和 `outputs`。必需输入同时满足，可选输入可随同提交。同一型号上某种输入可带可不带时（如生成图像时附参考图），用一个 profile 的 `optionalInputs` 表达；两种组合由不同端点承接时分别建 profile（如图片生成与图片编辑）。输出列表表示同一结果可交付的模态；与主输出一同返回的可选输出（如图像附带的说明文本）登记在[型号的输出模态](../../../projects/model-type-governance/design.md#各类型的选项适用)上，互斥结果或独立端点用不同 profile。细化约束放在对应 profile 下，如文件类型、候选数量、输入长度或结果编码。一个型号的多个 profile 的输入并集和输出并集只用于展示概览。搜索「音频 → 图像」时，两端必须命中同一可用 profile。[筛选语义](../../../projects/model-configuration/interaction.md#查询语义)
 
 **事实、可调项和本地默认值。** `facts` 存已知规格或硬上限。`parameterTemplateRef` 指向数据包内按操作登记的参数模板，声明值类型、单位、范围和枚举；`parameters` 保存该操作的建议默认值，用户可逐项覆盖。例如「最长可生成 30 秒」是视频能力事实，「本次生成 8 秒」是请求参数，「每生成 1 秒」是计费单位。三项各有来源，变更一项不会自动改写另外两项。对不适用的字段隐藏控件；适用但资料缺失的字段显示「未知」。
 
@@ -101,7 +101,7 @@ GraphAgent 的[供应商预置](../../../../apps/graph-agent/resources/presets/p
 
 #### 请求组装与同名优先级
 
-模型配置页预览只展示候选与排除原因，不向草稿样例增加原生工具声明。[单轮 Chat](../../../graph-agent/server-tool-calling/implementation-plan.md#chat-单轮接入)按实际账号、接入点、型号、地域与明细协议解析已保存配置。
+模型配置页预览只展示候选与排除原因，不向草稿样例增加原生工具声明。[单轮 Chat](../../../projects/server-tool-calling/implementation-plan.md#chat-单轮接入)按实际账号、接入点、型号、地域与明细协议解析已保存配置。
 
 模式工具集只约束本地工具。服务端模型提示词可能提供额外能力，已知清单用于声明、预览与同名过滤，无法完整枚举或禁用上游工具。
 
@@ -144,7 +144,7 @@ GraphAgent 的[供应商预置](../../../../apps/graph-agent/resources/presets/p
 
 ## 一个预置的完整路径
 
-以下为虚构的音乐生成预置和已经发现的部署投影，用来说明文件间的引用、模板与实际调用的区别。示例的 `schemaVersion: 2` 是当前数据版本；`maxOutputDurationSeconds` 是[待补充的常见配置](./model-type-governance/design.md#待补充的常见配置)中的事实键。可下载的数据包包含公共预置、参数模板及有来源的价目表，产品存储持有账号专属观测、覆盖与绑定。账号绑定留在产品存储，工具与报价的完整样例分别见各自专题。
+以下为虚构的音乐生成预置和已经发现的部署投影，用来说明文件间的引用、模板与实际调用的区别。示例的 `schemaVersion: 2` 是当前数据版本；`maxOutputDurationSeconds` 是[待补充的常见配置](../../../projects/model-type-governance/design.md#待补充的常见配置)中的事实键。可下载的数据包包含公共预置、参数模板及有来源的价目表，产品存储持有账号专属观测、覆盖与绑定。账号绑定留在产品存储，工具与报价的完整样例分别见各自专题。
 
 ```json
 {
@@ -223,8 +223,8 @@ GraphAgent 的[供应商预置](../../../../apps/graph-agent/resources/presets/p
 
 ## 目录发现与模型初始化
 
-1. **四种目录发现模式。** OpenRouter 使用 `vendor-full` 模式，仅匿名拉取 `https://openrouter.ai/api/v1/models?output_modalities=all`，不调用 OpenAI `/models`，不伪造 `openai` 来源，条件价卡使用稳定的 `openrouter/<modelId>` 标识。New API 使用 `vendor-filtered` 模式，先通过已配置协议族的 Key 列表接口确定当前 Key 可见范围，再以站点 `/api/pricing` 完整目录过滤补齐能力、端点声明与分组报价。内置供应商与通用兼容连接使用 `protocol-native` 模式并发拉取支持列表的协议族目录；仅配置无目录接口协议族时走 `manual-only` 模式，仅通过手工登记维护模型。[模型目录适配设计](./model-catalog-adaptation/design.md)
-2. **型号的类型按证据判定。** 用户确认、远端目录声明与参考型号共同决定型号的类型，没有证据的型号保持「待核实」。聊天协议下重新发现或手工登记的部署不再默认写入文本生成模型；输入模态、工具调用与推理能力各自以预置、远端或用户登记的值为准。见[型号的类型如何确定](./model-type-governance/design.md#型号的类型如何确定)。
+1. **四种目录发现模式。** OpenRouter 使用 `vendor-full` 模式，仅匿名拉取 `https://openrouter.ai/api/v1/models?output_modalities=all`，不调用 OpenAI `/models`，不伪造 `openai` 来源，条件价卡使用稳定的 `openrouter/<modelId>` 标识。New API 使用 `vendor-filtered` 模式，先通过已配置协议族的 Key 列表接口确定当前 Key 可见范围，再以站点 `/api/pricing` 完整目录过滤补齐能力、端点声明与分组报价。内置供应商与通用兼容连接使用 `protocol-native` 模式并发拉取支持列表的协议族目录；仅配置无目录接口协议族时走 `manual-only` 模式，仅通过手工登记维护模型。[模型目录适配设计](../../../projects/model-catalog-adaptation/design.md)
+2. **型号的类型按证据判定。** 用户确认、远端目录声明与参考型号共同决定型号的类型，没有证据的型号保持「待核实」。聊天协议下重新发现或手工登记的部署不再默认写入文本生成模型；输入模态、工具调用与推理能力各自以预置、远端或用户登记的值为准。见[型号的类型如何确定](../../../projects/model-type-governance/design.md#型号的类型如何确定)。
 
    2B 从 profile 业务库读取目录、覆盖和测试选择。空库使用随包预置，已建库沿用保存的配置；凭据切换时重新核实账号身份。[业务库启动与验收](../../../graph-agent/design/business-database.md#业务库启动与验收)
 
@@ -256,7 +256,7 @@ GraphAgent 的随包模型预置目录为 `apps/graph-agent/resources/presets/mo
 - `parameters/families.json` 存放厂商/家族限定的参数模板变体（如 `image.gpt-image-1` 的尺寸与画质枚举）。预置能力通过 `parameterTemplateRef` 引用变体时使用变体，其余型号使用该类型的默认模板。
 - `families/<vendor>.json` 按模型家族陈列模型数据：`presets`（含 `operation`、`ioProfiles`、`facts`、`parameters`、`parameterTemplateRef`、`rateCardRefs`）、`sources`（`sourceRef` 指向的资料）与该家族的价卡。
 
-装配与校验：装载时按清单逐片读取，分片物理文件只含 `{presets?, families?, templates?, sources?, rateCards?}`（模板分片物理上无 `presets` 键，装配补空槽），对 `{presets, families?, templates?, sources?, rateCards?}` 的紧凑 `JSON.stringify` UTF-8 字节计算摘要并与清单比对，再走与导入包相同的 `validateModelPack`。清单与实际分片一一对应。每个操作用 `parameterTemplateRef` 引用包内模板，型号用 `sourceRef` 引用资料。限于具体渠道的价卡用 ID、修订和套餐键绑定，保存与试算时校验供应商及 offering。宿主从 `GRAPH_AGENT_MODEL_PACK_URL` 读取管理员指定的更新地址（单文件 JSON 包，导入/更新通道格式不变），完整校验后在 SQLite 中切换活动版本。[随包预置目录](../../../../apps/graph-agent/resources/presets/model/manifest.json) · [模型配置表](../../../graph-agent/design/business-database.md#模型配置表)
+装配与校验：装载时按清单逐片读取，分片物理文件只含 `{presets?, families?, templates?, sources?, rateCards?}`（模板分片物理上无 `presets` 键，装配补空槽），对 `{presets, families?, templates?, sources?, rateCards?}` 的紧凑 `JSON.stringify` UTF-8 字节计算摘要并与清单比对，再走与导入包相同的 `validateModelPack`。清单与实际分片一一对应。每个操作用 `parameterTemplateRef` 引用包内模板，型号用 `sourceRef` 引用资料。限于具体渠道的价卡用 ID、修订和套餐键绑定，保存与试算时校验供应商及 offering。宿主从 `GRAPH_AGENT_MODEL_PACK_URL` 读取管理员指定的更新地址（单文件 JSON 包，导入/更新通道格式不变），完整校验后在 SQLite 中切换活动版本。[随包预置目录](../../../../apps/graph-agent/resources/presets/model/README.md#清单与摘要) · [模型配置表](../../../graph-agent/design/business-database.md#模型配置表)
 
 已交付的数据包结构以上文为准：型号标识使用 `key / vendor / family / series / modelId`，能力内联 `operation`、`ioProfiles`（`kind / requiredInputs / optionalInputs / outputs`）、`facts`、`parameters`、`parameterTemplateRef` 与 `rateCardRefs`（`rateCardId + revision + planKey`），系列继承用预置上的 `inherit`（`presetKey + fields + referenceUrl`）表达。变体细分（`variantId / exactIds`）、按 profile 的参数 schema 引用（`parameterSchemaRef`）与决策输出契约（`decisionContractRef`）仍属后续设计，随后续数据包批次落地。
 
@@ -264,7 +264,7 @@ GraphAgent 的随包模型预置目录为 `apps/graph-agent/resources/presets/mo
 - **分类**显式记录 `vendor / family / series / modelId`。精确项另存上游可识别 ID、快照、模态与生命周期。模型原厂、接入供应商、账号和协议路由各自有独立标识，例如可在百炼访问第三方模型。分类字段使用稳定键，名称支持本地化。
 - **字段**分开表示「值」「计量维度」「适用范围」与「依据」。每个字段或同源字段组引用 `sourceId`，来源包括官方文档或型号 API、检查日期与证据范围。一个型号可以有多项能力，各自保存输入输出组合、硬上限和可调项。报价按适用渠道和操作建卡，支持多收费行、用量单位、时间及用量条件。用户设置的本地估价保留用户来源。
 - **更新入口**在模型配置页显示数据版本，提供「更新预置清单」及导入本地目录文件。请求发给宿主，按管理员配置的数据源拉取版本索引，以发布修订及内容摘要判断更新。手动导入与在线更新共用校验。校验路径边界、版本兼容性、字段类型、引用、匹配歧义及各文件摘要，完整通过后原子切换生效版本并通知视图刷新。保留上一个版本用于回滚，离线、部分下载或格式错误时继续使用最后可用版本。
-- **可用的种子数据。** Cline 将 models.dev 的大部分内置目录生成 SDK 快照，并在导入边界处理协议及方向性模态；Zoo 的内置型号表也可核对缓存读写费、分档与模型上限。GraphAgent 可从此类目录引入候选，同时保存来源修订、转换单位、渠道与核查日期。模型作者的规格和具体渠道的现行价格分别核实；生成物或客户端静态常量只作对应版本的证据。[客户端实现对照](../../../graph-agent/ui/model-configuration/implementation-references.md)
+- **可用的种子数据。** Cline 将 models.dev 的大部分内置目录生成 SDK 快照，并在导入边界处理协议及方向性模态；Zoo 的内置型号表也可核对缓存读写费、分档与模型上限。GraphAgent 可从此类目录引入候选，同时保存来源修订、转换单位、渠道与核查日期。模型作者的规格和具体渠道的现行价格分别核实；生成物或客户端静态常量只作对应版本的证据。[客户端实现对照](../../../projects/model-configuration/implementation-references.md)
 - **维护流程**从官方面向开发者的型号页、规格页和计费页核对变更，发布前展示字段差异及受影响变种。供应商删除条目时标记停用或退役，保留已有用户关联。更新数据包无需重新构建产品，用户覆盖、凭据、请求目标、已保存选择和进行中的调用各自保持原有修订语义。
 
 下例是 v2 数据包中的 GPT‑4.1 系列分片。`key` 的原厂前缀与 `family / series` 由解析器补到各预置的展示信息；系列继承经预置上的 `inherit` 字段表达，`fields` 即该系列允许继承的字段白名单。字段引用落在指定操作、指定 profile 内。跨操作的例子见[音乐生成预置与路由实例](#一个预置的完整路径)。
@@ -323,8 +323,8 @@ GraphAgent 的随包模型预置目录为 `apps/graph-agent/resources/presets/mo
 
 ## 同代变种如何套用参数
 
-1. **识别模型身份。** 优先读取已保存的参考型号快照。没有保存 ID 时先全字匹配，再查找不截断版本号的最长前缀。非全字命中需要用户确认保存。请求保留原路由与完整上游 ID。见[参考型号匹配与保存](./model-type-governance/design.md#参考型号匹配与保存)。
-2. **逐字段选值。** 从高到低依次查账号显式覆盖 → 内置供应商同一接入点和协议的显式公共覆盖 → 当前账号路由的明确事实 → 参考型号预置 → 供应商策略按接入点给出的默认值 → 同厂商、同代、同模态系列允许继承的主型号字段 → 未知。自定义供应商省略公共覆盖层。字段经[覆盖远端目录](./model-type-governance/design.md#覆盖远端目录)改取预置值时（`operations` 除外），参考型号预置排到当前账号路由的明确事实之前。只有明确保存到公共作用域的值跨账号生效。某个账号返回的价格、模型可见性与远端事实继续标明观察账号。已保存的配置使用保存时的预置修订。
+1. **识别模型身份。** 优先读取已保存的参考型号快照。没有保存 ID 时先全字匹配，再查找不截断版本号的最长前缀。非全字命中需要用户确认保存。请求保留原路由与完整上游 ID。见[参考型号匹配与保存](../../../projects/model-type-governance/design.md#参考型号匹配与保存)。
+2. **逐字段选值。** 从高到低依次查账号显式覆盖 → 内置供应商同一接入点和协议的显式公共覆盖 → 当前账号路由的明确事实 → 参考型号预置 → 供应商策略按接入点给出的默认值 → 同厂商、同代、同模态系列允许继承的主型号字段 → 未知。自定义供应商省略公共覆盖层。字段经[覆盖远端目录](../../../projects/model-type-governance/design.md#覆盖远端目录)改取预置值时（`operations` 除外），参考型号预置排到当前账号路由的明确事实之前。只有明确保存到公共作用域的值跨账号生效。某个账号返回的价格、模型可见性与远端事实继续标明观察账号。已保存的配置使用保存时的预置修订。
 3. **限定可继承字段。** 各系列用字段白名单表达共同能力，经核实的共同文本输出、推理模式、工具支持或容量等可进入系列基线。默认不从邻近型号推算价格、数值上限、推理强度列表、默认预算、视觉/音频能力、部署特性或长上下文权限。输入/输出/缓存单价保留完整计价条件。字段缺失、明确不支持、未知价格与已知零价各自保留独立表示。硬上限和可调用性由当前路由、凭据授权、协议实现及供应商约束再次校验。
 4. **就地调整。** 一个尚无精确预置的第三方部署经管理员确认属于 GPT‑4.1 mini 文本系列后，当该 profile 的系列规则允许继承推理模式时，表单在「推理模式」显示「无 · 继承自 GPT‑4.1」。网关给出的输出上限 8,192 显示为该路由事实。用户把已有配置的输出预算调为 4,096，另一个账号仍可有自己的限额。清除覆盖恢复当前下层值。新数据包增加该变种时，已保存的参考快照保持不变。用户可继续沿用手工关联或改为自动匹配。
 

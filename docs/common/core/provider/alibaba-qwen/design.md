@@ -199,7 +199,7 @@ flowchart LR
 - **时间窗口与模型筛选**：固定 `Asia/Shanghai` 时区，提供 5 个左闭右开窗口：`last-30-days`（默认，按天）、`last-7-days`（按天）、`today-hourly`（按小时）、`last-30-days-hourly`（按小时）与 `today-minute`（按分钟）。两个按天窗口支持按 `model` 单选筛选，候选目录动态取自[千问公开目录](../../../../../packages/core/src/protocols/qianwen/catalog.ts)中 `edition === "PERSONAL" || edition === "BOTH"` 的模型（目录拉取失败时仍允许查询全部模型，禁止对已有单选筛选静默放宽）。
 - **网关三层信封**：外层 `code === "200"` 后依次核验网关成功标记（同时兼容小写布尔 `success` 与上游实际返回的 PascalCase `Success: "true" | "false" | boolean`，并检查 `HttpStatus` 与 `ErrorCode`/`errorCode`）、`DataV2.ret[0]` 以 `"SUCCESS::"` 开头以及 `DataV2.data.success === true`，再读取业务对象中的内联 `originData` 或 `dataDownloadUrl`。
 - **受控 OSS 下载**：下载器独立于管理 API，仅接受 `https:`、默认端口和公开阿里云 OSS 主机（`oss-*.aliyuncs.com`，拒绝 `-internal`、IP/回环/私网、URL 用户信息与重定向 `redirect: "error"`），不携带 `Authorization`、`Cookie` 或千问客户端头，流式计字节并强制 16 MiB 上限。OSS 403/404/超时均归类为可重试 `upstream`，不误判为 `authentication`；签名地址与原始报文不进入日志或公开错误。
-- **面板与口径映射**：单分区 `qwen-usage`（`tabs`）输出「模型用量（`tokens`：`uncached-input`、`cached-input`、`output` 及逐桶与区间加权 `cache-hit-rate` 附注）」与「工具用量（`tools`：5 种工具计数）」，按 `bucketStart = timestamp - step * 1000` 对齐桶并落地稀疏省略规则与单面板矛盾隔离，详见[PolyQuota 通用用量分析设计](../../../../polyquota/usage-analytics/design.md#5-首个适配器--千问-token-plan-个人版)。
+- **面板与口径映射**：单分区 `qwen-usage`（`tabs`）输出「模型用量（`tokens`：`uncached-input`、`cached-input`、`output` 及逐桶与区间加权 `cache-hit-rate` 附注）」与「工具用量（`tools`：5 种工具计数）」，按 `bucketStart = timestamp - step * 1000` 对齐桶并落地稀疏省略规则与单面板矛盾隔离，详见[PolyQuota 通用用量分析设计](../../../../projects/usage-analytics/design.md#5-首个适配器--千问-token-plan-个人版)。
 
 ### 6.3 展示与刷新
 

@@ -1,6 +1,6 @@
 # 共享资料
 
-本目录维护 PolyQuota 与 GraphAgent 共同使用的功能、协议和 UI 设计。项目级包边界与运行形态以[项目架构](../architecture.md)为准。第三方项目研究放在 `exploration/`；跨前后端契约、Service 与传输协定放在 `contract/`；Core 业务按专项放在 `core/`，其中供应商平台位于 `core/provider/`；前端重构和通用组件拆分放在 `ui/`。文档选址、专项归档和事件追加规则见[文档入口与维护指引](../documentation-guide.md)。
+本目录维护 PolyQuota 与 GraphAgent 共同使用的功能、协议和 UI 设计。项目级包边界与运行形态以[项目架构](../architecture.md)为准。第三方项目研究放在 `exploration/`，跨前后端契约、Service 与传输协定放在 `contract/`，Core 业务按领域放在 `core/`，其中供应商平台位于 `core/provider/`。通用组件设计放在 `ui/`。文档选址、专项归档和事件追加规则见[文档入口与维护指引](../documentation-guide.md)。
 
 ## 第三方项目探索
 
@@ -24,7 +24,7 @@
 
 ## 供应商平台
 
-平台长期设计按主题维护在 `core/provider/` 根目录。专项沿用相应主题设计，独立需求可单设设计。
+平台长期设计按主题维护在 `core/provider/` 根目录。新需求与重构在[全仓库专项索引](../projects/README.md)登记，涉及产品接入时共用同一份专项设计和实施计划。
 
 - [主设计：供应商平台总体边界](./core/provider/design.md)
 - [供应商接入清单与来源依据](./core/provider/provider-catalog.md)：按接入点查认证、用量、模型目录、推理协议、上游来源与实现文件
@@ -39,14 +39,14 @@
 
 需求专项：
 
-- [供应商平台与双产品 UI 三阶段](./core/provider/ui-three-phase/design.md)（已交付）：[设计沉淀索引](./core/provider/ui-three-phase/design.md) · [实施方案](./core/provider/ui-three-phase/implementation-plan.md) · [阶段一交付结果](./core/provider/ui-three-phase/stage-one-implementation.md)
-- 2026-11 供应商请求策略拆分与命名重构（已归档） · [专项设计与出站契约](./core/provider/policy-refactor/design.md) · [实施方案](./core/provider/policy-refactor/implementation-plan.md)
+- [供应商平台与双产品 UI 三阶段](../projects/provider-ui-three-phase/design.md)（已交付）：[设计沉淀索引](../projects/provider-ui-three-phase/design.md) · [实施方案](../projects/provider-ui-three-phase/implementation-plan.md) · [阶段一交付结果](../projects/provider-ui-three-phase/stage-one-implementation.md)
+- 2026-11 供应商请求策略拆分与命名重构（已归档） · [专项设计与出站契约](../projects/provider-policy-refactor/design.md) · [实施方案](../projects/provider-policy-refactor/implementation-plan.md)
 - [阿里云百炼与千问AI平台接入](./core/provider/alibaba-qwen/design.md)（第一批 API Key 推理已交付；第二批订阅用量个人版已交付，团队版待实施） · [实施方案](./core/provider/alibaba-qwen/implementation-plan.md)
 - [Kimi Code 与 Moonshot 开放平台接入](./core/provider/moonshot-kimi/design.md)：[绑定设计](./core/provider/moonshot-kimi/design.md) · [实施方案](./core/provider/moonshot-kimi/implementation-plan.md)
-- [模型类型前置与选项治理](./core/provider/model-type-governance/design.md)（进行中）：[类型与选项适用设计](./core/provider/model-type-governance/design.md) · [实施方案](./core/provider/model-type-governance/implementation-plan.md)
-- [模型目录适配：目录发现解耦、单份聚合目录、模型级统一配置与 OpenRouter 接入](./core/provider/model-catalog-adaptation/design.md)（已交付）：[目录与端点设计](./core/provider/model-catalog-adaptation/design.md) · [实施方案](./core/provider/model-catalog-adaptation/implementation-plan.md)
-- [协议特性与模型目录扩展：中转站 Key 权限过滤、目录分支清理与非聊天协议扩展](./core/provider/protocol-catalog-expansion/design.md)（第一批已完成，第二批待实施）：[专项设计](./core/provider/protocol-catalog-expansion/design.md) · [实施方案](./core/provider/protocol-catalog-expansion/implementation-plan.md)
-- [供应商标识重构、图标分层与启动数据升级](./core/provider-identity/design.md)：[设计](./core/provider-identity/design.md) · [实施方案](./core/provider-identity/implementation-plan.md)
+- [模型类型前置与选项治理](../projects/model-type-governance/design.md)（进行中）：[类型与选项适用设计](../projects/model-type-governance/design.md) · [实施方案](../projects/model-type-governance/implementation-plan.md)
+- [模型目录适配：目录发现解耦、单份聚合目录、模型级统一配置与 OpenRouter 接入](../projects/model-catalog-adaptation/design.md)（已交付）：[目录与端点设计](../projects/model-catalog-adaptation/design.md) · [实施方案](../projects/model-catalog-adaptation/implementation-plan.md)
+- [协议特性与模型目录扩展：中转站 Key 权限过滤、目录分支清理与非聊天协议扩展](../projects/protocol-catalog-expansion/design.md)（第一批已完成，第二批待实施）：[专项设计](../projects/protocol-catalog-expansion/design.md) · [实施方案](../projects/protocol-catalog-expansion/implementation-plan.md)
+- [供应商标识重构、图标分层与启动数据升级](../projects/provider-identity/design.md)：[设计](../projects/provider-identity/design.md) · [实施方案](../projects/provider-identity/implementation-plan.md)
 
 ## 凭据共享
 
@@ -70,7 +70,7 @@
 
 - [OmniRoute 手工抽取基线](./core/omniroute-manual-extraction-baseline.md)
 - [协议实现的源码依据与复用规则](./core/protocol-source-policy.md)（适用于所有供应商）
-- [OmniRoute 同步工具原方案](./core/omniroute-sync-tool-design.md)（已搁置，依赖裁剪和版本修正尚无法统一抽取，工具目录已移除）
+- [OmniRoute 同步工具原方案](../projects/omniroute-sync-tool/design.md)（已搁置，依赖裁剪和版本修正尚无法统一抽取，工具目录已移除）
 - [2026-10 供应商档位漂移与包结构排查](./core/2026-10-drift-review/README.md)（已结束的评审）
 - [供应商档位变动日志](./core/tier-drift-log/README.md)（持续维护）：只记录接入发布后的上游档位漂移与变动
 

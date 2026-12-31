@@ -1,6 +1,6 @@
 # 协议特性与模型目录扩展设计
 
-**状态：第一批已实施，第二批待接入。** 起点为已完成[原生代理重构](../../../../graph-agent/native-proxy-refactor/implementation-plan.md)的当前代码基线：四个聊天 POST 与五个目录协议已落在 `packages/core/src/protocols/`，`ProtocolRegistry` 已提供按特性类型筛选的能力（`list`、`find`、`resolve`、`supportedEndpoints`），请求读取与聊天传输已收拢到 `packages/core/src/native-proxy/`。本专项解决两类扩展需求：一是落地中转站站点级 Key 权限过滤并清除 GraphAgent 目录侧的硬编码分支；二是为非聊天模型协议建立特性接口并解耦传输底座。任务顺序与验收见同目录[实施方案](./implementation-plan.md)。
+**状态：第一批已实施，第二批待接入。** 起点为已完成[原生代理重构](../native-proxy-refactor/implementation-plan.md)的当前代码基线：四个聊天 POST 与五个目录协议已落在 `packages/core/src/protocols/`，`ProtocolRegistry` 已提供按特性类型筛选的能力（`list`、`find`、`resolve`、`supportedEndpoints`），请求读取与聊天传输已收拢到 `packages/core/src/native-proxy/`。本专项解决两类扩展需求：一是落地中转站站点级 Key 权限过滤并清除 GraphAgent 目录侧的硬编码分支；二是为非聊天模型协议建立特性接口并解耦传输底座。任务顺序与验收见同目录[实施方案](./implementation-plan.md)。
 
 [起点与待解决问题](#1-起点与待解决问题) · [目录接口与供应商发现模型](#2-目录接口与供应商发现模型) · [中转站权限过滤与合并规则](#3-中转站权限过滤与合并规则) · [消除产品侧目录分支](#4-消除产品侧目录分支) · [非聊天协议特性与传输解耦](#5-非聊天协议特性与传输解耦) · [推演样例](#6-推演样例)
 

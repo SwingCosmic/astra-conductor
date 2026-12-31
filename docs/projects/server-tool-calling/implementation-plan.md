@@ -12,7 +12,7 @@
 
 契约和候选清单可并行准备。两者确定后，服务端实现和前端样例可并行开展。
 
-1. 按[前端服务契约](../design/frontend-contract.md#4-模型配置命令与请求预览)在 [GraphAgent 模型契约](../../../packages/contract/src/graph-agent/models.ts)与[命令解析](../../../packages/contract/src/graph-agent/model-operations.ts)中补齐配置、草稿和预览字段。保存与两种预览共用输入校验。
+1. 按[前端服务契约](../../graph-agent/design/frontend-contract.md#4-模型配置命令与请求预览)在 [GraphAgent 模型契约](../../../packages/contract/src/graph-agent/models.ts)与[命令解析](../../../packages/contract/src/graph-agent/model-operations.ts)中补齐配置、草稿和预览字段。保存与两种预览共用输入校验。
 2. 在 GraphAgent 模型服务中按[供应商预置与协议](../../common/core/provider/model-structure.md#供应商预置与协议)装载独立清单，校验后按接入点索引。结合 Core 的路由和协议能力筛选候选。逐项核对 Codex、GLM、Grok Build 的触发条件，证据不足的组合保留为待核实项。
 3. 在 `packages/contract/test/` 和 `apps/graph-agent/test/models/` 增加离线用例，覆盖协议限制、接入点隔离、型号差异和资源异常。
 
@@ -38,7 +38,7 @@
 
 ## 阶段三　模型编辑器与联合验收
 
-按[能力与限制](../ui/model-configuration/interaction.md#能力与限制)扩展 [ModelFactsPanel.vue](../../../apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue)。阶段二完成后联调，以下各项通过即完成配置专项。
+按[能力与限制](../model-configuration/interaction.md#能力与限制)扩展 [ModelFactsPanel.vue](../../../apps/graph-agent/ui/src/components/models/ModelFactsPanel.vue)。阶段二完成后联调，以下各项通过即完成配置专项。
 
 1. 接入开关、预置搜索与多选、手填行、可选标准名、协议选择、来源和重置。复用现有草稿、切换提醒与字段错误定位。
 2. 在请求预览中展示当前协议的匹配和排除原因。将服务端配置标明为支持信息，避免把预览描述成已经执行的工具调用。
@@ -51,14 +51,14 @@
 
 ## Chat 单轮接入
 
-**已完成。** 按 [Chat 中的服务端工具](../design/04_tool-execution.md#chat-中的服务端工具)接入可在一次响应内完成的工具。本节交付本轮生效清单、原生请求和响应展示。能力声明见[提示词系统实施方案](../prompt-system/implementation-plan.md#阶段二-适配单轮-chat-与环境快照)，本地调用与续写见 [Agent Loop 实施方案](../agent-loop/implementation-plan.md#阶段三-联调混合工具与暂停续写)。
+**已完成。** 按 [Chat 中的服务端工具](../../graph-agent/design/04_tool-execution.md#chat-中的服务端工具)接入可在一次响应内完成的工具。本节交付本轮生效清单、原生请求和响应展示。能力声明见[提示词系统实施方案](../prompt-system/implementation-plan.md#阶段二-适配单轮-chat-与环境快照)，本地工具派发与同轮推进见 [Agent Loop 实施方案](../agent-loop/implementation-plan.md#阶段三-联调混合工具与暂停后继续)。
 
 1. 在 [Chat 请求准备](../../../apps/graph-agent/src/server/chat/service.ts)中按实际绑定与模型配置确定已知服务端工具，复用[阶段二的过滤函数](../../../apps/graph-agent/src/server/models/server-tool-filter.ts)。将生效清单和工具选择约束绑定到一次性准备上下文，供预览、原生声明和出站校验共用。
-2. 由 Core 按接入点和协议编码必要的声明，出站前拒绝客户端擅自增补工具或放宽选择约束。[原生透明代理](../design/native-proxy.md)保留原生响应。
-3. 扩展[原生响应解析](../../../apps/graph-agent/ui/src/services/native-chat-reply.ts)，合并 JSON 和流式响应中的同一工具活动，展示进度、来源、结果和失败状态。
+2. 由 Core 按接入点和协议编码必要的声明，出站前拒绝客户端擅自增补工具或放宽选择约束。[原生透明代理](../../graph-agent/design/native-proxy.md)保留原生响应。
+3. 通过[服务端翻译执行器](../../../apps/graph-agent/src/server/chat/stream/TranslationExecutor.ts)解析原生响应，合并 JSON 和流式响应中的同一工具活动，展示进度、来源、结果和失败状态。
 
 - [x] 自动触发项无重复声明，需声明项只发送一份原生定义。强制指定的本地工具被排除时明确报告冲突，不静默改变执行方。
 - [x] 工具未适配或本轮不可用时不误删同名合法本地项。更换绑定重新计算。模式工具集只约束本地派发，上游自动提供的工具无需重复声明，清单为空时也可发送。
 - [x] 同一次搜索的流式增量和终态快照合并为一条活动，上游返回的累计用量只取一次。返回最终答案时不额外请求模型，仅有服务端结果时不误报空回复。
 
-单轮 Chat 只展示上游报告的工具次数，避免把同一调用的多个事件重复计费。金额核算与结算随[预算与账本](../design/native-proxy.md#4-后续预算与计量扩展边界)落地。
+单轮 Chat 只展示上游报告的工具次数，避免把同一调用的多个事件重复计费。金额核算与结算随[预算与账本](../../graph-agent/design/native-proxy.md#4-后续预算与计量扩展边界)落地。

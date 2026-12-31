@@ -1,6 +1,6 @@
 # PolyQuota 与 GraphAgent 配色规范、深浅模式与主题系统设计
 
-本文承接[共用 UI、组件与项目结构详细设计](../design.md)及[交互优化与紧凑桌面 Token 规范](../../../graph-agent/ui/interaction-refinement/design.md#12-紧凑桌面工具-token-规范)，统一定义两款产品的 Design Token CSS 变量体系、浅色/深色外观模式、产品默认主题与编辑器主题配色机制，以及全仓分散硬编码颜色的收口规则。包边界与运行形态遵循[项目架构](../../../architecture.md)；分批交付顺序与验收清单见[实施方案](./implementation-plan.md)。
+本文承接[共用 UI、组件与项目结构详细设计](../design.md)及[交互优化与紧凑桌面 Token 规范](../../../projects/interaction-refinement/design.md#12-紧凑桌面工具-token-规范)，统一定义两款产品的 Design Token CSS 变量体系、浅色/深色外观模式、产品默认主题与编辑器主题配色机制，以及全仓分散硬编码颜色的收口规则。包边界与运行形态遵循[项目架构](../../../architecture.md)；分批交付顺序与验收清单见[实施方案](./implementation-plan.md)。
 
 ---
 
