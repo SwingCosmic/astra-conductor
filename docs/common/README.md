@@ -71,8 +71,8 @@
 - [OmniRoute 手工抽取基线](./core/omniroute-manual-extraction-baseline.md)
 - [协议实现的源码依据与复用规则](./core/protocol-source-policy.md)（适用于所有供应商）
 - [OmniRoute 同步工具原方案](../projects/omniroute-sync-tool/design.md)（已搁置，依赖裁剪和版本修正尚无法统一抽取，工具目录已移除）
-- [2026-10 供应商档位漂移与包结构排查](./core/2026-10-drift-review/README.md)（已结束的评审）
-- [供应商档位变动日志](./core/tier-drift-log/README.md)（持续维护）：只记录接入发布后的上游档位漂移与变动
+- [2026-10 供应商档位漂移与包结构排查](../projects/2026-10-drift-review/README.md)（已结束的评审）
+- [供应商档位变动日志](../logs/tier-drift-log/README.md)（持续维护）：只记录接入发布后的上游档位漂移与变动
 
 供应商接入与标识类专项见上文「供应商平台 · 需求专项」。
 

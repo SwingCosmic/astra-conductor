@@ -67,7 +67,7 @@ interface ToolResult {
 
 单轮 Chat 按[模型配置和同名优先级](../../common/core/provider/model-structure.md#请求组装与同名优先级)处理已知工具。自动项不重复声明，需声明项由 Core 按实际接入点编码。关闭配置只停止本地声明和同名过滤。回执按实际返回内容展示，包括未出现在本地清单中的上游活动。
 
-[服务端翻译执行器](../../../apps/graph-agent/src/server/chat/stream/TranslationExecutor.ts)持续读取同一次请求中的所有响应，按序展示多次工具活动、来源、失败与各段公开回复。上游工具可由模型连续调用。仅有服务端回执时也保留结果。当前单轮控制器在收到本地函数请求或 `pause_turn` 后提示用户并结束本轮。[Agent Loop](../../projects/agent-loop/implementation-plan.md#交接边界) 接入后，由宿主决定是否在本轮继续请求模型。下表适用于完整循环。
+[服务端翻译执行器](../../../apps/graph-agent/src/server/chat/stream/TranslationExecutor.ts)持续读取同一次请求中的所有响应，按序展示多次工具活动、来源、失败与各段公开回复。上游工具可由模型连续调用。仅有服务端回执时也保留结果。当前单轮控制器在收到本地函数请求或 `pause_turn` 后提示用户并结束本轮。[Agent Loop](../../projects/agent-loop/design.md#交接边界) 接入后，由宿主决定是否在本轮继续请求模型。下表适用于完整循环。
 
 | 环节 | Chat 接入规则 |
 | --- | --- |

@@ -18,7 +18,7 @@ export const googleDescriptor: ProviderDescriptor = {
       // 官方口径以 Pro 为 1x 基线，Ultra 拆 5x / 20x 两档（具体条目声明在前，
       // 正则先于宽泛模式求值）；loadCodeAssist 报 `Google AI Pro` 等完整
       // paidTier.name（2026-11-23 实测）。带结构、免费带归属与倍率沿革见
-      // docs/common/core/tier-drift-log/2026-12-18-antigravity.md。
+      // docs/logs/tier-drift-log/2026-12-18-antigravity.md。
       plans: [
         {
           key: "pro-trial",

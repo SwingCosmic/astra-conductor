@@ -1,19 +1,8 @@
 # GraphAgent 执行循环（Agent Loop）实施方案
 
+[专项设计](./design.md)
+
 **第一批前置条件已满足，Agent Loop 两批均待实施。** [消息持久化与双向协议翻译第一批](../message-persistence-and-translation/implementation-plan.md#第一批验收与-agent-loop-交接)已验收。执行语义见 [03 Agent Loop](../../graph-agent/design/03_agent-loop-dispatch-and-execution.md#4-agent-loop)，工具归属见 [04 工具调用](../../graph-agent/design/04_tool-execution.md#2-执行事实与协议投影)。
-
-## 交接边界
-
-当前 [SingleTurnController](../../../apps/graph-agent/src/server/chat/stream/SingleTurnController.ts) 每轮只调用一次 `executeStep`，传入空的本地工具清单和 `priorContinuation: null`。同一次请求中，上游可以执行多次服务端工具并返回多条响应。遇到待执行的本地函数或 Messages 的 `pause_turn`，当前控制器给出提示并结束本轮。第一批要由宿主判断何时执行工具、重试当前步、进入下一步或结束本轮。
-
-本文将工具结果回填和暂停后继续统称为**同轮推进**。例如，用户只发送一次消息，模型请求工具，宿主回填结果后再次请求模型，两次调用共同更新同一条助手消息。
-
-| 场景 | 身份与处理规则 |
-| --- | --- |
-| 同轮推进 | 保持 `turnId` 和助手 `messageId`，分配新 `stepId`，递增 `stepIndex`。下一步使用本轮内存中的原生输出和已配对结果。 |
-| 宿主重试当前步 | 保留步骤身份和本步输入，递增 `attemptIndex`，产生新模型调用。代理内部的 401 刷新重发只增加传输和刷新计数。 |
-| 客户端重复投递 | 同一会话内复用 `clientMessageId` 时返回已接纳的消息和运行身份，不再启动循环。 |
-| 用户重新发送并发起新一轮 | 新输入使用新的 `clientMessageId`。当前可使用已保存的公开正文。若需从已结束轮次的原生档案重建上下文，属于消息层[第二批的跨轮历史续写](../message-persistence-and-translation/implementation-plan.md#第二批-中断恢复与历史续写)。 |
 
 ## 第一批 Work 模式实现前
 

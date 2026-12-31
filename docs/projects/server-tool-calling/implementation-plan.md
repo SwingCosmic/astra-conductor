@@ -1,12 +1,8 @@
 # GraphAgent 服务端工具调用实施方案
 
+[专项设计](./design.md)
+
 **配置阶段一至三与[Chat 单轮接入](#chat-单轮接入)已完成。** 本专项覆盖模型配置、供应商预置、按协议预览、同名过滤和单轮 Chat 的服务端工具调用。字段、适用条件和优先级以[模型配置通用设计](../../common/core/provider/model-structure.md#服务端工具调用)为准。
-
-模型服务按接入点与账号保存公共配置和端点覆盖，并按协议模拟草稿。[Chat 请求准备](../../../apps/graph-agent/src/server/chat/service.ts)在已保存配置上核对实际绑定及原生声明条件，实际生效项可在「环境与请求预览」查看。
-
-## 资源基础
-
-[模型预置](../../../apps/graph-agent/resources/presets/model/README.md)与[供应商预置](../../../apps/graph-agent/resources/presets/provider/README.md)分别位于 `apps/graph-agent/resources/presets/model/` 和 `provider/`，共用[清单校验脚本](../../../apps/graph-agent/scripts/refresh-presets-manifest.mjs)。原模型包的格式、修订和导入方式保持不变。[模型服务](../../../apps/graph-agent/src/server/models/provider-presets.ts)已从供应商分片读取千问 Token Plan 五项工具与 DeepSeek 指定型号的联网搜索候选。
 
 ## 阶段一　确定配置契约与供应商候选
 

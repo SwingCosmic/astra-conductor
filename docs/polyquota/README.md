@@ -16,6 +16,6 @@ PolyQuota 在桌面汇总多账号订阅配额，提供分级预警、重置机�
 - [实施计划](./plan.md)
 - [运行流程与通信机制现状报告](./runtime-and-communication-review.md)
 - [认证服务抽取设计](../projects/auth-service-extraction/design.md)
-- [产品信息与运行时图标计划](../projects/polyquota-product-identity-and-runtime-icon/implementation-plan.md)
+- [产品信息与运行时图标设计](../projects/polyquota-product-identity-and-runtime-icon/design.md) · [实施方案](../projects/polyquota-product-identity-and-runtime-icon/implementation-plan.md)
 - [共享 Core 与协议资料](../common/README.md)
 - [共用产品族图标](../common/icon-design/README.md)

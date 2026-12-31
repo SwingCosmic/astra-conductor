@@ -1,5 +1,7 @@
 # GraphAgent 消息持久化与双向协议翻译实施方案
 
+[专项设计](./design.md)
+
 **第一批已验收，可交接 Agent Loop。** [Chat 服务端](../../../apps/graph-agent/src/server/chat/)负责会话持久化与执行调度，通过 [Core 协议注册表](../../../packages/core/src/protocols/registry.ts)调用四个端点的翻译器。Web 和 Electron 共用[会话服务](../../../apps/graph-agent/ui/src/services/graph-chat.ts)与统一消息投影。职责边界见[项目架构](../../architecture.md#21-产品-service-与共享传输)与[长期设计](../../graph-agent/design/message-persistence-and-translation.md)。本方案负责交付顺序与验收。
 
 [Agent Loop 第一批](../agent-loop/implementation-plan.md#第一批-work-模式实现前)可直接使用下列执行端口。本方案第二批起独立排期。长期设计里的完整 DTO、路由、目录布局和恢复规则按下表逐批启用，未到批次的接口不要求提前实现。
@@ -31,7 +33,7 @@
 ### 阶段三 内置 IM 接入
 
 1. 在 Hono 挂载会话创建与列表、消息分页与发送、实时订阅、显式停止。由 `IRunStreamHub` 先提供当前快照和后续增量，避免发送确认到订阅之间漏掉首段。客户端退订只分离订阅者。停止时保存已收到的内容并结束本轮。
-2. 在 `apps/graph-agent/ui/src/services/` 通过 `withGraphChat` 接入 `IGraphAgentService`。按[迁移清单](../../graph-agent/design/message-persistence-and-translation.md#51-前端代码瘦身与模块迁移对照)移走协议代码，更新 `use-chat-session.ts`、`chat-content.ts`、`TestChatPage.vue` 和回放剧本。保留选型、思考设置、折叠与计时显示。支持新建、切换会话和重开后浏览已保存消息。
+2. 在 `apps/graph-agent/ui/src/services/` 通过 `withGraphChat` 接入 `IGraphAgentService`。按[迁移清单](./design.md#前端模块迁移对照)移走协议代码，更新 `use-chat-session.ts`、`chat-content.ts`、`TestChatPage.vue` 和回放剧本。保留选型、思考设置、折叠与计时显示。支持新建、切换会话和重开后浏览已保存消息。
 3. Web 和 Electron 共用同一服务契约。前端按消息与段 ID 更新原气泡，只使用统一消息、公开工具摘要和安全状态，不直连代理、不读取原生档案。管理调试查看另行设计。
 
 ### 第一批验收与 Agent Loop 交接

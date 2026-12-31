@@ -62,7 +62,7 @@ PolyQuota 快照协议版本为 8。账号、套餐配额、重置机会和额�
 - `analyticsByAccountId` 按可见且具备订阅用量资格的账号在读时投影轻量入口（`binding` 摘要纳入产品 `instanceId`、后端 `contextId`、`accountId`、凭据记录修订与定义 `version`，不含秘密）。无分析能力的账号省略；停用、凭据锁定、缺失或已知登录过期的账号返回 `{ state: "disabled", reason }`，且服务端在查询前直接拒绝而不发上游请求。详情弹窗首次打开传 `selection: null` 解析默认视角/窗口/维度，后续传有效短 ID 组合，凭据轮换引起绑定变化时最多自动重查一次。详见[通用用量分析设计](../projects/usage-analytics/design.md)。
 
 - 消费已解析的 `planLabel`，对 `planKey: null` 给出未知档位提示。配额/附加项标签按原生名称 → 窗口时长等展示计算 → 原 key 回退。
-- `PublicUsage.overallRemainingPercentage` 由主进程在投影快照（`toPublicUsage`）时按非排除分组的加权平均统一推导，与 `compositeRemaining` 共用 Core 的分组排除与权重目录（见[整体用量的语义](../projects/polyquota-product-identity-and-runtime-icon/implementation-plan.md#5-整体用量的语义)）；前端卡片顶条、`需关注`（黄色）与 `告警`（红色）统计及剩余排序直接消费该字段。额外额度和重置机会不参与评分、排序与低额通知。
+- `PublicUsage.overallRemainingPercentage` 由主进程在投影快照（`toPublicUsage`）时按非排除分组的加权平均统一推导，与 `compositeRemaining` 共用 Core 的分组排除与权重目录（见[整体用量的语义](../projects/polyquota-product-identity-and-runtime-icon/design.md#5-整体用量的语义)）；前端卡片顶条、`需关注`（黄色）与 `告警`（红色）统计及剩余排序直接消费该字段。额外额度和重置机会不参与评分、排序与低额通知。
 - `resetCredits`、`extraCredits` 在套餐窗口下方各占一行，与普通 `extras` 分组。按 `labelKey` 选择文案，重置统一按次计数，点击按账号和类别从当前快照展开明细。多包合计同单位的独立余额，跨币种只报项数。Antigravity 的「AI点数」逐笔保留并汇总。Codex 的「额外额度」保留可用性和消费限制，未知余额不显示为零。
 - 只有 `canRedeem` 为真且有可用次数才显示「使用」。停用或操作中不可提交。确认后按类型或逐卡标识兑换，成功后重取快照，以服务端对账为准。Grok 逐项确认并复查最新列表，失败不自动重放，结果未知时只刷新核对。旧版只读列表、旧计数和所有余额均无消费入口。详见[用量卡片与详情](../projects/usage-credits/design.md#1-卡片与详情)。
 - 普通推理 Key 在公共管理页可见，用量快照、评分、轮询、托盘与告警按订阅资格筛选；资格判断归 [Core](../common/core/provider/core-design.md#6-如何判定订阅用量)。

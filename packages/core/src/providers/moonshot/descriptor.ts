@@ -22,7 +22,7 @@ export const KIMI_CLI_IDENTITY_OPTION: ProviderAuthOptionDescriptor = {
 // 其余等级去 LEVEL_ 前缀小写透传；新档倍率按官方会员定价页折算（Plus = 1），旧档
 // 按 legacy 保留、倍率按价格阶梯预估。空 plan 在 UI 以”无档位?”可见提示
 // （isMissingPlan），数据层不合成档位标识。沿革见
-// docs/common/core/tier-drift-log/2026-12-17-kimicode.md。
+// docs/logs/tier-drift-log/2026-12-17-kimicode.md。
 const KIMI_MEMBERSHIP_PRICING_URL =
   "https://www.kimi.com/help/membership/membership-pricing";
 const kimiPlanVerifiedAt = "2026-12-03";

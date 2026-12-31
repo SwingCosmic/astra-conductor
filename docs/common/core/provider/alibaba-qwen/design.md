@@ -9,7 +9,7 @@
 GraphAgent 在 `providerId = alibaba` 下展示三个 Key 连接接入点；第二批的订阅接入点 `aliyun-token-plan-subscription` 只提供账号与订阅用量，在模型页标注「仅订阅用量」。搜索“百炼”或“千问”都能找到同一组产品。用户选择产品后再选服务地址，无需在两边各建一个账号。百炼和千问仅作为地址预设，不派生账号类型或独立接入点。实际能力按接入点、地域和所选地址解析。
 
 - 合并的是内置目录。不同 Key、团队席位或业务空间仍可分别建连接。不得按邮箱、密钥前缀或同名模型合并已有记录。
-- 订阅查询账号按阿里云账号识别：同一账号多次 Device Flow 登录复用同一条账号记录，不按登录次数或连接数累加。团队版按订阅实例与席位的识别留待其实施时确定；[Grok 与 Cursor 订阅捆绑](../../tier-drift-log/2026-10-15-grok.md)的重复计量教训同样适用。
+- 订阅查询账号按阿里云账号识别：同一账号多次 Device Flow 登录复用同一条账号记录，不按登录次数或连接数累加。团队版按订阅实例与席位的识别留待其实施时确定；[Grok 与 Cursor 订阅捆绑](../../../../logs/tier-drift-log/2026-10-15-grok.md)的重复计量教训同样适用。
 - PolyQuota 沿用 `apps/polyquota/src/server/polyquota-application-service.ts` 按 `usage` 和 `supportsSubscriptionUsage` 的目录过滤：三个 Key 连接接入点不展示、不轮询、不生成额度卡或通知；第二批只把订阅接入点列入，按第 6 节展示额度卡。共享模式遵守同一过滤与授权规则。
 
 ## 2. 三个接入点
@@ -188,7 +188,7 @@ flowchart LR
 - 个人版加油包规格为 100 元 / 20,000 Credits，最多 5 个，有效期 1 个月。按官方 CLI 一次请求 50 条，校验第一页包含全部实例。额度取接口值，每项须为生效状态，且剩余量在零与总量之间。订单标识不进入快照。
 - 已用比例必须是 0–1 的有限数，大于 1 视为量纲漂移并报错，不换算。
 - 控制台网关是三层信封（`code` / `successResponse` → `success` / `DataV2.ret[0]` → `code` / `success` / `data`），`DataV2.ret[0]` 以 `SUCCESS::` 开头才算成功。任何一层失败、未登录或形态未识别都报错，公开错误只含机器可读的错误码与 HTTP 状态。
-- 私有接口的响应结构由解析用例覆盖。发布后上游调整档位标识或额度时，按[档位变动日志](../../tier-drift-log/README.md)记录影响与处置。
+- 私有接口的响应结构由解析用例覆盖。发布后上游调整档位标识或额度时，按[档位变动日志](../../../../logs/tier-drift-log/README.md)记录影响与处置。
 
 [个人版档位声明](../../../../../packages/core/src/providers/alibaba/descriptor.ts)按 `specCode` 同名匹配 `lite`、`essential`、`standard`、`pro`，均标注 `source: "published"` 和 `verifiedAt: "2026-12-22"`。根据[千问个人版概览](https://platform.qianwenai.com/docs/token-plan/personal/token-plan-personal-overview)和[定价页](https://platform.qianwenai.com/pricing/token-plan)，四档月度 Credits 分别为 20,000、45,000、80,000 和 200,000。相对 Lite 的倍率 1、2.25、4 和 10 仅用于综合评分。卡片总量读取 `quota-config`，缺失时回退到百分比刻度。价格与接入前的额度调整见[套餐与额度](../../../exploration/alibaba-qwen-platforms.md#4-套餐与额度)。
 

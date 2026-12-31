@@ -27,7 +27,7 @@ export const xAiDescriptor: ProviderDescriptor = {
       ],
       // subscriptionTier 透传。改版后新档复用内部档位串（Premium→`GrokPro`、
       // Plus→`SuperGrokLite`），其余按 `Grok<X>` 防御正则兜底，旧 SuperGrok 档
-      // 按 legacy 保留。样本沿革见 docs/common/core/tier-drift-log/
+      // 按 legacy 保留。样本沿革见 docs/logs/tier-drift-log/
       // 2026-10-15-grok.md 与 2026-12-16-grok.md。
       plans: [
         {

@@ -1,5 +1,7 @@
 # GraphAgent 提示词系统实施方案
 
+[专项设计](./design.md)
+
 **第一批阶段一、二已完成，阶段三和第二批待实施。** [Chat 上下文](../../../apps/graph-agent/src/server/chat/context.ts)已从代码内拼接正文迁到[内置资源包](../../../apps/graph-agent/resources/prompts/)，按本轮生效清单组合工具指导。模板与组合规则见[提示词系统设计](../../graph-agent/design/08_prompt-system.md)，输入来源和快照归属见[执行层的提示词组合](../../graph-agent/design/03_agent-loop-dispatch-and-execution.md#5-提示词组合)。
 
 ## 第一批 Work 模式实现前

@@ -1,6 +1,6 @@
 # 全仓库专项索引
 
-新专项按[编写指引](../documentation-guide.md#3-确定专项边界与设计内容)在本目录下建立 `<topic>/design.md` 和 `<topic>/implementation-plan.md`。围绕用户故事组织阶段和验收，同一交付目标只登记一次。下表先收录 GraphAgent 执行循环相关专项，其余专项可从[共享资料](../common/README.md)、[GraphAgent](../graph-agent/README.md)和 [PolyQuota](../polyquota/README.md) 查找。
+新专项按[编写指引](../documentation-guide.md#3-确定专项边界与设计内容)在本目录下建立 `<topic>/design.md` 和 `<topic>/implementation-plan.md`。围绕用户故事组织阶段和验收，同一交付目标只登记一次。下表收录 GraphAgent 执行循环相关专项及档位漂移评审，其余专项可从[共享资料](../common/README.md)、[GraphAgent](../graph-agent/README.md)和 [PolyQuota](../polyquota/README.md) 查找。
 
 ## 专项入口
 
@@ -10,6 +10,7 @@
 | [服务端工具调用](./server-tool-calling/implementation-plan.md) | GraphAgent、Core Provider | 配置、解析与单轮 Chat 接入 |
 | [提示词系统](./prompt-system/implementation-plan.md) | GraphAgent | 提示词组合、单轮 Chat、逐步上下文与标准 Work |
 | [Agent Loop](./agent-loop/implementation-plan.md) | GraphAgent | 受限 Chat 宿主循环与标准 Work 接入 |
+| [2026-10 供应商档位漂移与包结构排查](./2026-10-drift-review/README.md) | Core Provider、契约、PolyQuota | 已归档。后续确认与处置见[档位变动日志](../logs/tier-drift-log/README.md) |
 
 ## 跨专项依赖
 
