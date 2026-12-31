@@ -1,6 +1,24 @@
 # GraphAgent 消息持久化与双向协议翻译专项设计
 
-[实施方案](./implementation-plan.md)
+用户发送后能重开会话并继续查看原回复。为此，服务端同时保留可恢复的调用事实和可公开展示的消息。后续执行循环可以连续调用模型，浏览器无需理解每种协议的原生历史。
+
+| 属性 | 内容 |
+| --- | --- |
+| 类型与主责 | 存储与协议迁移 · GraphAgent Chat |
+| 需求来源 | 从需求拆解 · [用户故事与边界](./requirements.md) |
+| 涉及产品与模块 | GraphAgent Web 与 Electron · Core、GraphAgent Contract、Chat 服务、内置 IM |
+| 关联领域与产品阶段 | [消息存储与翻译](../../graph-agent/design/message-persistence-and-translation.md) · [协议注册](../../common/core/provider/protocol-design.md#3-协议实现与静态注册) · [路线图 1.2](../../graph-agent/roadmap.md#步骤-12-私聊与群聊机制) 与 [2.1](../../graph-agent/roadmap.md#步骤-21-基础-agent-loop-与文件终端工具) |
+| 实施入口 | [阶段与验收](./implementation-plan.md) · [跨专项依赖](../README.md#跨专项依赖) |
+
+## 影响范围
+
+| 领域与入口 | 处理方式 | 本次责任 |
+| --- | --- | --- |
+| [会话仓储](../../../apps/graph-agent/src/server/chat/store/) | 新增 | 在默认目录持久化消息、调用及外置对象，独立于 Profile 业务库 |
+| [Core 协议族](../../../packages/core/src/protocols/) | 迁移 | 四个聊天端点各自编码、解码，共用转换逻辑。保留原生代理调用方的请求与响应行为 |
+| [翻译执行器](../../../apps/graph-agent/src/server/chat/stream/TranslationExecutor.ts) | 新增 | 单次调用的归档、事件归约、修订提交和用量结算 |
+| [公开契约](../../../packages/contract/src/graph-agent/chat.ts)与[会话视图](../../../apps/graph-agent/ui/src/components/test-chat/use-chat-session.ts) | 修改 | 服务端投影驱动页面，前端保留草稿、选择和折叠状态 |
+| [Agent Loop](../agent-loop/design.md#交接边界) | 后续接入 | 宿主决定何时再调用，消息层提供下一步输入和单次收尾能力 |
 
 ## 单轮 Chat 的存储与执行边界
 
@@ -11,6 +29,20 @@ Profile 业务库保持 v7。默认用户目录以独立的 `state.sqlite3` 保�
 每个模型调用经 [Core 端点注册表](../../../packages/core/src/protocols/registry.ts)选择翻译器。原生代理完成路由与编译后、注入认证信息前归档请求。保留安全响应中的未知字段、签名与加密内容，只有公开段进入实时事件。代理刷新认证只增加传输统计，宿主重试独立记账。
 
 [执行器](../../../apps/graph-agent/src/server/chat/stream/TranslationExecutor.ts)单次读取上游，按序提交消息修订和调用结果。步骤结束返回本轮原生输出、待配对的工具调用和暂停信号。宿主负责整轮封存，首批交接允许 [Agent Loop](../agent-loop/design.md) 在内存中推进，不依赖已结束轮次的原生档案。
+
+## 一次调用如何交给宿主
+
+以返回工具请求的第一步为例。[执行端口](../../../apps/graph-agent/src/server/chat/ports/stream.ts)将同一次响应分成三种用途，下一步不能从页面反推原生内容。
+
+| 使用方 | 得到什么 | 何时使用 |
+| --- | --- | --- |
+| 内置 IM | 公开消息段、修订与展示计时 | 已提交的变更用于显示。正文起始冻结前一工作区间 |
+| 本轮宿主 | `continuationState`、待处理工具调用、暂停信号和本次调用用量 | 绑定核对通过后传递原生项。用最新持久化段与修订初始化后续步骤，按调用累计用量 |
+| 服务端存储 | 受限的请求、原生响应、完成状态及对象引用 | 调用结束单独结算。中断或归档失败不能标成完整，跨轮读取另行启用 |
+
+[接纳事务](../../../apps/graph-agent/src/server/chat/store/message-queries.ts)把会话建立与首条输入放在一起，接纳后的模型失败不会删除这次发送。段更新按预留序号提交，旧修订不可覆盖新状态。当前控制器在一次调用后封存，未来由循环在最后一步完成同一操作。
+
+第一批的多步样例由[离线执行器用例](../../../apps/graph-agent/test/chat/stream-executor.test.ts)手动传递步骤结果。宿主自动选择动作的验收归属 [LOOP-1.1](../agent-loop/implementation-plan.md#loop-11)。
 
 ## 前端模块迁移对照
 

@@ -101,7 +101,7 @@ GraphAgent 的[供应商预置](../../../../apps/graph-agent/resources/presets/p
 
 #### 请求组装与同名优先级
 
-模型配置页预览只展示候选与排除原因，不向草稿样例增加原生工具声明。[单轮 Chat](../../../projects/server-tool-calling/implementation-plan.md#chat-单轮接入)按实际账号、接入点、型号、地域与明细协议解析已保存配置。
+模型配置页预览只展示候选与排除原因，不向草稿样例增加原生工具声明。[单轮 Chat](../../../projects/server-tool-calling/implementation-plan.md#tools-4)按实际账号、接入点、型号、地域与明细协议解析已保存配置。
 
 模式工具集只约束本地工具。服务端模型提示词可能提供额外能力，已知清单用于声明、预览与同名过滤，无法完整枚举或禁用上游工具。
 

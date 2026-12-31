@@ -271,6 +271,8 @@ TaskAttempt 的 UNKNOWN 效果表现为 BLOCKED 的原因，不新增一个可�
 
 ## 4. Agent Loop
 
+以下是完整执行模型。当前 Chat 已接入消息存储、单步调用和服务端工具展示。自动选择下一动作、回填本地工具结果和暂停后继续由 [Agent Loop 第一批](../../projects/agent-loop/README.md)承接。步骤上下文由[逐步提示词组合](../../projects/prompt-system/implementation-plan.md#prompt-13)提供，进程重启后的恢复另行交付。
+
 ### 4.1 正常执行路径
 
 ```mermaid
