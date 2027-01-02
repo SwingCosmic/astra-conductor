@@ -220,6 +220,42 @@ function applySegmentDeltaEvent(
   };
 }
 
+const TERMINAL_TOOL_STATES = new Set<ToolMessageSegment["state"]>([
+  "completed",
+  "failed",
+  "cancelled",
+  "incomplete",
+]);
+
+function mergeCommittedToolSegment(
+  existing: MessageSegment,
+  incoming: MessageSegment,
+): MessageSegment {
+  if (
+    existing.kind !== "tool" ||
+    incoming.kind !== "tool" ||
+    !TERMINAL_TOOL_STATES.has(existing.state) ||
+    !TERMINAL_TOOL_STATES.has(incoming.state)
+  ) {
+    return incoming;
+  }
+  const sourcesByUrl = new Map(existing.sources.map(s => [s.url, { ...s }]));
+  for (const source of incoming.sources) {
+    const prior = sourcesByUrl.get(source.url);
+    sourcesByUrl.set(source.url, {
+      url: source.url,
+      title: source.title || prior?.title || "",
+    });
+  }
+  return {
+    ...incoming,
+    summaryText: incoming.summaryText || existing.summaryText,
+    sources: [...sourcesByUrl.values()],
+    ...optionalField("inputPreview", incoming.inputPreview ?? existing.inputPreview),
+    ...optionalField("outputPreview", incoming.outputPreview ?? existing.outputPreview),
+  };
+}
+
 function applySegmentCommittedEvent(
   state: ConversationStreamState,
   event: Extract<ConversationStreamEvent, { type: "segment-committed" }>,
@@ -233,8 +269,11 @@ function applySegmentCommittedEvent(
   const cleanSegment = sanitizePublicSegment(event.segment);
   const segIdx = target.parts.findIndex(p => p.id === cleanSegment.id);
   const nextParts = [...target.parts];
-  if (segIdx >= 0) nextParts[segIdx] = cleanSegment;
-  else nextParts.push(cleanSegment);
+  if (segIdx >= 0) {
+    nextParts[segIdx] = mergeCommittedToolSegment(nextParts[segIdx]!, cleanSegment);
+  } else {
+    nextParts.push(cleanSegment);
+  }
 
   const nextMessages = [...state.messages];
   nextMessages[idx] = {

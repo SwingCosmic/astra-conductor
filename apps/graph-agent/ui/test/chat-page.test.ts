@@ -21,15 +21,20 @@ import {
   applyConversationStreamEvent,
   createConversationStreamState,
   projectToOmniChatMessages,
-} from "../src/components/test-chat/chat-content";
-import { formatWorkDuration } from "../src/components/test-chat/chat-duration";
-import { parseSafeExternalHref } from "../src/components/test-chat/chat-links";
+} from "../src/components/chat/chat-content";
+import { formatWorkDuration } from "../src/components/chat/chat-duration";
+import { parseSafeExternalHref } from "../src/components/chat/chat-links";
 import {
   isSupportedChatShikiThemeId,
   resolveChatShikiThemeId,
-} from "../src/components/test-chat/chat-markdown";
-import { resolveToolMeta } from "../src/components/test-chat/chat-tool-meta";
-import TestChatPage from "../src/pages/TestChatPage.vue";
+} from "../src/components/chat/chat-markdown";
+import { resolveToolMeta } from "../src/components/chat/chat-tool-meta";
+import ChatPage from "../src/pages/ChatPage.vue";
+import GraphAgentSidebar from "../src/components/chat/GraphAgentSidebar.vue";
+import {
+  chatWorkspaceKey,
+  createChatWorkspace,
+} from "../src/components/chat/use-chat-workspace";
 
 // happy-dom 没有 Vite 静态资源服务器，直接从安装包加载同一份 Oniguruma WASM。
 vi.mock("shiki/onig.wasm?init", async () => {
@@ -411,10 +416,70 @@ function createMockService(
     };
   });
 
+  const prepareChat = vi.fn(async () => ({
+    ok: true as const,
+    value: {
+      instanceId: "inst-1",
+      contextId: "ctx-1",
+      selection: {
+        providerId: "openai",
+        accountId: "acc-oa-1",
+        modelId: "gpt-5-demo",
+        protocol: "openai-responses" as const,
+      },
+      bindingRevision: "bind-oa-resp",
+      settingsRevision: "set-1",
+      protocol: "openai-responses" as const,
+      method: "POST" as const,
+      baseUrl: "https://api.openai.com/v1",
+      relativePath: "/responses",
+      upstreamModelId: "gpt-5",
+      consumedParameters: ["effort" as const],
+      effectiveThinking: {
+        reasoningMode: "effort" as const,
+        thinkingEnabled: true,
+        effort: "medium",
+      },
+      systemPrompt: "You are GraphAgent Chat.",
+      environment: {
+        localTime: "2027-01-02T12:00:00+08:00",
+        timeZone: "Asia/Shanghai",
+        platform: "win32",
+        arch: "x64",
+        hostRuntime: "desktop" as const,
+        mode: "chat" as const,
+        securityPolicy: "chat-restricted" as const,
+        providerId: "openai",
+        offeringId: "openai-api-key",
+        modelId: "gpt-5-demo",
+        protocol: "openai-responses" as const,
+        contextWindow: 400000,
+        maxOutputTokens: 16384,
+      },
+      serverTools: {
+        enabled: true,
+        protocol: "openai-responses" as const,
+        matched: [
+          {
+            name: "web_search",
+            label: "联网搜索",
+            activation: "declared" as const,
+            source: "default" as const,
+          },
+        ],
+        excluded: [],
+      },
+      headers: { "Content-Type": "application/json" },
+      body: { model: "gpt-5", stream: true },
+      warnings: [],
+    },
+  }));
+
   const service = {
     listChatCandidates,
     refreshCatalog,
     subscribe: vi.fn(() => () => undefined),
+    prepareChat,
     listConversations,
     changeConversation: vi.fn(async () => ({ ok: true })),
     createConversation,
@@ -428,6 +493,7 @@ function createMockService(
   return {
     service,
     listChatCandidates,
+    prepareChat,
     listConversations,
     createConversation,
     listMessages,
@@ -444,8 +510,8 @@ beforeEach(() => {
   window.localStorage.clear();
 });
 
-describe("TestChatPage (Built-in IM Batch 1)", () => {
-  it("loads persisted conversations on mount, switches conversations, creates new conversation, and exposes no raw preview drawer", async () => {
+describe("ChatPage (Built-in IM Batch 1)", () => {
+  it("loads persisted conversations via shared workspace, switches conversations, creates new conversation, and opens request preview drawer", async () => {
     const conv1 = makeConversation("conv-1", {
       title: "历史对话 A",
       activityStatus: "completed_unread",
@@ -465,10 +531,8 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
         protocol: "openai-chat",
       },
     });
-    const { service, listMessages, createConversation } = createMockService(
-      makeCandidates(),
-      [conv1, conv2],
-      {
+    const { service, prepareChat, listMessages, createConversation, sendMessage } =
+      createMockService(makeCandidates(), [conv1, conv2], {
         "conv-1": [
           makeUserMessage("conv-1", "u1", 1, "问 A"),
           makeAssistantMessage("conv-1", "a1", 2, {
@@ -503,16 +567,59 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
             ],
           }),
         ],
+      });
+
+    const workspace = createChatWorkspace(service);
+    workspace.mount();
+    const wrapper = mount(
+      {
+        components: { GraphAgentSidebar, ChatPage },
+        setup: () => ({ workspace }),
+        template: `
+          <div>
+            <button data-testid="chat-new-conversation" @click="workspace.session.createNewConversation()">新建对话</button>
+            <GraphAgentSidebar :is-chat-active="true" @select-conversation="workspace.session.selectConversation($event)" />
+            <ChatPage />
+          </div>
+        `,
+      },
+      {
+        global: {
+          provide: {
+            [graphServiceKey as symbol]: service,
+            [chatWorkspaceKey as symbol]: workspace,
+          },
+        },
       },
     );
-
-    const wrapper = mount(TestChatPage, {
-      global: { provide: { [graphServiceKey as symbol]: service } },
-    });
     await flushPromises();
 
-    // No raw request/response preview button in Chat entry (§5.1).
-    expect(wrapper.text()).not.toContain("环境与请求预览");
+    // ChatPage no longer embeds a duplicate conversation sidebar.
+    expect(wrapper.findComponent(ChatPage).find(".chat-sidebar").exists()).toBe(false);
+
+    // Request preview button is always available and uses previewOnly: true.
+    const previewToggle = wrapper.get('[data-testid="chat-preview-toggle"]');
+    expect(previewToggle.text()).toBe("环境与请求预览");
+    expect(previewToggle.attributes("disabled")).toBeUndefined();
+    await previewToggle.trigger("click");
+    await flushPromises();
+    expect(prepareChat).toHaveBeenCalledWith(
+      expect.objectContaining({ previewOnly: true }),
+    );
+    const previewDrawer = wrapper.get('[aria-label="环境与请求预览"]');
+    expect(previewDrawer.text()).toContain("You are GraphAgent Chat.");
+    expect(previewDrawer.text()).toContain("宿主环境快照");
+    expect(previewDrawer.text()).toContain("本轮服务端工具");
+    expect(previewDrawer.text()).toContain("联网搜索");
+    expect(previewDrawer.text()).toContain("原生请求体模板");
+    await previewDrawer
+      .findAll("button")
+      .find(b => b.text() === "收起")!
+      .trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[aria-label="环境与请求预览"]').exists()).toBe(false);
+    expect(sendMessage).not.toHaveBeenCalled();
+
     expect(wrapper.findAll('[data-testid="chat-conversation-item"]')).toHaveLength(2);
     expect(wrapper.text()).toContain("第一条回复");
 
@@ -526,11 +633,14 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
     const sidebar = wrapper.get('[data-testid="chat-conversation-sidebar"]');
     expect(sidebar.text()).not.toContain("未读");
     expect(sidebar.text()).not.toContain("第一条回复");
-    await sidebar.get(".conversation-more").trigger("click");
-    expect(sidebar.get(".conversation-actions button[disabled]").text()).toBe("归档");
-    await sidebar.get(".conversation-actions button").trigger("click");
-    await sidebar.get("input").setValue("新标题");
-    await sidebar.get("form").trigger("submit");
+    await sidebar.get(".dropdown-trigger").trigger("click");
+    const menuItems = sidebar.findAll('[role="menuitem"]');
+    const archiveBtn = menuItems.find(b => b.text().includes("归档"))!;
+    expect(archiveBtn.attributes("disabled")).toBeDefined();
+    await menuItems.find(b => b.text().includes("重命名"))!.trigger("click");
+    await flushPromises();
+    await sidebar.get(".sb-rename-input").setValue("新标题");
+    await sidebar.get(".sb-rename-form").trigger("submit");
     await flushPromises();
     expect(service.changeConversation).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -553,13 +663,14 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
     );
     expect(createConversation).not.toHaveBeenCalled();
     wrapper.unmount();
+    workspace.dispose();
   });
 
   it("keeps a rejected first send in the draft without a history entry", async () => {
     const { service, createConversation, sendMessage } =
       createMockService(makeCandidates());
     sendMessage.mockRejectedValueOnce(new Error("发送被拒绝"));
-    const wrapper = mount(TestChatPage, {
+    const wrapper = mount(ChatPage, {
       global: { provide: { [graphServiceKey as symbol]: service } },
     });
     await flushPromises();
@@ -586,7 +697,7 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
       return live.response;
     });
 
-    const wrapper = mount(TestChatPage, {
+    const wrapper = mount(ChatPage, {
       global: { provide: { [graphServiceKey as symbol]: service } },
     });
     await flushPromises();
@@ -665,7 +776,7 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
     );
     openConversationStream.mockResolvedValueOnce(live.response);
 
-    const wrapper = mount(TestChatPage, {
+    const wrapper = mount(ChatPage, {
       global: { provide: { [graphServiceKey as symbol]: service } },
     });
     await flushPromises();
@@ -731,7 +842,7 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
       return live.response;
     });
 
-    const wrapper = mount(TestChatPage, {
+    const wrapper = mount(ChatPage, {
       global: { provide: { [graphServiceKey as symbol]: service } },
     });
     await flushPromises();
@@ -786,10 +897,164 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
     wrapper.unmount();
   });
 
+  it("shows server web_search and web_fetch sources immediately during streaming and after group collapse/finalization", async () => {
+    const live = controllableSseStream();
+    const conv1 = makeConversation("conv-1", { title: "联网搜索流式" });
+    const { service, openConversationStream } = createMockService(
+      makeCandidates(),
+      [conv1],
+      { "conv-1": [] },
+    );
+    openConversationStream.mockResolvedValueOnce(live.response);
+
+    const wrapper = mount(ChatPage, {
+      global: { provide: { [graphServiceKey as symbol]: service } },
+    });
+    await flushPromises();
+
+    await wrapper.find("textarea").setValue("查一下 PDF 支持");
+    await wrapper.find("form.ai-composer-wrap").trigger("submit");
+    await flushPromises();
+
+    live.push({
+      type: "segment-delta",
+      conversationId: "conv-1",
+      messageId: "m-a-2",
+      runId: "run-1",
+      fromSeq: 0,
+      toSeq: 1,
+      segmentId: "0-tool-0",
+      kind: "tool",
+      segmentPatch: {
+        id: "0-tool-0",
+        seq: 1,
+        kind: "tool",
+        origin: "server",
+        callId: "ws-1",
+        name: "web_search",
+        state: "running",
+        summaryText: "",
+        sources: [],
+        startedAt: 1000,
+      },
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain("联网搜索");
+
+    // Completed with query & sources (and a sparser late commit must not wipe them).
+    live.push({
+      type: "segment-delta",
+      conversationId: "conv-1",
+      messageId: "m-a-2",
+      runId: "run-1",
+      fromSeq: 1,
+      toSeq: 2,
+      segmentId: "0-tool-0",
+      kind: "tool",
+      segmentPatch: {
+        id: "0-tool-0",
+        seq: 1,
+        kind: "tool",
+        origin: "server",
+        callId: "ws-1",
+        name: "web_search",
+        state: "completed",
+        summaryText: "Anthropic PDF support 32MB",
+        sources: [{ url: "https://platform.claude.com/docs/pdf", title: "PDF Docs" }],
+        startedAt: 1000,
+        endedAt: 2000,
+        durationMs: 1000,
+      },
+    });
+    live.push({
+      type: "segment-committed",
+      conversationId: "conv-1",
+      messageId: "m-a-2",
+      runId: "run-1",
+      fromSeq: 2,
+      toSeq: 3,
+      messageRevision: 2,
+      segment: {
+        id: "0-tool-0",
+        seq: 1,
+        kind: "tool",
+        origin: "server",
+        callId: "ws-1",
+        name: "web_search",
+        state: "completed",
+        summaryText: "",
+        sources: [],
+        startedAt: 1000,
+        endedAt: 1500,
+        durationMs: 1000,
+      },
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain("1 个来源");
+    expect(wrapper.text()).toContain("Anthropic PDF support 32MB");
+    expect(wrapper.text()).toContain("https://platform.claude.com/docs/pdf");
+    expect(wrapper.text()).not.toContain("未返回可展示的工具摘要。");
+
+    live.push({
+      type: "segment-delta",
+      conversationId: "conv-1",
+      messageId: "m-a-2",
+      runId: "run-1",
+      fromSeq: 3,
+      toSeq: 4,
+      segmentId: "0-tool-1",
+      kind: "tool",
+      segmentPatch: {
+        id: "0-tool-1",
+        seq: 2,
+        kind: "tool",
+        origin: "server",
+        callId: "wf-1",
+        name: "web_fetch",
+        state: "completed",
+        summaryText: "PDF Docs",
+        sources: [{ url: "https://platform.claude.com/docs/pdf", title: "PDF Docs" }],
+        startedAt: 2000,
+        endedAt: 3000,
+        durationMs: 1000,
+      },
+    });
+    live.push({
+      type: "segment-delta",
+      conversationId: "conv-1",
+      messageId: "m-a-2",
+      runId: "run-1",
+      fromSeq: 4,
+      toSeq: 5,
+      segmentId: "answer",
+      kind: "text",
+      delta: "支持最大 32MB PDF。",
+      segmentPatch: {
+        seq: 3,
+        state: "streaming",
+        startedAt: 3000,
+        workSpanDurationMs: 2000,
+      },
+    });
+    await flushPromises();
+    expect(wrapper.text()).toContain("支持最大 32MB PDF。");
+    await wrapper.get(".ai-activity-group__summary").trigger("click");
+    await flushPromises();
+    const steps = wrapper.findAll('[data-kind="tool"]');
+    expect(steps).toHaveLength(2);
+    expect(steps[0]!.text()).toContain("1 个来源");
+    expect(steps[0]!.text()).toContain("Anthropic PDF support 32MB");
+    expect(steps[1]!.text()).toContain("网页读取");
+    expect(steps[1]!.text()).toContain("1 个来源");
+    expect(steps[1]!.text()).toContain("PDF Docs");
+    expect(wrapper.text()).not.toContain("未返回可展示的工具摘要。");
+    wrapper.unmount();
+  });
+
   it("keeps composer visible with disabled send button and shows actionable empty state when no callable models exist", async () => {
     const emptySnapshot = makeCandidates({ accounts: [] });
     const { service } = createMockService(emptySnapshot);
-    const wrapper = mount(TestChatPage, {
+    const wrapper = mount(ChatPage, {
       global: { provide: { [graphServiceKey as symbol]: service } },
     });
     await flushPromises();
@@ -803,7 +1068,7 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
 
   it("prefers model family icon over provider icon in chat picker rows and trigger", async () => {
     const { service } = createMockService(makeCandidates());
-    const wrapper = mount(TestChatPage, {
+    const wrapper = mount(ChatPage, {
       global: { provide: { [graphServiceKey as symbol]: service } },
     });
     await flushPromises();
@@ -835,7 +1100,7 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
 
   it("replays preset historical messages via ConversationStreamEvent without calling backend sendMessage", async () => {
     const { service, sendMessage } = createMockService(makeCandidates());
-    const wrapper = mount(TestChatPage, {
+    const wrapper = mount(ChatPage, {
       global: { provide: { [graphServiceKey as symbol]: service } },
     });
     await flushPromises();
@@ -882,7 +1147,7 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
   it("typesets math, highlights a streaming code fence once closed, and updates colors when the app theme changes", async () => {
     disposeThemeRuntime();
     const { service } = createMockService(makeCandidates());
-    const wrapper = mount(TestChatPage, {
+    const wrapper = mount(ChatPage, {
       global: { provide: { [graphServiceKey as symbol]: service } },
     });
     try {
@@ -955,7 +1220,7 @@ describe("TestChatPage (Built-in IM Batch 1)", () => {
         "conv-1": [makeUserMessage("conv-1", "m-u1", 1, "给我一些链接"), linkMsg],
       });
 
-      const wrapper = mount(TestChatPage, {
+      const wrapper = mount(ChatPage, {
         global: { provide: { [graphServiceKey as symbol]: service } },
       });
       await flushPromises();

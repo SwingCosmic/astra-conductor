@@ -172,7 +172,7 @@ function buildAllToolIconsPreset(): ChatReplayPreset {
     workSpanDurationsMs: { "0-i-msg": 6000 },
   });
   const toolSpecs = [
-    { name: "file_read", summaryText: "apps/graph-agent/ui/src/pages/TestChatPage.vue" },
+    { name: "file_read", summaryText: "apps/graph-agent/ui/src/pages/ChatPage.vue" },
     { name: "file_edit", summaryText: "已修改 2 处样式定义" },
     { name: "file_search", summaryText: "命中 4 处引用" },
     { name: "git_diff", summaryText: "3 files changed, +42 -12" },
