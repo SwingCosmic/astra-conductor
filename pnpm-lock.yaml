@@ -277,6 +277,37 @@ importers:
         specifier: 'catalog:'
         version: 2.1.10(typescript@5.6.3)
 
+  apps/website:
+    dependencies:
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.13(typescript@5.6.3)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.4
+      '@vitejs/plugin-vue':
+        specifier: 'catalog:'
+        version: 5.2.1(vite@5.4.11(@types/node@22.20.4)(sass@1.108.2))(vue@3.5.13(typescript@5.6.3))
+      '@vue/test-utils':
+        specifier: 'catalog:'
+        version: 2.4.6
+      happy-dom:
+        specifier: 'catalog:'
+        version: 15.11.7
+      typescript:
+        specifier: 'catalog:'
+        version: 5.6.3
+      vite:
+        specifier: 'catalog:'
+        version: 5.4.11(@types/node@22.20.4)(sass@1.108.2)
+      vitest:
+        specifier: 'catalog:'
+        version: 2.1.8(@types/node@22.20.4)(happy-dom@15.11.7)(sass@1.108.2)
+      vue-tsc:
+        specifier: 'catalog:'
+        version: 2.1.10(typescript@5.6.3)
+
   packages/contract:
     devDependencies:
       '@types/node':

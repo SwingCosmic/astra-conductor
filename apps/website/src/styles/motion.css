@@ -1,0 +1,125 @@
+/* Scroll reveal transitions */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity var(--dur-reveal) var(--ease-standard),
+    transform var(--dur-reveal) var(--ease-standard);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+[data-reveal="visible"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Product homepage switch transition */
+.product-view-enter-active,
+.product-view-leave-active {
+  transition:
+    opacity 200ms var(--ease-standard),
+    transform 200ms var(--ease-standard);
+}
+
+.product-view-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.product-view-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+/* Feature showcase content & screenshot crossfade */
+.showcase-swap-enter-active,
+.showcase-swap-leave-active {
+  transition:
+    opacity 200ms var(--ease-standard),
+    transform 200ms var(--ease-standard);
+}
+
+.showcase-swap-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.showcase-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+/* Animated SVG flow keyframes */
+@keyframes diagram-dash-flow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes diagram-dash-flow-slow {
+  from {
+    stroke-dashoffset: 28;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes diagram-node-pulse {
+  0%,
+  100% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.svg-flow-line {
+  stroke-dasharray: 6 6;
+  animation: diagram-dash-flow 1.35s linear infinite;
+}
+
+.svg-flow-line--slow {
+  stroke-dasharray: 4 6;
+  animation: diagram-dash-flow-slow 2s linear infinite;
+}
+
+.svg-flow-paused .svg-flow-line,
+.svg-flow-paused .svg-flow-line--slow,
+.svg-flow-paused .svg-pulse-dot {
+  animation-play-state: paused;
+}
+
+.svg-pulse-dot {
+  animation: diagram-node-pulse 1.8s ease-in-out infinite;
+}
+
+/* Respect reduced motion strictly */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .product-view-enter-active,
+  .product-view-leave-active,
+  .showcase-swap-enter-active,
+  .showcase-swap-leave-active {
+    transition: none !important;
+  }
+
+  .svg-flow-line,
+  .svg-flow-line--slow,
+  .svg-pulse-dot {
+    animation: none !important;
+  }
+}

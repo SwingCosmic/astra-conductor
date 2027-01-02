@@ -1,0 +1,149 @@
+:root {
+  --font-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system,
+    sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+
+  --container-max: 1180px;
+  --topbar-height: 58px;
+  --section-pad-y: 52px;
+
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur-normal: 260ms;
+  --dur-reveal: 420ms;
+}
+
+/* Dark theme (default — matches PolyQuota VS Code Dark 2026 screenshots) */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #121314;
+  --bg-elevated: #191a1b;
+  --bg-subtle: #212325;
+  --bg-soft: #282a2d;
+  --bg-topbar: rgba(18, 19, 20, 0.94);
+
+  --text-primary: #e4e6e8;
+  --text-secondary: #c5c9ce;
+  --text-muted: #9aa0a6;
+  --text-subtle: #7f868d;
+
+  --border: #2f3235;
+  --border-subtle: #26292c;
+  --border-strong: #41464c;
+
+  --status-ok: #22c55e;
+  --status-ok-fg: #4ade80;
+  --status-ok-bg: #12261e;
+  --status-ok-border: #1e4232;
+
+  --status-warn: #f59e0b;
+  --status-warn-fg: #fbbf24;
+  --status-warn-bg: #2b2110;
+  --status-warn-border: #4d3918;
+
+  --status-danger: #ef4444;
+  --status-danger-fg: #f87171;
+  --status-danger-bg: #301819;
+  --status-danger-border: #552729;
+
+  --status-unknown: #737a84;
+
+  --diagram-cyan: #6ec6eb;
+  --diagram-cyan-muted: #297aa0;
+  --diagram-grid: rgba(255, 255, 255, 0.045);
+  --shadow-frame: 0 6px 20px rgba(0, 0, 0, 0.32);
+}
+
+/* Light theme (cool neutral surfaces — strictly no warm paper/beige) */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #f3f3f3;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #f8f9fa;
+  --bg-soft: #eceef1;
+  --bg-topbar: rgba(255, 255, 255, 0.95);
+
+  --text-primary: #1f1f1f;
+  --text-secondary: #3f4348;
+  --text-muted: #585d63;
+  --text-subtle: #6e747b;
+
+  --border: #dcdfe4;
+  --border-subtle: #e7e9ed;
+  --border-strong: #c2c7cf;
+
+  --status-ok: #16a34a;
+  --status-ok-fg: #117a43;
+  --status-ok-bg: #e8f8ef;
+  --status-ok-border: #bde8cf;
+
+  --status-warn: #d97706;
+  --status-warn-fg: #a64d08;
+  --status-warn-bg: #fff4e0;
+  --status-warn-border: #f5d69a;
+
+  --status-danger: #dc2626;
+  --status-danger-fg: #c4231c;
+  --status-danger-bg: #fef2f2;
+  --status-danger-border: #f7c5c5;
+
+  --status-unknown: #8592a3;
+
+  --diagram-cyan: #0b6f94;
+  --diagram-cyan-muted: #1b8cb5;
+  --diagram-grid: rgba(0, 0, 0, 0.04);
+  --shadow-frame: 0 4px 16px rgba(15, 23, 42, 0.08);
+}
+
+/* PolyQuota product accent (pure cobalt blue — no purple gradient) */
+:root[data-theme="dark"][data-product="polyquota"],
+:root[data-product="polyquota"] {
+  --brand-accent: #1362cf;
+  --brand-hover: #1a71e8;
+  --brand-text: #75baff;
+  --brand-on-accent: #ffffff;
+  --brand-selected: #1c3554;
+  --brand-soft: #182a42;
+  --brand-border: #254872;
+  --brand-logo: #2f7cf6;
+}
+
+:root[data-theme="light"][data-product="polyquota"] {
+  --brand-accent: #0d6ce8;
+  --brand-hover: #0958c4;
+  --brand-text: #0958c4;
+  --brand-on-accent: #ffffff;
+  --brand-selected: #e6f0ff;
+  --brand-soft: #eef5ff;
+  --brand-border: #bed6fb;
+  --brand-logo: #2f7cf6;
+}
+
+/* GraphAgent product accent (pure indigo-violet — never mixed with blue into a gradient) */
+:root[data-theme="dark"][data-product="graph-agent"] {
+  --brand-accent: #6350c4;
+  --brand-hover: #715dd4;
+  --brand-text: #c2b5ff;
+  --brand-on-accent: #ffffff;
+  --brand-selected: #2f2752;
+  --brand-soft: #25203f;
+  --brand-border: #463b78;
+  --brand-logo: #9366ff;
+}
+
+:root[data-theme="light"][data-product="graph-agent"] {
+  --brand-accent: #6554c9;
+  --brand-hover: #5342b8;
+  --brand-text: #5342b8;
+  --brand-on-accent: #ffffff;
+  --brand-selected: #efeafd;
+  --brand-soft: #f5f2ff;
+  --brand-border: #d5c9fa;
+  --brand-logo: #9366ff;
+}

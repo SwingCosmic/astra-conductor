@@ -20,6 +20,7 @@ apps/
       src/components/      页面专属的业务组件按业务域分子目录，根目录放通用组件
     src/server/            本产品 Hono 应用、模型配置和产品业务服务
     src/platform/          正式 Node/Web 宿主和 Electron 桌面宿主
+  website/                 纯静态产品官网（@astra-conductor/website，独立展示站，无业务运行时依赖）
 packages/
   contract/                两个产品的公开 API 契约
   credentials/             独立 broker 的客户端 SDK 及按平台加载的宿主实现
@@ -38,6 +39,7 @@ packages/
 - 每个产品的 `src/server/` 挂载 Core 公共 Hono 子应用与本产品专属子应用；`src/platform/` 装配具体宿主能力。
 - 两个应用独立构建、独立交付、独占各自的业务数据目录，彼此没有源码依赖。
 - 独立 Credential Broker 通过本机 RPC 运行，拥有独立仓库、发布和升级周期；两产品通过它共享获准凭据，各自的用量、模型缓存与业务库留在产品内部。详见[凭据共享设计](./common/core/credential-sharing/design.md)。
+- `@astra-conductor/website`（`apps/website/`）为纯静态官网包，使用 Vue 3 + Vite + TypeScript 构建到 `apps/website/dist/`（相对路径 `base: "./"`），仅承载 PolyQuota 与 GraphAgent 的产品介绍与静态素材，**零运行时耦合**，不依赖 `contract`、`credentials`、`core`、`shared-ui` 或 Electron，对两款产品的 Web/Electron 宿主、业务通信与凭据边界零影响。
 - `references/` 仅作为协议研究与受控提取参考，不参与构建或运行时依赖。
 
 ## 2. 一条业务请求怎样到达 Core
@@ -84,6 +86,7 @@ Core 主入口保持无框架依赖；可选子入口 `@astra-conductor/core/htt
 | PolyQuota · 独立 Web | 开发、测试与联调 | 独立 Node 进程运行相同业务路由，可配合前端或显式演示模式 |
 | GraphAgent · 独立 Web | 正式交付 | 无 Electron 环境下独立运行 Node 宿主，提供同源前端、Hono API 与 SSE；账号凭据仅经已授权 broker，未接入或断连时受限提示 |
 | GraphAgent · Electron | 正式桌面交付 | 加载同一 GraphAgent 前端与 Hono 应用，支持系统私有加密存储或接入 broker，业务契约与 Web 保持一致 |
+| Website · 纯静态站 | 产品官网交付 | 独立打包至 `apps/website/dist/`，零后端与零运行时依赖，支持 GitHub Pages / 任意静态托管 |
 
 GraphAgent 的桌面端与独立 Web 默认共用同一个本机 profile；切换入口前先退出当前进程，并行运行时指定独立 profile。Web 侧共享目录与绑定规则见[Web 共享目录记忆](./graph-agent/design/web-shared-vault.md)。
 

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64" role="img" aria-label="PolyQuota: aggregation ring with three white usage cards">
+  <title>PolyQuota: aggregation ring with three white usage cards</title>
+  <g fill="none" stroke="#2F7CF6" stroke-width="2.8" stroke-linecap="round">
+    <circle cx="32" cy="34.6" r="26.6"/>
+    <path d="M32 8V21.4M8.9637 47.9 20.48 41.25M55.0363 47.9 43.52 41.25"/>
+  </g>
+  <g fill="#2F7CF6">
+    <circle cx="32" cy="8" r="6.2"/>
+    <circle cx="8.9637" cy="47.9" r="6.2"/>
+    <circle cx="55.0363" cy="47.9" r="6.2"/>
+  </g>
+  <g>
+    <path fill="#2F7CF6" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <path fill="none" stroke="#2F7CF6" stroke-width="1.6" d="M24 21.4H40Q45.2 21.4 45.2 26.6V42.6Q45.2 47.8 40 47.8H24Q18.8 47.8 18.8 42.6V26.6Q18.8 21.4 24 21.4Z"/>
+    <rect x="22.7" y="25.45" width="18.6" height="4.1" rx="1" fill="#FFFFFF"/>
+    <rect x="22.7" y="32.55" width="18.6" height="4.1" rx="1" fill="#FFFFFF"/>
+    <rect x="22.7" y="39.65" width="18.6" height="4.1" rx="1" fill="#FFFFFF"/>
+  </g>
+</svg>
