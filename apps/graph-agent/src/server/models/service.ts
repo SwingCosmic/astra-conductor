@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { resolveEffectiveThinking, resolveEffortLevels } from "./parameters.js";
 import {
   isNativeChatProtocol,
+  resolveEndpointProtocol,
   type ChangeModelPackRequest,
   type ChatCandidatesSnapshot,
   type ChatThinkingOverride,
@@ -19,6 +20,7 @@ import {
   type ModelRequestPreview,
   type ModelSelection,
   type PreviewModelRequest,
+  type RateCard,
   type ReadEndpointSelectionRequest,
   type ReadModelDetailRequest,
   type RefreshCatalogRequest,
@@ -36,6 +38,7 @@ import {
 } from "@astra-conductor/core/internal";
 import { settingsConflict } from "./repository.js";
 import { extractEntryFacts, isPublicOffering, validateParameters } from "./resolution.js";
+import { matchPreset, type ValidatedPack } from "./pack.js";
 
 import { endpoint, resolveEndpointSupport, available, identity } from "./support.js";
 import { ModelBindings, type ModelServiceOptions } from "./bindings.js";
@@ -46,6 +49,49 @@ import { ModelEndpointSelection } from "./endpoint-selection.js";
 import { OpenRouterMatches } from "./openrouter-matches.js";
 import { ModelDrafts } from "./drafts.js";
 import { ModelRequestPreviewService } from "./request-preview.js";
+export interface UsageModelResolution {
+  readonly configuredWindowTokens: number | null;
+  readonly referenceWindowTokens: number | null;
+  readonly maxOutputTokens: number | null;
+  readonly rateCard: RateCard | null;
+}
+
+function hasUsableRateCardPricing(card: RateCard): boolean {
+  if (card.entitlements.length > 0) return true;
+  if (card.chargeLines.some(line => line.amount !== null)) return true;
+  return card.overrides.some(rule =>
+    rule.mode === "replace"
+      ? Object.values(rule.setAmounts).some(value => value !== null)
+      : rule.bands.some(band => band.amount !== null),
+  );
+}
+
+function resolvePresetReferenceWindow(
+  pack: ValidatedPack,
+  presetKey: string | null,
+  modelId: string,
+): number | null {
+  const preset = presetKey
+    ? pack.byKey.get(presetKey)
+    : matchPreset(pack.byExactId, modelId);
+  if (!preset) return null;
+  const cap = preset.capabilities.find(c => c.operation === "chat");
+  if (typeof cap?.facts.contextWindow === "number" && cap.facts.contextWindow > 0) {
+    return cap.facts.contextWindow;
+  }
+  if (preset.inherit?.fields.includes("contextWindow")) {
+    const parent = pack.byKey.get(preset.inherit.presetKey);
+    const parentCap = parent?.capabilities.find(c => c.operation === "chat");
+    if (
+      typeof parentCap?.facts.contextWindow === "number" &&
+      parentCap.facts.contextWindow > 0
+    ) {
+      return parentCap.facts.contextWindow;
+    }
+  }
+  return null;
+}
+
 export class GraphModelService {
   private readonly bindings: ModelBindings;
   private readonly catalog: ModelCatalog;
@@ -185,6 +231,78 @@ export class GraphModelService {
     this.options.providers.assertContext(context);
   }
 
+  /**
+   * Read-only lookup for conversation usage aggregation & context-window validation.
+   * Never throws on deleted/unlinked historical accounts; falls back to pack reference facts.
+   */
+  resolveUsageModelInfo(input: {
+    providerId: string;
+    offeringId?: string;
+    accountId?: string;
+    modelId: string;
+    protocol?: string;
+  }): UsageModelResolution {
+    const state = this.repo.state();
+    const pack = this.repo.activePack(state.active);
+    const visible = this.options.visible();
+    const account =
+      input.accountId && (!visible || visible.has(input.accountId))
+        ? this.options.storage.accounts.get(input.accountId)
+        : undefined;
+
+    if (!account || account.provider !== input.providerId) {
+      return {
+        configuredWindowTokens: null,
+        referenceWindowTokens: resolvePresetReferenceWindow(pack, null, input.modelId),
+        maxOutputTokens: null,
+        rateCard: null,
+      };
+    }
+
+    const protocol = input.protocol ? resolveEndpointProtocol(input.protocol) : null;
+    try {
+      const entry = this.views.resolveEntryForView(
+        account,
+        {
+          providerId: account.provider,
+          accountId: account.id,
+          ...(protocol ? { protocol } : {}),
+          modelId: input.modelId,
+        },
+        "account",
+        protocol ?? "shared",
+      );
+      const configuredWindowTokens =
+        entry.parameters.contextWindow ?? entry.fields.contextWindow.value ?? null;
+      const maxOutputTokens =
+        entry.parameters.maxOutputTokens ?? entry.fields.maxOutputTokens.value ?? null;
+      const referenceWindowTokens =
+        entry.routeFacts.contextWindow ??
+        resolvePresetReferenceWindow(pack, entry.presetKey, input.modelId) ??
+        null;
+      const candidateCard =
+        entry.rateCard ??
+        (Object.keys(entry.rateCards).length === 1
+          ? Object.values(entry.rateCards)[0]!
+          : null);
+      const rateCard =
+        candidateCard && hasUsableRateCardPricing(candidateCard) ? candidateCard : null;
+      return {
+        configuredWindowTokens,
+        referenceWindowTokens,
+        maxOutputTokens,
+        rateCard,
+      };
+    } catch {
+      return {
+        configuredWindowTokens: null,
+        referenceWindowTokens: resolvePresetReferenceWindow(pack, null, input.modelId),
+        maxOutputTokens: null,
+        rateCard: null,
+      };
+    }
+  }
+
   readChatCall(
     input: CommandContext & {
       selection: ModelSelection;
@@ -302,9 +420,14 @@ export class GraphModelService {
         checkedRevision = revision;
       }
     };
+    const referenceContextWindow =
+      entry.routeFacts.contextWindow ??
+      resolvePresetReferenceWindow(pack, entry.presetKey, sel.modelId) ??
+      null;
     return {
       account,
       entry,
+      referenceContextWindow,
       policy,
       facts,
       catalogModels,

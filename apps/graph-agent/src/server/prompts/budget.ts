@@ -1,6 +1,8 @@
-import type {
-  PairedLocalToolResult,
-  StoredContinuationState,
+import {
+  resolveEffectiveContextWindow,
+  type ContextWindowResolution,
+  type PairedLocalToolResult,
+  type StoredContinuationState,
 } from "@astra-conductor/core/internal";
 import type { LocalToolCandidate } from "../models/server-tool-filter.js";
 import type { PromptBlock, PromptComposition } from "./composer.js";
@@ -37,6 +39,8 @@ export interface StepHistoryMessage {
 export interface ContextBudgetInput<TMessage extends StepHistoryMessage> {
   readonly composition: PromptComposition;
   readonly contextWindow: number | null;
+  readonly referenceContextWindow?: number | null;
+  readonly observedInputTokens?: number | null;
   readonly maxOutputTokens: number | null;
   readonly safetyMarginTokens?: number;
   readonly historyMessages: readonly TMessage[];
@@ -54,6 +58,7 @@ export interface ContextBudgetApplied<TMessage extends StepHistoryMessage> {
   readonly omitted: readonly PromptOmittedBlock[];
   readonly estimatedTotalTokens: number;
   readonly availableTokens: number | null;
+  readonly windowResolution: ContextWindowResolution;
 }
 
 export interface ContextInsufficientResult {
@@ -413,8 +418,14 @@ function buildRuntimeSnapshotBlocks<TMessage extends StepHistoryMessage>(params:
 export function applyContextWindowBudget<TMessage extends StepHistoryMessage>(
   input: ContextBudgetInput<TMessage>,
 ): ContextBudgetResult<TMessage> {
+  const windowResolution = resolveEffectiveContextWindow({
+    configuredWindowTokens: input.contextWindow,
+    referenceWindowTokens: input.referenceContextWindow ?? null,
+    maxOutputTokens: input.maxOutputTokens,
+    observedInputTokens: input.observedInputTokens ?? null,
+  });
   const availableTokens = computeAvailableInputTokens(
-    input.contextWindow,
+    windowResolution.compactionWindowTokens,
     input.maxOutputTokens,
     input.safetyMarginTokens,
   );
@@ -528,5 +539,6 @@ export function applyContextWindowBudget<TMessage extends StepHistoryMessage>(
     omitted: snapshotOmitted,
     estimatedTotalTokens: totalTokens,
     availableTokens,
+    windowResolution,
   };
 }

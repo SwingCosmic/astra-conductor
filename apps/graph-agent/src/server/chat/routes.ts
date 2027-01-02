@@ -6,8 +6,10 @@ import {
   conversationsPath,
   conversationStopRunRoutePath,
   conversationStreamRoutePath,
+  conversationUsageRoutePath,
   parseConversationStreamRequest,
   parseCreateConversationRequest,
+  parseGetConversationUsageRequest,
   parseListConversationMessagesRequest,
   parseListConversationsQuery,
   parsePrepareChatRequest,
@@ -17,12 +19,13 @@ import {
 } from "@astra-conductor/contract/graph-agent";
 import { readJsonBody } from "@astra-conductor/core/http";
 import { ChatStoreError } from "./store/index.js";
+import { aggregateConversationUsage } from "./usage.js";
 import type { GraphServices } from "../services.js";
 
 export function createGraphChatRoutes(
   services: Pick<
     GraphServices,
-    "chat" | "providers" | "requireChatRuntime" | "notifyChatChanged" | "track"
+    "chat" | "models" | "providers" | "requireChatRuntime" | "notifyChatChanged" | "track"
   >,
 ): Hono {
   const app = new Hono();
@@ -100,6 +103,24 @@ export function createGraphChatRoutes(
         input,
         runtime.streamHub.getActiveRun(input.conversationId),
       );
+    });
+    return c.json({ ok: true, value });
+  });
+
+  // GET /api/v1/graph-agent/conversations/:conversationId/usage
+  app.get(conversationUsageRoutePath, async c => {
+    const value = await services.track(() => {
+      const input = parseGetConversationUsageRequest({
+        ...c.req.query(),
+        conversationId: c.req.param("conversationId"),
+      });
+      const runtime = services.requireChatRuntime();
+      return aggregateConversationUsage({
+        store: runtime.store,
+        models: services.models,
+        conversationId: input.conversationId,
+        ...(input.selection ? { selection: input.selection } : {}),
+      });
     });
     return c.json({ ok: true, value });
   });

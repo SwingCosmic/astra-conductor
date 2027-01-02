@@ -7,7 +7,15 @@ import type {
   GraphChatChangedEvent,
   IGraphAgentService,
 } from "@astra-conductor/contract/graph-agent";
-import { credentialServiceKey, providerServiceKey } from "@astra-conductor/shared-ui";
+import type {
+  IStartupUpgradeService,
+  StartupUpgradeStatus,
+} from "@astra-conductor/contract/common";
+import {
+  credentialServiceKey,
+  providerServiceKey,
+  startupUpgradeServiceKey,
+} from "@astra-conductor/shared-ui";
 import App from "../src/App.vue";
 import SidebarConversationList from "../src/components/chat/SidebarConversationList.vue";
 import SidebarProjectsPlaceholder from "../src/components/chat/SidebarProjectsPlaceholder.vue";
@@ -344,6 +352,63 @@ describe("App harness sidebar integration", () => {
     expect(wrapper.find('[data-testid="mgmt-expand-sidebar"]').exists()).toBe(true);
     await wrapper.get('[data-testid="mgmt-expand-sidebar"]').trigger("click");
     expect(wrapper.find('[data-testid="mgmt-expand-sidebar"]').exists()).toBe(false);
+
+    wrapper.unmount();
+  });
+
+  it("defers chat workspace requests until StartupGate completes initialization", async () => {
+    const mock = createAppMockService([makeConversation("c1", { title: "已有会话" })]);
+    let statusListener: ((status: StartupUpgradeStatus) => void) | undefined;
+    const initializingStatus: StartupUpgradeStatus = {
+      phase: "initializing",
+      targetBusinessVersion: 2,
+      targetCredentialVersion: 2,
+      total: 0,
+      completed: 0,
+      percent: 0,
+      currentLabel: "正在初始化",
+    };
+    const startupService: IStartupUpgradeService = {
+      getStatus: vi.fn(async () => ({ ok: true as const, value: initializingStatus })),
+      retry: vi.fn(async () => ({ ok: true as const, value: initializingStatus })),
+      subscribe: vi.fn(cb => {
+        statusListener = cb;
+        return () => {
+          statusListener = undefined;
+        };
+      }),
+    };
+
+    const wrapper = mount(App, {
+      global: {
+        provide: {
+          [graphServiceKey as symbol]: mock.service,
+          [providerServiceKey as symbol]: mock.providers,
+          [credentialServiceKey as symbol]: mock.credentials,
+          [startupUpgradeServiceKey as symbol]: startupService,
+        },
+        stubs: {
+          ChatPage: defineComponent({ template: '<div data-testid="chat-stub" />' }),
+          ModelsPage: true,
+          ProvidersPage: true,
+          CredentialsPage: true,
+          SettingsPage: true,
+        },
+      },
+    });
+    await flushPromises();
+
+    // While backend startup gate is still initializing, no chat/credential API calls fire.
+    expect(mock.listConversations).not.toHaveBeenCalled();
+    expect(mock.service.listChatCandidates).not.toHaveBeenCalled();
+    expect(mock.credentials.getStatus).not.toHaveBeenCalled();
+
+    // Once startup completes, prepareStartup runs and mounts chat workspace cleanly.
+    statusListener?.({ ...initializingStatus, phase: "idle", percent: 100 });
+    await flushPromises();
+    expect(mock.listConversations).toHaveBeenCalledTimes(1);
+    expect(mock.service.listChatCandidates).toHaveBeenCalledTimes(1);
+    expect(mock.credentials.getStatus).toHaveBeenCalledTimes(1);
 
     wrapper.unmount();
   });

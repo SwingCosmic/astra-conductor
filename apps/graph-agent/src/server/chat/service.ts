@@ -23,6 +23,7 @@ import {
   type RefreshCoordinator,
 } from "@astra-conductor/core/internal";
 import {
+  buildContextBudgetSummary,
   composeChatContext,
   composeStepChatContext,
   type ContextInsufficientResult,
@@ -356,6 +357,7 @@ export class GraphChatService {
                 protocol: call.protocol,
                 contextWindow:
                   parameters.contextWindow ?? call.entry.fields.contextWindow.value,
+                referenceContextWindow: call.referenceContextWindow,
                 maxOutputTokens:
                   parameters.maxOutputTokens ?? call.entry.fields.maxOutputTokens.value,
                 serverTools: serverTools.matched,
@@ -485,6 +487,11 @@ export class GraphChatService {
       bindingFingerprint,
       promptSnapshotId: stepComposed.snapshot.snapshotId,
       promptSnapshotHash: stepComposed.snapshot.systemPromptHash,
+      contextBudget: buildContextBudgetSummary(
+        stepComposed.snapshot,
+        stepComposed.environment.contextWindow,
+        stepComposed.environment.maxOutputTokens,
+      ),
     };
   }
 

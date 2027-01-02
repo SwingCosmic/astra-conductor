@@ -116,6 +116,16 @@
   --aux-amber-bg: #fef3c7;
   --aux-amber-border: #fcd34d;
 
+  /* 8 色统计分析通用色板（仅区分浅/深色基线，供图表与 Token 分布复用） */
+  --chart-series-1: #0d6ce8;
+  --chart-series-2: #16a34a;
+  --chart-series-3: #d97706;
+  --chart-series-4: #7c3aed;
+  --chart-series-5: #0891b2;
+  --chart-series-6: #db2777;
+  --chart-series-7: #ea580c;
+  --chart-series-8: #4f46e5;
+
   /* 控件轨道（浅色默认） */
   --track-bg: #e5e9f0;
   --switch-track: #cbd5e1;
@@ -217,6 +227,16 @@
   --aux-amber-fg: #facc15;
   --aux-amber-bg: #362b10;
   --aux-amber-border: #6e561e;
+
+  /* 8 色统计分析通用色板（深色） */
+  --chart-series-1: #5ca4ff;
+  --chart-series-2: #4ade80;
+  --chart-series-3: #fbbf24;
+  --chart-series-4: #c084fc;
+  --chart-series-5: #22d3ee;
+  --chart-series-6: #f472b6;
+  --chart-series-7: #fb923c;
+  --chart-series-8: #818cf8;
 
   --track-bg: #3a3d42;
   --switch-track: #4b5058;

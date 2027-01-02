@@ -16,6 +16,7 @@ import type {
   ConversationStreamRequest,
   ChangeConversationRequest,
   CreateConversationRequest,
+  GetConversationUsageRequest,
   ListConversationMessagesQuery,
   ListConversationMessagesRequest,
   ListConversationsRequest,
@@ -321,6 +322,47 @@ export function parseStopConversationRunBody(value: unknown): CommandContext {
   const row = object(value, "stopConversationRun");
   exact(row, ["instanceId", "contextId"], "stopConversationRun");
   return parseCommandContext(row);
+}
+
+export function parseGetConversationUsageRequest(
+  value: unknown,
+): GetConversationUsageRequest {
+  const row = object(value, "getConversationUsage");
+  exact(
+    row,
+    ["conversationId", "selection", "providerId", "accountId", "protocol", "modelId"],
+    "getConversationUsage",
+  );
+  const conversationId = parseConversationId(
+    row.conversationId,
+    "getConversationUsage.conversationId",
+  );
+  const hasFlatSelection =
+    row.providerId !== undefined ||
+    row.accountId !== undefined ||
+    row.protocol !== undefined ||
+    row.modelId !== undefined;
+  if (row.selection !== undefined && hasFlatSelection) {
+    return fail("getConversationUsage.selection");
+  }
+  if (row.selection !== undefined) {
+    return {
+      conversationId,
+      selection: parseChatSelection(row.selection),
+    };
+  }
+  if (hasFlatSelection) {
+    return {
+      conversationId,
+      selection: parseChatSelection({
+        providerId: row.providerId,
+        accountId: row.accountId,
+        protocol: row.protocol,
+        modelId: row.modelId,
+      }),
+    };
+  }
+  return { conversationId };
 }
 
 export function parseStopConversationRunRequest(

@@ -9,6 +9,7 @@ import type {
   PairedLocalToolResult,
   PendingLocalToolCall,
   ReasoningDisplayConfig,
+  RequestMetaContextBudget,
   StepExecutionOutcome,
   StoredContinuationState,
   ToolDetailPayload,
@@ -159,6 +160,7 @@ export interface StepPrepareReady {
   readonly reasoningDisplay?: ReasoningDisplayConfig;
   readonly promptSnapshotId?: string;
   readonly promptSnapshotHash?: string;
+  readonly contextBudget?: RequestMetaContextBudget;
 }
 
 export interface StepPrepareContextInsufficient {

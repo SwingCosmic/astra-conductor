@@ -5,6 +5,7 @@ import {
   parseConversationId,
   parseConversationStreamRequest,
   parseCreateConversationRequest,
+  parseGetConversationUsageRequest,
   parseListConversationMessagesRequest,
   parseListConversationsQuery,
   parseRunId,
@@ -17,7 +18,9 @@ import type {
   ConversationListPage,
   ConversationMessagesPage,
   ConversationStreamRequest,
+  ConversationUsageSummary,
   CreateConversationRequest,
+  GetConversationUsageRequest,
   GraphChatChangeReason,
   GraphChatChangedEvent,
   ListConversationMessagesRequest,
@@ -31,6 +34,7 @@ import type {
 export const conversationsPath = "/api/v1/graph-agent/conversations";
 export const conversationMessagesRoutePath =
   conversationsPath + "/:conversationId/messages";
+export const conversationUsageRoutePath = conversationsPath + "/:conversationId/usage";
 export const conversationStreamRoutePath = conversationsPath + "/:conversationId/stream";
 export const conversationStopRunRoutePath =
   conversationsPath + "/:conversationId/runs/:runId/stop";
@@ -109,6 +113,28 @@ export const listConversationMessagesOperation = apiOperation<
   { parseInput: parseListConversationMessagesRequest },
 );
 
+export const getConversationUsageOperation = apiOperation<
+  GetConversationUsageRequest,
+  ConversationUsageSummary
+>(
+  "GET",
+  input => {
+    const parsed = parseGetConversationUsageRequest(input);
+    return appendQuery(
+      `${conversationsPath}/${encodeURIComponent(parsed.conversationId)}/usage`,
+      parsed.selection
+        ? {
+            providerId: parsed.selection.providerId,
+            accountId: parsed.selection.accountId,
+            protocol: parsed.selection.protocol,
+            modelId: parsed.selection.modelId,
+          }
+        : {},
+    );
+  },
+  { parseInput: parseGetConversationUsageRequest },
+);
+
 export const sendChatMessageOperation = apiOperation<
   SendChatMessageRequest,
   SendChatMessageResult
@@ -152,6 +178,7 @@ export const graphChatOperations = {
   createConversation: createConversationOperation,
   listConversations: listConversationsOperation,
   listMessages: listConversationMessagesOperation,
+  getConversationUsage: getConversationUsageOperation,
   sendMessage: sendChatMessageOperation,
   stream: conversationStreamOperation,
   stopRun: stopConversationRunOperation,

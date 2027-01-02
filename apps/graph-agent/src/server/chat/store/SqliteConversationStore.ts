@@ -29,6 +29,7 @@ import {
   finalizeCallTx,
   getCallDetailRecord,
   listCallDetailRecords,
+  listConversationCallDetailRecords,
 } from "./call-mutations.js";
 import { ChatStoreError } from "./ChatStoreError.js";
 import { CommitQueue } from "./CommitQueue.js";
@@ -208,6 +209,11 @@ export class SqliteConversationStore implements IConversationStore {
   listCallDetails(messageId: string): ModelCallDetailRecord[] {
     this.assertOpen();
     return listCallDetailRecords(this.db, messageId);
+  }
+
+  listConversationCallDetails(conversationId: string): ModelCallDetailRecord[] {
+    this.assertOpen();
+    return listConversationCallDetailRecords(this.db, conversationId);
   }
 
   getCallDetail(callId: string): ModelCallDetailRecord | null {

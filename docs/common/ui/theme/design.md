@@ -144,6 +144,21 @@ flowchart TB
 | 控件轨道 | `--track-bg` / `--switch-track` / `--switch-thumb` / `--control-disabled-bg` | `#e5e9f0` / `#cbd5e1` / `#ffffff` / `#bac1cd` | `#3a3d42` / `#4b5058` / `#e5e7eb` / `#4b5058` | 进度条底槽、双环轨道、开关滑轨与圆钮、禁用发送按钮 |
 | 阴影海拔 | `--shadow-card` / `--shadow-card-hover` / `--shadow-popover` / `--shadow-modal` / `--shadow-toast` / `--shadow-knob` | 轻灰阴影（透明度 `0.04`–`0.14`） | 深黑阴影（透明度 `0.28`–`0.55`），卡片依靠边框而非重阴影区分层次 | 卡片、下拉浮层、模态框、全局消息、开关圆钮 |
 
+#### 统计分析多色色板（Analytics / Chart Series Palette）
+
+为多序列图表、Token 类型分布条与用量统计卡片提供高色相区分度的专用 8 色色板，统一声明于 `packages/shared-ui/src/theme/tokens.css` 的 `:root`（浅色）与 `:root[data-color-scheme="dark"]`（深色）基线中。**该色板仅区分浅色与深色极性，无需针对各主题预设单独适配**，两款产品（PolyQuota 用量分析图表与 GraphAgent 会话 Token 消耗分布）共用同一定义：
+
+| Token | 色相定位 | 浅色基线（`:root`） | 深色基线（`[data-color-scheme="dark"]`） | 典型消费处 |
+| --- | --- | --- | --- | --- |
+| `--chart-series-1` | 鲜蓝 | `#0d6ce8` | `#5ca4ff` | 系列 1 · 常规输入 Token |
+| `--chart-series-2` | 翠绿 | `#16a34a` | `#4ade80` | 系列 2 · 缓存读取 Token |
+| `--chart-series-3` | 琥珀黄 | `#d97706` | `#fbbf24` | 系列 3 · 缓存写入 Token |
+| `--chart-series-4` | 亮紫 | `#7c3aed` | `#c084fc` | 系列 4 · 常规输出 Token |
+| `--chart-series-5` | 青蓝 | `#0891b2` | `#22d3ee` | 系列 5 · 预留扩展维度 |
+| `--chart-series-6` | 玫红 | `#db2777` | `#f472b6` | 系列 6 · 思考推理 Token |
+| `--chart-series-7` | 橘红 | `#ea580c` | `#fb923c` | 系列 7 · 预留扩展维度 |
+| `--chart-series-8` | 靛蓝 | `#4f46e5` | `#818cf8` | 系列 8 · 预留扩展维度 |
+
 ### 3.6 产品与第三方组件桥接规则
 
 1. **PolyQuota 配额语义桥接**（[apps/polyquota/ui/src/styles/index.scss](../../../../apps/polyquota/ui/src/styles/index.scss)）：

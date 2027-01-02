@@ -20,6 +20,7 @@ export const withGraphChat = defineServiceSlice(
     "createConversation",
     "listConversations",
     "listMessages",
+    "getConversationUsage",
     "sendMessage",
     "openConversationStream",
     "stopRun",
@@ -37,6 +38,8 @@ export const withGraphChat = defineServiceSlice(
         this.transport.request(graphChatOperations.listConversations, input);
       listMessages: IGraphAgentService["listMessages"] = input =>
         this.transport.request(graphChatOperations.listMessages, input);
+      getConversationUsage: IGraphAgentService["getConversationUsage"] = input =>
+        this.transport.request(graphChatOperations.getConversationUsage, input);
       sendMessage: IGraphAgentService["sendMessage"] = input =>
         this.transport.request(graphChatOperations.sendMessage, input);
       openConversationStream: IGraphAgentService["openConversationStream"] = (

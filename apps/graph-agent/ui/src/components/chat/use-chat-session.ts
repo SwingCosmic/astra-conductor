@@ -43,6 +43,8 @@ export interface ChatSessionOptions {
   onStale: () => void;
   /** 切换会话时同步会话默认模型选型。 */
   onSelectDefaultModel?: (selection: ModelSelection | undefined) => void;
+  /** 会话切换、步骤完成或消息结算时通知刷新用量快照。 */
+  onUsageInvalidated?: () => void;
 }
 
 function generateClientMessageId(): string {
@@ -67,6 +69,7 @@ export function useChatSession(options: ChatSessionOptions) {
     isBlocked,
     onStale,
     onSelectDefaultModel,
+    onUsageInvalidated,
   } = options;
 
   const conversations = shallowRef<ConversationListItem[]>([]);
@@ -88,7 +91,11 @@ export function useChatSession(options: ChatSessionOptions) {
     activeConversationId,
     onSyncTicker: () => syncTickerRef(),
     onStopTicker: () => stopTickerRef(),
-    onRunFinalized: () => void refreshConversations(),
+    onStepFinished: () => onUsageInvalidated?.(),
+    onRunFinalized: () => {
+      void refreshConversations();
+      onUsageInvalidated?.();
+    },
   });
   const {
     streamState,
@@ -185,6 +192,7 @@ export function useChatSession(options: ChatSessionOptions) {
 
     const listed = conversations.value.find(c => c.conversationId === conversationId);
     if (listed?.defaultSelection) onSelectDefaultModel?.(listed.defaultSelection);
+    onUsageInvalidated?.();
 
     try {
       const res = await service.listMessages({ conversationId, limit: 100 });
@@ -229,6 +237,7 @@ export function useChatSession(options: ChatSessionOptions) {
     draft.value = "";
     error.value = "";
     statusText.value = "";
+    onUsageInvalidated?.();
   }
 
   /** 后端上下文变化时断开订阅并清空视图状态（不主动取消服务端任务）。 */
@@ -248,6 +257,7 @@ export function useChatSession(options: ChatSessionOptions) {
     statusText.value = "";
     sending.value = false;
     stopping.value = false;
+    onUsageInvalidated?.();
   }
 
   // ---- 开发 / 测试专用：消费统一 ConversationStreamEvent 回放剧本 ----

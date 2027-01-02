@@ -305,11 +305,10 @@ export class TranslationExecutor implements ITranslationExecutor {
     const protocol: NativeChatProtocol = rawProtocol;
     const translator = this.resolveTranslator(protocol);
     const encoded = this.encodeStepRequest(translator, input);
-    const { ctx, unlinkAbort } = this.createStepContext(
-      input,
-      protocol,
-      encoded.requestMeta,
-    );
+    const requestMeta: RequestMetaSummary = input.contextBudget
+      ? { ...encoded.requestMeta, contextBudget: input.contextBudget }
+      : encoded.requestMeta;
+    const { ctx, unlinkAbort } = this.createStepContext(input, protocol, requestMeta);
 
     ctx.accumulator.markRequestDispatched(ctx.startedAtMs);
     this.persistence.streamHub.updateRunStatus(

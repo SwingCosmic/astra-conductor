@@ -584,3 +584,48 @@ export function estimateCharge(card: RateCard, input: BillingWorkload): BillingE
     missing: [...missing],
   };
 }
+
+export function sumDecimalAmounts(amounts: readonly string[]): string {
+  let total = new Money(0);
+  for (const item of amounts) {
+    total = total.plus(new Money(item));
+  }
+  return total.toFixed();
+}
+
+/**
+ * Splits a decimal monetary amount across positive weights while preserving exact sum:
+ * the last positive-weight bucket receives the remainder so `sum(parts) === amount`.
+ */
+export function splitDecimalAmount(
+  amountText: string,
+  weights: readonly number[],
+): string[] {
+  const totalAmount = new Money(amountText);
+  const sanitized = weights.map(w => (Number.isFinite(w) && w > 0 ? w : 0));
+  const totalWeight = sanitized.reduce((sum, w) => sum + w, 0);
+  if (totalWeight <= 0 || totalAmount.isZero()) {
+    return sanitized.map(() => "0");
+  }
+  let lastPositive = -1;
+  for (let i = sanitized.length - 1; i >= 0; i -= 1) {
+    if (sanitized[i]! > 0) {
+      lastPositive = i;
+      break;
+    }
+  }
+  const results: string[] = sanitized.map(() => "0");
+  let allocated = new Money(0);
+  for (let i = 0; i < sanitized.length; i += 1) {
+    const w = sanitized[i]!;
+    if (w <= 0) continue;
+    if (i === lastPositive) {
+      results[i] = totalAmount.minus(allocated).toFixed();
+    } else {
+      const share = totalAmount.times(w).div(totalWeight).toDecimalPlaces(18);
+      allocated = allocated.plus(share);
+      results[i] = share.toFixed();
+    }
+  }
+  return results;
+}

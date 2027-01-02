@@ -434,6 +434,111 @@ export type ChangeConversationRequest = CommandContext & { conversationId: strin
     | { action: "delete" }
   );
 
+export type ContextCompositionKey =
+  | "messages"
+  | "system-tools"
+  | "system-prompt"
+  | "mcp-tools"
+  | "skills"
+  | "other";
+
+export interface ContextCompositionItem {
+  key: ContextCompositionKey;
+  label: string;
+  tokens: number;
+  /** 占当前已用上下文的比例（0..1） */
+  shareOfUsed: number;
+}
+
+export type ContextWindowStatus = "valid" | "exceeded" | "ignored" | "unconfigured";
+
+export type ContextWindowAnomalyReason =
+  | "too-small"
+  | "lte-max-output"
+  | "far-below-reference"
+  | "greatly-exceeded";
+
+export interface ContextUsageSnapshot {
+  /** 经合理性校验后生效的上下文上限；未配置或因明显配置错误被忽略时为 null */
+  windowTokens: number | null;
+  /** 原始模型配置中的上下文上限（用于 ignored 态回显，方便用户识别漏 0 等误填） */
+  configuredWindowTokens: number | null;
+  /** 远端或预置目录给出的可信参考上下文上限（若有），用于辅助判别配置误填 */
+  referenceWindowTokens: number | null;
+  windowStatus: ContextWindowStatus;
+  windowAnomalyReason?: ContextWindowAnomalyReason;
+  maxOutputTokens: number | null;
+  /** 当前最近一次有效请求的上下文占用；空会话为 0，无任何样本且无估算时为 null */
+  usedTokens: number | null;
+  usedSource: "provider" | "estimated" | "empty";
+  /** 最近一次请求因窗口预算自动裁剪的历史消息数（与主动压缩次数区分） */
+  trimmedHistoryCount: number;
+  /** 上下文构成明细（按 tokens 降序，仅含 > 0 分类） */
+  composition: ContextCompositionItem[];
+}
+
+export type TokenCategoryKey =
+  | "uncached-input"
+  | "cache-read"
+  | "cache-write"
+  | "regular-output"
+  | "reasoning";
+
+export interface CurrencyCostTotal {
+  currency: string;
+  /** Decimal 精确字符串，由前端按币种格式化 */
+  amount: string;
+  status: "estimated" | "partial" | "included";
+}
+
+export interface TokenBreakdownRow {
+  key: TokenCategoryKey;
+  label: string;
+  tokens: number;
+  /** 占全会话 totalTokens 的比例（0..1） */
+  shareOfTotal: number;
+  /** 仅在对应类型可由模型报价估算时返回，按币种列出 */
+  costs?: Array<{ currency: string; amount: string }>;
+}
+
+export interface ConversationUsageSummary {
+  conversationId: string;
+  /** 本会话已完成的模型调用总次数（含压缩前所有轮次及压缩调用自身） */
+  callCount: number;
+  /** 涉及的不同模型数，用于底栏多模型说明 */
+  distinctModelCount: number;
+  /** 本会话已执行的上下文压缩次数（压缩能力上线前固定为 0） */
+  compactionCount: number;
+  context: ContextUsageSnapshot;
+  tokens: {
+    /** 全会话累计总 Token（含压缩前全部消耗，= tokensIn + tokensOut，无重复计数） */
+    totalTokens: number | null;
+    tokensIn: number | null;
+    tokensOut: number | null;
+    tokensCacheRead: number | null;
+    tokensCacheWrite: number | null;
+    tokensReasoning: number | null;
+    /** 缓存读取占总输入比例（0..1），无输入或未上报缓存时为 null */
+    cacheHitRate: number | null;
+    provenance: UsageProvenance;
+    rows: TokenBreakdownRow[];
+  };
+  /** 当会话中至少有一次调用匹配到有效报价时返回；完全无报价配置时为 null */
+  cost: {
+    totals: CurrencyCostTotal[];
+    pricingCoverage: "full" | "partial" | "included";
+    /** 若存在未配置报价或缺少条件字段的调用，记录数量用于提示 */
+    unpricedCallCount: number;
+  } | null;
+  updatedAt: string;
+}
+
+export interface GetConversationUsageRequest {
+  conversationId: string;
+  /** 可选：当前输入框选中的模型，用于实时按新模型上限评估当前上下文压力 */
+  selection?: ModelSelection;
+}
+
 export interface IGraphAgentConversationService {
   prepareChat(input: PrepareChatRequest): Promise<ServiceResult<PrepareChatResult>>;
   changeConversation(
@@ -448,6 +553,9 @@ export interface IGraphAgentConversationService {
   listMessages(
     input: ListConversationMessagesRequest,
   ): Promise<ServiceResult<ConversationMessagesPage>>;
+  getConversationUsage(
+    input: GetConversationUsageRequest,
+  ): Promise<ServiceResult<ConversationUsageSummary>>;
   sendMessage(
     input: SendChatMessageRequest,
   ): Promise<ServiceResult<SendChatMessageResult>>;

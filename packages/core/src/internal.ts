@@ -111,3 +111,4 @@ export * from "./startup/shared-credential-upgrader.js";
 export * from "./startup/migration-state-upgrader.js";
 export * from "./model-catalog/facts.js";
 export * from "./model-catalog/pricing.js";
+export * from "./model-catalog/context-window.js";

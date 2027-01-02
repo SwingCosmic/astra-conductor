@@ -21,6 +21,7 @@ import type {
   NormalizedStopReason,
   RequestMetaSummary,
 } from "@astra-conductor/core/internal";
+import type { ModelCallDetailRecord } from "../store/row-types.js";
 import type { PersistedChatMessage, PersistedMessageSegment } from "./projection.js";
 
 /** Pure zero-I/O user data directory path layout (§2.1, §6.3). */
@@ -261,6 +262,7 @@ export interface IConversationStore {
     activeRun?: ActiveRunSummary | null,
   ): ConversationMessagesPage;
   getMessage(messageId: string): PersistedChatMessage | null;
+  listConversationCallDetails?(conversationId: string): ModelCallDetailRecord[];
   acceptTurn(input: AcceptTurnInput): AcceptTurnResult;
   commitSegmentSnapshot(input: CommitSegmentInput): CommitSegmentResult;
   createCallBaseline(input: CreateCallBaselineInput): void;

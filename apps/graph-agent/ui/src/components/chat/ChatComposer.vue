@@ -5,12 +5,16 @@ import type {
   ChatCandidateEndpoint,
   ChatCandidateModel,
   ChatThinkingOverride,
+  ConversationUsageSummary,
   ModelSelection,
   NativeChatProtocol,
 } from "@astra-conductor/contract/graph-agent";
 import { AppIcon, BrandGlyph, getIconAssetMeta } from "@astra-conductor/shared-ui";
 import ChatModelPicker from "./ChatModelPicker.vue";
 import ChatThinkingControl from "./ChatThinkingControl.vue";
+import ChatUsagePopover from "./ChatUsagePopover.vue";
+import ChatUsageRing from "./ChatUsageRing.vue";
+import { buildEmptyDraftUsageSummary } from "./chat-usage.js";
 
 type SelectedModelRef = Omit<ModelSelection, "protocol">;
 
@@ -25,6 +29,8 @@ const props = defineProps<{
   streaming: boolean;
   blocked: boolean;
   refreshingAccounts: Readonly<Record<string, boolean>>;
+  usageSummary?: ConversationUsageSummary | null;
+  usageLoading?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -33,14 +39,20 @@ const emit = defineEmits<{
   selectProtocol: [protocol: NativeChatProtocol];
   "update:thinkingOverride": [value: ChatThinkingOverride | null];
   refreshAccount: [account: ChatCandidateAccount];
+  openUsage: [];
   submit: [];
   stop: [];
 }>();
 
-type PopoverKind = "model" | "protocol" | "thinking";
+type PopoverKind = "model" | "protocol" | "thinking" | "usage";
 
 const openPopover = ref<PopoverKind | null>(null);
 const textarea = ref<HTMLTextAreaElement>();
+const usageAnchorEl = ref<HTMLElement | null>(null);
+
+const resolvedUsageSummary = computed<ConversationUsageSummary>(
+  () => props.usageSummary ?? buildEmptyDraftUsageSummary(props.activeEndpoint),
+);
 
 const activeProtocolIcon = computed(() =>
   getIconAssetMeta(props.activeEndpoint?.protocolFamily),
@@ -55,7 +67,9 @@ const protocolOptions = computed(() =>
 watch(
   () => props.streaming,
   isStreaming => {
-    if (isStreaming) openPopover.value = null;
+    if (isStreaming && openPopover.value !== "usage") {
+      openPopover.value = null;
+    }
   },
 );
 
@@ -69,8 +83,10 @@ watch(
 );
 
 function togglePopover(kind: PopoverKind) {
-  if (props.streaming) return;
-  openPopover.value = openPopover.value === kind ? null : kind;
+  if (kind !== "usage" && props.streaming) return;
+  const next = openPopover.value === kind ? null : kind;
+  openPopover.value = next;
+  if (next === "usage") emit("openUsage");
 }
 
 function closePopovers() {
@@ -212,6 +228,19 @@ onBeforeUnmount(() => {
 
         <div class="composer-right">
           <small class="composer-shortcut">Enter 发送 · Shift + Enter 换行</small>
+          <div ref="usageAnchorEl" class="composer-popover-anchor">
+            <ChatUsageRing
+              :summary="resolvedUsageSummary"
+              :open="openPopover === 'usage'"
+              @toggle="togglePopover('usage')" />
+            <ChatUsagePopover
+              :open="openPopover === 'usage'"
+              :summary="resolvedUsageSummary"
+              :streaming="streaming"
+              :loading="usageLoading"
+              :anchor-el="usageAnchorEl"
+              @close="closePopovers" />
+          </div>
           <button
             v-if="streaming"
             class="ai-send-button"

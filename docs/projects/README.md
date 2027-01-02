@@ -11,7 +11,7 @@
 | [提示词系统](./prompt-system/implementation-plan.md) | GraphAgent | 提示词组合、单轮 Chat、逐步上下文与标准 Work |
 | [核心文件工具](./core-file-tools/implementation-plan.md) | GraphAgent 工具运行时 | 最小本地工具运行时与 4 个核心文件工具（`files_list`/`files_read`/`files_write`/`files_edit`），支撑第一批真实闭环验证 |
 | [Agent Loop](./agent-loop/README.md) | GraphAgent | 受限 Chat 宿主循环（含分模式迭代上限与核心文件工具闭环）与标准 Work 接入 |
-| [正式聊天页与主侧栏改造](./chat-page-and-sidebar/implementation-plan.md) | GraphAgent 前端、`shared-ui` | 正式版聊天页转正重命名（`ChatPage.vue` / `components/chat/`）与三段式 Harness 主侧栏（顶区新建对话、中区对话与项目占位、底区管理菜单） |
+| [正式聊天页、主侧栏与会话用量](./chat-page-and-sidebar/implementation-plan.md) | GraphAgent 前后端、`shared-ui` | [需求清单](./chat-page-and-sidebar/requirements.md) · 已交付正式聊天页转正与三段式 Harness 主侧栏；追加输入区上下文占用 Mini 环形图、压缩次数及会话累计 Token/花费 Popover |
 | [2026-10 供应商档位漂移与包结构排查](./2026-10-drift-review/README.md) | Core Provider、契约、PolyQuota | 已归档。后续确认与处置见[档位变动日志](../logs/tier-drift-log/README.md) |
 
 ## 跨专项依赖

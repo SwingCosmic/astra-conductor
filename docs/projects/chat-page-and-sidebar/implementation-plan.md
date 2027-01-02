@@ -1,14 +1,16 @@
-# GraphAgent 正式聊天页转正与三段式主侧栏实施方案
+# GraphAgent 正式聊天页、主侧栏与会话用量实施方案
 
-[专项设计](./design.md) · [全仓库专项索引](../README.md)
+[需求清单](./requirements.md) · [专项设计](./design.md) · [全仓库专项索引](../README.md)
 
-将原 `TestChatPage.vue` 正式转为 `ChatPage.vue`，并把错误内嵌在聊天页内的会话列表迁入左侧三段式 Harness 主侧栏。实施分为三个顺序阶段，前置依赖仅为已交付的 MSG-1 会话与消息服务及现有 `AppShell`；不会阻塞后端 Agent Loop 与核心文件工具的现有未提交变更。
+本方案承接 [REQ-1](./requirements.md#req-1)（正式聊天页转正与三段式 Harness 主侧栏，已通过 `SIDEBAR-1` 至 `SIDEBAR-3` 完成交付）及 [REQ-2](./requirements.md#req-2)（聊天输入区上下文占用与会话用量可视化，由 `USAGE-1` 与 `USAGE-2` 分两阶段交付）。
 
-| 阶段 | 交付范围 | 依赖 |
-| --- | --- | --- |
-| [SIDEBAR-1](#sidebar-1) | 扩展共用 `AppShell` 支持三段式 Harness 布局、桌面折叠与窄屏抽屉 | 无 |
-| [SIDEBAR-2](#sidebar-2) | 抽出根级 `useChatWorkspace`，将新建对话、会话列表与项目占位迁入 GraphAgent 主侧栏 | `SIDEBAR-1` |
-| [SIDEBAR-3](#sidebar-3) | 正式版聊天页转正重命名（`ChatPage.vue` / `components/chat/`）、移除内嵌会话栏并全量回归 | `SIDEBAR-2` |
+| 阶段 | 对应需求 | 交付范围 | 依赖 |
+| --- | --- | --- | --- |
+| [SIDEBAR-1](#sidebar-1) | `REQ-1` | 扩展共用 `AppShell` 支持三段式 Harness 布局、桌面折叠与窄屏抽屉（已交付） | 无 |
+| [SIDEBAR-2](#sidebar-2) | `REQ-1` | 抽出根级 `useChatWorkspace`，将新建对话、会话列表与项目占位迁入 GraphAgent 主侧栏（已交付） | `SIDEBAR-1` |
+| [SIDEBAR-3](#sidebar-3) | `REQ-1` | 正式版聊天页转正重命名（`ChatPage.vue` / `components/chat/`）、移除内嵌会话栏并全量回归（已交付） | `SIDEBAR-2` |
+| [USAGE-1](#usage-1) | `REQ-2` | 共用上下文上限校正工具、后端会话用量聚合、上下文构成记录、压缩次数契约与按模型报价估算花费接口 | `SIDEBAR-3` |
+| [USAGE-2](#usage-2) | `REQ-2` | 聊天输入区右下角 Mini 环形图入口（PolyQuota 同源色/阈值）与用量明细 Popover | `USAGE-1` |
 
 <a id="sidebar-1"></a>
 
@@ -78,3 +80,57 @@
 - [x] `ChatPage.vue` 不再包含内嵌 `.chat-sidebar`、重复「新对话」按钮、冗余页眉「模型配置」按钮及过渡副标题；桌面展开态下主内容区为单列满高对话区，折叠态下顶栏出现展开侧栏与快捷新建按钮。
 - [x] 选型、思考控制、单轮/多步工具调用流式展示、停止、预览抽屉、数据回放及空状态「前往模型配置」修复入口均正常；明暗默认主题及切换其他主题时侧栏与聊天区语义变量协调。
 - [x] 变更后 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 全部通过（涉及打包时按仓库指引补充对应桌面端验证）。
+
+<a id="usage-1"></a>
+
+## USAGE-1　后端会话用量聚合、上下文构成记录与预估花费契约
+
+**用户与目标**：服务端能够稳定提供任意会话的当前上下文占用与构成、上下文压缩次数、全会话累计 Token 类型分布（含压缩前所有调用且不重复计数）以及按模型有效报价估算的总花费与分项花费，为聊天界面展示提供单一权威数据来源。
+
+**范围与边界**：遵循[需求清单 REQ-2](./requirements.md#req-2)与[专项设计第 6.3 节](./design.md#63-数据来源聚合口径与服务端只读契约)。本阶段不改动 `state.sqlite3` v1 表结构（复用 `model_call_details.request_meta_json`），不实现上下文压缩执行逻辑本身（`compactionCount` 在压缩功能落地前固定返回 `0` 并保留语义接口）。
+
+**依赖与步骤**
+
+1. 依赖 `SIDEBAR-3`。在 `packages/core/src/model-catalog/context-window.ts` 实现纯函数通用工具 `resolveEffectiveContextWindow`（并导出常量 `FALLBACK_COMPACTION_WINDOW_TOKENS = 1_000_000`），统一判别 `valid` / `exceeded` / `ignored`（`<4096`、`<= maxOutputTokens`、远低于目录参考值 `<= 0.2×`、实测大幅击穿 `> 1.25×`）与 `unconfigured`，分离输出前端展示用 `effectiveWindowTokens` 与后端压缩/预算用 `compactionWindowTokens`（明显错配与 `<1M` 超限兜底为 `1M`，不影响前端展示）；同步接入 `apps/graph-agent/src/server/prompts/budget.ts` 消费 `compactionWindowTokens`。
+2. 在 `packages/contract/src/graph-agent/chat-types.ts`、`chat-operations.ts` 与 `chat-parsers.ts` 新增 `ConversationUsageSummary` 及关联类型、`getConversationUsageOperation`（`GET /api/v1/graph-agent/conversations/:conversationId/usage`）并在 `IGraphAgentConversationService` 暴露 `getConversationUsage`。
+3. 在 `apps/graph-agent/src/server/chat/` 步骤准备与调用基线写入链路中，将 `PromptSnapshot` 汇总后的轻量 `contextBudget`（`windowTokens`、`maxOutputTokens`、`estimatedTotalTokens`、`trimmedHistoryCount`、`composition` 分类）写入 `model_call_details.request_meta_json`；不引入凭据或原始正文。
+4. 在 `apps/graph-agent/src/server/chat/` 新增只读用量聚合模块与 Hono 路由：
+   - 取最近一次主对话有效调用计算 `context`（优先权威 `tokens_in`，回退 `estimatedTotalTokens`，按比例校准 `composition`），并复用 `resolveEffectiveContextWindow()` 产出 `windowTokens`、`windowStatus` 与 `windowAnomalyReason`；
+   - 遍历该会话全部已结算 `model_call_details` 行（含历史所有轮次及未来压缩调用），按跨协议不变量拆解 `uncached-input`、`cache-read`、`cache-write`、`regular-output`、`reasoning` 与 `totalTokens`，严格区分 `null` 与 `0`；
+   - 逐条调用解析对应模型的有效 `RateCard` 或基础 `prices`，调用 `@astra-conductor/core` 的 `estimateCharge` 按币种与类型精确累计，处理无报价、部分报价、多币种与订阅 `included` 场景；
+   - 返回 `compactionCount`（当前默认 `0`）。
+5. 在 `packages/core/test/`、`apps/graph-agent/test/chat/` 与 `packages/contract/test/` 补充单元测试，覆盖 `resolveEffectiveContextWindow` 全部判据与前后端分离输出（`effectiveWindowTokens` vs `compactionWindowTokens` 的 `1M` 兜底）、`budget.ts` 消费 `compactionWindowTokens` 保护、四协议缓存/推理拆分不重复计数、权威 `tokens_in` 校准上下文构成、多轮/多模型/多币种报价估算、无报价返回 `cost: null`、`null` vs `0` 边界及 `compactionCount` 契约。
+
+**验收条件**
+
+- [x] `packages/core/src/model-catalog/context-window.ts#resolveEffectiveContextWindow` 对 `<4096`、`<= maxOutputTokens`、参考 `1M` 误写 `100000`（`<= 0.2×`）及实测超过 `1.25×` 均返回 `status: "ignored"`、`effectiveWindowTokens: null`、`compactionWindowTokens: 1_000_000`（`compactionCapSource: "fallback-1m"`）；对 `<1M` 且 `100% < ratio <= 125%` 返回 `status: "exceeded"`、`effectiveWindowTokens: configuredWindowTokens`、`compactionWindowTokens: 1_000_000`；前端只读用量接口仍只透出 `effectiveWindowTokens`（不展示虚构的 1M 分母），`budget.ts` 则按 `compactionWindowTokens` 工作，不按误配小上限提前裁剪且保留 `1M` 硬保护。
+- [x] 给定包含多轮工具调用、缓存读取/写入及推理 Token 的会话，调用 `GET /api/v1/graph-agent/conversations/:conversationId/usage` 返回的 `tokens.totalTokens` 严格等于五类细分之和（无重复计数），且 `context.usedTokens` 仅反映最新一次有效请求的上下文占用而非历史累加。
+- [x] 给定配置了 `RateCard` 或基础 `prices` 的模型调用，聚合结果准确返回对应币种的总花费与分项预估花费；跨币种切换模型时按币种分组返回而不混加；全部调用均无报价时 `cost` 为 `null`。
+- [x] 给定模型未配置 `contextWindow`、明显配置错误或轻微超限时，接口复用 `resolveEffectiveContextWindow` 准确返回 `unconfigured`、`ignored`（含 `configuredWindowTokens` 与 `windowAnomalyReason`）与 `exceeded`，不报错且不混淆 `null` 与 `0`。
+- [x] 返回体包含 `compactionCount` 字段（当前为 `0`），且不改动 `state.sqlite3` v1 迁移校验和。
+
+<a id="usage-2"></a>
+
+## USAGE-2　聊天输入区 Mini 环形图入口与用量明细 Popover
+
+**用户与目标**：用户在聊天输入框右下角通过一目了然的 mini 环形图实时感知当前上下文健康度（与 PolyQuota 颜色与阈值一致），点击后展开结构清晰的 Popover 查看当前上下文构成、压缩次数、会话累计 Token 分布及预估花费。
+
+**范围与边界**：遵循[需求清单 REQ-2](./requirements.md#req-2)与[专项设计第 6.1–6.2 节](./design.md#61-输入区-mini-环形图入口与-polyquota-同源阈值)。保持只读语义，不阻断流式生成，不挤压输入区既有模型/协议/思考选择器。
+
+**依赖与步骤**
+
+1. 依赖 `USAGE-1`。将 `apps/polyquota/ui/src/styles/_analytics.scss` 中的 8 色统计分析色板（`--chart-series-1` 至 `--chart-series-8`，仅区分浅色与深色基线）提升至 `packages/shared-ui/src/theme/tokens.css`，并在 PolyQuota `_analytics.scss` 移除重复声明确认零视觉回归。
+2. 在 `apps/graph-agent/ui/src/components/chat/use-chat-workspace.ts`（或配套组合式函数）接入 `getConversationUsage` 只读状态缓存，在切换会话、收到 `step-boundary(phase === "finish")` / `message-finalized` / `subscribeChat` 变更及按需展开 Popover 时刷新；空白草稿态依据当前选中模型 `contextWindow` 构造本地空态，不发多余请求。
+3. 新建 `apps/graph-agent/ui/src/components/chat/ChatUsageRing.vue`：实现 `30×30px` 按钮与 `18×18px` SVG mini 环形图，内置与 PolyQuota `remainingTone` 完全一致的阈值判定（`<50%` 绿、`50%–80%` 橙、`80%–95%` 红、`95%–100%` 危急红、`100%–125%` 超限橙满环、无上限/异常忽略/空态灰）与无障碍标签。
+4. 新建 `apps/graph-agent/ui/src/components/chat/ChatUsagePopover.vue`：实现视口钳制固定定位浮层，包含上区「当前上下文容量、分段占比条（含超限配置刻度线与异常忽略降级条）、构成明细、压缩次数与自动裁剪提示」与下区「累计总 Token、缓存命中率、条件预估花费、采用 `--chart-series-1/2/3/4/6` 的 100% 类型分布条、Token 与花费明细表及底栏调用计数」。
+5. 在 `apps/graph-agent/ui/src/components/chat/ChatComposer.vue` 右下角发送/停止按钮左侧挂载 `ChatUsageRing` 与 `ChatUsagePopover`，与现有 `model` / `protocol` / `thinking` 浮层保持互斥关闭，并在 `streaming === true` 时保持可点击只读查看。
+6. 在 `apps/graph-agent/ui/test/` 补充前端单元测试，覆盖 6 档状态色与阈值临界点（49.9% / 50% / 79.9% / 80% / 94.9% / 95% / 109% 超限 / `ignored` 忽略 / 无上限）、流式期间点击展开、压缩次数与累计总 Token 大于单次上下文上限展示、有报价与无报价列显隐、多币种与空态表现，并运行全仓 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build`。
+
+**验收条件**
+
+- [x] 共用主题基线 `packages/shared-ui/src/theme/tokens.css` 声明 `--chart-series-1..8`（仅区分浅/深色），PolyQuota 统计图与 GraphAgent 会话累计消耗分布均消费该色板，5 类 Token 色相区分清晰且 PolyQuota 统计页无视觉回归。
+- [x] 输入框右下角发送按钮左侧渲染 mini 环形图；分别在上下文占用 `23.8%`、`64.2%`、`86.5%`、`96.8%`、`109.0%`（超出配置上限）、异常上限忽略（如误写 `100K`）及无上限场景下，环形图与 Popover 严格呈现对应状态色、刻度/降级提示与状态标签。
+- [x] 点击 mini 环形图向上弹出用量明细 Popover，点击外部、按 `Esc` 或切换至其他输入区浮层/管理页时关闭；助手流式回复期间仍可点击查看且不影响发送/停止交互。
+- [x] Popover 上区展示当前上下文上限、已占用大小与占比、分段进度条、非零构成明细与压缩次数（当 `compactionCount > 0` 且累计总 Token 远超上下文上限时，当前上下文仍正确反映最新请求占用，累计区正确展示含压缩前的总消耗）。
+- [x] 模型有报价时，下区展示总预估花费（多币种分列）及各 Token 类型预估花费；模型无报价时自动隐藏花费总额与花费列并在底栏说明「当前模型未配置报价」。
+- [x] 全仓 `pnpm format:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 全部通过。

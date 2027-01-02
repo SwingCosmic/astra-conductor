@@ -6,6 +6,8 @@ import {
 } from "@astra-conductor/contract/graph-agent";
 import type {
   PairedLocalToolResult,
+  RequestMetaContextBudget,
+  RequestMetaContextBudgetComposition,
   StoredContinuationState,
 } from "@astra-conductor/core/internal";
 import {
@@ -76,6 +78,8 @@ export interface ComposeStepChatContextInput<
   TMessage extends StepHistoryMessage = UnifiedChatMessage,
 > extends Omit<ComposeChatContextInput, "localTools"> {
   localTools: readonly StepLocalToolCandidate[];
+  referenceContextWindow?: number | null;
+  observedInputTokens?: number | null;
   isSingleTurnSlice?: boolean;
   historyMessages?: readonly TMessage[];
   priorContinuation?: StoredContinuationState | null;
@@ -208,6 +212,65 @@ function buildCompositionInput(
   };
 }
 
+function mapBlockKindToCompositionKey(
+  kind: PromptSnapshotBlockKind,
+): keyof RequestMetaContextBudgetComposition {
+  switch (kind) {
+    case "history":
+    case "current-input":
+    case "continuation":
+    case "tool-results":
+      return "messages";
+    case "tool-schemas":
+    case "tool-guidance":
+      return "system-tools";
+    case "host-policy":
+    case "mode-guidance":
+    case "capability-index":
+    case "environment":
+      return "system-prompt";
+    default: {
+      const dynamicKind = String(kind);
+      if (dynamicKind === "mcp-tools") return "mcp-tools";
+      if (dynamicKind === "skills") return "skills";
+      return "other";
+    }
+  }
+}
+
+export function buildContextBudgetSummary(
+  snapshot: PromptSnapshot,
+  contextWindow: number | null,
+  maxOutputTokens: number | null,
+): RequestMetaContextBudget {
+  const totals: Record<keyof RequestMetaContextBudgetComposition, number> = {
+    messages: 0,
+    "system-tools": 0,
+    "system-prompt": 0,
+    "mcp-tools": 0,
+    skills: 0,
+    other: 0,
+  };
+  for (const block of snapshot.blocks) {
+    if (block.estimatedTokens <= 0) continue;
+    const key = mapBlockKindToCompositionKey(block.kind);
+    totals[key] += block.estimatedTokens;
+  }
+  const composition: RequestMetaContextBudgetComposition = {};
+  for (const [key, tokens] of Object.entries(totals) as Array<
+    [keyof RequestMetaContextBudgetComposition, number]
+  >) {
+    if (tokens > 0) composition[key] = tokens;
+  }
+  return {
+    windowTokens: contextWindow,
+    maxOutputTokens,
+    estimatedTotalTokens: snapshot.estimatedTotalTokens,
+    trimmedHistoryCount: snapshot.trimmedHistoryCount,
+    composition,
+  };
+}
+
 export function composeChatContext(
   input: ComposeChatContextInput,
   bundle: PromptBundleRevision,
@@ -231,6 +294,12 @@ export function composeStepChatContext<
   const budget = applyContextWindowBudget({
     composition: initialComposition,
     contextWindow: environment.contextWindow,
+    ...(input.referenceContextWindow !== undefined
+      ? { referenceContextWindow: input.referenceContextWindow }
+      : {}),
+    ...(input.observedInputTokens !== undefined
+      ? { observedInputTokens: input.observedInputTokens }
+      : {}),
     maxOutputTokens: environment.maxOutputTokens,
     ...(input.safetyMarginTokens !== undefined
       ? { safetyMarginTokens: input.safetyMarginTokens }

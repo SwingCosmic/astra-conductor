@@ -134,6 +134,18 @@ export function listCallDetailRecords(
   return rows.map(rowToCallDetail);
 }
 
+export function listConversationCallDetailRecords(
+  db: Database.Database,
+  conversationId: string,
+): ModelCallDetailRecord[] {
+  const rows = db
+    .prepare(
+      "SELECT * FROM model_call_details WHERE conversation_id = ? ORDER BY started_at ASC, attempt_index ASC, rowid ASC",
+    )
+    .all(conversationId) as ModelCallDetailRow[];
+  return rows.map(rowToCallDetail);
+}
+
 export function getCallDetailRecord(
   db: Database.Database,
   callId: string,

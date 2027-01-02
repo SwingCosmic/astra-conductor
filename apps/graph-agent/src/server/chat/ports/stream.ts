@@ -26,6 +26,7 @@ import type {
   PairedLocalToolResult,
   PendingLocalToolCall,
   ReasoningDisplayConfig,
+  RequestMetaContextBudget,
   RequestMetaSummary,
   StoredContinuationState,
   ToolDetailPayload,
@@ -52,6 +53,7 @@ export type {
   PairedLocalToolResult,
   PendingLocalToolCall,
   ReasoningDisplayConfig,
+  RequestMetaContextBudget,
   RequestMetaSummary,
   StoredContinuationState,
   ToolDetailPayload,
@@ -80,6 +82,7 @@ export interface StepExecutionInput {
   pairedToolResults?: readonly PairedLocalToolResult[];
   commandContext?: CommandContext;
   prepared?: PrepareChatResult;
+  contextBudget?: RequestMetaContextBudget;
   reasoningDisplay?: ReasoningDisplayConfig;
   displayMetaBase?: Omit<
     MessageDisplayMeta,

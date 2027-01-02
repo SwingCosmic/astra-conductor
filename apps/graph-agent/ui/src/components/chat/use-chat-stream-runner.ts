@@ -38,6 +38,7 @@ export interface ChatStreamRunnerOptions {
   activeConversationId: Readonly<Ref<string | null>>;
   onSyncTicker: () => void;
   onStopTicker: () => void;
+  onStepFinished?: () => void;
   onRunFinalized: () => void;
 }
 
@@ -52,6 +53,7 @@ export function useChatStreamRunner(options: ChatStreamRunnerOptions) {
     activeConversationId,
     onSyncTicker,
     onStopTicker,
+    onStepFinished,
     onRunFinalized,
   } = options;
 
@@ -164,6 +166,12 @@ export function useChatStreamRunner(options: ChatStreamRunnerOptions) {
       if (event.kind === "tool") statusText.value = "正在使用工具…";
       else if (event.kind === "reasoning") statusText.value = "正在思考…";
       else statusText.value = "正在回复…";
+    } else if (
+      event.type === "segment-committed" &&
+      event.segment.kind === "step-boundary" &&
+      event.segment.phase === "finish"
+    ) {
+      onStepFinished?.();
     } else if (event.type === "message-finalized") {
       applyFinalizedMessage(event.message);
     }

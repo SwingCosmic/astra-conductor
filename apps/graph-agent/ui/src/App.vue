@@ -49,6 +49,7 @@ const credentialAttention = ref<{ requiresAttention: boolean; summary?: string }
   requiresAttention: false,
 });
 let stopCredentialSub: (() => void) | undefined;
+let runtimeStarted = false;
 let unmounted = false;
 
 async function syncCredentialAttention(): Promise<void> {
@@ -66,13 +67,19 @@ async function syncCredentialAttention(): Promise<void> {
   }
 }
 
-onMounted(() => {
+function startRuntimeServices(): void {
+  if (runtimeStarted || unmounted) return;
+  runtimeStarted = true;
   chatWorkspace?.mount();
   if (!credentialService) return;
   stopCredentialSub = credentialService.subscribe(() => {
     void syncCredentialAttention();
   });
   void syncCredentialAttention();
+}
+
+onMounted(() => {
+  if (!startupUpgrade) startRuntimeServices();
 });
 
 onBeforeUnmount(() => {
@@ -89,6 +96,7 @@ const prepareStartup =
         if (!events.ok) throw new Error(events.error.message);
         const snapshot = await graphService.getSnapshot();
         if (!snapshot.ok) throw new Error(snapshot.error.message);
+        startRuntimeServices();
       }
     : undefined;
 
@@ -168,7 +176,8 @@ async function startNewConversation() {
   <StartupGate
     :brand="{ name: 'GraphAgent', icon, product: 'graph-agent' }"
     :show-exit="isDesktop"
-    :prepare="prepareStartup">
+    :prepare="prepareStartup"
+    @ready="startRuntimeServices">
     <template #recovery="{ refresh }">
       <CredentialsPage @recovered="refresh()" />
     </template>

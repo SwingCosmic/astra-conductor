@@ -24,7 +24,7 @@ GraphAgent 是以自由执行图（Execution Graph）为核心的多智能体协
 - [服务端工具调用](../common/core/provider/model-structure.md#服务端工具调用)支持按模型配置内置工具、标准名映射及适用协议。[供应商预置](../../apps/graph-agent/resources/presets/provider/README.md)、配置预览和单轮 Chat 已交付，详见[专项实施方案](../projects/server-tool-calling/implementation-plan.md#tools-4)。
 - [模型目录适配设计](../projects/model-catalog-adaptation/design.md)：目录发现解耦、单份聚合目录、模型级统一配置、OpenRouter 接入及匹配填充与预置数据弹框（已交付）· [实施方案](../projects/model-catalog-adaptation/implementation-plan.md)。
 - [正式 Chat 模式升级与输入区选型](../projects/test-chat-selection/design.md)已交付单轮文本对话、宿主环境快照和输入区选型。全局测试绑定退役与 v7 迁移见[实施方案](../projects/test-chat-selection/implementation-plan.md)。
-- [正式聊天页转正与三段式主侧栏设计](../projects/chat-page-and-sidebar/design.md)：将 `TestChatPage.vue` 转为正式 `ChatPage.vue` 与 `components/chat/`，并将新建对话、会话列表与项目分组占位迁入应用左侧 Harness 主侧栏 · [实施方案](../projects/chat-page-and-sidebar/implementation-plan.md)。
+- [正式聊天页、三段式主侧栏与会话用量设计](../projects/chat-page-and-sidebar/design.md)（[需求清单](../projects/chat-page-and-sidebar/requirements.md)）：已交付 `ChatPage.vue` / `components/chat/` 转正与三段式 Harness 主侧栏；追加输入区上下文占用 Mini 环形图、压缩次数及会话累计 Token/报价花费 Popover 设计 · [实施方案](../projects/chat-page-and-sidebar/implementation-plan.md)。
 - [提示词系统实施方案](../projects/prompt-system/implementation-plan.md)已完成内置资源包、组合框架与 Chat 的环境和工具指导，逐步组合上下文与标准 Work 待接入。
 - [消息持久化与双向协议翻译实施方案](../projects/message-persistence-and-translation/implementation-plan.md)分五批交付，首批已验收，满足 Agent Loop 的前置条件。
 - [Agent Loop 导读](../projects/agent-loop/README.md)用一次混合工具响应串起消息、工具和提示词的交接。第一批从[宿主执行框架](../projects/agent-loop/implementation-plan.md#loop-11)开始，配套[核心文件工具专项](../projects/core-file-tools/implementation-plan.md)交付最小本地文件工具完成真实闭环验证，第二批接入标准 Work。

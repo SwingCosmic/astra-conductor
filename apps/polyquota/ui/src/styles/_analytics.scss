@@ -1,15 +1,5 @@
-/* 通用用量分析色板与多图表样式（纯 CSS 变量，适配明暗主题） */
+/* 用量分析热力图色阶与多图表样式（--chart-series-1..8 位于 shared-ui tokens.css） */
 :root {
-  /* 8 色区分度系列色板（浅色主题，满足对比度要求） */
-  --chart-series-1: #0d6ce8;
-  --chart-series-2: #16a34a;
-  --chart-series-3: #d97706;
-  --chart-series-4: #7c3aed;
-  --chart-series-5: #0891b2;
-  --chart-series-6: #db2777;
-  --chart-series-7: #ea580c;
-  --chart-series-8: #4f46e5;
-
   /* 日期热力图 5 档色阶（L0 为确认 0，L1..L4 逐级增强）与范围外占位格 */
   --chart-heat-0: #ebedf0;
   --chart-heat-1: #9be9a8;
@@ -22,15 +12,6 @@
 }
 
 :root[data-color-scheme="dark"] {
-  --chart-series-1: #5ca4ff;
-  --chart-series-2: #4ade80;
-  --chart-series-3: #fbbf24;
-  --chart-series-4: #c084fc;
-  --chart-series-5: #22d3ee;
-  --chart-series-6: #f472b6;
-  --chart-series-7: #fb923c;
-  --chart-series-8: #818cf8;
-
   --chart-heat-0: #2a2e35;
   --chart-heat-1: #0e4429;
   --chart-heat-2: #006d32;

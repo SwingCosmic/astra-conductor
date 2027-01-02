@@ -89,6 +89,8 @@ const {
   activeConversationTitle,
   blocked,
   candidates,
+  conversationUsage,
+  ensureUsageFresh,
   loadCandidates,
   loadError,
   loading,
@@ -96,6 +98,7 @@ const {
   refreshingAccounts,
   selection,
   session,
+  usageLoading,
 } = workspace;
 
 const { active, pickModel, pickProtocol, selected, setThinking, thinkingOverride } =
@@ -352,10 +355,13 @@ onBeforeUnmount(() => {
                 :streaming="streaming"
                 :blocked="blocked"
                 :refreshing-accounts="refreshingAccounts"
+                :usage-summary="conversationUsage"
+                :usage-loading="usageLoading"
                 @select-model="pickModel"
                 @select-protocol="pickProtocol"
                 @update:thinking-override="setThinking"
                 @refresh-account="refreshAccountCatalog($event.accountId)"
+                @open-usage="void ensureUsageFresh()"
                 @submit="submit(context)"
                 @stop="void stop()" />
             </template>

@@ -3,6 +3,7 @@ import {
   inject,
   ref,
   shallowRef,
+  watch,
   type ComputedRef,
   type InjectionKey,
   type Ref,
@@ -10,8 +11,11 @@ import {
 import type {
   ChangeConversationRequest,
   ChatCandidatesSnapshot,
+  ConversationUsageSummary,
   IGraphAgentService,
+  ModelSelection,
 } from "@astra-conductor/contract/graph-agent";
+import { buildEmptyDraftUsageSummary } from "./chat-usage.js";
 import { useChatSelection } from "./use-chat-selection.js";
 import { useChatSession } from "./use-chat-session.js";
 
@@ -24,9 +28,13 @@ export interface ChatWorkspace {
   savingConversation: Ref<boolean>;
   selection: ReturnType<typeof useChatSelection>;
   session: ReturnType<typeof useChatSession>;
+  conversationUsage: ComputedRef<ConversationUsageSummary>;
+  usageLoading: Ref<boolean>;
   blocked: ComputedRef<boolean>;
   activeConversationTitle: ComputedRef<string>;
   loadCandidates: () => Promise<void>;
+  refreshConversationUsage: () => Promise<void>;
+  ensureUsageFresh: () => Promise<void>;
   refreshAccountCatalog: (accountId: string) => Promise<void>;
   renameConversation: (conversationId: string, title: string) => Promise<boolean>;
   deleteConversation: (conversationId: string) => Promise<boolean>;
@@ -51,6 +59,11 @@ export function createChatWorkspace(service: IGraphAgentService): ChatWorkspace 
   const refreshingAccounts = ref<Record<string, boolean>>({});
   const savingConversation = ref(false);
 
+  const rawUsage = shallowRef<ConversationUsageSummary | null>(null);
+  const usageLoading = ref(false);
+  const usageStale = ref(true);
+  let usageSeq = 0;
+
   const selection = useChatSelection(candidates, () => session.streaming.value);
   const blocked = computed(
     () => Boolean(loadError.value) || !candidates.value || !selection.active.value,
@@ -63,6 +76,73 @@ export function createChatWorkspace(service: IGraphAgentService): ChatWorkspace 
     isBlocked: () => blocked.value,
     onStale: () => void loadCandidates(),
     onSelectDefaultModel: target => selection.applySelection(target),
+    onUsageInvalidated: () => {
+      usageStale.value = true;
+      void refreshConversationUsage();
+    },
+  });
+
+  function currentSelectionForUsage(): ModelSelection | undefined {
+    const target = selection.active.value;
+    if (!target) return undefined;
+    return {
+      providerId: target.account.providerId,
+      accountId: target.account.accountId,
+      modelId: target.model.modelId,
+      protocol: target.endpoint.protocol,
+    };
+  }
+
+  async function refreshConversationUsage(): Promise<void> {
+    const convId = session.activeConversationId.value;
+    if (!convId || session.isReplaySession.value) {
+      ++usageSeq;
+      rawUsage.value = null;
+      usageLoading.value = false;
+      usageStale.value = false;
+      return;
+    }
+    if (typeof service.getConversationUsage !== "function") {
+      usageStale.value = false;
+      return;
+    }
+    const seq = ++usageSeq;
+    usageLoading.value = true;
+    try {
+      const sel = currentSelectionForUsage();
+      const res = await service.getConversationUsage({
+        conversationId: convId,
+        ...(sel ? { selection: sel } : {}),
+      });
+      if (seq !== usageSeq || session.activeConversationId.value !== convId) return;
+      if (res.ok) {
+        rawUsage.value = res.value;
+        usageStale.value = false;
+      }
+    } catch {
+      // Usage fetch is best-effort read-only; never interrupt chat flow.
+    } finally {
+      if (seq === usageSeq) usageLoading.value = false;
+    }
+  }
+
+  async function ensureUsageFresh(): Promise<void> {
+    const convId = session.activeConversationId.value;
+    if (!convId || session.isReplaySession.value) return;
+    if (usageStale.value || !rawUsage.value || rawUsage.value.conversationId !== convId) {
+      await refreshConversationUsage();
+    }
+  }
+
+  const conversationUsage = computed<ConversationUsageSummary>(() => {
+    const convId = session.activeConversationId.value;
+    if (!convId || session.isReplaySession.value) {
+      return buildEmptyDraftUsageSummary(selection.active.value?.endpoint ?? null);
+    }
+    if (rawUsage.value && rawUsage.value.conversationId === convId) {
+      return rawUsage.value;
+    }
+    return buildEmptyDraftUsageSummary(selection.active.value?.endpoint ?? null);
   });
 
   const activeConversationTitle = computed(() => {
@@ -191,6 +271,7 @@ export function createChatWorkspace(service: IGraphAgentService): ChatWorkspace 
   let mounted = false;
   let stopModelEvents: undefined | (() => void);
   let stopChatEvents: undefined | (() => void);
+  let stopSelectionWatch: undefined | (() => void);
 
   function handlePageHide() {
     // 页面卸载或隐藏仅分离客户端 SSE 订阅，绝不中止服务端上游任务。
@@ -205,6 +286,19 @@ export function createChatWorkspace(service: IGraphAgentService): ChatWorkspace 
     }
     void loadCandidates();
     void session.loadConversations();
+    stopSelectionWatch = watch(
+      () => {
+        const target = selection.active.value;
+        if (!target) return "";
+        return `${target.account.providerId}:${target.account.accountId}:${target.model.modelId}:${target.endpoint.protocol}:${target.endpoint.contextWindow ?? ""}`;
+      },
+      (nextKey, prevKey) => {
+        if (nextKey !== prevKey && session.activeConversationId.value) {
+          usageStale.value = true;
+          void refreshConversationUsage();
+        }
+      },
+    );
     stopModelEvents = service.subscribe(event => {
       if (
         event.resync ||
@@ -213,6 +307,10 @@ export function createChatWorkspace(service: IGraphAgentService): ChatWorkspace 
         event.reasons.includes("model-settings")
       ) {
         void loadCandidates();
+        if (session.activeConversationId.value) {
+          usageStale.value = true;
+          void refreshConversationUsage();
+        }
       }
     });
     stopChatEvents = service.subscribeChat(event => {
@@ -223,6 +321,15 @@ export function createChatWorkspace(service: IGraphAgentService): ChatWorkspace 
         event.reasons.includes("run-state")
       ) {
         void session.refreshConversations();
+        if (
+          session.activeConversationId.value &&
+          (event.resync ||
+            event.reasons.includes("messages") ||
+            event.reasons.includes("run-state"))
+        ) {
+          usageStale.value = true;
+          void refreshConversationUsage();
+        }
       }
     });
   }
@@ -236,8 +343,10 @@ export function createChatWorkspace(service: IGraphAgentService): ChatWorkspace 
     }
     stopModelEvents?.();
     stopChatEvents?.();
+    stopSelectionWatch?.();
     stopModelEvents = undefined;
     stopChatEvents = undefined;
+    stopSelectionWatch = undefined;
   }
 
   return {
@@ -249,9 +358,13 @@ export function createChatWorkspace(service: IGraphAgentService): ChatWorkspace 
     savingConversation,
     selection,
     session,
+    conversationUsage,
+    usageLoading,
     blocked,
     activeConversationTitle,
     loadCandidates,
+    refreshConversationUsage,
+    ensureUsageFresh,
     refreshAccountCatalog,
     renameConversation,
     deleteConversation,

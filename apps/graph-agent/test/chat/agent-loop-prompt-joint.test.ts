@@ -786,10 +786,10 @@ describe("LOOP-1.2 + PROMPT-1.3 joint acceptance tests", () => {
       },
     });
 
-    // Small enough window that prompt + schemas + tool result overflow on step 1,
+    // Small enough valid window (>= 4096) that prompt + schemas + tool result overflow on step 1,
     // while step 0 (prompt + schemas + short user turn) still fits cleanly.
     const modelCfg = await setupModel(graph, {
-      contextWindow: 1500,
+      contextWindow: 4096,
       maxOutputTokens: 200,
     });
 
@@ -820,7 +820,7 @@ describe("LOOP-1.2 + PROMPT-1.3 joint acceptance tests", () => {
               id: "t1",
               seq: 1,
               kind: "text",
-              text: "X".repeat(12000),
+              text: "X".repeat(20000),
               state: "completed",
               startedAt: 1,
               endedAt: 1,
@@ -877,7 +877,7 @@ describe("LOOP-1.2 + PROMPT-1.3 joint acceptance tests", () => {
             toolName: req.call.name,
             status: "completed",
             summaryText: "Read big.txt",
-            modelOutput: JSON.stringify({ content: "Z".repeat(12000) }),
+            modelOutput: JSON.stringify({ content: "Z".repeat(20000) }),
           };
         },
       },

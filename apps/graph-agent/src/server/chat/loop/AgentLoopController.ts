@@ -623,6 +623,9 @@ export class AgentLoopController {
         contextId: state.request.contextId,
       },
       prepared,
+      ...(prep.prepared.contextBudget
+        ? { contextBudget: prep.prepared.contextBudget }
+        : {}),
       reasoningDisplay: prep.prepared.reasoningDisplay,
       displayMetaBase: state.latestDisplayMetaBase,
       ...(state.responseStartedAt !== undefined

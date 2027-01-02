@@ -7,9 +7,11 @@ import {
   conversationStreamOperation,
   conversationStreamPath,
   conversationStreamRoutePath,
+  conversationUsageRoutePath,
   conversationsPath,
   changeConversationOperation,
   createConversationOperation,
+  getConversationUsageOperation,
   graphChatEventChannel,
   graphChatOperations,
   listConversationMessagesOperation,
@@ -20,6 +22,7 @@ import {
   parseConversationStreamQuery,
   parseConversationStreamRequest,
   parseCreateConversationRequest,
+  parseGetConversationUsageRequest,
   parseListConversationMessagesQuery,
   parseListConversationMessagesRequest,
   parseListConversationsQuery,
@@ -67,6 +70,9 @@ describe("GraphAgent Batch 1 chat contracts", () => {
     expect(conversationMessagesRoutePath).toBe(
       "/api/v1/graph-agent/conversations/:conversationId/messages",
     );
+    expect(conversationUsageRoutePath).toBe(
+      "/api/v1/graph-agent/conversations/:conversationId/usage",
+    );
     expect(conversationStreamRoutePath).toBe(
       "/api/v1/graph-agent/conversations/:conversationId/stream",
     );
@@ -81,6 +87,7 @@ describe("GraphAgent Batch 1 chat contracts", () => {
       createConversation: createConversationOperation,
       listConversations: listConversationsOperation,
       listMessages: listConversationMessagesOperation,
+      getConversationUsage: getConversationUsageOperation,
       sendMessage: sendChatMessageOperation,
       stream: conversationStreamOperation,
       stopRun: stopConversationRunOperation,
@@ -239,6 +246,57 @@ describe("GraphAgent Batch 1 chat contracts", () => {
           extra: "nope",
         }),
       "listConversationMessages",
+    );
+  });
+
+  it("validates getConversationUsage requests and URL generation", () => {
+    expect(parseGetConversationUsageRequest({ conversationId: "conv-1" })).toEqual({
+      conversationId: "conv-1",
+    });
+    expect(getConversationUsageOperation.method).toBe("GET");
+    expect(getConversationUsageOperation.path({ conversationId: "conv-1" })).toBe(
+      `${conversationsPath}/conv-1/usage`,
+    );
+
+    expect(
+      parseGetConversationUsageRequest({
+        conversationId: "conv-1",
+        selection: validSelection,
+      }),
+    ).toEqual({
+      conversationId: "conv-1",
+      selection: validSelection,
+    });
+    expect(
+      parseGetConversationUsageRequest({
+        conversationId: "conv-1",
+        ...validSelection,
+      }),
+    ).toEqual({
+      conversationId: "conv-1",
+      selection: validSelection,
+    });
+    expect(
+      getConversationUsageOperation.path({
+        conversationId: "conv-1",
+        selection: validSelection,
+      }),
+    ).toBe(
+      `${conversationsPath}/conv-1/usage?providerId=openai&accountId=acc_1&protocol=openai-responses&modelId=gpt-5`,
+    );
+
+    expectValidationPath(
+      () =>
+        parseGetConversationUsageRequest({
+          conversationId: "conv-1",
+          selection: validSelection,
+          modelId: "gpt-5",
+        }),
+      "getConversationUsage.selection",
+    );
+    expectValidationPath(
+      () => parseGetConversationUsageRequest({ conversationId: "conv-1", extra: 1 }),
+      "getConversationUsage",
     );
   });
 

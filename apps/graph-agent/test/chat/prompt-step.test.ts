@@ -326,11 +326,13 @@ describe("PROMPT-1.3 step-level composition, budget trimming, and PromptSnapshot
     if (!baseline.ok) return;
 
     // Budget that fits everything EXCEPT oldUser: drops only oldUser, keeps tool pair intact.
-    const dropOldUserOnlyWindow = baseline.snapshot.estimatedTotalTokens - 40;
+    // Use a plausible contextWindow (>= 4096) with maxOutputTokens reserving the rest.
+    const validWindow = 8192;
+    const dropOldUserOnlyAvailable = baseline.snapshot.estimatedTotalTokens - 40;
     const partialTrim = composeStepChatContext(
       baseStepInput({
-        contextWindow: dropOldUserOnlyWindow,
-        maxOutputTokens: 0,
+        contextWindow: validWindow,
+        maxOutputTokens: validWindow - dropOldUserOnlyAvailable,
         safetyMarginTokens: 0,
         historyMessages: fullHistory,
       }),
@@ -349,11 +351,11 @@ describe("PROMPT-1.3 step-level composition, budget trimming, and PromptSnapshot
     expect(partialTrim.stablePrefix).toBe(baseline.stablePrefix);
 
     // Tighter budget that forces trimming into the tool pair: drops BOTH a1 and t1 together!
-    const dropToolPairWindow = partialTrim.snapshot.estimatedTotalTokens - 20;
+    const dropToolPairAvailable = partialTrim.snapshot.estimatedTotalTokens - 20;
     const pairTrim = composeStepChatContext(
       baseStepInput({
-        contextWindow: dropToolPairWindow,
-        maxOutputTokens: 0,
+        contextWindow: validWindow,
+        maxOutputTokens: validWindow - dropToolPairAvailable,
         safetyMarginTokens: 0,
         historyMessages: fullHistory,
       }),
@@ -390,11 +392,12 @@ describe("PROMPT-1.3 step-level composition, budget trimming, and PromptSnapshot
     expect(webSearchBlock).toBeDefined();
 
     // Window just small enough to drop lowest-priority optional unit (web-search, priority 60).
-    const tightWindow = withOptional.snapshot.estimatedTotalTokens - 1;
+    const validWindow = 8192;
+    const tightAvailable = withOptional.snapshot.estimatedTotalTokens - 1;
     const trimmed = composeStepChatContext(
       baseStepInput({
-        contextWindow: tightWindow,
-        maxOutputTokens: 0,
+        contextWindow: validWindow,
+        maxOutputTokens: validWindow - tightAvailable,
         safetyMarginTokens: 0,
         serverTools: [{ name: "web_search" }],
         localTools: coreFileTools,
@@ -415,29 +418,29 @@ describe("PROMPT-1.3 step-level composition, budget trimming, and PromptSnapshot
     });
   });
 
-  it("returns structured context-insufficient when required blocks or active continuation exceed window", () => {
-    const tiny = composeStepChatContext(
+  it("returns structured context-insufficient when required blocks or active continuation exceed valid window", () => {
+    const tight = composeStepChatContext(
       baseStepInput({
-        contextWindow: 150,
-        maxOutputTokens: 50,
+        contextWindow: 4096,
+        maxOutputTokens: 3800,
         historyMessages: [userMsg("u1", "Hello")],
       }),
       bundle,
     );
-    expect(tiny.ok).toBe(false);
-    if (tiny.ok) return;
-    expect(tiny.code).toBe("context-insufficient");
-    expect(tiny.availableTokens).toBeGreaterThan(0);
-    expect(tiny.estimatedTokens).toBeGreaterThan(tiny.availableTokens);
-    expect(tiny.reason).toContain("exceed available context window budget");
+    expect(tight.ok).toBe(false);
+    if (tight.ok) return;
+    expect(tight.code).toBe("context-insufficient");
+    expect(tight.availableTokens).toBeGreaterThan(0);
+    expect(tight.estimatedTokens).toBeGreaterThan(tight.availableTokens);
+    expect(tight.reason).toContain("exceed available context window budget");
 
     // Active continuation + pairedToolResults cannot be silently dropped.
     const hugeToolResult: PairedLocalToolResult[] = [
-      { callId: "call-1", name: "files_read", output: "X".repeat(8000) },
+      { callId: "call-1", name: "files_read", output: "X".repeat(20000) },
     ];
     const continuationOverflow = composeStepChatContext(
       baseStepInput({
-        contextWindow: 1500,
+        contextWindow: 4096,
         maxOutputTokens: 200,
         historyMessages: [userMsg("old", "earlier"), userMsg("cur", "current")],
         priorContinuation: sampleContinuation,
@@ -452,11 +455,11 @@ describe("PROMPT-1.3 step-level composition, budget trimming, and PromptSnapshot
       continuationOverflow.availableTokens,
     );
 
-    // Output reservation >= contextWindow produces availableTokens === 0.
+    // Output reservation + safety margin >= contextWindow produces availableTokens === 0.
     const zeroBudget = composeStepChatContext(
       baseStepInput({
-        contextWindow: 1000,
-        maxOutputTokens: 1000,
+        contextWindow: 4096,
+        maxOutputTokens: 4000,
       }),
       bundle,
     );
@@ -464,6 +467,39 @@ describe("PROMPT-1.3 step-level composition, budget trimming, and PromptSnapshot
     if (zeroBudget.ok) return;
     expect(zeroBudget.code).toBe("context-insufficient");
     expect(zeroBudget.availableTokens).toBe(0);
+  });
+
+  it("applies 1M fallback compaction cap instead of false trimming when contextWindow is misconfigured", () => {
+    // Typo: 100K configured against 1M catalog reference -> fallback to 1M instead of trimming
+    const typoResult = composeStepChatContext(
+      baseStepInput({
+        contextWindow: 100_000,
+        referenceContextWindow: 1_000_000,
+        maxOutputTokens: 8192,
+        historyMessages: [
+          userMsg("u1", "A".repeat(400_000)), // ~100K tokens
+          userMsg("u2", "Current"),
+        ],
+      }),
+      bundle,
+    );
+    expect(typoResult.ok).toBe(true);
+    if (!typoResult.ok) return;
+    expect(typoResult.snapshot.trimmedHistoryCount).toBe(0);
+    expect(typoResult.snapshot.availableTokens).toBe(1_000_000 - 8192 - 1024);
+
+    // Too small (< 4096, e.g. forgot K unit) -> fallback to 1M instead of false context-insufficient
+    const tooSmallResult = composeStepChatContext(
+      baseStepInput({
+        contextWindow: 200,
+        maxOutputTokens: 50,
+        historyMessages: [userMsg("u1", "Hello")],
+      }),
+      bundle,
+    );
+    expect(tooSmallResult.ok).toBe(true);
+    if (!tooSmallResult.ok) return;
+    expect(tooSmallResult.snapshot.availableTokens).toBe(1_000_000 - 50 - 1024);
   });
 
   it("handles unknown contextWindow (null) without trimming", () => {

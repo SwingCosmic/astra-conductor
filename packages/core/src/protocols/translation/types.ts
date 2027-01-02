@@ -103,6 +103,23 @@ export interface StoredContinuationState {
   metadata?: ChatJsonObject;
 }
 
+export interface RequestMetaContextBudgetComposition {
+  messages?: number;
+  "system-tools"?: number;
+  "system-prompt"?: number;
+  "mcp-tools"?: number;
+  skills?: number;
+  other?: number;
+}
+
+export interface RequestMetaContextBudget {
+  windowTokens: number | null;
+  maxOutputTokens: number | null;
+  estimatedTotalTokens: number;
+  trimmedHistoryCount: number;
+  composition: RequestMetaContextBudgetComposition;
+}
+
 /** Lightweight queryable summary stored in model_call_details.request_meta_json. */
 export interface RequestMetaSummary {
   temperature?: number | null;
@@ -111,6 +128,7 @@ export interface RequestMetaSummary {
   toolNames: string[];
   historyCount: number;
   stream: boolean;
+  contextBudget?: RequestMetaContextBudget;
 }
 
 export interface ChatEncodeInput {

@@ -49,3 +49,12 @@ export {
   CommonProviderApplicationService,
   type CommonProviderApplicationOptions,
 } from "./provider-application-service.js";
+export {
+  FALLBACK_COMPACTION_WINDOW_TOKENS,
+  resolveEffectiveContextWindow,
+  type CompactionCapSource,
+  type ContextWindowAnomalyReason,
+  type ContextWindowResolution,
+  type ContextWindowResolutionInput,
+  type ContextWindowStatus,
+} from "./model-catalog/context-window.js";
