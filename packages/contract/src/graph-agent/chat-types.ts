@@ -4,7 +4,12 @@ import type {
   ModelSelection,
   ServiceResult,
 } from "../common/index.js";
-import type { ChatThinkingOverride, NativeChatProtocol } from "./chat-native.js";
+import type {
+  ChatThinkingOverride,
+  NativeChatProtocol,
+  PrepareChatRequest,
+  PrepareChatResult,
+} from "./chat-native.js";
 
 export const DEFAULT_CHAT_WORKSPACE_ID = "chat-default" as const;
 
@@ -430,6 +435,7 @@ export type ChangeConversationRequest = CommandContext & { conversationId: strin
   );
 
 export interface IGraphAgentConversationService {
+  prepareChat(input: PrepareChatRequest): Promise<ServiceResult<PrepareChatResult>>;
   changeConversation(
     input: ChangeConversationRequest,
   ): Promise<ServiceResult<{ conversationId: string }>>;

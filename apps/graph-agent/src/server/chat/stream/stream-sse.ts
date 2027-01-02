@@ -1,6 +1,7 @@
 import type {
   ConversationStreamEvent,
   MessageSegment,
+  ToolMessageSegment,
   UnifiedChatMessage,
 } from "@astra-conductor/contract/graph-agent";
 import {
@@ -171,6 +172,44 @@ export interface LiveRunOverlayTarget {
 }
 
 /** Updates a run's in-memory active message overlay as events are sequenced. */
+const TERMINAL_TOOL_STATES = new Set<ToolMessageSegment["state"]>([
+  "completed",
+  "failed",
+  "cancelled",
+  "incomplete",
+]);
+
+function mergeCommittedToolSegment(
+  existing: MessageSegment,
+  incoming: MessageSegment,
+): MessageSegment {
+  if (
+    existing.kind !== "tool" ||
+    incoming.kind !== "tool" ||
+    !TERMINAL_TOOL_STATES.has(existing.state) ||
+    !TERMINAL_TOOL_STATES.has(incoming.state)
+  ) {
+    return { ...incoming };
+  }
+  const sourcesByUrl = new Map(existing.sources.map(s => [s.url, { ...s }]));
+  for (const source of incoming.sources) {
+    const prior = sourcesByUrl.get(source.url);
+    sourcesByUrl.set(source.url, {
+      url: source.url,
+      title: source.title || prior?.title || "",
+    });
+  }
+  const inputPreview = incoming.inputPreview ?? existing.inputPreview;
+  const outputPreview = incoming.outputPreview ?? existing.outputPreview;
+  return {
+    ...incoming,
+    summaryText: incoming.summaryText || existing.summaryText,
+    sources: [...sourcesByUrl.values()],
+    ...(inputPreview !== undefined ? { inputPreview } : {}),
+    ...(outputPreview !== undefined ? { outputPreview } : {}),
+  };
+}
+
 export function updateActiveLiveOverlay(
   active: LiveRunOverlayTarget,
   event: ConversationStreamEvent,
@@ -208,8 +247,14 @@ export function updateActiveLiveOverlay(
   if (event.type === "segment-committed" && event.messageId === active.messageId) {
     if (!active.liveMessage) return;
     const idx = active.liveMessage.parts.findIndex(seg => seg.id === event.segment.id);
-    if (idx >= 0) active.liveMessage.parts[idx] = { ...event.segment };
-    else active.liveMessage.parts.push({ ...event.segment });
+    if (idx >= 0) {
+      active.liveMessage.parts[idx] = mergeCommittedToolSegment(
+        active.liveMessage.parts[idx]!,
+        event.segment,
+      );
+    } else {
+      active.liveMessage.parts.push({ ...event.segment });
+    }
     active.liveMessage.revision = Math.max(
       active.liveMessage.revision,
       event.messageRevision,

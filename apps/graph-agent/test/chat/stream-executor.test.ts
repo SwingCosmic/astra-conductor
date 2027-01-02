@@ -2490,4 +2490,272 @@ describe("Multi-step host simulation via IConversationStore + ITranslationExecut
       store.getMessage(accepted.assistantMessage.messageId)!.completedAt,
     ).toBeUndefined();
   });
+
+  it("never regresses enriched post-terminal tool sources/summary when an earlier CommitQueue write finishes later", async () => {
+    const store = new InMemoryConversationStore();
+    const baseObjectStore = new InMemoryObjectStore();
+    let releaseFirstDetail!: () => void;
+    let detailWriteIndex = 0;
+    const objectStore: IConversationObjectStore = {
+      writeObject: input => baseObjectStore.writeObject(input),
+      openStreamWriter: input => baseObjectStore.openStreamWriter(input),
+      readObject: (cid, oid) => baseObjectStore.readObject(cid, oid),
+      readJsonObject: (cid, oid) => baseObjectStore.readJsonObject(cid, oid),
+      deleteConversationObjects: cid => baseObjectStore.deleteConversationObjects(cid),
+      async writeJsonObject(input) {
+        if (input.objectType === "tool-call-detail") {
+          const idx = ++detailWriteIndex;
+          if (idx === 1) {
+            await new Promise<void>(resolve => {
+              releaseFirstDetail = resolve;
+            });
+          }
+        }
+        return baseObjectStore.writeJsonObject(input);
+      },
+    };
+    const commitQueue = new CommitQueue();
+    const streamHub = new RunStreamHub({
+      snapshotProvider: cid => ({
+        messages: store.listMessages({ conversationId: cid }).messages,
+        activeRun: null,
+        rawRetentionState: "active",
+      }),
+      coalesceWindowMs: 0,
+    });
+
+    let emitEnriched!: () => void;
+    const translator: ChatProtocolTranslator = {
+      protocol: "openai-responses",
+      encodeRequest: () => ({
+        nativeBody: { model: "gpt-5" },
+        stream: true,
+        requestMeta: {
+          toolNames: ["web_search"],
+          historyCount: 1,
+          stream: true,
+        },
+      }),
+      extractSystemPrompt: () => "",
+      normalizeStopReason: () => "stop",
+      createStreamDecoder: () => ({
+        pushSseEvent(_eventType, data) {
+          if (data === "initial-terminal") {
+            return [
+              {
+                kind: "tool",
+                key: "tool-0",
+                origin: "server",
+                callId: "ws_race",
+                name: "web_search",
+                state: "completed",
+                summaryText: "",
+                sources: [],
+                detailPayload: {
+                  callId: "ws_race",
+                  name: "web_search",
+                  origin: "server",
+                },
+              },
+            ];
+          }
+          if (data === "enriched-terminal") {
+            return [
+              {
+                kind: "tool",
+                key: "tool-0",
+                origin: "server",
+                callId: "ws_race",
+                name: "web_search",
+                state: "completed",
+                summaryText: "Anthropic PDF support",
+                sources: [{ url: "https://platform.claude.com/docs", title: "PDF" }],
+                detailPayload: {
+                  callId: "ws_race",
+                  name: "web_search",
+                  origin: "server",
+                  input: { query: "Anthropic PDF support" },
+                  sources: [{ url: "https://platform.claude.com/docs", title: "PDF" }],
+                },
+              },
+            ];
+          }
+          return [];
+        },
+        pushJsonResponse: () => [],
+        finish: () => ({
+          events: [],
+          summary: {
+            usage: {
+              tokensIn: 10,
+              tokensOut: 5,
+              tokensCacheRead: null,
+              tokensCacheWrite: null,
+              tokensReasoning: null,
+              provenance: "provider",
+            },
+            rawUsage: null,
+            finishReason: "completed",
+            stopReason: "stop",
+            pendingLocalToolCalls: [],
+            requiresPauseTurnContinuation: false,
+            continuationState: null,
+            toolDetails: new Map([
+              [
+                "ws_race",
+                {
+                  callId: "ws_race",
+                  name: "web_search",
+                  origin: "server",
+                  input: { query: "Anthropic PDF support" },
+                  sources: [{ url: "https://platform.claude.com/docs", title: "PDF" }],
+                },
+              ],
+            ]),
+            endedCleanly: true,
+          },
+        }),
+      }),
+      decodeJsonResponse: () => {
+        throw new Error("unused");
+      },
+    };
+
+    const executor = new TranslationExecutor({
+      store,
+      objectStore,
+      commitQueue,
+      streamHub,
+      proxyInvoker: {
+        async invoke() {
+          const encoder = new TextEncoder();
+          const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(encoder.encode("data: initial-terminal\n\n"));
+              emitEnriched = () => {
+                controller.enqueue(encoder.encode("data: enriched-terminal\n\n"));
+                controller.close();
+              };
+            },
+          });
+          return { httpStatus: 200, contentType: "text/event-stream", body };
+        },
+      },
+      translators: new Map([["openai-responses", translator]]),
+      now: () => 5_000,
+    });
+
+    const conv = store.createConversation({ conversationId: "conv-tool-race" });
+    const accepted = store.acceptTurn({
+      conversationId: conv.conversationId,
+      clientMessageId: "cm-race",
+      sender: { kind: "user", userId: "u1" },
+      parts: [
+        {
+          id: "u-1",
+          seq: 1,
+          kind: "text",
+          text: "search",
+          state: "completed",
+          startedAt: 5_000,
+          endedAt: 5_000,
+        },
+      ],
+    });
+    const runAbort = new AbortController();
+    streamHub.registerRun({
+      conversationId: conv.conversationId,
+      runId: accepted.turnId,
+      messageId: accepted.assistantMessage.messageId,
+      abortController: runAbort,
+      status: "pending",
+    });
+
+    const publishedEvents: ConversationStreamEvent[] = [];
+    const subAbort = new AbortController();
+    const sseRes = streamHub.subscribe(conv.conversationId, 0, subAbort.signal);
+    const reader = sseRes.body!.getReader();
+    const decoder = new TextDecoder();
+    const collectTask = (async () => {
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        for (const frame of buf.split("\n\n")) {
+          const dataLine = frame.split("\n").find(line => line.startsWith("data: "));
+          if (dataLine) {
+            publishedEvents.push(
+              JSON.parse(dataLine.slice(6)) as ConversationStreamEvent,
+            );
+          }
+        }
+        buf = buf.endsWith("\n\n") ? "" : (buf.split("\n\n").at(-1) ?? "");
+      }
+    })();
+
+    const stepPromise = executor.executeStep({
+      conversationId: conv.conversationId,
+      workspaceId: conv.workspaceId,
+      messageId: accepted.assistantMessage.messageId,
+      turnId: accepted.turnId,
+      stepId: "step-race-1",
+      stepIndex: 0,
+      attemptIndex: 1,
+      selection: { ...SAMPLE_SELECTION, protocol: "openai-responses" },
+      expectedSettingsRevision: "s-1",
+      expectedBindingRevision: "b-1",
+      localTools: [],
+      historyMessages: [accepted.userMessage],
+      displayMetaBase: SAMPLE_DISPLAY_META_BASE,
+      initialMessageRevision: accepted.assistantMessage.revision,
+      signal: runAbort.signal,
+    });
+
+    // Wait until the first (sparse) tool-call-detail write is blocked, then push enriched update
+    // BEFORE releasing the first write so CommitQueue executes T1's commit callback after T2 enriched the accumulator.
+    await vi.waitFor(() => expect(releaseFirstDetail).toBeDefined());
+    emitEnriched();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    releaseFirstDetail();
+
+    const outcome = await stepPromise;
+    await commitQueue.drainAll();
+    subAbort.abort();
+    await collectTask.catch(() => undefined);
+
+    expect(outcome.status).toBe("completed");
+    const committedToolEvents = publishedEvents.filter(
+      (e): e is Extract<ConversationStreamEvent, { type: "segment-committed" }> =>
+        e.type === "segment-committed" && e.segment.kind === "tool",
+    );
+    expect(committedToolEvents.length).toBeGreaterThanOrEqual(1);
+    for (const ev of committedToolEvents) {
+      if (ev.segment.kind !== "tool") continue;
+      expect(ev.segment.summaryText).toBe("Anthropic PDF support");
+      expect(ev.segment.sources).toEqual([
+        { url: "https://platform.claude.com/docs", title: "PDF" },
+      ]);
+    }
+
+    const persistedMsg = store.getMessage(accepted.assistantMessage.messageId)!;
+    const persistedTool = persistedMsg.parts.find(
+      p => p.kind === "tool",
+    ) as PersistedToolMessageSegment;
+    expect(persistedTool.summaryText).toBe("Anthropic PDF support");
+    expect(persistedTool.sources).toEqual([
+      { url: "https://platform.claude.com/docs", title: "PDF" },
+    ]);
+    expect(persistedTool.detailObjectId).toBeTruthy();
+
+    const detailObj = baseObjectStore.objects.get(
+      `${conv.conversationId}/${persistedTool.detailObjectId!}`,
+    );
+    expect(detailObj).toBeDefined();
+    expect(JSON.parse(new TextDecoder().decode(detailObj!.data))).toMatchObject({
+      callId: "ws_race",
+      input: { query: "Anthropic PDF support" },
+      sources: [{ url: "https://platform.claude.com/docs", title: "PDF" }],
+    });
+  });
 });

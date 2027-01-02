@@ -1,6 +1,7 @@
 import {
   graphChatEventChannel,
   graphChatOperations,
+  prepareChatOperation,
   type ConversationStreamEvent,
   type ConversationStreamRequest,
   type IGraphAgentConversationService,
@@ -14,6 +15,7 @@ import {
 
 export const withGraphChat = defineServiceSlice(
   [
+    "prepareChat",
     "changeConversation",
     "createConversation",
     "listConversations",
@@ -25,6 +27,8 @@ export const withGraphChat = defineServiceSlice(
   ],
   (Base: typeof ServiceClientBase) =>
     class GraphChatSlice extends Base {
+      prepareChat: IGraphAgentService["prepareChat"] = input =>
+        this.transport.request(prepareChatOperation, input);
       changeConversation: IGraphAgentService["changeConversation"] = input =>
         this.transport.request(graphChatOperations.changeConversation, input);
       createConversation: IGraphAgentService["createConversation"] = (input = {}) =>

@@ -51,11 +51,23 @@ import type { ProviderPresetsRegistry } from "./models/provider-presets.js";
 import { GraphChatService } from "./chat/service.js";
 import { NativeProxyInvoker } from "./chat/NativeProxyInvoker.js";
 import {
+  AgentLoopController,
+  DEFAULT_MAX_CONCURRENT_TOOL_CALLS,
+  InMemoryLoopCheckpointSink,
+  type LoopToolDispatchPort,
+} from "./chat/loop/index.js";
+import {
   RunStreamHub,
-  SingleTurnController,
   TranslationExecutor,
   type PreparedTurnContext,
 } from "./chat/stream/index.js";
+import {
+  ChatRestrictedFilePolicy,
+  ChatTempDirectoryManager,
+  createCoreFileToolDispatcher,
+  createCoreFileToolRegistry,
+  type LocalToolRegistry,
+} from "./tools/index.js";
 import {
   ChatStoreError,
   defaultUserDataDirectory,
@@ -78,7 +90,8 @@ export interface GraphChatRuntime {
   readonly commitQueue: ICommitQueue;
   readonly streamHub: IRunStreamHub;
   readonly executor: ITranslationExecutor;
-  readonly controller: SingleTurnController;
+  readonly controller: AgentLoopController;
+  readonly chatTempManager: ChatTempDirectoryManager;
 }
 
 export type GraphChatDataDirectoryState =
@@ -191,10 +204,11 @@ function assembleChatRuntime(params: {
   store: SqliteConversationStore;
   chat: GraphChatService;
   models: GraphModelService;
+  toolRegistry: LocalToolRegistry;
   track: <T>(operation: () => Promise<T>) => Promise<T>;
   publishChatChanged: (reasons: readonly GraphChatChangeReason[]) => void;
 }): GraphChatRuntime {
-  const { store, chat, models, track, publishChatChanged } = params;
+  const { store, chat, models, toolRegistry, track, publishChatChanged } = params;
   const proxyInvoker = new NativeProxyInvoker(chat, track);
   const streamHub = new RunStreamHub({
     snapshotProvider: conversationId => {
@@ -214,22 +228,63 @@ function assembleChatRuntime(params: {
     proxyInvoker,
     translators: protocol => protocolRegistry.resolveChatTranslator(protocol),
   });
-  const controller = new SingleTurnController({
+  const chatTempManager = new ChatTempDirectoryManager(store.layout.chatTempDir);
+  const coreToolDispatcher = createCoreFileToolDispatcher({
+    registry: toolRegistry,
+    maxConcurrentToolCalls: DEFAULT_MAX_CONCURRENT_TOOL_CALLS,
+  });
+  const toolDispatcher: LoopToolDispatchPort = {
+    executeToolCall(request) {
+      const filePolicy = new ChatRestrictedFilePolicy({
+        agentTempDir: chatTempManager.getSessionDir(request.conversationId),
+        redactedRoots: [store.layout.root, store.layout.chatTempDir],
+      });
+      return coreToolDispatcher.dispatchOne(request.call, {
+        mode: "chat",
+        conversationId: request.conversationId,
+        filePolicy,
+        effectiveToolNames: request.effectiveLocalTools.map(tool => tool.name),
+        maxConcurrentToolCalls: DEFAULT_MAX_CONCURRENT_TOOL_CALLS,
+        signal: request.signal,
+      });
+    },
+  };
+  const chatLocalToolCandidates = toolRegistry.exportCandidates("chat");
+  const controller = new AgentLoopController({
     store,
+    objectStore: store.objectStore,
     commitQueue: store.commitQueue,
     streamHub,
     executor,
-    prepareTurn: async request => {
-      const prepared = await chat.prepareChat({
-        instanceId: request.instanceId,
-        contextId: request.contextId,
-        selection: request.selection,
-        expectedSettingsRevision: request.expectedSettingsRevision,
-        expectedBindingRevision: request.expectedBindingRevision,
-        ...(request.thinking !== undefined && { thinking: request.thinking }),
+    profileId: "chat",
+    checkpointSink: new InMemoryLoopCheckpointSink(),
+    toolDispatcher,
+    prepareStep: async input => {
+      const stepPrepared = await chat.prepareStep({
+        instanceId: input.request.instanceId,
+        contextId: input.request.contextId,
+        selection: input.request.selection,
+        expectedSettingsRevision: input.request.expectedSettingsRevision,
+        expectedBindingRevision: input.request.expectedBindingRevision,
+        ...(input.request.thinking !== undefined
+          ? { thinking: input.request.thinking }
+          : {}),
+        localToolCandidates: chatLocalToolCandidates,
+        historyMessages: input.historyMessages,
+        priorContinuation: input.priorContinuation,
+        pairedToolResults: input.pairedToolResults,
+        isSingleTurnSlice: false,
       });
+      if (stepPrepared.kind !== "ready" || !stepPrepared.prepared) {
+        return stepPrepared;
+      }
       const candidates = await models.listChatCandidates().catch(() => null);
-      return buildPreparedTurnContext(prepared, candidates);
+      const enriched = buildPreparedTurnContext(stepPrepared.prepared, candidates);
+      return {
+        ...stepPrepared,
+        displayMetaBase: enriched.displayMetaBase,
+        reasoningDisplay: enriched.reasoningDisplay,
+      };
     },
     onChatChanged: publishChatChanged,
   });
@@ -240,6 +295,7 @@ function assembleChatRuntime(params: {
     streamHub,
     executor,
     controller,
+    chatTempManager,
   };
 }
 export interface GraphServicesOptions {
@@ -455,12 +511,14 @@ async function assembleGraphServices(
       for (const listener of listeners) listener(event);
     },
   });
+  const coreFileToolRegistry = createCoreFileToolRegistry();
   const chat = new GraphChatService(
     models,
     refresh,
     options.http,
     mutations,
     options.promptLoader,
+    coreFileToolRegistry.exportCandidates("chat"),
   );
   let chatEventRevision = 0;
   const publishChatChanged = (reasons: readonly GraphChatChangeReason[]) => {
@@ -623,6 +681,7 @@ async function assembleGraphServices(
         store: chatStore,
         chat,
         models,
+        toolRegistry: coreFileToolRegistry,
         track,
         publishChatChanged,
       })
@@ -706,6 +765,11 @@ async function assembleGraphServices(
     translationExecutor: chatRuntime?.executor ?? null,
     runStreamHub: chatRuntime?.streamHub ?? null,
     singleTurnChat: chatRuntime?.controller ?? null,
+    chatTempManager: chatRuntime?.chatTempManager ?? null,
+    cleanupChatTemp: async (conversationId: string) => {
+      if (!chatRuntime) return { removed: false };
+      return chatRuntime.chatTempManager.cleanupSessionDir(conversationId);
+    },
     requireChatRuntime,
     notifyChatChanged: publishChatChanged,
     newApi,

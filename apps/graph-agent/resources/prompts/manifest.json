@@ -1,14 +1,18 @@
 {
   "schemaVersion": 1,
-  "revision": "chat-1",
+  "revision": "chat-2",
   "files": [
     {
       "path": "recipes/chat.json",
-      "sha256": "12a268c8e127b300419db785af31c957b9eee566bc1b7f9b784b7c318ae48349"
+      "sha256": "89c24b2bd0fcd6ffc14b50a53449cb98df250141d1939f51e8057da7062befae"
     },
     {
       "path": "registry.json",
-      "sha256": "773c391a041b98b42c5d35defdf27fe78d069d76bb5a9898de003b552615f580"
+      "sha256": "98340b445ca6ee098e5ac856435638a77e2fc999eb17b13f1875e227e498195a"
+    },
+    {
+      "path": "templates/commands/core-file-tools-guidance.md",
+      "sha256": "0240c1c58453bde96a2274cdbdbc9c2de4c9b9e91b73654ed9bb080dc3b2de55"
     },
     {
       "path": "templates/commands/web-search-guidance.md",
@@ -20,7 +24,7 @@
     },
     {
       "path": "templates/environment/env-core.md",
-      "sha256": "f5428d6e82b74cea231f27c68ed4fd6f2635d72462736a58e17417b6a3ea3fb5"
+      "sha256": "c77913e9b10cac8c2e249ac0c4d3b418dfc3d6b15ec59174ae85651f9b68b283"
     },
     {
       "path": "templates/environment/server-tools.md",

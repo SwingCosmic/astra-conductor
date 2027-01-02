@@ -102,6 +102,22 @@ export function createAnthropicReply(context: DecoderContext, keyPrefix: string)
     });
   }
 
+  function finalizeServerToolUse(state: AnthropicBlockState) {
+    if (state.type !== "server_tool_use" || state.toolEmitted) return;
+    state.toolEmitted = true;
+    const rawArguments = state.partialJson.trim();
+    if (!rawArguments) return;
+    const parsed = parseJsonSafe(rawArguments);
+    const isPlainObject =
+      parsed !== undefined &&
+      typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed);
+    if (!isPlainObject) return;
+    state.rawBlock = { ...state.rawBlock, input: parsed };
+    applyAnthropicToolBlock(tools, state.rawBlock, state.index);
+  }
+
   function startBlock(blockIndex: number, raw: NativeRow, done = false) {
     const type = str(raw.type);
     const verbatim = toVerbatimJsonValue(raw);
@@ -120,7 +136,7 @@ export function createAnthropicReply(context: DecoderContext, keyPrefix: string)
       toolId: str(raw.id),
       toolName: str(raw.name),
       partialJson:
-        type === "tool_use" &&
+        (type === "tool_use" || type === "server_tool_use") &&
         raw.input !== undefined &&
         Object.keys(row(raw.input)).length > 0
           ? JSON.stringify(raw.input)
@@ -203,6 +219,7 @@ export function createAnthropicReply(context: DecoderContext, keyPrefix: string)
       else if (state.type === "text")
         emitPart(`block-${blockIndex}`, "text", "", false, true);
       else if (state.type === "tool_use") emitLocalToolCall(state);
+      else if (state.type === "server_tool_use") finalizeServerToolUse(state);
     } else if (type === "message_delta") {
       tools.recordUsage(readToolUsage(data));
       usageAcc.recordMessageDelta(data.usage);
@@ -282,6 +299,7 @@ export function createAnthropicReply(context: DecoderContext, keyPrefix: string)
           input: isObj ? parsedArguments : {},
         });
       } else {
+        if (state.type === "server_tool_use") finalizeServerToolUse(state);
         nativeItems.push(state.rawBlock);
       }
     }

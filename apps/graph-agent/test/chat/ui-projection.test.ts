@@ -10,8 +10,8 @@ import {
   findLatestActiveStepId,
   hasRunningReasoningSegment,
   projectToOmniChatMessages,
-} from "../../ui/src/components/test-chat/chat-content.js";
-import { CHAT_REPLAY_PRESETS } from "../../ui/src/components/test-chat/chat-replay.js";
+} from "../../ui/src/components/chat/chat-content.js";
+import { CHAT_REPLAY_PRESETS } from "../../ui/src/components/chat/chat-replay.js";
 import { subscribeConversationStream } from "../../ui/src/services/graph-chat.js";
 
 function makeMessage(
@@ -447,5 +447,81 @@ describe("subscribeConversationStream (SSE transport isolation)", () => {
     expect(openConversationStream).toHaveBeenCalledTimes(1);
     expect(events).toEqual(payload);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not regress terminal tool sources or summaryText when a sparser segment-committed arrives late", () => {
+    let state = applyConversationStreamEvent(createConversationStreamState("conv-1"), {
+      type: "snapshot",
+      conversationId: "conv-1",
+      streamSeq: 0,
+      messages: [
+        makeMessage({
+          messageId: "m-a1",
+          messageSeq: 1,
+          role: "assistant",
+          status: "streaming",
+          revision: 1,
+          parts: [],
+        }),
+      ],
+      activeRun: { runId: "run-1", messageId: "m-a1", status: "streaming" },
+      rawRetentionState: "active",
+    });
+
+    state = applyConversationStreamEvent(state, {
+      type: "segment-delta",
+      conversationId: "conv-1",
+      messageId: "m-a1",
+      runId: "run-1",
+      fromSeq: 0,
+      toSeq: 1,
+      segmentId: "tool-0",
+      kind: "tool",
+      segmentPatch: {
+        id: "tool-0",
+        seq: 1,
+        kind: "tool",
+        origin: "server",
+        callId: "ws_1",
+        name: "web_search",
+        state: "completed",
+        summaryText: "Anthropic PDF support",
+        sources: [{ url: "https://platform.claude.com/docs", title: "PDF" }],
+        startedAt: 1000,
+        endedAt: 2000,
+        durationMs: 1000,
+      },
+    });
+
+    state = applyConversationStreamEvent(state, {
+      type: "segment-committed",
+      conversationId: "conv-1",
+      messageId: "m-a1",
+      runId: "run-1",
+      fromSeq: 1,
+      toSeq: 2,
+      messageRevision: 2,
+      segment: {
+        id: "tool-0",
+        seq: 1,
+        kind: "tool",
+        origin: "server",
+        callId: "ws_1",
+        name: "web_search",
+        state: "completed",
+        summaryText: "",
+        sources: [],
+        startedAt: 1000,
+        endedAt: 1500,
+        durationMs: 1000,
+      },
+    });
+
+    const tool = state.messages[0]!.parts[0]!;
+    expect(tool).toMatchObject({
+      kind: "tool",
+      summaryText: "Anthropic PDF support",
+      sources: [{ url: "https://platform.claude.com/docs", title: "PDF" }],
+    });
   });
 });

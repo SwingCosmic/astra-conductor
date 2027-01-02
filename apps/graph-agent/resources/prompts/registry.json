@@ -58,8 +58,21 @@
       "overridePolicy": "locked"
     },
     {
-      "id": "env-core",
+      "id": "core-file-tools",
       "revision": "1",
+      "kind": "tool-guidance",
+      "segment": "stable",
+      "priority": 70,
+      "required": false,
+      "templatePath": "templates/commands/core-file-tools-guidance.md",
+      "requiresTools": ["files_list", "files_read", "files_write", "files_edit"],
+      "requiredVars": [],
+      "maxTokens": 260,
+      "overridePolicy": "locked"
+    },
+    {
+      "id": "env-core",
+      "revision": "2",
       "kind": "environment",
       "segment": "dynamic",
       "priority": 100,
@@ -79,7 +92,7 @@
         "protocol",
         "endpointLabel"
       ],
-      "optionalVars": ["contextWindow", "maxOutputTokens"],
+      "optionalVars": ["contextWindow", "maxOutputTokens", "tempDirectoryAlias"],
       "maxTokens": 768,
       "overridePolicy": "locked"
     }

@@ -124,9 +124,21 @@ export function applyResponsesToolEvent(
       type,
     );
   if (match) {
+    const rawStatus = match[2]!;
+    const hasResultPayload =
+      Object.keys(row(data.action)).length > 0 ||
+      data.output !== undefined ||
+      data.outputs !== undefined ||
+      data.results !== undefined ||
+      data.sources !== undefined ||
+      data.urls !== undefined ||
+      data.url !== undefined;
+    // Wait for `response.output_item.done` (or `response.completed`) when the sub-event carries no payload.
+    const status =
+      rawStatus === "completed" && !hasResultPayload ? "in_progress" : rawStatus;
     applyResponsesToolItem(
       tracker,
-      { ...data, id: data.item_id, type: match[1], status: match[2] },
+      { ...data, id: data.item_id, type: match[1], status },
       nonNegativeInt(data.output_index),
       false,
     );

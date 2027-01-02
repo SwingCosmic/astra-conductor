@@ -2,13 +2,61 @@ import {
   modelEndpointDescriptor,
   type ChatEnvironmentSnapshot,
   type NativeChatProtocol,
+  type UnifiedChatMessage,
 } from "@astra-conductor/contract/graph-agent";
-import { PromptCompiler, PromptComposer } from "../prompts/composer.js";
+import type {
+  PairedLocalToolResult,
+  StoredContinuationState,
+} from "@astra-conductor/core/internal";
+import {
+  applyContextWindowBudget,
+  type ContextInsufficientResult,
+  type StepHistoryMessage,
+  type StepHistoryPart,
+  type StepLocalToolCandidate,
+} from "../prompts/budget.js";
+import {
+  PromptCompiler,
+  PromptComposer,
+  type PromptBlock,
+  type PromptComposition,
+} from "../prompts/composer.js";
 import type { PromptBundleRevision } from "../prompts/loader.js";
+import {
+  buildPromptSnapshot,
+  type PromptOmissionReason,
+  type PromptOmittedBlock,
+  type PromptSnapshot,
+  type PromptSnapshotBlock,
+  type PromptSnapshotBlockKind,
+  type PromptSnapshotSegment,
+} from "../prompts/snapshot.js";
 import type {
   EffectiveServerTool,
   LocalToolCandidate,
 } from "../models/server-tool-filter.js";
+
+export type {
+  ContextInsufficientResult,
+  PromptBlock,
+  PromptComposition,
+  PromptOmissionReason,
+  PromptOmittedBlock,
+  PromptSnapshot,
+  PromptSnapshotBlock,
+  PromptSnapshotBlockKind,
+  PromptSnapshotSegment,
+  StepHistoryMessage,
+  StepHistoryPart,
+  StepLocalToolCandidate,
+};
+
+const CORE_FILE_TOOL_NAMES = new Set([
+  "files_list",
+  "files_read",
+  "files_write",
+  "files_edit",
+]);
 
 export interface ComposeChatContextInput {
   providerId: string;
@@ -21,7 +69,38 @@ export interface ComposeChatContextInput {
   now?: Date;
   serverTools: readonly EffectiveServerTool[];
   localTools: readonly LocalToolCandidate[];
+  tempDirectoryAlias?: string;
 }
+
+export interface ComposeStepChatContextInput<
+  TMessage extends StepHistoryMessage = UnifiedChatMessage,
+> extends Omit<ComposeChatContextInput, "localTools"> {
+  localTools: readonly StepLocalToolCandidate[];
+  isSingleTurnSlice?: boolean;
+  historyMessages?: readonly TMessage[];
+  priorContinuation?: StoredContinuationState | null;
+  pairedToolResults?: readonly PairedLocalToolResult[];
+  safetyMarginTokens?: number;
+  snapshotId?: string;
+}
+
+export interface ComposeStepChatContextSuccess<
+  TMessage extends StepHistoryMessage = UnifiedChatMessage,
+> {
+  readonly ok: true;
+  readonly systemPrompt: string;
+  readonly stablePrefix: string;
+  readonly composition: PromptComposition;
+  readonly environment: ChatEnvironmentSnapshot;
+  readonly snapshot: PromptSnapshot;
+  readonly historyMessages: readonly TMessage[];
+}
+
+export type ComposeStepChatContextInsufficient = ContextInsufficientResult;
+
+export type ComposeStepChatContextResult<
+  TMessage extends StepHistoryMessage = UnifiedChatMessage,
+> = ComposeStepChatContextSuccess<TMessage> | ComposeStepChatContextInsufficient;
 
 function formatLocalTime(now: Date): { localTime: string; timeZone: string } {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -42,9 +121,20 @@ function formatLocalTime(now: Date): { localTime: string; timeZone: string } {
   };
 }
 
-export function composeChatContext(
+function resolveTempDirectoryAlias(
+  localTools: ReadonlySet<string>,
+  explicit?: string,
+): string | undefined {
+  if (explicit !== undefined) return explicit || undefined;
+  for (const name of CORE_FILE_TOOL_NAMES) {
+    if (localTools.has(name)) return "chat-temp";
+  }
+  return undefined;
+}
+
+function buildCompositionInput(
   input: ComposeChatContextInput,
-  bundle: PromptBundleRevision,
+  isSingleTurnSlice: boolean,
 ) {
   const now = input.now ?? new Date();
   const { localTime, timeZone } = formatLocalTime(now);
@@ -74,38 +164,108 @@ export function composeChatContext(
   );
   // This controls proactive message splitting only. The upstream may return any number of items.
   const supportsMultiMessage = false;
-  const composition = new PromptComposer(bundle).compose({
+  const tempDirectoryAlias = resolveTempDirectoryAlias(
     localTools,
-    facts: {
-      baseMode: environment.mode,
-      safetyPolicy: environment.securityPolicy,
-      loopProfile: "chat",
-      submodes: [],
-      "conversation.supportsMultiMessage": supportsMultiMessage,
-      "conversation.isSingleTurnSlice": true,
-      "conversation.isGroup": false,
-      "capabilities.hasAnyTools": localTools.size + serverToolNames.length > 0,
-      "capabilities.hasServerTools": serverToolNames.length > 0,
-      "capabilities.hasServerManagedSearch": hasServerManagedSearch,
-      "capabilities.hasWebSearch": localTools.has("web_search"),
-      "model.providerId": environment.providerId,
-      "model.offeringId": environment.offeringId,
-      "model.modelId": environment.modelId,
-      "model.protocol": environment.protocol,
-      "model.contextWindow": environment.contextWindow,
-      "model.maxOutputTokens": environment.maxOutputTokens,
+    input.tempDirectoryAlias,
+  );
+
+  return {
+    environment,
+    compositionInput: {
+      localTools,
+      facts: {
+        baseMode: environment.mode,
+        safetyPolicy: environment.securityPolicy,
+        loopProfile: "chat",
+        submodes: [] as readonly string[],
+        "conversation.supportsMultiMessage": supportsMultiMessage,
+        "conversation.isSingleTurnSlice": isSingleTurnSlice,
+        "conversation.isGroup": false,
+        "capabilities.hasAnyTools": localTools.size + serverToolNames.length > 0,
+        "capabilities.hasServerTools": serverToolNames.length > 0,
+        "capabilities.hasServerManagedSearch": hasServerManagedSearch,
+        "capabilities.hasWebSearch": localTools.has("web_search"),
+        "model.providerId": environment.providerId,
+        "model.offeringId": environment.offeringId,
+        "model.modelId": environment.modelId,
+        "model.protocol": environment.protocol,
+        "model.contextWindow": environment.contextWindow,
+        "model.maxOutputTokens": environment.maxOutputTokens,
+      },
+      variables: {
+        ...environment,
+        endpointLabel: modelEndpointDescriptor(environment.protocol).label,
+        supportsMultiMessage,
+        noLocalTools: !localTools.size,
+        serverToolNames,
+        hasServerManagedSearch,
+        webReader: [...serverToolNames, ...localTools].find(name =>
+          ["web_fetch", "web_extract", "web_extractor"].includes(name),
+        ),
+        ...(tempDirectoryAlias !== undefined ? { tempDirectoryAlias } : {}),
+      },
     },
-    variables: {
-      ...environment,
-      endpointLabel: modelEndpointDescriptor(environment.protocol).label,
-      supportsMultiMessage,
-      noLocalTools: !localTools.size,
-      serverToolNames,
-      hasServerManagedSearch,
-      webReader: [...serverToolNames, ...localTools].find(name =>
-        ["web_fetch", "web_extract", "web_extractor"].includes(name),
-      ),
-    },
-  });
+  };
+}
+
+export function composeChatContext(
+  input: ComposeChatContextInput,
+  bundle: PromptBundleRevision,
+) {
+  const { environment, compositionInput } = buildCompositionInput(input, true);
+  const composition = new PromptComposer(bundle).compose(compositionInput);
   return { ...new PromptCompiler().compile(composition), environment };
+}
+
+export function composeStepChatContext<
+  TMessage extends StepHistoryMessage = UnifiedChatMessage,
+>(
+  input: ComposeStepChatContextInput<TMessage>,
+  bundle: PromptBundleRevision,
+): ComposeStepChatContextResult<TMessage> {
+  const { environment, compositionInput } = buildCompositionInput(
+    input,
+    input.isSingleTurnSlice ?? false,
+  );
+  const initialComposition = new PromptComposer(bundle).compose(compositionInput);
+  const budget = applyContextWindowBudget({
+    composition: initialComposition,
+    contextWindow: environment.contextWindow,
+    maxOutputTokens: environment.maxOutputTokens,
+    ...(input.safetyMarginTokens !== undefined
+      ? { safetyMarginTokens: input.safetyMarginTokens }
+      : {}),
+    historyMessages: input.historyMessages ?? [],
+    localTools: input.localTools,
+    priorContinuation: input.priorContinuation ?? null,
+    pairedToolResults: input.pairedToolResults ?? [],
+  });
+
+  if (!budget.ok) {
+    return budget;
+  }
+
+  const compiled = new PromptCompiler().compile(budget.composition);
+  const snapshot = buildPromptSnapshot({
+    ...(input.snapshotId !== undefined ? { snapshotId: input.snapshotId } : {}),
+    recipeId: compiled.composition.recipeId,
+    bundleRevision: bundle.revision,
+    blocks: budget.snapshotBlocks,
+    omitted: budget.omitted,
+    trimmedHistoryCount: budget.trimmedHistoryCount,
+    stablePrefix: compiled.stablePrefix,
+    systemPrompt: compiled.systemPrompt,
+    estimatedTotalTokens: budget.estimatedTotalTokens,
+    availableTokens: budget.availableTokens,
+  });
+
+  return {
+    ok: true,
+    systemPrompt: compiled.systemPrompt,
+    stablePrefix: compiled.stablePrefix,
+    composition: compiled.composition,
+    environment,
+    snapshot,
+    historyMessages: budget.historyMessages,
+  };
 }

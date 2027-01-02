@@ -9,14 +9,15 @@ export function applyAnthropicToolBlock(
 ): void {
   if (block.type === "server_tool_use") {
     const key = tracker.keyFor(block.id, slot);
-    const query = str(row(block.input).query);
+    const input = row(block.input);
+    const preview = str(input.query) || str(input.url);
     tracker.update({
       key,
       callId: str(block.id) || key,
       name: str(block.name).slice(0, 96) || "server_tool",
       state: "running",
-      summaryText: query,
-      inputPreview: query,
+      summaryText: preview,
+      inputPreview: preview,
       rawInput: block.input,
     });
   } else if (str(block.type).endsWith("_tool_result")) {

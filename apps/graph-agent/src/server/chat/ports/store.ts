@@ -34,6 +34,7 @@ export interface UserDataDirectoryLayout {
   readonly promptsDir: string;
   readonly artifactsDir: string;
   readonly cacheDir: string;
+  readonly chatTempDir: string;
   readonly lockFilePath: string;
 }
 

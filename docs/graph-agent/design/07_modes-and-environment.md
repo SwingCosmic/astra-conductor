@@ -77,6 +77,7 @@ flowchart LR
 
 3. **完全访问（`full-access`）**：
    - 免除常规文件、命令、脚本、网络与工具审批，全速推进任务。
+   - 文件工具的路径守卫只校验路径语法合法性，不拦截访问权限；在 `full-access` 下，安全策略放行所有合法路径——包括根路径、盘符开头绝对路径、UNC 路径、Linux 挂载设备/目录、包含 `..` 解析后的路径及其他合法但可能存在风险的路径。
    - 内置黑名单仍无条件生效并直接拒绝，不因 `full-access` 关闭。
 
 4. **安全研究（`security-research`）**：
@@ -320,9 +321,9 @@ flowchart TD
      - 受限文件工具：`files_read`、`files_list`（仅限 temp 目录内）、`files_search`（仅限传入文件与 temp 目录）、`files_write` / `files_edit`（**仅限 temp 目录**）、`media_view`（仅限用户传入媒体或 temp 目录内生成物）；
      - 联网搜索工具：`web_search`、`web_extract`（读取搜索候选正文）。
    - **硬禁用工具**：禁止 `process_exec`、`terminal_run`、`execute_code`、全部 Git 工具、`http_request` / `http_download`、写型 MCP、浏览器操控、桌面控制及任意跨设备工具。
-4. **文件访问双边界**：
-   - **用户传入文件（只读）**：用户通过附件上传、拖入或显式选择登记到当前会话的 `attachedFileRefs`，运行时将文件复制或以只读引用登记，Agent 只能读取这些明确传入的文件，严禁通过相对路径、父目录遍历或绝对路径访问宿主其他路径。
-   - **Agent 临时目录（可读写）**：每个 Chat 会话由宿主在托管数据目录下分配唯一 `agentTempDir`（`<graphAgentDataRoot>/chat-temp/<conversationId>/`），规范化路径根锁定、禁止符号链接逃逸，Agent 可在其中读写草稿、整理笔记或生成导出产物供用户下载。
+4. **文件访问双边界（由 `chat-restricted` 安全策略控制，文件工具路径守卫仅负责语法合法性校验）**：
+   - **用户传入文件（只读）**：用户通过附件上传、拖入或显式选择登记到当前会话的 `attachedFileRefs`，运行时将文件复制或以只读引用登记，Agent 只能通过 `files_read`、`media_view` 等只读入口读取这些明确传入的附件，禁止写入或越权访问其他宿主路径。
+   - **Agent 临时目录（可读写，默认 32 MiB 配额）**：每个 Chat 会话由宿主在用户数据目录下按需懒分配唯一 `agentTempDir`（`<userDataDir>/chat-temp/<conversationId>/`，默认落点为 `<graphAgentDataRoot>/data/chat-temp/<conversationId>/`，与 `<graphAgentDataRoot>` 中的凭据库物理隔离），策略锁定真实路径位于该目录内、禁止经 `..` 或符号链接逃逸，Agent 可在其中读写草稿、整理笔记或生成导出产物供用户下载。
 5. **禁止 Subagent**：强制 `DelegationPolicy.mayDelegate = false`，不向模型暴露任何用工请求、派单或群聊任务工具，固定由单个 Agent 完成交互。
 6. **向 Work 模式升级**：用户在 Chat 中若需进入代码修改、终端执行或多 Agent 协作，可通过显式动作“转为 Work 任务”选择目标 Project（或默认项目），新建关联的 Work 会话并将必要附件/temp 产物显式复制为输入引用，不原地放宽原 Chat 上下文权限。
 7. **当前单轮 Chat** 沿用[正式 Chat 模式升级与输入区选型](../../projects/test-chat-selection/design.md)的上下文与单轮输入边界。
@@ -562,7 +563,7 @@ flowchart TD
 | **默认项目（Default Project）** | 首次进入 `Work` 且未选项目时自动初始化，仅用于未指定项目时的托管临时工作区；**默认不提供“默认项目转为正式项目”能力**。需要针对正式仓库或目标目录开展长期开发时，新建或选择对应正式项目，避免默认项目历史上下文、运行中进程与相对路径记忆引用在原位迁移中产生状态污染。 |
 | **项目级配置继承** | 每个项目可独立配置：默认安全策略、`autoWriteInProject` 开关、默认工作子模式、项目级黑白名单、默认模型策略与预算上限、环境变量模板与初始化脚本（按目录/Target 生效）。项目未配置项回退到全局应用默认设置；安全底线不可低于系统硬约束。 |
 | **规范与信任摘要** | 各绑定目录内的 `AGENTS.md`、OpenSpec 主规范目录与项目级自定义 Hook/Skill 均按 `(directoryId, relativePath)` 登记内容摘要（`sha256`）与用户信任状态，并强制校验符号链接/硬链接防逃逸；外部变更后重新校验。兼容指令文件、项目专属 Skill 与项目 MCP 配置沿用同一登记方式，见 [08 提示词系统](./08_prompt-system.md#6-项目指令项目专属-skill-与项目专属-mcp-的加载规则)。 |
-| **数据与临时目录隔离** | 项目知识库与运行产物保存在 `<graphAgentDataRoot>/workspaces/<projectId>/`，不污染用户代码仓库（除用户明确选择在仓库内落盘的 OpenSpec 文档与业务代码修改外）；Chat 临时目录位于 `<graphAgentDataRoot>/chat-temp/<conversationId>/`，受容量配额限制并在会话删除或过期清理时回收。 |
+| **数据与临时目录隔离** | 项目知识库与运行产物保存在 `<graphAgentDataRoot>/workspaces/<projectId>/`，不污染用户代码仓库（除用户明确选择在仓库内落盘的 OpenSpec 文档与业务代码修改外）；Chat 临时目录位于 `<userDataDir>/chat-temp/<conversationId>/`（默认 `<graphAgentDataRoot>/data/chat-temp/<conversationId>/`），受容量配额限制并在会话删除或过期清理时回收。 |
 
 ### 4.3 单项目多目录上下文治理与单 Agent 单 Target 约束
 
@@ -673,9 +674,10 @@ interface AssignmentTargetBinding {
 
 向[06 工作台与外部对接](./06_workspace-and-integrations.md)提供以下侧栏与输入栏交互约束：
 
-1. **侧栏两段式导航**：
-   - 上部为 **对话（Chat）** 入口与最近 Chat 会话列表；
-   - 主体为 **项目（Projects）** 列表（置顶项目 → 活跃项目 → 默认项目），每个项目可展开其下的 `Work` 任务/Goal（按状态显示执行中、待审批、待验收、已完成角标，支持按分组或时间整理，支持直接点击“+ 新建任务”）；默认项目不提供“转为正式项目”操作按钮。
+1. **侧栏三段式结构**（直接承载于应用左侧主侧栏，不在对话页内部重复嵌套会话栏）：
+   - **顶区（固定）**：产品品牌、桌面折叠控制与「新建对话」主动作；
+   - **中区（可滚动）**：依次展示 **对话（Chat）** 会话列表与 **项目（Projects）** 分组列表。当前 Chat 阶段「项目」分组以占位呈现；Work 模式落地后按置顶项目 → 活跃项目 → 默认项目排列，每个项目可展开其下的 `Work` 任务/Goal（按状态显示执行中、待审批、待验收、已完成角标，支持按分组或时间整理，支持直接点击“+ 新建任务”）；默认项目不提供“转为正式项目”操作按钮。
+   - **底区（固定）**：工作台管理菜单与主题/版本脚栏。具体布局与当前改造范围见[正式聊天页与主侧栏改造](../../projects/chat-page-and-sidebar/design.md)。
 2. **输入区模式与环境条**：
    - 明确切换 `Chat` / `Work`；
    - `Chat` 模式下**隐藏安全策略选择器**（自动绑定固定受限策略 `chat-restricted`），仅展示附件上传入口与模型选择；

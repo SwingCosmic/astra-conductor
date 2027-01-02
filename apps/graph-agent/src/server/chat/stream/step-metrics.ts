@@ -41,7 +41,7 @@ export interface StepRuntimeContext {
   readonly watchdogs: StreamWatchdogs;
   readonly resolvedDetailObjectIds: Map<string, string>;
   readonly toolDetailObjectIds: string[];
-  readonly writtenToolDetailKeys: Set<string>;
+  readonly writtenToolDetailDigests: Map<string, string>;
   readonly pendingCommitPromises: Array<Promise<void>>;
   currentRevision: number;
   transportAttemptCount: number;

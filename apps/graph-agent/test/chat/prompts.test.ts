@@ -56,6 +56,7 @@ describe("Chat prompt resources", () => {
     expect(web.composition.omitted).toEqual([
       { blockId: "server-tools", reason: "condition" },
       { blockId: "web-search", reason: "condition" },
+      { blockId: "core-file-tools", reason: "missing-local-tool" },
     ]);
     const later = composeChatContext(
       { ...input, now: new Date("2026-04-01T00:00:00Z") },
@@ -153,6 +154,58 @@ describe("Chat prompt resources", () => {
       composeChatContext({ ...input, localTools, contextWindow: 12000 }, changed)
         .systemPrompt,
     ).not.toContain("Local lookup");
+  });
+
+  it("validates built-in manifest check and injects core-file-tools guidance only when all four tools are active", () => {
+    const checked = inspectPromptBundle(promptDirectory, "check");
+    expect(checked.bundle.revision).toBe("chat-2");
+    expect(checked.bundle.units.some(unit => unit.id === "core-file-tools")).toBe(true);
+
+    const coreFileTools = [
+      { name: "files_list" },
+      { name: "files_read" },
+      { name: "files_write" },
+      { name: "files_edit" },
+    ];
+    const withFiles = composeChatContext(
+      { ...input, localTools: coreFileTools },
+      checked.bundle,
+    );
+    expect(withFiles.composition.blocks.map(block => block.blockId)).toEqual([
+      "host-safety",
+      "chat",
+      "core-file-tools",
+      "env-core",
+    ]);
+    expect(withFiles.stablePrefix).toContain("chat-temp");
+    expect(withFiles.stablePrefix).toContain("fileRevision");
+    expect(withFiles.stablePrefix).toContain("files_edit");
+    expect(withFiles.stablePrefix).toContain("files_write");
+    expect(withFiles.stablePrefix).toContain("1000-line");
+    expect(withFiles.systemPrompt).toContain("temp_dir: chat-temp");
+    expect(withFiles.systemPrompt).not.toContain("no local tools attached");
+
+    const partial = composeChatContext(
+      { ...input, localTools: coreFileTools.slice(0, 3) },
+      checked.bundle,
+    );
+    expect(partial.composition.omitted).toContainEqual({
+      blockId: "core-file-tools",
+      reason: "missing-local-tool",
+    });
+
+    const filtered = filterLocalToolsByServerTools(
+      [{ name: "files_read" }],
+      coreFileTools,
+    );
+    const collided = composeChatContext(
+      { ...input, serverTools: [{ name: "files_read" }], localTools: filtered.kept },
+      checked.bundle,
+    );
+    expect(collided.composition.omitted).toContainEqual({
+      blockId: "core-file-tools",
+      reason: "missing-local-tool",
+    });
   });
 
   it.each([

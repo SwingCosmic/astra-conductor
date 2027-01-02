@@ -18,28 +18,32 @@
 | --- | --- |
 | 壳、导航、表单、交互控制 | `shared-ui` 内按 shell、components、providers、credentials、ports 等目录组织。接入页和凭据页共用目录驱动的表单、操作反馈和订阅实现。Vue 使用工作区统一的 peer 依赖 |
 | 产品页面 | 各自的 `apps/<product>/ui/src/pages/`，只放由应用入口直接挂载的页面。阶段一已把共用部分抽到 `packages/shared-ui`，用量、通知设置和产品装配留在 PolyQuota 应用。GraphAgent 的主页、模型配置及后续业务页由 GraphAgent 应用注册。每个产品的 Web 与 Electron 使用同一个 UI 入口 |
-| 页面专属的业务组件 | 各自的 `apps/<product>/ui/src/components/<业务域>/`，例如 GraphAgent 的 `test-chat`、`models` 和 `custom-providers`；跨页面复用的通用组件直接放在 `components/` 根目录，避免与页面平铺在 `pages/` |
+| 页面专属的业务组件 | 各自的 `apps/<product>/ui/src/components/<业务域>/`，例如 GraphAgent 的 `chat`（正式聊天域，迁移自原 `test-chat`，见[正式聊天页与主侧栏改造](../../projects/chat-page-and-sidebar/design.md)）、`models` 和 `custom-providers`；跨页面复用的通用组件直接放在 `components/` 根目录，避免与页面平铺在 `pages/` |
 | 线上接口与组件接口 | 请求、响应、事件、错误和格式校验取自 `contract/common` 及本产品的契约子入口。页面控制器和 Vue 注入键放在 `shared-ui`，通过浏览器端的 fetch/SSE 适配器调用 Hono。规则判定、持久化和操作授权在服务侧完成 |
 
 供应商方案阶段一已完成统一契约、页面与构建入口迁移，并清理旧包；共用组件已抽出，两端使用同一供应商与凭据页。[产品服务契约](../../../packages/contract/src/polyquota/service.ts)
 
 ## 3. 页面和组件
 
-沿用 PolyQuota 当前“左侧导航 + 单列内容区”的交互。页标识由各产品在自己的入口注册和校验，当前默认页分别为 PolyQuota 用量和 GraphAgent 单轮测试对话。两产品统一将「供应商」与「凭据管理」作为一级导航，共用同一份 `ProvidersPage` 与 `CredentialsPage`（含独占向导与侧栏待续办角标）；PolyQuota 供应商页由服务端按订阅用量查询能力过滤可用 offering。用量页保留宽布局，使用共用内容区的显式宽度选项。
+沿用共用壳提供的“左侧侧栏 + 主内容区”布局。页标识由各产品在自己的入口注册和校验，当前默认页分别为 PolyQuota 用量和 GraphAgent 正式对话页。两产品统一将「供应商」与「凭据管理」作为一级导航，共用同一份 `ProvidersPage` 与 `CredentialsPage`（含独占向导与侧栏待续办角标）；PolyQuota 供应商页由服务端按订阅用量查询能力过滤可用 offering。用量页保留宽布局，使用共用内容区的显式宽度选项。`AppShell` 通过默认 `standard` 布局（PolyQuota，侧栏 190px 宽，默认桌面窗口 `1280×800`，顶部主导航 + 底部脚栏）与可选 `harness` 布局（GraphAgent，侧栏 280px 宽，默认桌面窗口 `1440×900`，顶区品牌右侧附版本号并固定 `#sidebar-top`、中区可滚动会话与项目列表、底区管理导航与「紧凑外观切换 + 更大设置按钮（`12px` 间距）」单行脚栏及窄屏左滑抽屉）服务两款产品，壳组件本身不持有任何业务会话逻辑。
 
 ```text
-AppShell(brand, navigation, activeId)
-  ├─ 侧栏：产品图标与名称、已注册页面
+AppShell(brand, navigation, activeId, sidebarLayout)
+  ├─ 侧栏
+  │   ├─ standard（PolyQuota · 190px）：产品图标与名称、已注册页面导航、底部主题与版本
+  │   └─ harness（GraphAgent · 280px）：顶区（品牌 + 版本号 + 折叠 + #sidebar-top）
+  │                                      中区（独立滚动 #sidebar-body：对话列表 + 项目分组）
+  │                                      底区（管理导航菜单、脚栏外观切换 + #sidebar-footer-actions）
   └─ 内容区
       ├─ 供应商接入：接入点列表 → 展开脱敏账号 → 添加账号 / 管理连接
       │             AuthDialog：选择认证方式 → 输入或授权 → 完成 / 可恢复状态
       ├─ 设置 / 凭据管理：账号清单 → 当前存储与组件状态 → 当前可执行的操作
-      └─ 产品业务页：PolyQuota 用量，或 GraphAgent 测试对话与模型配置
+      └─ 产品业务页：PolyQuota 用量，或 GraphAgent 正式对话与模型配置
 ```
 
 | 组件或页面 | 输入 | 输出与状态归属 |
 | --- | --- | --- |
-| `AppShell` / 侧栏 | 可信本地品牌资源、主题键、`{ id, label, icon }` 菜单、当前页、产品版本 | 导航只发 `navigate(id)`，产品入口验证并挂载页面。版本来自产品构建信息。通过 slot 插入内容，壳不枚举任何产品的业务页 |
+| `AppShell` / 侧栏 | 可信本地品牌资源、主题键、`{ id, label, icon }` 菜单、当前页、产品版本；可选 `sidebarLayout`（默认 `standard`）、`sidebarCollapsible`、`sidebarCollapsed`、`mobileTitle` 及 `#sidebar-top` / `#sidebar-body` / `#sidebar-footer-actions` / `#mobile-bar-actions` 插槽 | 导航只发 `navigate(id)`，折叠开关发 `update:sidebarCollapsed`，产品入口验证并挂载页面。版本来自产品构建信息。通过 slot 插入业务内容，壳不枚举任何产品的业务页或会话状态 |
 | `ProvidersPage` / `OfferingRow` / `AccountRow` | 目录及本端获准管理的账号、宿主返回的操作可用性 | 页面控制器按 `offeringId` 分组，行为以稳定 `accountId` 定位。行组件只发带 ID 的展开、接入、启停、刷新凭据、删除或编辑意图。输入去重、确认、结果与局部忙态归控制器 |
 | `AuthDialog` / `ConnectionEditor` | 所选 offering、允许的认证方法及配置字段。阶段二的 ConnectionDialog 已支持普通 Key 和按协议分行的基础地址 | 新建/换 Key 时仅提交用户本次输入。读取时只返回已配置状态。编辑时载入当前路由及版本，覆盖冲突提示重新载入。组件校验必填与字段形态，最终校验和原子保存由宿主执行 |
 | `CredentialsPage` / `StorageStatusPanel` / 角色操作面板 | 脱敏账号清单、安装/兼容状态、所选与实际后端、连接/交接/清理状态、可执行动作 | 单一状态区展示当前事实。按能力挂载导出交付、接收预览或存储切换面板。账号增改复用接入页的编辑器与命令。系统对话框、备份、密钥与文件访问由宿主处理 |

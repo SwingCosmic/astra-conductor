@@ -7,6 +7,7 @@ export type PromptVariables = ChatEnvironmentSnapshot & {
   serverToolNames: readonly string[];
   hasServerManagedSearch: boolean;
   webReader?: string;
+  tempDirectoryAlias?: string;
 };
 
 type Variable = keyof PromptVariables;
@@ -30,6 +31,7 @@ const variables: Record<Variable, "value" | "list"> = {
   serverToolNames: "list",
   hasServerManagedSearch: "value",
   webReader: "value",
+  tempDirectoryAlias: "value",
 };
 
 type Node =

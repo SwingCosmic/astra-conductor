@@ -270,8 +270,14 @@ export async function transferNative(
                   }
                 } catch (err) {
                   clearIdleTimer();
+                  const streamError =
+                    err instanceof AppError &&
+                    err.code === "upstream" &&
+                    err.message === "无法安全转发模型响应"
+                      ? err
+                      : new Error("无法继续读取模型响应");
                   try {
-                    controller.error(new Error("无法继续读取模型响应"));
+                    controller.error(streamError);
                   } catch {
                     /* Already closed or errored. */
                   }

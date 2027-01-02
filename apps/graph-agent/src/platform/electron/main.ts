@@ -241,8 +241,8 @@ else {
       Menu.setApplicationMenu(buildApplicationMenu());
 
       window = new BrowserWindow({
-        width: 1180,
-        height: 830,
+        width: 1440,
+        height: 900,
         minWidth: 820,
         minHeight: 600,
         show: false,

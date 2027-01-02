@@ -28,9 +28,11 @@ const props = withDefaults(
     presets?: readonly ThemePresetMeta[];
     product?: ProductThemeScope;
     showChangeTheme?: boolean;
+    compact?: boolean;
   }>(),
   {
     showChangeTheme: true,
+    compact: false,
   },
 );
 
@@ -234,7 +236,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="rootRef" class="theme-quick-switch" :class="{ 'is-open': open }">
+  <div
+    ref="rootRef"
+    class="theme-quick-switch"
+    :class="{ 'is-open': open, 'is-compact': compact }">
     <button
       ref="triggerRef"
       type="button"
@@ -327,6 +332,22 @@ onBeforeUnmount(() => {
 .theme-quick-switch {
   position: relative;
   width: 100%;
+}
+
+.theme-quick-switch.is-compact {
+  width: auto;
+  flex: 0 0 auto;
+}
+
+.theme-quick-switch.is-compact .theme-quick-trigger {
+  width: auto;
+  height: 30px;
+  padding: 0 8px;
+  gap: 5px;
+}
+
+.theme-quick-switch.is-compact .theme-quick-label {
+  flex: 0 0 auto;
 }
 
 .theme-quick-trigger {

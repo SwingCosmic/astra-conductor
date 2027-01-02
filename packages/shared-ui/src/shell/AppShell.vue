@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watchEffect } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import AppIcon from "../components/AppIcon.vue";
 import ThemeQuickSwitch from "../components/ThemeQuickSwitch.vue";
 import { isIconName, type IconName } from "../components/icons";
@@ -25,12 +25,71 @@ const props = withDefaults(
     activeId: string;
     width?: "wide" | "normal";
     showThemeSwitch?: boolean;
+    /** 侧栏布局模式，默认 "standard" 保持既有行为。 */
+    sidebarLayout?: "standard" | "harness";
+    /** 桌面端是否允许折叠侧栏，仅 harness 模式下生效，默认 false。 */
+    sidebarCollapsible?: boolean;
+    /** 桌面端侧栏受控折叠状态。 */
+    sidebarCollapsed?: boolean;
+    /** 窄屏顶部栏显示的当前页标题，缺省取品牌名。 */
+    mobileTitle?: string;
   }>(),
   {
     showThemeSwitch: true,
+    sidebarLayout: "standard",
+    sidebarCollapsible: false,
+    sidebarCollapsed: false,
   },
 );
-defineEmits<{ navigate: [id: string]; openThemeSettings: [] }>();
+const emit = defineEmits<{
+  navigate: [id: string];
+  openThemeSettings: [];
+  "update:sidebarCollapsed": [collapsed: boolean];
+}>();
+
+const isHarness = computed(() => props.sidebarLayout === "harness");
+const mobileDrawerOpen = ref(false);
+
+function closeMobileDrawer() {
+  mobileDrawerOpen.value = false;
+}
+
+function toggleMobileDrawer() {
+  mobileDrawerOpen.value = !mobileDrawerOpen.value;
+}
+
+function handleSidebarCollapseClick() {
+  if (mobileDrawerOpen.value) {
+    closeMobileDrawer();
+    return;
+  }
+  emit("update:sidebarCollapsed", !props.sidebarCollapsed);
+}
+
+function handleNavigate(id: string) {
+  emit("navigate", id);
+  if (isHarness.value) closeMobileDrawer();
+}
+
+function handleOpenThemeSettings() {
+  emit("openThemeSettings");
+  if (isHarness.value) closeMobileDrawer();
+}
+
+function onDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape" && mobileDrawerOpen.value) {
+    event.preventDefault();
+    closeMobileDrawer();
+  }
+}
+
+onMounted(() => {
+  if (typeof document !== "undefined") {
+    document.addEventListener("keydown", onDocumentKeydown);
+  }
+});
+
+defineExpose({ closeMobileDrawer });
 
 const resolvedProduct = computed<"polyquota" | "graph-agent">(
   () =>
@@ -54,6 +113,9 @@ watchEffect(() => {
 });
 
 onBeforeUnmount(() => {
+  if (typeof document !== "undefined") {
+    document.removeEventListener("keydown", onDocumentKeydown);
+  }
   if (typeof document === "undefined" || lastWrittenProduct === null) return;
   if (document.documentElement.getAttribute("data-product") === lastWrittenProduct) {
     if (previousProduct === null)
@@ -64,40 +126,147 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app-shell" :class="`theme-${brand.theme ?? 'blue'}`">
+  <div
+    class="app-shell"
+    :class="[
+      `theme-${brand.theme ?? 'blue'}`,
+      {
+        'app-shell--harness': isHarness,
+        'is-sidebar-collapsed': isHarness && sidebarCollapsed,
+        'is-drawer-open': isHarness && mobileDrawerOpen,
+      },
+    ]">
+    <header v-if="isHarness" class="mobile-topbar">
+      <button
+        type="button"
+        class="shell-icon-btn"
+        aria-label="打开导航菜单"
+        :aria-expanded="mobileDrawerOpen"
+        data-testid="shell-mobile-menu-toggle"
+        @click="toggleMobileDrawer">
+        <AppIcon name="menu" :size="18" />
+      </button>
+      <span class="mobile-topbar-title">{{ mobileTitle || brand.name }}</span>
+      <div v-if="$slots['mobile-bar-actions']" class="mobile-topbar-actions">
+        <slot name="mobile-bar-actions" />
+      </div>
+    </header>
+
+    <div
+      v-if="isHarness && mobileDrawerOpen"
+      class="drawer-scrim"
+      aria-hidden="true"
+      data-testid="shell-drawer-scrim"
+      @click="closeMobileDrawer" />
+
     <aside class="sidebar">
-      <div class="brand">
-        <span class="brand-mark-plate" :data-product="resolvedProduct" aria-hidden="true">
-          <img class="brand-mark" :src="brand.icon" alt="" />
-        </span>
-        <strong>{{ brand.name }}</strong>
-      </div>
-      <nav aria-label="主导航">
-        <button
-          v-for="item in navigation"
-          :key="item.id"
-          :class="{ active: activeId === item.id }"
-          :aria-current="activeId === item.id ? 'page' : undefined"
-          @click="$emit('navigate', item.id)">
-          <span v-if="item.icon" class="nav-icon" aria-hidden="true">
-            <AppIcon v-if="isIconName(item.icon)" :name="item.icon" :size="18" />
-            <template v-else>{{ item.icon }}</template> </span
-          >{{ item.label
-          }}<span
-            v-if="item.badge === 'attention'"
-            class="nav-badge"
-            role="status"
-            :title="item.badgeTitle"
-            :aria-label="item.badgeTitle || '有待处理项'" />
-        </button>
-      </nav>
-      <div class="sidebar-footer">
-        <ThemeQuickSwitch
-          v-if="showThemeSwitch"
-          :product="resolvedProduct"
-          @open-theme-settings="$emit('openThemeSettings')" />
-        <span v-if="brand.version" class="version">v{{ brand.version }}</span>
-      </div>
+      <template v-if="isHarness">
+        <div class="sidebar-top">
+          <div class="brand-row">
+            <div class="brand brand--harness">
+              <span
+                class="brand-mark-plate"
+                :data-product="resolvedProduct"
+                aria-hidden="true">
+                <img class="brand-mark" :src="brand.icon" alt="" />
+              </span>
+              <span class="brand-name-wrap">
+                <strong>{{ brand.name }}</strong>
+                <span v-if="brand.version" class="version version--inline"
+                  >v{{ brand.version }}</span
+                >
+              </span>
+            </div>
+            <button
+              v-if="sidebarCollapsible || mobileDrawerOpen"
+              type="button"
+              class="shell-icon-btn sidebar-collapse-btn"
+              :aria-label="mobileDrawerOpen ? '关闭导航菜单' : '收起侧栏'"
+              :title="mobileDrawerOpen ? '关闭导航菜单' : '收起侧栏'"
+              data-testid="shell-sidebar-collapse"
+              @click="handleSidebarCollapseClick">
+              <AppIcon name="panel-left" :size="17" />
+            </button>
+          </div>
+          <div v-if="$slots['sidebar-top']" class="sidebar-top-actions">
+            <slot name="sidebar-top" />
+          </div>
+        </div>
+
+        <div class="sidebar-body">
+          <slot name="sidebar-body" />
+        </div>
+
+        <div class="sidebar-bottom">
+          <nav aria-label="主导航">
+            <button
+              v-for="item in navigation"
+              :key="item.id"
+              :class="{ active: activeId === item.id }"
+              :aria-current="activeId === item.id ? 'page' : undefined"
+              @click="handleNavigate(item.id)">
+              <span v-if="item.icon" class="nav-icon" aria-hidden="true">
+                <AppIcon v-if="isIconName(item.icon)" :name="item.icon" :size="18" />
+                <template v-else>{{ item.icon }}</template> </span
+              >{{ item.label
+              }}<span
+                v-if="item.badge === 'attention'"
+                class="nav-badge"
+                role="status"
+                :title="item.badgeTitle"
+                :aria-label="item.badgeTitle || '有待处理项'" />
+            </button>
+          </nav>
+          <div class="sidebar-footer sidebar-footer--harness">
+            <ThemeQuickSwitch
+              v-if="showThemeSwitch"
+              compact
+              :product="resolvedProduct"
+              @open-theme-settings="handleOpenThemeSettings" />
+            <div v-if="$slots['sidebar-footer-actions']" class="sidebar-footer-actions">
+              <slot name="sidebar-footer-actions" />
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="brand">
+          <span
+            class="brand-mark-plate"
+            :data-product="resolvedProduct"
+            aria-hidden="true">
+            <img class="brand-mark" :src="brand.icon" alt="" />
+          </span>
+          <strong>{{ brand.name }}</strong>
+        </div>
+        <nav aria-label="主导航">
+          <button
+            v-for="item in navigation"
+            :key="item.id"
+            :class="{ active: activeId === item.id }"
+            :aria-current="activeId === item.id ? 'page' : undefined"
+            @click="$emit('navigate', item.id)">
+            <span v-if="item.icon" class="nav-icon" aria-hidden="true">
+              <AppIcon v-if="isIconName(item.icon)" :name="item.icon" :size="18" />
+              <template v-else>{{ item.icon }}</template> </span
+            >{{ item.label
+            }}<span
+              v-if="item.badge === 'attention'"
+              class="nav-badge"
+              role="status"
+              :title="item.badgeTitle"
+              :aria-label="item.badgeTitle || '有待处理项'" />
+          </button>
+        </nav>
+        <div class="sidebar-footer">
+          <ThemeQuickSwitch
+            v-if="showThemeSwitch"
+            :product="resolvedProduct"
+            @open-theme-settings="$emit('openThemeSettings')" />
+          <span v-if="brand.version" class="version">v{{ brand.version }}</span>
+        </div>
+      </template>
     </aside>
     <main class="main-panel" :class="{ 'main-panel--wide': width === 'wide' }">
       <slot />
@@ -250,72 +419,321 @@ onBeforeUnmount(() => {
   }
 }
 
-@media (max-width: 720px) {
-  .app-shell {
-    display: block;
+/* ── Harness 三段式侧栏（GraphAgent） ───────────────────────────────────── */
+.app-shell--harness {
+  grid-template-columns: 280px minmax(0, 1fr);
+  min-height: 100dvh;
+
+  &.is-sidebar-collapsed {
+    grid-template-columns: 0 minmax(0, 1fr);
+
+    .sidebar {
+      opacity: 0;
+      pointer-events: none;
+      border-right: 0;
+      overflow: hidden;
+    }
   }
 
   .sidebar {
-    position: sticky;
-    z-index: 20;
-    height: auto;
-    flex-direction: row;
+    height: 100dvh;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .sidebar-top {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 12px 10px;
+  }
+
+  .brand-row {
+    display: flex;
     align-items: center;
-    padding: 8px 12px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 2px;
+  }
+
+  .brand--harness {
+    gap: 8px;
+    padding: 0;
+    font-size: 14.5px;
+    min-width: 0;
+
+    .brand-mark-plate {
+      width: 30px;
+      height: 30px;
+    }
+
+    .brand-mark {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  .brand-name-wrap {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+
+    strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .version--inline {
+    flex: 0 0 auto;
+    padding: 0 6px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    background: var(--surface-soft);
+    color: var(--text-subtle);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 17px;
+  }
+
+  .sidebar-top-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .sidebar-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-control) transparent;
+  }
+
+  .sidebar-bottom {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 10px 10px;
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bg-sidebar);
 
     nav {
-      display: flex;
-      gap: 4px;
-      margin-left: auto;
+      gap: 2px;
 
       button {
-        width: auto;
-        gap: 5px;
-        padding: 8px;
+        padding: 6.5px 10px;
+        gap: 9px;
         font-size: 13px;
 
         .nav-icon {
-          width: 16px;
-          font-size: 15px;
-        }
-
-        .nav-badge {
-          margin-left: 2px;
+          width: 18px;
+          height: 18px;
         }
       }
     }
   }
 
-  .brand {
-    gap: 6px;
-    padding: 0;
-    font-size: 14px;
-  }
-
-  .brand-mark-plate {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-  }
-
-  .brand-mark {
-    width: 18px;
-    height: 18px;
-  }
-
-  .sidebar-footer {
+  .sidebar-footer--harness {
     margin-top: 0;
-    margin-left: 6px;
-    padding-top: 0;
-    border-top: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-faint);
+  }
+
+  .sidebar-footer-actions {
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
     align-items: center;
   }
 
-  .version {
+  .mobile-topbar {
     display: none;
+  }
+
+  .drawer-scrim {
+    display: none;
+  }
+}
+
+.shell-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+
+  &:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+  }
+}
+
+.mobile-topbar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+@media (max-width: 768px) {
+  .app-shell--harness {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+
+    &.is-sidebar-collapsed {
+      grid-template-columns: none;
+
+      .sidebar {
+        opacity: 1;
+        pointer-events: auto;
+        border-right: 1px solid var(--border);
+      }
+    }
+
+    .mobile-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 25;
+      display: flex;
+      flex: 0 0 48px;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-sidebar);
+    }
+
+    .drawer-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      display: block;
+      background: rgba(15, 17, 24, 0.36);
+    }
+
+    .sidebar {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 40;
+      width: min(300px, 84vw);
+      height: 100dvh;
+      transform: translateX(-100%);
+      box-shadow: var(--shadow-popover);
+      transition: transform 0.2s ease;
+    }
+
+    &.is-drawer-open .sidebar {
+      /* 打开时取消 transform，避免为内部 DropdownMenu 的 fixed 浮层创建包含块。 */
+      transform: none;
+    }
+
+    .main-panel {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+  }
+}
+
+@media (max-width: 720px) {
+  .app-shell:not(.app-shell--harness) {
+    display: block;
+
+    .sidebar {
+      position: sticky;
+      z-index: 20;
+      height: auto;
+      flex-direction: row;
+      align-items: center;
+      padding: 8px 12px;
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+
+      nav {
+        display: flex;
+        gap: 4px;
+        margin-left: auto;
+
+        button {
+          width: auto;
+          gap: 5px;
+          padding: 8px;
+          font-size: 13px;
+
+          .nav-icon {
+            width: 16px;
+            font-size: 15px;
+          }
+
+          .nav-badge {
+            margin-left: 2px;
+          }
+        }
+      }
+    }
+
+    .brand {
+      gap: 6px;
+      padding: 0;
+      font-size: 14px;
+    }
+
+    .brand-mark-plate {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+    }
+
+    .brand-mark {
+      width: 18px;
+      height: 18px;
+    }
+
+    .sidebar-footer {
+      margin-top: 0;
+      margin-left: 6px;
+      padding-top: 0;
+      border-top: 0;
+      display: flex;
+      align-items: center;
+    }
+
+    .version {
+      display: none;
+    }
   }
 }
 </style>

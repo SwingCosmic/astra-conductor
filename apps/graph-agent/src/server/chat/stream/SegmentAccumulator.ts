@@ -44,6 +44,28 @@ export interface SegmentAccumulatorOptions {
   keyPrefix?: string;
 }
 
+function toolPublicFieldsEqual(
+  a: PersistedToolMessageSegment,
+  b: PersistedToolMessageSegment,
+): boolean {
+  if (
+    a.name !== b.name ||
+    a.state !== b.state ||
+    a.summaryText !== b.summaryText ||
+    a.inputPreview !== b.inputPreview ||
+    a.outputPreview !== b.outputPreview ||
+    a.sources.length !== b.sources.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.sources.length; i++) {
+    const sa = a.sources[i]!;
+    const sb = b.sources[i]!;
+    if (sa.url !== sb.url || sa.title !== sb.title) return false;
+  }
+  return true;
+}
+
 /**
  * Server-authoritative segment & activity timeline state machine (migrated from chat-content.ts).
  *
@@ -221,7 +243,11 @@ export class SegmentAccumulator {
     this.segments[idx] = updated;
 
     const completedBoundaries: CompletedSegmentBoundary[] = [];
-    if (!wasTerminal && isTerminalToolState(nextState)) {
+    const terminalEnriched =
+      wasTerminal &&
+      isTerminalToolState(nextState) &&
+      !toolPublicFieldsEqual(existing, updated);
+    if ((!wasTerminal && isTerminalToolState(nextState)) || terminalEnriched) {
       const toolDetail = this.consumePendingToolDetail(id);
       completedBoundaries.push({
         reason: "tool-terminal",
@@ -403,6 +429,11 @@ export class SegmentAccumulator {
 
   getWorkSpanDurationsMs(): Record<string, number> {
     return { ...this.workSpanDurationsMs };
+  }
+
+  getPersistedSegment(id: string): PersistedMessageSegment | undefined {
+    const found = this.segments.find(seg => seg.id === id);
+    return found ? clonePersistedSegment(found) : undefined;
   }
 
   getPersistedSegments(): PersistedMessageSegment[] {

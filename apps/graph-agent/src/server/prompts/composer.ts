@@ -1,34 +1,44 @@
 import { AppError } from "@astra-conductor/core/internal";
+import { estimateTextTokens } from "./budget.js";
 import { matches, type PromptFacts } from "./condition.js";
 import type { PromptBundleRevision } from "./loader.js";
+import type { PromptOmittedBlock } from "./snapshot.js";
 import { renderTemplate, type PromptVariables } from "./template.js";
 
-interface CompositionInput {
+export interface CompositionInput {
   facts: PromptFacts;
   variables: PromptVariables;
   localTools: ReadonlySet<string>;
 }
 
 type Unit = PromptBundleRevision["units"][number];
-interface PromptBlock {
+
+export interface PromptBlock {
   blockId: string;
   slotId: string;
   sourceRef: string;
   revisionId: string;
   kind: Unit["kind"];
   segment: Unit["segment"];
+  required: boolean;
+  priority: number;
   text: string;
+  estimatedTokens: number;
+}
+
+export interface PromptComposition {
+  recipeId: PromptBundleRevision["recipeId"];
+  revision: string;
+  blocks: PromptBlock[];
+  omitted: PromptOmittedBlock[];
 }
 
 export class PromptComposer {
   constructor(private readonly bundle: PromptBundleRevision) {}
 
-  compose({ facts, variables, localTools }: CompositionInput) {
+  compose({ facts, variables, localTools }: CompositionInput): PromptComposition {
     const blocks: PromptBlock[] = [];
-    const omitted: {
-      blockId: string;
-      reason: "condition" | "missing-local-tool" | "empty";
-    }[] = [];
+    const omitted: PromptOmittedBlock[] = [];
     for (const unit of this.bundle.units) {
       if (unit.injectWhen && !matches(unit.injectWhen, facts)) {
         omitted.push({ blockId: unit.id, reason: "condition" });
@@ -55,7 +65,10 @@ export class PromptComposer {
         revisionId: unit.revision,
         kind: unit.kind,
         segment: unit.segment,
+        required: unit.required,
+        priority: unit.priority,
         text,
+        estimatedTokens: estimateTextTokens(text),
       });
     }
     return {
@@ -69,7 +82,7 @@ export class PromptComposer {
 
 /** Core owns protocol-specific encoding. Only rendered text enters the system slot. */
 export class PromptCompiler {
-  compile(composition: ReturnType<PromptComposer["compose"]>) {
+  compile(composition: PromptComposition) {
     const segment = (name: Unit["segment"]) =>
       composition.blocks
         .filter(block => block.segment === name)

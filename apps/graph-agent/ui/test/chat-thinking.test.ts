@@ -4,7 +4,7 @@ import {
   describeThinking,
   formatEffortLabel,
   resolveEffectiveThinking,
-} from "../src/components/test-chat/chat-thinking";
+} from "../src/components/chat/chat-thinking";
 
 type ThinkingEndpoint = Pick<
   ChatCandidateEndpoint,

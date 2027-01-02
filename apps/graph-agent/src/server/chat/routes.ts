@@ -62,6 +62,16 @@ export function createGraphChatRoutes(
       )
         throw new ChatStoreError("CONVERSATION_RUN_ACTIVE", "请等待回复结束后再删除会话");
       runtime.store.changeConversation(input.conversationId, input);
+      if (input.action === "delete") {
+        const cleanup = await runtime.chatTempManager.cleanupSessionDir(
+          input.conversationId,
+        );
+        if (cleanup.error) {
+          console.warn(
+            `[graph-agent] Failed to clean up temporary directory for deleted conversation ${input.conversationId}`,
+          );
+        }
+      }
       services.notifyChatChanged(["conversations"]);
       return { conversationId: input.conversationId };
     });

@@ -215,4 +215,136 @@ describe("anthropic-messages translation", () => {
       provenance: "provider",
     });
   });
+
+  it("parses streamed input_json_delta for server_tool_use (web_search query & web_fetch url) into tool events and continuationState", () => {
+    const translator = protocolRegistry.resolveChatTranslator("anthropic-messages");
+    const d = translator.createStreamDecoder(makeDecodeContext("anthropic-messages"));
+    const events: DecodedNativeEvent[] = [];
+
+    for (const frame of [
+      {
+        type: "message_start",
+        message: { id: "msg_srv_stream", usage: { input_tokens: 10, output_tokens: 1 } },
+      },
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: {
+          type: "server_tool_use",
+          id: "srv_search_1",
+          name: "web_search",
+          input: {},
+        },
+      },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "input_json_delta", partial_json: '{"query":' },
+      },
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "input_json_delta", partial_json: '"anthropic pdf"}' },
+      },
+      { type: "content_block_stop", index: 0 },
+      {
+        type: "content_block_start",
+        index: 1,
+        content_block: {
+          type: "web_search_tool_result",
+          tool_use_id: "srv_search_1",
+          content: [
+            {
+              type: "web_search_result",
+              url: "https://platform.claude.com/docs/pdf",
+              title: "PDF Guide",
+            },
+          ],
+        },
+      },
+      { type: "content_block_stop", index: 1 },
+      {
+        type: "content_block_start",
+        index: 2,
+        content_block: {
+          type: "server_tool_use",
+          id: "srv_fetch_1",
+          name: "web_fetch",
+          input: {},
+        },
+      },
+      {
+        type: "content_block_delta",
+        index: 2,
+        delta: {
+          type: "input_json_delta",
+          partial_json: '{"url":"https://platform.claude.com/docs/pdf"}',
+        },
+      },
+      { type: "content_block_stop", index: 2 },
+      {
+        type: "content_block_start",
+        index: 3,
+        content_block: {
+          type: "web_fetch_tool_result",
+          tool_use_id: "srv_fetch_1",
+          content: {
+            url: "https://platform.claude.com/docs/pdf",
+            content: { title: "PDF Guide" },
+          },
+        },
+      },
+      { type: "content_block_stop", index: 3 },
+      {
+        type: "message_delta",
+        delta: { stop_reason: "end_turn" },
+        usage: { output_tokens: 15 },
+      },
+      { type: "message_stop" },
+    ]) {
+      events.push(...d.pushSseEvent(frame.type, JSON.stringify(frame)));
+    }
+
+    const fin = d.finish(false);
+    const searchUpdates = events.filter(
+      (e): e is Extract<DecodedNativeEvent, { kind: "tool" }> =>
+        e.kind === "tool" && e.callId === "srv_search_1",
+    );
+    expect(searchUpdates.at(-1)).toMatchObject({
+      name: "web_search",
+      state: "completed",
+      summaryText: "anthropic pdf",
+      inputPreview: "anthropic pdf",
+      sources: [{ url: "https://platform.claude.com/docs/pdf", title: "PDF Guide" }],
+    });
+
+    const fetchUpdates = events.filter(
+      (e): e is Extract<DecodedNativeEvent, { kind: "tool" }> =>
+        e.kind === "tool" && e.callId === "srv_fetch_1",
+    );
+    expect(fetchUpdates.at(-1)).toMatchObject({
+      name: "web_fetch",
+      state: "completed",
+      summaryText: "PDF Guide",
+      inputPreview: "https://platform.claude.com/docs/pdf",
+      sources: [{ url: "https://platform.claude.com/docs/pdf", title: "" }],
+    });
+
+    expect(fin.summary.continuationState?.nativeItems[0]).toMatchObject({
+      type: "server_tool_use",
+      id: "srv_search_1",
+      input: { query: "anthropic pdf" },
+    });
+    expect(fin.summary.continuationState?.nativeItems[2]).toMatchObject({
+      type: "server_tool_use",
+      id: "srv_fetch_1",
+      input: { url: "https://platform.claude.com/docs/pdf" },
+    });
+    expect(fin.summary.toolDetails.get("srv_search_1")?.input).toEqual({
+      query: "anthropic pdf",
+    });
+    expect(fin.summary.toolDetails.get("srv_fetch_1")?.input).toEqual({
+      url: "https://platform.claude.com/docs/pdf",
+    });
+  });
 });

@@ -2,7 +2,7 @@
 
 [专项设计](./design.md)
 
-**PROMPT-1.1、PROMPT-1.2 已完成。[逐步组合](#prompt-13)与[标准 Work](#prompt-2) 待实施。** [Chat 上下文](../../../apps/graph-agent/src/server/chat/context.ts)已从代码内拼接正文迁到[内置资源包](../../../apps/graph-agent/resources/prompts/)，按本轮生效清单组合工具指导。模板与组合规则见[提示词系统设计](../../graph-agent/design/08_prompt-system.md)，输入来源和快照归属见[执行层的提示词组合](../../graph-agent/design/03_agent-loop-dispatch-and-execution.md#5-提示词组合)。
+**PROMPT-1.1、PROMPT-1.2、PROMPT-1.3 已完成。[标准 Work](#prompt-2) 待实施。** [Chat 上下文](../../../apps/graph-agent/src/server/chat/context.ts)已从代码内拼接正文迁到[内置资源包](../../../apps/graph-agent/resources/prompts/)，按本轮生效清单组合工具指导。模板与组合规则见[提示词系统设计](../../graph-agent/design/08_prompt-system.md)，输入来源和快照归属见[执行层的提示词组合](../../graph-agent/design/03_agent-loop-dispatch-and-execution.md#5-提示词组合)。
 
 ## 第一批 Work 模式实现前
 
@@ -55,8 +55,8 @@
 
 **验收条件**
 
-- [ ] 同一轮内使用相同绑定进入下一步时复用稳定前缀，新增工具结果只进入对话资料。切换绑定后发起独立请求，按新绑定重新组合，旧调用的快照保持不变。
-- [ ] 可选内容裁剪后仍放不下必需区块时，返回 `context-insufficient`，不发送缺失宿主规则或拆散工具配对的请求。
+- [x] 同一轮内使用相同绑定进入下一步时复用稳定前缀，新增工具结果只进入对话资料。切换绑定后发起独立请求，按新绑定重新组合，旧调用的快照保持不变。
+- [x] 可选内容裁剪后仍放不下必需区块时，返回 `context-insufficient`，不发送缺失宿主规则或拆散工具配对的请求。
 
 用户语言偏好、主动分条发送和附件边界随相应设置与会话能力开放，新工具进入生效清单后再注入对应指导。
 

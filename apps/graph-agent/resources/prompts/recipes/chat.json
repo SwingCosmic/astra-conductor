@@ -8,7 +8,7 @@
     {
       "slotId": "tools",
       "segment": "stable",
-      "unitIds": ["server-tools", "web-search"]
+      "unitIds": ["server-tools", "web-search", "core-file-tools"]
     },
     { "slotId": "environment", "segment": "dynamic", "unitIds": ["env-core"] }
   ]

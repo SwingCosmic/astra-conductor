@@ -70,20 +70,21 @@ flowchart TD
 
 #### 下一步　在受限 Chat 内完成一轮多步处理
 
-1. [LOOP-1.1](../projects/agent-loop/implementation-plan.md#loop-11) 用离线替身驱动宿主自动选择下一动作，记录步骤位置与检查点，验证取消、重试、无进展上限和整轮只封存一次。
-2. [LOOP-1.2 与 PROMPT-1.3](../projects/agent-loop/implementation-plan.md#joint-chat) 在同一个步骤边界并行接入。用实际生效的工具和绑定组合上下文，容量不足时停止出站。
-3. [LOOP-1.3](../projects/agent-loop/implementation-plan.md#loop-13) 验收混合工具与暂停后继续。上游已执行的搜索不重复派发，本地结果按工具调用 ID 配对，用户在同一条回复中看到最终正文。
+1. [LOOP-1.1](../projects/agent-loop/implementation-plan.md#loop-11) 用离线替身驱动宿主自动选择下一动作，内置分模式迭代上限（`chat` 默认 32 步、`work` 默认 128 步，工具调用保底 512 次）与 `LoopGuard` 扩展位，记录步骤位置与检查点，验证取消、受控重试和整轮只封存一次。可与 [CFILE-1 / CFILE-2](../projects/core-file-tools/implementation-plan.md) 并行交付最小本地工具运行时（固定并发 4）、路径校验与策略解耦及 4 个核心文件工具（`files_list`/`files_read`/`files_write`/`files_edit`）。
+2. [LOOP-1.2 与 PROMPT-1.3](../projects/agent-loop/implementation-plan.md#joint-chat) 在同一个步骤边界并行接入。用实际生效的工具和绑定组合上下文，核对绑定指纹与上下文窗口，容量不足时停止出站。
+3. [LOOP-1.3](../projects/agent-loop/implementation-plan.md#loop-13) 与 [CFILE-3](../projects/core-file-tools/implementation-plan.md#cfile-3) 汇合验收混合工具、`pause_turn` 续写与真实核心文件工具闭环。上游已执行的搜索不重复派发，本地核心文件工具在会话 `chat-temp` 内真实读写并按工具调用 ID 配对，用户在同一条回复中看到最终正文。
 
-**退出条件**　一次输入可以触发多次模型调用，用户无需重发。停止后不再启动新调用，迟到回执不能重启循环。Chat 保持无项目绑定，首批以替身验证本地派发。完整跨轮历史恢复可独立推进。
+**退出条件**　一次输入可以触发受步数上限约束的多次模型调用与真实本地文件工具读写，用户无需重发。停止或触达上限后不再启动新调用或派发未执行工具，迟到回执不能重启循环。Chat 保持无项目绑定，高级文件管理、循环输出与重复工具调用检测、完整跨轮历史恢复由后续阶段独立推进。
 
 <a id="work-tools"></a>
 
 #### 随后　在标准 Work 中交付真实操作结果
 
-先提供项目、单一执行目标和生效策略，再联合接入 [Work 循环](../projects/agent-loop/implementation-plan.md#loop-2)与[项目提示词](../projects/prompt-system/implementation-plan.md#prompt-2)。把项目指令、任务、工具定义和历史限制在获准的执行环境内。返回 Chat 后不沿用 Work 权限。
+先提供项目、单一执行目标和生效策略，再联合接入 [Work 循环](../projects/agent-loop/implementation-plan.md#loop-2)（启用 Work 更高迭代上限）与[项目提示词](../projects/prompt-system/implementation-plan.md#prompt-2)。把项目指令、任务、工具定义和历史限制在获准的执行环境内。返回 Chat 后不沿用 Work 权限。
 
-- 文件工具先支持列表、读取和搜索，再接入写入与精确替换。
+- 复用首批 4 个核心文件工具（`files_list`/`files_read`/`files_write`/`files_edit`），补齐高级文件管理（`files_search` 实时搜索与 `files_prepare`/`files_apply` 批量预览提交）。
 - 终端工具支持直接 argv、受管 shell、stdio 读取、等待和取消。
+- 通过 `LoopGuard` 补齐循环文本输出检测与重复相同工具调用检测，在异常循环时及时停止。
 - 调用前做基础预算预留，调用后按用量结算。与[中断恢复](../projects/message-persistence-and-translation/implementation-plan.md#msg-2)一起核对工具效果，区分可重试请求与结果未知的写操作。
 
 **2.1 整体验收**

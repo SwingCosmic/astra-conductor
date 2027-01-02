@@ -56,6 +56,7 @@ export function createUserDataDirectoryLayout(root: string): UserDataDirectoryLa
     promptsDir: path.join(resolvedRoot, "prompts"),
     artifactsDir: path.join(resolvedRoot, "artifacts"),
     cacheDir: path.join(resolvedRoot, "cache"),
+    chatTempDir: path.join(resolvedRoot, "chat-temp"),
     lockFilePath: path.join(resolvedRoot, ".graph-agent-data.lock"),
   };
 }

@@ -186,4 +186,131 @@ describe("openai-responses translation", () => {
       toolUsage: { searches: 1, fetches: 0, codeExecutions: 1 },
     });
   });
+
+  it("keeps server tool running on payload-less *.completed sub-event until output_item.done delivers action/sources", () => {
+    const translator = protocolRegistry.resolveChatTranslator("openai-responses");
+    const decoder = translator.createStreamDecoder(
+      makeDecodeContext("openai-responses", { thinkingEnabled: false, mode: "none" }),
+    );
+
+    const addedSearch = decoder.pushSseEvent(
+      "response.output_item.added",
+      JSON.stringify({
+        type: "response.output_item.added",
+        output_index: 0,
+        item: { id: "ws_live", type: "web_search_call", status: "in_progress" },
+      }),
+    );
+    expect(addedSearch[0]).toMatchObject({
+      kind: "tool",
+      callId: "ws_live",
+      name: "web_search",
+      state: "running",
+      sources: [],
+    });
+
+    const searching = decoder.pushSseEvent(
+      "response.web_search_call.searching",
+      JSON.stringify({
+        type: "response.web_search_call.searching",
+        item_id: "ws_live",
+        output_index: 0,
+      }),
+    );
+    expect(searching).toEqual([]);
+
+    const prematureCompleted = decoder.pushSseEvent(
+      "response.web_search_call.completed",
+      JSON.stringify({
+        type: "response.web_search_call.completed",
+        item_id: "ws_live",
+        output_index: 0,
+      }),
+    );
+    expect(prematureCompleted).toEqual([]);
+
+    const doneSearch = decoder.pushSseEvent(
+      "response.output_item.done",
+      JSON.stringify({
+        type: "response.output_item.done",
+        output_index: 0,
+        item: {
+          id: "ws_live",
+          type: "web_search_call",
+          status: "completed",
+          action: {
+            type: "search",
+            query: "Anthropic PDF support",
+            sources: [{ url: "https://docs.anthropic.com/pdf", title: "PDF Support" }],
+          },
+        },
+      }),
+    );
+    expect(doneSearch[0]).toMatchObject({
+      kind: "tool",
+      callId: "ws_live",
+      name: "web_search",
+      state: "completed",
+      summaryText: "Anthropic PDF support",
+      sources: [{ url: "https://docs.anthropic.com/pdf", title: "PDF Support" }],
+    });
+
+    // open_page sub-event without payload must not prematurely commit as web_search.
+    const addedFetch = decoder.pushSseEvent(
+      "response.output_item.added",
+      JSON.stringify({
+        type: "response.output_item.added",
+        output_index: 1,
+        item: { id: "wf_live", type: "web_search_call", status: "in_progress" },
+      }),
+    );
+    expect(addedFetch[0]).toMatchObject({
+      kind: "tool",
+      callId: "wf_live",
+      state: "running",
+    });
+
+    expect(
+      decoder.pushSseEvent(
+        "response.web_search_call.completed",
+        JSON.stringify({
+          type: "response.web_search_call.completed",
+          item_id: "wf_live",
+          output_index: 1,
+        }),
+      ),
+    ).toEqual([]);
+
+    const doneFetch = decoder.pushSseEvent(
+      "response.output_item.done",
+      JSON.stringify({
+        type: "response.output_item.done",
+        output_index: 1,
+        item: {
+          id: "wf_live",
+          type: "web_search_call",
+          status: "completed",
+          action: {
+            type: "open_page",
+            url: "https://docs.anthropic.com/pdf",
+          },
+        },
+      }),
+    );
+    expect(doneFetch[0]).toMatchObject({
+      kind: "tool",
+      callId: "wf_live",
+      name: "web_fetch",
+      state: "completed",
+      inputPreview: "https://docs.anthropic.com/pdf",
+      sources: [{ url: "https://docs.anthropic.com/pdf", title: "" }],
+    });
+
+    decoder.pushSseEvent(
+      "response.completed",
+      JSON.stringify({ type: "response.completed", response: { id: "resp_live" } }),
+    );
+    const fin = decoder.finish(false);
+    expect(fin.summary.endedCleanly).toBe(true);
+  });
 });

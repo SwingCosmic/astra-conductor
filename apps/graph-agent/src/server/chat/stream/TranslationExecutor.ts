@@ -208,7 +208,7 @@ export class TranslationExecutor implements ITranslationExecutor {
         watchdogs,
         resolvedDetailObjectIds: new Map(),
         toolDetailObjectIds: [],
-        writtenToolDetailKeys: new Set(),
+        writtenToolDetailDigests: new Map(),
         pendingCommitPromises: [],
         currentRevision: input.initialMessageRevision ?? existingMsg?.revision ?? 1,
         transportAttemptCount: 0,

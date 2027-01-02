@@ -31,7 +31,7 @@ export function applyResolvedDetailObjectIds(
   if (resolved.size === 0) return segments.map(seg => ({ ...seg }));
   return segments.map(seg => {
     if (seg.kind !== "tool") return { ...seg };
-    const detailObjectId = seg.detailObjectId ?? resolved.get(seg.id);
+    const detailObjectId = resolved.get(seg.id) ?? seg.detailObjectId;
     return detailObjectId
       ? ({ ...seg, detailObjectId } as PersistedToolMessageSegment)
       : { ...seg };
@@ -117,12 +117,14 @@ export function scheduleSegmentBoundaryCommit(
   const toolDetail = boundary.toolDetail;
   const segmentId = boundary.segment.id;
   const toolKey = toolDetail ? toolDetail.callId || segmentId : null;
+  const toolDetailDigest = toolDetail ? JSON.stringify(toolDetail) : null;
   const shouldWriteToolDetail =
     toolDetail !== undefined &&
     toolKey !== null &&
-    !ctx.writtenToolDetailKeys.has(toolKey);
-  if (shouldWriteToolDetail && toolKey) {
-    ctx.writtenToolDetailKeys.add(toolKey);
+    toolDetailDigest !== null &&
+    ctx.writtenToolDetailDigests.get(toolKey) !== toolDetailDigest;
+  if (shouldWriteToolDetail && toolKey && toolDetailDigest !== null) {
+    ctx.writtenToolDetailDigests.set(toolKey, toolDetailDigest);
   }
 
   const enqueued = deps.commitQueue.enqueue(
@@ -155,10 +157,22 @@ export function scheduleSegmentBoundaryCommit(
         ctx.toolDetailObjectIds.push(prepared.detailObjectId);
         ctx.accumulator.attachToolDetailObjectId(segmentId, prepared.detailObjectId);
       }
+      // Refresh tool segments from the live accumulator so a slower earlier CommitQueue write
+      // never regresses newer sources/summaryText/name added after the initial snapshot.
+      const refreshedSnapshot = prepared.segmentsSnapshot.map(seg => {
+        if (seg.kind !== "tool") return seg;
+        const latest = ctx.accumulator.getPersistedSegment(seg.id);
+        return latest && latest.kind === "tool" ? latest : seg;
+      });
       const mergedSegments = applyResolvedDetailObjectIds(
-        prepared.segmentsSnapshot,
+        refreshedSnapshot,
         ctx.resolvedDetailObjectIds,
       );
+      let latestCommittedSegment = prepared.committedSegment;
+      if (latestCommittedSegment.kind === "tool") {
+        const latest = ctx.accumulator.getPersistedSegment(latestCommittedSegment.id);
+        if (latest && latest.kind === "tool") latestCommittedSegment = latest;
+      }
       try {
         const committed = deps.store.commitSegmentSnapshot({
           conversationId: ctx.input.conversationId,
@@ -176,7 +190,7 @@ export function scheduleSegmentBoundaryCommit(
           conversationId: ctx.input.conversationId,
           messageId: ctx.input.messageId,
           runId: ctx.runId,
-          segment: toPublicSegment(prepared.committedSegment),
+          segment: toPublicSegment(latestCommittedSegment),
           ...(prepared.displayMetaSnapshot
             ? { displayMeta: prepared.displayMetaSnapshot }
             : {}),
@@ -198,8 +212,9 @@ export async function persistSummaryToolDetails(
   for (const [toolKeyOrCallId, detail] of summary.toolDetails) {
     const scopedSegId = `${ctx.keyPrefix}${toolKeyOrCallId}`;
     const dedupeKey = detail.callId || scopedSegId;
-    if (ctx.writtenToolDetailKeys.has(dedupeKey)) continue;
-    ctx.writtenToolDetailKeys.add(dedupeKey);
+    const digest = JSON.stringify(detail);
+    if (ctx.writtenToolDetailDigests.get(dedupeKey) === digest) continue;
+    ctx.writtenToolDetailDigests.set(dedupeKey, digest);
     try {
       const meta = await deps.objectStore.writeJsonObject({
         conversationId: ctx.input.conversationId,

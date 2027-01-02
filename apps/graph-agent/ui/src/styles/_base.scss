@@ -259,7 +259,7 @@
 }
 
 @media (max-width: 540px) {
-  :root[data-product="graph-agent"] .app-shell {
+  :root[data-product="graph-agent"] .app-shell:not(.app-shell--harness) {
     .brand strong,
     .sidebar nav button .nav-icon {
       display: none;

@@ -322,9 +322,17 @@ flowchart TD
 | 配额或硬预算不足         | 保存事实清单、收尾或排队          | 用户暂停保持有效，不自动提高预算                     |
 | 挂起/停止/交接           | 分别冻结 Loop、取消职责或转移责任 | 挂起保留命令与资源；abort 仅中止传输，不回滚已派发工具效果 |
 
-每个 profile 定义 `maxStepsPerTurn`、`maxCallAttemptsPerStep`、`maxNoProgressSteps` 与收尾保留量，各自仍受 Goal 累计预算、返工轮次和截止时间约束。一次重试也记真实费用，不通过重置 turn/step 绕开上限。
+每个 profile 定义 `maxStepsPerTurn`、`maxToolCallsPerTurn`、`maxCallAttemptsPerStep`、`maxNoProgressSteps` 与收尾保留量，各自仍受 Goal 累计预算、返工轮次和截止时间约束。一次重试也记真实费用，不通过重置 turn/step 绕开上限。
 
-无进展判定参考工具名/参数摘要、结果、工件版本与已解决事项，而非仅比较回复文字。重复同一失败、循环请求同一不可用资源或始终未改变交付状态时，可提示一次明确障碍并进入等待/失败处理。
+不同模式采用分级默认迭代上限（`chat` 更低，禁止无上限运行）：
+- `chat`：`maxStepsPerTurn` 默认 `32`（配置范围 `1..64`），`maxCallAttemptsPerStep` 默认 `2`；
+- `work`：`maxStepsPerTurn` 默认 `128`（配置范围 `1..256`），`maxCallAttemptsPerStep` 默认 `3`；
+- `plan`：默认 `64` 步、单步 `2` 次尝试；`lightweight` 固定 `1` 步、单步 `1` 次尝试；
+- 单 Turn 累计本地工具调用数不对正常业务设低限制，统一设防异常保底上限 `maxToolCallsPerTurn = 512`。
+
+触达 `maxStepsPerTurn` 或 `maxToolCallsPerTurn` 时，宿主在派发剩余本地工具前即停止推进，不再发起新模型请求，保留前序结果并提示已达上限。
+
+无进展与异常循环检测（包括循环文本输出检测、重复相同工具调用检测及 `maxNoProgressSteps` 熔断）通过步骤边界的 `LoopGuard` 扩展点接入：判定参考工具名/参数摘要、结果、工件版本与已解决事项，发现重复同一失败、退化循环输出或原地打转时提示明确障碍并停止。Agent Loop 第一批仅落地 `maxStepsPerTurn`、`maxToolCallsPerTurn` 与 `maxCallAttemptsPerStep` 基础上限并预留 `LoopGuard` 接口，循环输出与重复工具调用检测由后续专项实现。
 
 模型纯文本结束后，如果职责尚未交付，宿主记录 turn-ended/work-incomplete 与下一处理入口。已授权持续 Goal 可以由调度器发出有记录的继续工作事件；Loop 不暗中无限追加“继续”提示。
 

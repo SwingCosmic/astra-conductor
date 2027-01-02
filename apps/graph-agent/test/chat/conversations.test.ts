@@ -740,8 +740,9 @@ describe("GraphAgent Chat Hono Routes & GraphServices E2E (Batch 1 Stage 3.1)", 
     streamAbort.abort();
 
     expect(finalMsg).not.toBeNull();
-    expect(finalMsg!.status).toBe("incomplete");
-    expect(finalMsg!.error).toBeDefined();
+    expect(finalMsg!.status).toBe("failed");
+    expect(finalMsg!.error?.code).toBe("secret-guard");
+    expect(finalMsg!.error?.retryable).toBe(false);
     expect(JSON.stringify(finalMsg)).not.toContain(fictionalSecret);
     expect(JSON.stringify(sseEvents)).not.toContain(fictionalSecret);
 

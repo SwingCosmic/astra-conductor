@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { EndpointProtocol, ModelRoute } from "@astra-conductor/contract/common";
 import type {
   CommandContext,
+  ModelSelection,
   PrepareChatRequest,
   PrepareChatResult,
+  ChatThinkingOverride,
+  UnifiedChatMessage,
 } from "@astra-conductor/contract/graph-agent";
 import {
   AppError,
@@ -19,15 +22,25 @@ import {
   type PreparedNativePlan,
   type RefreshCoordinator,
 } from "@astra-conductor/core/internal";
-import { composeChatContext } from "./context.js";
+import {
+  composeChatContext,
+  composeStepChatContext,
+  type ContextInsufficientResult,
+  type ComposeStepChatContextSuccess,
+} from "./context.js";
 import { projectServerTools } from "../models/server-tool-filter.js";
 import { resolveChatTools } from "./server-tools.js";
 import { PromptLoader } from "../prompts/loader.js";
 import type { GraphModelService } from "../models/service.js";
+import type { StepPrepareResult } from "./loop/types.js";
 import type {
+  BindingFingerprint,
   JsonObject,
+  LocalToolCandidate,
   NativeProxyInvocationInput,
+  PairedLocalToolResult,
   PreparedNativeDispatchEvent,
+  StoredContinuationState,
 } from "./ports.js";
 import {
   buildParsedNativeChat,
@@ -46,6 +59,28 @@ interface PreparedChatContext {
   call: ReturnType<GraphModelService["readChatCall"]>;
   plan: PreparedNativePlan;
   promptSnapshotHash?: string;
+  serverInternal?: boolean;
+}
+
+export interface PrepareStepRequest extends CommandContext {
+  readonly selection: ModelSelection;
+  readonly expectedSettingsRevision: string;
+  readonly expectedBindingRevision: string;
+  readonly thinking?: ChatThinkingOverride;
+  readonly localToolCandidates?: readonly LocalToolCandidate[];
+  readonly historyMessages: readonly UnifiedChatMessage[];
+  readonly priorContinuation?: StoredContinuationState | null;
+  readonly pairedToolResults?: readonly PairedLocalToolResult[];
+  readonly isSingleTurnSlice?: boolean;
+  readonly safetyMarginTokens?: number;
+  readonly snapshotId?: string;
+}
+
+class ContextInsufficientSignal extends Error {
+  constructor(readonly result: ContextInsufficientResult) {
+    super(result.reason);
+    this.name = "ContextInsufficientSignal";
+  }
 }
 
 interface TransferHooks {
@@ -53,6 +88,86 @@ interface TransferHooks {
   readonly onPreparedDispatch?: (
     dispatch: PreparedNativeDispatchEvent,
   ) => Promise<void> | void;
+}
+
+/**
+ * Relaxes `constraints.forbiddenFields` for `tools` ONLY on server-internal step plans
+ * that explicitly carry host-authorized local tool candidates. Any server-tool array entries
+ * in `requiredFields.tools` are moved into `requiredArrayItems.tools` so server tools remain
+ * strictly verified alongside appended local tool declarations.
+ */
+function adaptPlanForLocalTools(
+  basePlan: PreparedNativePlan,
+  localToolCount: number,
+): PreparedNativePlan {
+  if (localToolCount === 0) return basePlan;
+  const constraints = basePlan.plan.constraints;
+  const nextForbidden = constraints.forbiddenFields.filter(field => field !== "tools");
+  const nextRequiredFields = { ...constraints.requiredFields };
+  const nextRequiredArrayItems = { ...(constraints.requiredArrayItems ?? {}) };
+
+  const requiredTools = nextRequiredFields.tools;
+  if (Array.isArray(requiredTools)) {
+    delete nextRequiredFields.tools;
+    nextRequiredArrayItems.tools = [
+      ...(nextRequiredArrayItems.tools ?? []),
+      ...requiredTools,
+    ];
+  }
+
+  return Object.freeze({
+    ...basePlan,
+    plan: {
+      ...basePlan.plan,
+      constraints: {
+        ...constraints,
+        forbiddenFields: nextForbidden,
+        requiredFields: nextRequiredFields,
+        ...(Object.keys(nextRequiredArrayItems).length > 0
+          ? { requiredArrayItems: nextRequiredArrayItems }
+          : {}),
+      },
+    },
+  });
+}
+
+function buildPrepareChatResult(params: {
+  input: CommandContext;
+  call: ReturnType<GraphModelService["readChatCall"]>;
+  compiled: ReturnType<typeof prepareModelChat>;
+  systemPrompt: string;
+  environment: PrepareChatResult["environment"];
+  serverTools: PrepareChatResult["serverTools"];
+  issued?: { prepareId: string; expiresAt: string };
+}): PrepareChatResult {
+  const { input, call, compiled, systemPrompt, environment, serverTools, issued } =
+    params;
+  const { preview } = compiled;
+  return {
+    ...(issued ? { prepareId: issued.prepareId, expiresAt: issued.expiresAt } : {}),
+    instanceId: input.instanceId,
+    contextId: input.contextId,
+    selection: call.selection,
+    bindingRevision: call.bindingRevision,
+    settingsRevision: call.settingsRevision,
+    protocol: call.protocol,
+    method: preview.method,
+    baseUrl: preview.baseUrl,
+    relativePath: preview.relativePath,
+    upstreamModelId: preview.upstreamModelId,
+    consumedParameters: preview.consumedParameters,
+    effectiveThinking: {
+      reasoningMode: call.reasoningMode,
+      thinkingEnabled: Boolean(call.parameters.thinkingEnabled),
+      effort: call.parameters.effort,
+    },
+    systemPrompt,
+    environment,
+    serverTools,
+    headers: preview.headers,
+    body: preview.body,
+    warnings: preview.warnings,
+  };
 }
 
 export class GraphChatService {
@@ -69,6 +184,7 @@ export class GraphChatService {
     private readonly http: HttpPort,
     private readonly mutations: CredentialMutationGate,
     private readonly prompts = new PromptLoader(),
+    private readonly defaultLocalToolCandidates: readonly LocalToolCandidate[] = [],
   ) {}
 
   private dropPrepared(prepareId: string) {
@@ -81,12 +197,16 @@ export class GraphChatService {
   private consumePrepared(
     prepareId: string,
     protocol: EndpointProtocol,
+    options?: { allowServerInternal?: boolean },
   ): PreparedChatContext {
     const entry = this.prepared.get(prepareId);
     if (!entry) {
       throw new AppError("conflict", "对话准备上下文无效、已过期或已使用，请重新发送");
     }
     this.dropPrepared(prepareId);
+    if (entry.serverInternal && !options?.allowServerInternal) {
+      throw new AppError("conflict", "服务端内部准备上下文不可用于公开代理入口");
+    }
     if (Date.now() > entry.expiresAt) {
       throw new AppError("conflict", "对话准备上下文已过期，请重新发送");
     }
@@ -100,9 +220,48 @@ export class GraphChatService {
     return entry;
   }
 
+  private async resolveRouteForCall(
+    call: ReturnType<GraphModelService["readChatCall"]>,
+  ): Promise<ModelRoute> {
+    if (call.localRoute) return call.localRoute;
+    return this.mutations.run(() =>
+      this.credentials.withModelCredential(call.account, async envelope =>
+        call.route(envelope),
+      ),
+    );
+  }
+
+  private issuePreparedEntry(params: {
+    instanceId: string;
+    contextId: string;
+    call: ReturnType<GraphModelService["readChatCall"]>;
+    plan: PreparedNativePlan;
+    promptSnapshotHash?: string;
+    serverInternal?: boolean;
+  }): { prepareId: string; expiresAt: string } {
+    const prepareId = randomUUID();
+    const deadline = Date.now() + PREPARE_TTL_MS;
+    const expiresAt = new Date(deadline).toISOString();
+    const lease = setTimeout(() => this.dropPrepared(prepareId), PREPARE_TTL_MS);
+    lease.unref();
+    this.prepared.set(prepareId, {
+      prepareId,
+      instanceId: params.instanceId,
+      contextId: params.contextId,
+      expiresAt: deadline,
+      lease,
+      call: params.call,
+      plan: params.plan,
+      promptSnapshotHash: params.promptSnapshotHash,
+      ...(params.serverInternal ? { serverInternal: true } : {}),
+    });
+    return { prepareId, expiresAt };
+  }
+
   private compilePlanForRoute(
     call: ReturnType<GraphModelService["readChatCall"]>,
     route: ModelRoute,
+    localToolCandidates: readonly LocalToolCandidate[] = this.defaultLocalToolCandidates,
   ) {
     const bundle = this.prompts.load();
     const configured = projectServerTools(call.entry.serverToolCalling, call.protocol);
@@ -120,8 +279,7 @@ export class GraphChatService {
         catalogModels: call.catalogModels,
         serverTools: configured.matched,
         systemPrompt({ serverTools: encoded, parameters }) {
-          // Chat mounts no local dispatchers. The upstream may provide additional tools.
-          const tools = resolveChatTools(configured, encoded, []);
+          const tools = resolveChatTools(configured, encoded, localToolCandidates);
           serverTools = tools.serverTools;
           composed = composeChatContext(
             {
@@ -153,66 +311,180 @@ export class GraphChatService {
     };
   }
 
-  async prepareChat(input: PrepareChatRequest): Promise<PrepareChatResult> {
-    const call = this.models.readChatCall(input);
+  private compileStepPlanForRoute(
+    call: ReturnType<GraphModelService["readChatCall"]>,
+    route: ModelRoute,
+    input: PrepareStepRequest,
+  ):
+    | {
+        readonly ok: true;
+        readonly compiled: ReturnType<typeof prepareModelChat>;
+        readonly stepComposed: ComposeStepChatContextSuccess<UnifiedChatMessage>;
+        readonly serverTools: ReturnType<typeof projectServerTools>;
+        readonly effectiveLocalTools: readonly LocalToolCandidate[];
+      }
+    | { readonly ok: false; readonly insufficient: ContextInsufficientResult } {
+    const bundle = this.prompts.load();
+    const configured = projectServerTools(call.entry.serverToolCalling, call.protocol);
+    const candidates = input.localToolCandidates ?? this.defaultLocalToolCandidates;
+    let stepComposed!: ComposeStepChatContextSuccess<UnifiedChatMessage>;
+    let serverTools!: typeof configured;
+    let effectiveLocalTools: readonly LocalToolCandidate[] = [];
 
-    let route = call.localRoute;
-    if (!route) {
-      route = await this.mutations.run(() =>
-        this.credentials.withModelCredential(call.account, async envelope =>
-          call.route(envelope),
-        ),
+    let compiled: ReturnType<typeof prepareModelChat>;
+    try {
+      compiled = prepareModelChat(
+        call.account,
+        route,
+        call.modelId,
+        call.parameters,
+        call.source,
+        {
+          facts: call.facts,
+          policy: call.policy,
+          catalogModels: call.catalogModels,
+          serverTools: configured.matched,
+          systemPrompt({ serverTools: encoded, parameters }) {
+            const tools = resolveChatTools(configured, encoded, candidates);
+            serverTools = tools.serverTools;
+            effectiveLocalTools = tools.localTools.kept;
+            const composed = composeStepChatContext(
+              {
+                providerId: call.account.provider,
+                offeringId: call.account.offeringId,
+                modelId: call.modelId,
+                protocol: call.protocol,
+                contextWindow:
+                  parameters.contextWindow ?? call.entry.fields.contextWindow.value,
+                maxOutputTokens:
+                  parameters.maxOutputTokens ?? call.entry.fields.maxOutputTokens.value,
+                serverTools: serverTools.matched,
+                localTools: effectiveLocalTools,
+                isSingleTurnSlice: input.isSingleTurnSlice ?? false,
+                historyMessages: input.historyMessages,
+                priorContinuation: input.priorContinuation ?? null,
+                pairedToolResults: input.pairedToolResults ?? [],
+                ...(input.safetyMarginTokens !== undefined
+                  ? { safetyMarginTokens: input.safetyMarginTokens }
+                  : {}),
+                ...(input.snapshotId !== undefined
+                  ? { snapshotId: input.snapshotId }
+                  : {}),
+              },
+              bundle,
+            );
+            if (!composed.ok) {
+              throw new ContextInsufficientSignal(composed);
+            }
+            stepComposed = composed;
+            return composed.systemPrompt;
+          },
+        },
       );
+    } catch (error) {
+      if (error instanceof ContextInsufficientSignal) {
+        return { ok: false, insufficient: error.result };
+      }
+      throw error;
     }
 
+    if (route.requestRule) {
+      call.validateParameters(compiled.plan.plan.parameters);
+    }
+    return { ok: true, compiled, stepComposed, serverTools, effectiveLocalTools };
+  }
+
+  async prepareChat(input: PrepareChatRequest): Promise<PrepareChatResult> {
+    const call = this.models.readChatCall(input);
+    const route = await this.resolveRouteForCall(call);
     const { compiled, composed, serverTools, promptSnapshotHash } =
       this.compilePlanForRoute(call, route);
 
-    let prepareId: string | undefined;
-    let expiresAt: string | undefined;
-    if (!input.previewOnly) {
-      prepareId = randomUUID();
-      const deadline = Date.now() + PREPARE_TTL_MS;
-      expiresAt = new Date(deadline).toISOString();
-      const lease = setTimeout(() => this.dropPrepared(prepareId!), PREPARE_TTL_MS);
-      lease.unref();
-      this.prepared.set(prepareId, {
-        prepareId,
-        instanceId: input.instanceId,
-        contextId: input.contextId,
-        expiresAt: deadline,
-        lease,
-        call,
-        plan: compiled.plan,
-        promptSnapshotHash,
-      });
-    }
+    const issued = input.previewOnly
+      ? undefined
+      : this.issuePreparedEntry({
+          instanceId: input.instanceId,
+          contextId: input.contextId,
+          call,
+          plan: compiled.plan,
+          promptSnapshotHash,
+        });
 
-    const { preview } = compiled;
-    return {
-      ...(prepareId ? { prepareId, expiresAt } : {}),
-      instanceId: input.instanceId,
-      contextId: input.contextId,
-      selection: call.selection,
-      bindingRevision: call.bindingRevision,
-      settingsRevision: call.settingsRevision,
-      protocol: call.protocol,
-      method: preview.method,
-      baseUrl: preview.baseUrl,
-      relativePath: preview.relativePath,
-      upstreamModelId: preview.upstreamModelId,
-      consumedParameters: preview.consumedParameters,
-      effectiveThinking: {
-        reasoningMode: call.reasoningMode,
-        thinkingEnabled: Boolean(call.parameters.thinkingEnabled),
-        effort: call.parameters.effort,
-      },
+    return buildPrepareChatResult({
+      input,
+      call,
+      compiled,
       systemPrompt: composed.systemPrompt,
       environment: composed.environment,
       serverTools,
-      headers: preview.headers,
-      body: preview.body,
-      warnings: preview.warnings,
+      issued,
+    });
+  }
+
+  /**
+   * Server-internal per-attempt preparation for AgentLoopController (LOOP-1.2).
+   * Re-validates live bindings/settings, filters local tools against server tools,
+   * composes step prompt with window budget trimming, and issues a fresh one-time
+   * `prepareId` ONLY when context fits within the model window.
+   */
+  async prepareStep(input: PrepareStepRequest): Promise<StepPrepareResult> {
+    const call = this.models.readChatCall({
+      instanceId: input.instanceId,
+      contextId: input.contextId,
+      selection: input.selection,
+      expectedSettingsRevision: input.expectedSettingsRevision,
+      expectedBindingRevision: input.expectedBindingRevision,
+      ...(input.thinking !== undefined ? { thinking: input.thinking } : {}),
+    });
+    const route = await this.resolveRouteForCall(call);
+    const compiledStep = this.compileStepPlanForRoute(call, route, input);
+    if (!compiledStep.ok) {
+      return {
+        kind: "context-insufficient",
+        estimatedTokens: compiledStep.insufficient.estimatedTokens,
+        availableTokens: compiledStep.insufficient.availableTokens,
+        reason: compiledStep.insufficient.reason,
+      };
+    }
+
+    const { compiled, stepComposed, serverTools, effectiveLocalTools } = compiledStep;
+    const stepPlan = adaptPlanForLocalTools(compiled.plan, effectiveLocalTools.length);
+    const issued = this.issuePreparedEntry({
+      instanceId: input.instanceId,
+      contextId: input.contextId,
+      call,
+      plan: stepPlan,
+      promptSnapshotHash: stepComposed.snapshot.systemPromptHash,
+      serverInternal: true,
+    });
+
+    const prepared = buildPrepareChatResult({
+      input,
+      call,
+      compiled,
+      systemPrompt: stepComposed.systemPrompt,
+      environment: stepComposed.environment,
+      serverTools,
+      issued,
+    });
+
+    const bindingFingerprint: BindingFingerprint = {
+      providerId: call.selection.providerId,
+      offeringId: stepComposed.environment.offeringId,
+      accountId: call.selection.accountId,
+      protocol: call.protocol,
+      upstreamModelId: compiled.preview.upstreamModelId,
+      bindingRevision: call.bindingRevision,
+    };
+
+    return {
+      kind: "ready",
+      prepared,
+      localTools: effectiveLocalTools,
+      historyMessages: stepComposed.historyMessages,
+      bindingFingerprint,
+      promptSnapshotId: stepComposed.snapshot.snapshotId,
+      promptSnapshotHash: stepComposed.snapshot.systemPromptHash,
     };
   }
 
@@ -430,7 +702,9 @@ export class GraphChatService {
           throw new AppError("conflict", "请求入口与所选协议不符");
         }
         if (input.prepareId) {
-          const preparedEntry = this.consumePrepared(input.prepareId, input.protocol);
+          const preparedEntry = this.consumePrepared(input.prepareId, input.protocol, {
+            allowServerInternal: true,
+          });
           const parsed = buildParsedNativeChat(
             input.protocol,
             input.nativeBody,

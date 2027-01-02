@@ -1,17 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
-import type {
-  ChatCandidatesSnapshot,
-  ChangeConversationRequest,
-} from "@astra-conductor/contract/graph-agent";
-import { useTheme } from "@astra-conductor/shared-ui";
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { AppIcon, useTheme } from "@astra-conductor/shared-ui";
 import { OmniChat, OmniChatApp, type OmniChatOptionsInit } from "@lovekicher/omnichat";
 import "@lovekicher/omnichat/style.css";
-import ActivityGroupPanel from "../components/test-chat/ActivityGroupPanel.vue";
-import ActivityPanel from "../components/test-chat/ActivityPanel.vue";
-import ChatComposer from "../components/test-chat/ChatComposer.vue";
-import ChatReplayBar from "../components/test-chat/ChatReplayBar.vue";
-import { handleChatLinkActivation } from "../components/test-chat/chat-links";
+import ActivityGroupPanel from "../components/chat/ActivityGroupPanel.vue";
+import ActivityPanel from "../components/chat/ActivityPanel.vue";
+import ChatComposer from "../components/chat/ChatComposer.vue";
+import ChatPreviewDrawer from "../components/chat/ChatPreviewDrawer.vue";
+import ChatReplayBar from "../components/chat/ChatReplayBar.vue";
+import { handleChatLinkActivation } from "../components/chat/chat-links";
 import {
   ensureChatMarkdownTheme,
   getChatMarkdownConfigurator,
@@ -19,11 +16,32 @@ import {
   isChatMarkdownThemeReady,
   resolveChatShikiThemeId,
   type ChatShikiThemeId,
-} from "../components/test-chat/chat-markdown";
-import { isChatReplayEnabled } from "../components/test-chat/chat-replay";
-import { useChatSelection } from "../components/test-chat/use-chat-selection";
-import { useChatSession } from "../components/test-chat/use-chat-session";
+} from "../components/chat/chat-markdown";
+import { isChatReplayEnabled } from "../components/chat/chat-replay";
+import {
+  chatWorkspaceKey,
+  createChatWorkspace,
+} from "../components/chat/use-chat-workspace.js";
 import { useGraphService } from "../services/graph-agent-service";
+
+const props = withDefaults(
+  defineProps<{
+    sidebarCollapsed?: boolean;
+  }>(),
+  {
+    sidebarCollapsed: false,
+  },
+);
+
+const emit = defineEmits<{
+  configure: [];
+  expandSidebar: [];
+  newConversation: [];
+}>();
+
+const injectedWorkspace = inject(chatWorkspaceKey, null);
+const ownsWorkspace = !injectedWorkspace;
+const workspace = injectedWorkspace ?? createChatWorkspace(useGraphService());
 
 const { activePreset } = useTheme();
 const desiredShikiThemeId = computed(() =>
@@ -63,38 +81,28 @@ const chatAppOptions = computed<OmniChatOptionsInit>(() => ({
   },
 }));
 
-const emit = defineEmits<{ configure: [] }>();
-const service = useGraphService();
-
-const candidates = shallowRef<ChatCandidatesSnapshot | null>(null);
-const loadError = ref("");
-const loading = ref(true);
-const refreshingAccounts = ref<Record<string, boolean>>({});
+const previewOpen = ref(false);
 const replayEnabled = isChatReplayEnabled();
 const replayOpen = ref(false);
 
-const selection = useChatSelection(candidates, () => session.streaming.value);
-const blocked = computed(
-  () => Boolean(loadError.value) || !candidates.value || !selection.active.value,
-);
-const session = useChatSession({
-  service,
+const {
+  activeConversationTitle,
+  blocked,
   candidates,
-  active: selection.active,
-  thinkingOverride: selection.thinkingOverride,
-  isBlocked: () => blocked.value,
-  onStale: () => void loadCandidates(),
-  onSelectDefaultModel: target => selection.applySelection(target),
-});
+  loadCandidates,
+  loadError,
+  loading,
+  refreshAccountCatalog,
+  refreshingAccounts,
+  selection,
+  session,
+} = workspace;
 
 const { active, pickModel, pickProtocol, selected, setThinking, thinkingOverride } =
   selection;
 const {
   activeConversationId,
   applyReplayStep,
-  conversations,
-  conversationsLoading,
-  createNewConversation,
   currentUser,
   draft,
   error,
@@ -107,7 +115,6 @@ const {
   operations,
   replayPresetInstant,
   resetReplay,
-  selectConversation,
   startReplay,
   statusText,
   stop,
@@ -149,149 +156,45 @@ const emptyStateReason = computed(() => {
   return "当前没有可用于对话的文本模型（可能未确认文本类型、存在目录异常或端点尚未适配）。";
 });
 
-const menuId = ref<string | null>(null);
-const action = ref<"rename" | "delete" | null>(null);
-const titleInput = ref("");
-const saving = ref(false);
-function toggleMenu(id: string | null) {
-  menuId.value = menuId.value === id ? null : id;
-  action.value = null;
-}
-watch(chatSurfaceKey, () => toggleMenu(null));
-async function saveConversation(conversationId: string) {
-  const snap = candidates.value;
-  if (!snap || !action.value || saving.value) return;
-  const request: ChangeConversationRequest = {
-    conversationId,
-    instanceId: snap.instanceId,
-    contextId: snap.contextId,
-    ...(action.value === "rename"
-      ? { action: "rename", title: titleInput.value.trim() }
-      : { action: "delete" }),
-  };
-  saving.value = true;
-  try {
-    const res = await service.changeConversation(request);
-    if (candidates.value?.contextId !== snap.contextId) return;
-    if (!res.ok) {
-      error.value = res.error.message;
-      return;
-    }
-    if (request.action === "delete" && activeConversationId.value === conversationId)
-      createNewConversation();
-    toggleMenu(null);
-    await session.refreshConversations();
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : "更新会话失败";
-  } finally {
-    saving.value = false;
-  }
-}
-
-let loadSeq = 0;
-async function loadCandidates() {
-  const seq = ++loadSeq;
-  loading.value = !candidates.value;
-  try {
-    const res = await service.listChatCandidates();
-    if (seq !== loadSeq) return;
-    if (!res.ok) {
-      loadError.value = res.error.message;
-      return;
-    }
-    loadError.value = "";
-    const previous = candidates.value;
-    candidates.value = res.value;
-    if (previous && previous.contextId !== res.value.contextId) {
-      session.clear();
-      selection.reset();
-      void session.loadConversations();
-    }
-    selection.reconcile(res.value);
-  } catch (err) {
-    if (seq === loadSeq) {
-      loadError.value = err instanceof Error ? err.message : "读取可用模型失败";
-    }
-  } finally {
-    if (seq === loadSeq) loading.value = false;
-  }
-}
-
-async function refreshAccountCatalog(accountId: string) {
-  const snap = candidates.value;
-  if (!snap || refreshingAccounts.value[accountId]) return;
-  refreshingAccounts.value = { ...refreshingAccounts.value, [accountId]: true };
-  try {
-    const res = await service.refreshCatalog({
-      instanceId: snap.instanceId,
-      contextId: snap.contextId,
-      accountId,
-    });
-    if (!res.ok) {
-      error.value = res.error.message;
-    } else {
-      await loadCandidates();
-    }
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : "读取模型目录失败";
-  } finally {
-    const next = { ...refreshingAccounts.value };
-    delete next[accountId];
-    refreshingAccounts.value = next;
-  }
-}
-
-let stopModelEvents: undefined | (() => void);
-let stopChatEvents: undefined | (() => void);
-
-function handlePageHide() {
-  // 页面卸载或隐藏仅分离客户端 SSE 订阅，绝不中止服务端上游任务。
-  session.detachStream();
-}
-
 onMounted(() => {
-  window.addEventListener("pagehide", handlePageHide);
-  void loadCandidates();
-  void session.loadConversations();
-  stopModelEvents = service.subscribe(event => {
-    if (
-      event.resync ||
-      event.reasons.includes("bindings") ||
-      event.reasons.includes("catalogs") ||
-      event.reasons.includes("model-settings")
-    ) {
-      void loadCandidates();
-    }
-  });
-  stopChatEvents = service.subscribeChat(event => {
-    if (
-      event.resync ||
-      event.reasons.includes("conversations") ||
-      event.reasons.includes("messages") ||
-      event.reasons.includes("run-state")
-    ) {
-      void session.refreshConversations();
-    }
-  });
+  if (ownsWorkspace) workspace.mount();
 });
 
 onBeforeUnmount(() => {
-  session.detachStream();
-  window.removeEventListener("pagehide", handlePageHide);
-  stopModelEvents?.();
-  stopChatEvents?.();
+  // 卸载仅分离客户端 SSE 订阅，绝不中止服务端上游任务。
+  if (ownsWorkspace) workspace.dispose();
+  else session.detachStream();
 });
 </script>
 
 <template>
-  <section class="content-page graph-chat">
-    <header class="content-header">
-      <div class="chat-title-block">
-        <div class="chat-title-row">
-          <h1>对话</h1>
-          <span class="chat-mode-badge">Chat 模式</span>
-        </div>
-        <p>支持持久化多会话与连续追问，服务端统一执行模型调用与协议翻译。</p>
+  <section class="graph-chat-page">
+    <header class="chat-topbar">
+      <div class="chat-topbar-left">
+        <template v-if="props.sidebarCollapsed">
+          <button
+            type="button"
+            class="chat-topbar-icon-btn"
+            title="展开侧栏"
+            aria-label="展开侧栏"
+            data-testid="chat-expand-sidebar"
+            @click="emit('expandSidebar')">
+            <AppIcon name="panel-left" :size="17" />
+          </button>
+          <button
+            type="button"
+            class="chat-topbar-icon-btn"
+            title="新建对话"
+            aria-label="新建对话"
+            data-testid="chat-collapsed-new-conversation"
+            @click="emit('newConversation')">
+            <AppIcon name="plus" :size="16" />
+          </button>
+        </template>
+        <h1 class="chat-topbar-title" :title="activeConversationTitle">
+          {{ activeConversationTitle }}
+        </h1>
+        <span class="chat-mode-badge">Chat 模式</span>
       </div>
       <div class="header-actions">
         <button
@@ -306,112 +209,39 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="outline-action"
-          data-testid="chat-new-conversation"
-          @click="
-            toggleMenu(null);
-            createNewConversation();
-          ">
-          新对话
-        </button>
-        <button type="button" class="outline-action" @click="emit('configure')">
-          模型配置
+          :aria-expanded="previewOpen"
+          :disabled="!active"
+          data-testid="chat-preview-toggle"
+          @click="previewOpen = !previewOpen">
+          环境与请求预览
         </button>
       </div>
     </header>
 
-    <p v-if="loadError" class="form-message" role="alert">
-      {{ loadError }}
-      <button type="button" class="outline-action" @click="loadCandidates">
-        重新读取
-      </button>
-    </p>
+    <div class="graph-chat-body">
+      <p v-if="loadError" class="form-message chat-inline-message" role="alert">
+        {{ loadError }}
+        <button type="button" class="outline-action" @click="loadCandidates">
+          重新读取
+        </button>
+      </p>
 
-    <ChatReplayBar
-      v-if="replayEnabled"
-      :open="replayOpen"
-      :disabled="streaming && !isReplaySession"
-      @close="replayOpen = false"
-      @start="startReplay($event)"
-      @step="(preset, index) => applyReplayStep(preset, index)"
-      @instant="replayPresetInstant($event)"
-      @reset="resetReplay" />
+      <ChatReplayBar
+        v-if="replayEnabled"
+        :open="replayOpen"
+        :disabled="streaming && !isReplaySession"
+        @close="replayOpen = false"
+        @start="startReplay($event)"
+        @step="(preset, index) => applyReplayStep(preset, index)"
+        @instant="replayPresetInstant($event)"
+        @reset="resetReplay" />
 
-    <div class="graph-chat-workspace">
-      <aside
-        class="chat-sidebar"
-        aria-label="会话列表"
-        data-testid="chat-conversation-sidebar">
-        <div class="chat-sidebar-header">
-          <strong>会话</strong>
-          <span v-if="conversationsLoading" class="setting-hint">加载中…</span>
-        </div>
-        <p
-          v-if="!conversations.length && !conversationsLoading"
-          class="chat-sidebar-empty">
-          发送第一条消息后，会话将保存在这里。
-        </p>
-        <ul v-else class="chat-conversation-list">
-          <li v-for="item in conversations" :key="item.conversationId">
-            <div class="chat-conversation-row">
-              <button
-                type="button"
-                class="chat-conversation-item"
-                :class="{ 'is-active': item.conversationId === activeConversationId }"
-                :data-conversation-id="item.conversationId"
-                :title="item.title"
-                data-testid="chat-conversation-item"
-                @click="void selectConversation(item.conversationId)">
-                <span class="chat-conversation-title">{{ item.title || "新对话" }}</span>
-              </button>
-              <button
-                type="button"
-                class="conversation-more"
-                aria-label="会话操作"
-                :aria-expanded="menuId === item.conversationId"
-                @click="toggleMenu(item.conversationId)">
-                ···
-              </button>
-            </div>
-            <div
-              v-if="menuId === item.conversationId"
-              class="conversation-actions"
-              @keydown.esc="toggleMenu(null)">
-              <template v-if="!action">
-                <button
-                  @click="
-                    titleInput = item.title;
-                    action = 'rename';
-                  ">
-                  重命名
-                </button>
-                <button disabled title="后续版本开放">归档</button>
-                <button
-                  class="danger"
-                  :disabled="item.activityStatus === 'running'"
-                  @click="action = 'delete'">
-                  删除
-                </button>
-              </template>
-              <form v-else @submit.prevent="saveConversation(item.conversationId)">
-                <input
-                  v-if="action === 'rename'"
-                  v-model="titleInput"
-                  aria-label="会话标题"
-                  maxlength="256"
-                  required />
-                <span v-else>永久删除此会话和所有消息？</span>
-                <button type="button" @click="toggleMenu(null)">取消</button>
-                <button
-                  type="submit"
-                  :class="{ danger: action === 'delete' }"
-                  :disabled="saving || (action === 'rename' && !titleInput.trim())">
-                  {{ action === "rename" ? "保存" : "确认删除" }}
-                </button>
-              </form>
-            </div>
-          </li>
-        </ul>
-      </aside>
+      <ChatPreviewDrawer
+        :open="previewOpen"
+        :snapshot="candidates"
+        :active="active"
+        :thinking="thinkingOverride"
+        @close="previewOpen = false" />
 
       <div
         class="graph-chat-panel"
@@ -537,214 +367,168 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.graph-chat {
-  max-width: 1220px;
-}
-.chat-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.chat-mode-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
-  background: var(--brand-selected);
-  color: var(--brand-accent);
-}
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.graph-chat-workspace {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 14px;
-  align-items: stretch;
-}
-.chat-sidebar {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
+.graph-chat-page {
   display: flex;
   flex-direction: column;
-  min-height: 450px;
-  height: calc(100dvh - 150px);
-  overflow: hidden;
-}
-.chat-sidebar-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--surface-subtle);
-  font-size: 13px;
-}
-.chat-sidebar-empty {
-  padding: 14px;
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text-muted);
-  line-height: 1.5;
-}
-.chat-conversation-list {
-  list-style: none;
-  margin: 0;
-  padding: 8px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.chat-conversation-item {
-  flex: 1;
+  height: 100dvh;
+  min-height: 0;
   min-width: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
-  padding: 8px 10px;
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  color: var(--text-primary);
-  font: inherit;
+  background: var(--surface);
 }
-.chat-conversation-item:hover {
-  background: var(--surface-subtle);
-}
-.chat-conversation-item.is-active {
-  background: var(--brand-selected);
-  border-color: var(--border-control);
-}
-.chat-conversation-row {
+
+.chat-topbar {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface);
 }
-.chat-conversation-title {
-  font-size: 13px;
-  font-weight: 500;
+
+.chat-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chat-topbar-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.chat-topbar-icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.chat-topbar-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.conversation-more,
-.conversation-actions button {
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  cursor: pointer;
-  padding: 5px 7px;
-  border-radius: var(--radius-md);
+
+.chat-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--brand-selected);
+  color: var(--brand-text);
 }
-.conversation-more:hover,
-.conversation-actions button:enabled:hover {
-  background: var(--surface-subtle);
-  color: var(--text-primary);
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
 }
-.conversation-actions {
-  font-size: 13px;
-  padding: 4px;
-}
-.conversation-actions input,
-.conversation-actions span {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  margin-bottom: 5px;
-}
-.conversation-actions input {
-  background: var(--surface);
-  color: inherit;
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-md);
-  padding: 6px;
-}
-.conversation-actions button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.conversation-actions button.danger {
-  color: var(--status-danger-fg);
-}
-.graph-chat-panel {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
-  overflow: visible;
+
+.graph-chat-body {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  min-height: 450px;
-  height: calc(100dvh - 150px);
+  padding: 0;
+  overflow: hidden;
 }
+
+.chat-inline-message {
+  margin: 10px 18px 0;
+}
+
+.graph-chat-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  overflow: visible;
+}
+
 .chat-meta-header {
-  padding: 10px 18px;
+  padding: 8px 18px;
   margin: 0;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-subtle);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
 }
+
 .sent-meta-strip {
   display: flex;
   align-items: baseline;
   gap: 10px;
   flex-wrap: wrap;
 }
+
 .graph-chat-panel > .form-message {
-  margin: 12px 20px 0;
+  margin: 10px 18px 0;
 }
+
 .chat-empty {
   flex: 1;
   display: grid;
   place-content: center;
   justify-items: center;
   gap: 8px;
-  padding: 20px;
+  padding: 24px;
   text-align: center;
 }
+
 .chat-empty h3 {
   margin: 0;
   font-size: 18px;
 }
+
 .empty-reason {
   max-width: 520px;
   margin: 0;
 }
+
 .empty-actions {
   display: flex;
   gap: 8px;
   margin-top: 6px;
 }
-.graph-chat :deep(.omnichat) {
+
+.graph-chat-page :deep(.omnichat) {
   flex: 1;
   min-height: 0;
   height: auto;
   overflow: visible;
 }
+
 .chat-empty + :deep(.omnichat) {
   flex: none;
 }
+
 .chat-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.7;
 }
+
 .chat-notice {
   font-size: 12.5px;
   padding: 6px 10px;
@@ -752,9 +536,11 @@ onBeforeUnmount(() => {
   background: var(--surface-subtle);
   color: var(--text-muted);
 }
+
 .chat-notice--error {
   color: var(--status-danger-fg);
 }
+
 .chat-file-card {
   display: flex;
   flex-direction: column;
@@ -764,17 +550,19 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm);
   font-size: 12.5px;
 }
+
 .chat-file-card.is-purged {
   opacity: 0.72;
 }
-@media (max-width: 820px) {
-  .graph-chat-workspace {
-    grid-template-columns: 1fr;
+
+@media (max-width: 768px) {
+  .graph-chat-page {
+    height: 100%;
   }
-  .chat-sidebar {
-    height: auto;
-    min-height: 0;
-    max-height: 180px;
+
+  .chat-topbar {
+    min-height: 44px;
+    padding: 0 12px;
   }
 }
 </style>
