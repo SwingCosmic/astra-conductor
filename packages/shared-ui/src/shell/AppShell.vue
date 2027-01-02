@@ -238,7 +238,12 @@ onBeforeUnmount(() => {
             aria-hidden="true">
             <img class="brand-mark" :src="brand.icon" alt="" />
           </span>
-          <strong>{{ brand.name }}</strong>
+          <span class="brand-name-wrap">
+            <strong>{{ brand.name }}</strong>
+            <span v-if="brand.version" class="version version--inline"
+              >v{{ brand.version }}</span
+            >
+          </span>
         </div>
         <nav aria-label="主导航">
           <button
@@ -259,12 +264,17 @@ onBeforeUnmount(() => {
               :aria-label="item.badgeTitle || '有待处理项'" />
           </button>
         </nav>
-        <div class="sidebar-footer">
+        <div
+          class="sidebar-footer"
+          :class="{ 'sidebar-footer--split': Boolean($slots['sidebar-footer-actions']) }">
           <ThemeQuickSwitch
             v-if="showThemeSwitch"
+            :compact="Boolean($slots['sidebar-footer-actions'])"
             :product="resolvedProduct"
             @open-theme-settings="$emit('openThemeSettings')" />
-          <span v-if="brand.version" class="version">v{{ brand.version }}</span>
+          <div v-if="$slots['sidebar-footer-actions']" class="sidebar-footer-actions">
+            <slot name="sidebar-footer-actions" />
+          </div>
         </div>
       </template>
     </aside>
@@ -277,7 +287,7 @@ onBeforeUnmount(() => {
 <style lang="scss">
 .app-shell {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-columns: 216px minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -362,9 +372,23 @@ onBeforeUnmount(() => {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 10px 24px;
-  font-size: 15.5px;
+  gap: 8px;
+  padding: 0 4px 22px;
+  font-size: 15px;
+  min-width: 0;
+}
+
+.brand-name-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+
+  strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .brand-mark-plate {
@@ -404,10 +428,69 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--border-subtle);
 }
 
+.sidebar-footer--split {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sidebar-footer-actions {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.sidebar-footer-settings-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+
+  &:hover:not(.active) {
+    background: var(--surface-hover);
+    border-color: var(--border-control-hover);
+  }
+
+  &.active {
+    background: var(--brand-selected);
+    border-color: var(--brand-border);
+    color: var(--brand-text);
+  }
+}
+
 .version {
   padding: 0 4px;
   color: var(--text-subtle);
   font-size: 12px;
+}
+
+.version--inline {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--text-subtle);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
 }
 
 .main-panel {
@@ -474,31 +557,6 @@ onBeforeUnmount(() => {
     }
   }
 
-  .brand-name-wrap {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-    min-width: 0;
-
-    strong {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-  }
-
-  .version--inline {
-    flex: 0 0 auto;
-    padding: 0 6px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 999px;
-    background: var(--surface-soft);
-    color: var(--text-subtle);
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 17px;
-  }
-
   .sidebar-top-actions {
     display: flex;
     flex-direction: column;
@@ -549,13 +607,6 @@ onBeforeUnmount(() => {
     gap: 12px;
     padding-top: 8px;
     border-top: 1px solid var(--border-faint);
-  }
-
-  .sidebar-footer-actions {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    align-items: center;
   }
 
   .mobile-topbar {
@@ -729,6 +780,17 @@ onBeforeUnmount(() => {
       border-top: 0;
       display: flex;
       align-items: center;
+      gap: 6px;
+    }
+
+    .sidebar-footer-actions {
+      flex: 0 0 auto;
+    }
+
+    .sidebar-footer-settings-btn {
+      flex: 0 0 auto;
+      height: 30px;
+      padding: 0 9px;
     }
 
     .version {

@@ -59,12 +59,12 @@
 
 ```mermaid
 flowchart TD
-    SHELL["AppShell (packages/shared-ui)"] --> STD["standard 模式（默认 · PolyQuota）<br/>侧栏 190px · 窗口默认 1280×800"]
+    SHELL["AppShell (packages/shared-ui)"] --> STD["standard 模式（默认 · PolyQuota）<br/>侧栏 216px · 窗口默认 1280×800"]
     SHELL --> HAR["harness 模式（GraphAgent）<br/>侧栏 280px · 可折叠 · 窗口默认 1440×900"]
 
-    STD --> S_TOP["品牌区"]
-    STD --> S_NAV["顶部主导航<br/>用量 / 供应商 / 凭据管理 / 设置"]
-    STD --> S_FOOT["底部脚栏<br/>ThemeQuickSwitch + 版本号"]
+    STD --> S_TOP["品牌区 + 右侧版本号"]
+    STD --> S_NAV["顶部主导航<br/>用量 / 供应商 / 凭据管理"]
+    STD --> S_FOOT["底部脚栏<br/>ThemeQuickSwitch + #sidebar-footer-actions（设置）"]
 
     HAR --> H_TOP["顶区（固定）<br/>品牌区 + 右侧版本号 + 折叠按钮<br/>#sidebar-top（新建对话）"]
     HAR --> H_MID["中区（唯一可滚动区）<br/>#sidebar-body<br/>对话分组 + 项目分组（当前占位）"]

@@ -329,40 +329,6 @@ async function startNewConversation() {
   border-color: var(--brand-accent);
 }
 
-.sidebar-footer-settings-btn {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  cursor: pointer;
-  transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease,
-    color 0.14s ease;
-}
-
-.sidebar-footer-settings-btn:hover:not(.active) {
-  background: var(--surface-hover);
-  border-color: var(--border-control-hover);
-}
-
-.sidebar-footer-settings-btn.active {
-  background: var(--brand-selected);
-  border-color: var(--brand-border);
-  color: var(--brand-text);
-}
-
 .mgmt-expand-sidebar-btn {
   position: absolute;
   top: 14px;

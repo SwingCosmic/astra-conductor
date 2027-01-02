@@ -547,7 +547,7 @@ export interface IconAssetMeta {
 | 共用组件 | 位置与适用产品 | 能力与交互规则 |
 | --- | --- | --- |
 | `ThemeSettingsPanel.vue` | 嵌入 PolyQuota [SettingsView.vue](../../../../apps/polyquota/ui/src/pages/SettingsView.vue)（置顶为「外观与主题」卡）与 GraphAgent [SettingsPage.vue](../../../../apps/graph-agent/ui/src/pages/SettingsPage.vue) | 顶部三段 `SegmentedControl`（附太阳/月亮/太阳月亮组合图标）切换「跟随系统 / 浅色 / 深色」；下方分「浅色主题」与「深色主题」两组可视化色卡，列表**完全从主题注册表配置动态读取**（新增主题无需修改选择器组件），显示实时生效标签与「恢复默认」按钮。所有修改即时生效并持久化至 profile 配置文件（同步更新 `localStorage` 镜像），与 PolyQuota 下方「自动刷新」的手动保存按钮解耦。 |
-| `ThemeQuickSwitch.vue` | 挂载于 [AppShell.vue](../../../../packages/shared-ui/src/shell/AppShell.vue) 侧栏底部版本号上方（**PolyQuota 与 GraphAgent 两个产品均默认开启**） | 紧凑触发按钮显示当前外观模式图标（太阳/月亮/组合图标）与模式名称（跟随系统 / 浅色 / 深色）；点击展开上方浮层（支持方向键、`Enter`、`Esc` 关闭并焦点归位、点击外部关闭），仅提供「跟随系统 / 浅色 / 深色」模式切换，并在底部展示当前生效主题名称与「更换主题」入口按钮（点击跳转至对应产品的设置页），避免后续主题扩充后干扰深浅色快捷切换；窄屏（`≤ 720px`）折叠为模式图标按钮。 |
+| `ThemeQuickSwitch.vue` | 挂载于 [AppShell.vue](../../../../packages/shared-ui/src/shell/AppShell.vue) 侧栏底部脚栏左侧（与右侧「设置」按钮并排，版本号位于顶部品牌名右侧；**PolyQuota 与 GraphAgent 两个产品保持一致**） | 紧凑触发按钮显示当前外观模式图标（太阳/月亮/组合图标）；点击展开上方浮层（支持方向键、`Enter`、`Esc` 关闭并焦点归位、点击外部关闭），仅提供「跟随系统 / 浅色 / 深色」模式切换，并在底部展示当前生效主题名称与「更换主题」入口按钮（点击跳转至对应产品的设置页），避免后续主题扩充后干扰深浅色快捷切换。 |
 
 **交互细则：**
 

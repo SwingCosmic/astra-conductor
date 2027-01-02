@@ -8,7 +8,7 @@ describe("AppShell harness layout", () => {
     expect(isIconName("menu")).toBe(true);
   });
 
-  it("keeps standard layout unchanged when sidebarLayout is omitted", () => {
+  it("renders standard layout with top inline version and optional footer actions slot", () => {
     const wrapper = mount(AppShell, {
       props: {
         brand: {
@@ -20,12 +20,19 @@ describe("AppShell harness layout", () => {
         activeId: "usage",
         navigation: [{ id: "usage", label: "用量", icon: "usage" }],
       },
+      slots: {
+        "sidebar-footer-actions": '<button data-testid="pq-settings">设置</button>',
+      },
     });
     expect(wrapper.find(".app-shell--harness").exists()).toBe(false);
     expect(wrapper.find('[data-testid="shell-mobile-menu-toggle"]').exists()).toBe(false);
     expect(wrapper.find(".sidebar-top").exists()).toBe(false);
     expect(wrapper.find(".sidebar-body").exists()).toBe(false);
-    expect(wrapper.find(".sidebar-footer .version").text()).toBe("v0.6.3");
+    expect(wrapper.find(".brand .version--inline").text()).toBe("v0.6.3");
+    expect(wrapper.find(".sidebar-footer .version").exists()).toBe(false);
+    expect(wrapper.find(".sidebar-footer--split").exists()).toBe(true);
+    expect(wrapper.find(".theme-quick-switch.is-compact").exists()).toBe(true);
+    expect(wrapper.find('[data-testid="pq-settings"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

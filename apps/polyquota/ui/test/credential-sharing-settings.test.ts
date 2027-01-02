@@ -165,7 +165,14 @@ describe("credential sharing settings", () => {
     const navLabels = appWrapper
       .findAll("nav button")
       .map(button => button.text().trim());
-    expect(navLabels).toEqual(["用量", "供应商", "凭据管理", "设置"]);
+    expect(navLabels).toEqual(["用量", "供应商", "凭据管理"]);
+    expect(appWrapper.find(".brand .version--inline").exists()).toBe(true);
+    expect(
+      appWrapper.find(".sidebar-footer .theme-quick-switch.is-compact").exists(),
+    ).toBe(true);
+    expect(appWrapper.find('[data-testid="sidebar-settings-btn"]').text().trim()).toBe(
+      "设置",
+    );
 
     await appWrapper
       .findAll("nav button")

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   ActionButton,
+  AppIcon,
   AppShell,
   AuthDialog,
   CredentialsPage,
@@ -36,10 +37,11 @@ const navigation = computed<NavigationItem[]>(() => [
         }
       : {}),
   },
-  { id: "settings", label: "设置", icon: "settings" },
 ]);
 function navigate(id: string): void {
-  if (navigation.value.some(item => item.id === id)) page.value = id as PageId;
+  if (id === "settings" || navigation.value.some(item => item.id === id)) {
+    page.value = id as PageId;
+  }
 }
 import type {
   CommandContext,
@@ -378,6 +380,18 @@ onBeforeUnmount(() => {
       :width="page === 'usage' ? 'wide' : 'normal'"
       @navigate="navigate"
       @open-theme-settings="navigate('settings')">
+      <template #sidebar-footer-actions>
+        <button
+          type="button"
+          class="sidebar-footer-settings-btn"
+          :class="{ active: page === 'settings' }"
+          :aria-current="page === 'settings' ? 'page' : undefined"
+          data-testid="sidebar-settings-btn"
+          @click="navigate('settings')">
+          <AppIcon name="settings" :size="15" />
+          <span>设置</span>
+        </button>
+      </template>
       <p
         v-if="message"
         class="global-message"

@@ -218,7 +218,7 @@ describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
       },
     });
     expect(pq.find(".sidebar-footer .theme-quick-trigger").exists()).toBe(true);
-    expect(pq.find(".sidebar-footer .version").text()).toBe("v0.6.3");
+    expect(pq.find(".brand .version--inline").text()).toBe("v0.6.3");
     await pq.get(".theme-quick-trigger").trigger("click");
     await pq.get(".theme-quick-change-btn").trigger("click");
     expect(pq.emitted("openThemeSettings")).toHaveLength(1);
@@ -232,7 +232,7 @@ describe("ThemeSettingsPanel & ThemeQuickSwitch", () => {
       },
     });
     expect(ga.find(".sidebar-footer .theme-quick-trigger").exists()).toBe(true);
-    expect(ga.find(".sidebar-footer .version").text()).toBe("v0.2.3");
+    expect(ga.find(".brand .version--inline").text()).toBe("v0.2.3");
     await ga.get(".theme-quick-trigger").trigger("click");
     await ga.get(".theme-quick-change-btn").trigger("click");
     expect(ga.emitted("openThemeSettings")).toHaveLength(1);
